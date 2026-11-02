@@ -108,6 +108,48 @@ public sealed class SessionRemoteControlAuthorizationTests
     }
 
     [Fact]
+    public async Task An_administrator_without_the_permission_can_command_another_users_session()
+    {
+        var target = await CreateTargetAsync();
+        var (userId, token, device) = await CreateUserAsync(remoteControlOfOthers: false);
+        await SetPolicyAsync(userId, administrator: true, remoteControlOfOthers: false);
+
+        using var client = _fixture.ClientFor(device, token);
+        using var response = await SendCommandAsync(client, target.SessionId, "Playing/Pause");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Single(target.Recorder.Messages);
+
+        using var capabilities = await client.PostAsync(
+            $"/Sessions/Capabilities?id={target.SessionId}&supportsMediaControl=true&playableMediaTypes=Audio",
+            null,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, capabilities.StatusCode);
+        Assert.Equal([MediaType.Audio], target.Session.PlayableMediaTypes);
+    }
+
+    [Fact]
+    public async Task An_api_key_can_command_another_users_session()
+    {
+        var target = await CreateTargetAsync();
+        var app = "authz-key-" + Guid.NewGuid().ToString("N")[..8];
+        using var admin = _fixture.ClientFor(WebSocketUpgradeFixture.PrimaryDeviceId, _fixture.DurableToken);
+        using (var created = await admin.PostAsync($"/Auth/Keys?app={app}", null, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        }
+
+        var keys = JsonNode.Parse(await admin.GetStringAsync("/Auth/Keys", TestContext.Current.CancellationToken))!;
+        var key = keys["Items"]!.AsArray().Single(k => k!["AppName"]!.GetValue<string>() == app)!["AccessToken"]!.GetValue<string>();
+
+        using var client = _fixture.ClientFor("authz-key-device", key);
+        using var response = await SendCommandAsync(client, target.SessionId, "Playing/Pause");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Single(target.Recorder.Messages);
+    }
+
+    [Fact]
     public async Task The_permission_is_read_when_the_command_is_dispatched()
     {
         var target = await CreateTargetAsync();
@@ -320,13 +362,16 @@ public sealed class SessionRemoteControlAuthorizationTests
         return userId;
     }
 
-    private async Task SetRemoteControlOfOthersAsync(Guid userId, bool value)
+    private Task SetRemoteControlOfOthersAsync(Guid userId, bool value)
+        => SetPolicyAsync(userId, administrator: false, remoteControlOfOthers: value);
+
+    private async Task SetPolicyAsync(Guid userId, bool administrator, bool remoteControlOfOthers)
     {
         using var admin = _fixture.ClientFor(WebSocketUpgradeFixture.PrimaryDeviceId, _fixture.DurableToken);
         var user = JsonNode.Parse(await admin.GetStringAsync($"/Users/{userId:N}", TestContext.Current.CancellationToken))!;
         var policy = user["Policy"]!.AsObject();
-        Assert.False(policy["IsAdministrator"]!.GetValue<bool>());
-        policy["EnableRemoteControlOfOtherUsers"] = value;
+        policy["IsAdministrator"] = administrator;
+        policy["EnableRemoteControlOfOtherUsers"] = remoteControlOfOthers;
 
         using var content = new StringContent(policy.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
         using var response = await admin.PostAsync($"/Users/{userId:N}/Policy", content, TestContext.Current.CancellationToken);
