@@ -621,24 +621,30 @@ namespace Tesserafin.Server.Implementations.Users
                 }
                 else
                 {
-                    user.InvalidLoginAttemptCount++;
-                    int? maxInvalidLogins = user.LoginAttemptsBeforeLockout;
-                    if (maxInvalidLogins.HasValue && user.InvalidLoginAttemptCount >= maxInvalidLogins)
+                    // UserQuery does not track, so the failed attempt and any lockout are written
+                    // through a tracked row; mutating `user` alone would never reach the database.
+                    var trackedUser = await dbContext.Users
+                        .Include(e => e.Permissions)
+                        .FirstAsync(e => e.Id == user.Id)
+                        .ConfigureAwait(false);
+                    trackedUser.InvalidLoginAttemptCount++;
+                    int? maxInvalidLogins = trackedUser.LoginAttemptsBeforeLockout;
+                    var lockedOut = maxInvalidLogins.HasValue && trackedUser.InvalidLoginAttemptCount >= maxInvalidLogins;
+                    if (lockedOut)
                     {
-                        user.SetPermission(PermissionKind.IsDisabled, true);
-                        await dbContext.SaveChangesAsync()
-                            .ConfigureAwait(false);
-                        await _eventManager.PublishAsync(new UserLockedOutEventArgs(user)).ConfigureAwait(false);
-                        _logger.LogWarning(
-                            "Disabling user {Username} due to {Attempts} unsuccessful login attempts.",
-                            user.Username,
-                            user.InvalidLoginAttemptCount);
+                        trackedUser.SetPermission(PermissionKind.IsDisabled, true);
                     }
 
-                    await dbContext.Users
-                        .Where(e => e.Id == user.Id)
-                        .ExecuteUpdateAsync(e => e.SetProperty(f => f.InvalidLoginAttemptCount, f => f.InvalidLoginAttemptCount + 1))
-                        .ConfigureAwait(false);
+                    await dbContext.SaveChangesAsync().ConfigureAwait(false);
+
+                    if (lockedOut)
+                    {
+                        await _eventManager.PublishAsync(new UserLockedOutEventArgs(trackedUser)).ConfigureAwait(false);
+                        _logger.LogWarning(
+                            "Disabling user {Username} due to {Attempts} unsuccessful login attempts.",
+                            trackedUser.Username,
+                            trackedUser.InvalidLoginAttemptCount);
+                    }
 
                     _logger.LogInformation(
                         "Authentication request for {UserName} has been denied (IP: {IP}).",
