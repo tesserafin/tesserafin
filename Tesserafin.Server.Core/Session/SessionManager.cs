@@ -344,9 +344,9 @@ namespace Tesserafin.Server.Core.Session
         {
             if (!session.SessionControllers.Any(i => i.IsSessionActive))
             {
-                var key = GetSessionKey(session.Client, session.DeviceId);
+                var key = GetSessionKey(session.UserId, session.Client, session.DeviceId);
 
-                _activeConnections.TryRemove(key, out _);
+                _activeConnections.TryRemove(new KeyValuePair<string, SessionInfo>(key, session));
                 if (!string.IsNullOrEmpty(session.PlayState?.LiveStreamId))
                 {
                     await CloseLiveStreamIfNeededAsync(session.PlayState.LiveStreamId, session.Id).ConfigureAwait(false);
@@ -404,9 +404,9 @@ namespace Tesserafin.Server.Core.Session
 
             if (session is not null)
             {
-                var key = GetSessionKey(session.Client, session.DeviceId);
+                var key = GetSessionKey(session.UserId, session.Client, session.DeviceId);
 
-                _activeConnections.TryRemove(key, out _);
+                _activeConnections.TryRemove(new KeyValuePair<string, SessionInfo>(key, session));
 
                 await OnSessionEnded(session).ConfigureAwait(false);
             }
@@ -510,8 +510,10 @@ namespace Tesserafin.Server.Core.Session
             }
         }
 
-        private static string GetSessionKey(string appName, string deviceId)
-            => appName + deviceId;
+        // The client chooses the app name and device id. The authenticated user is part of the key, so
+        // two users naming the same device never share a session or the connections attached to it.
+        private static string GetSessionKey(Guid userId, string appName, string deviceId)
+            => userId.ToString("N", CultureInfo.InvariantCulture) + appName + deviceId;
 
         /// <summary>
         /// Gets the connection.
@@ -535,7 +537,7 @@ namespace Tesserafin.Server.Core.Session
 
             ArgumentException.ThrowIfNullOrEmpty(deviceId);
 
-            var key = GetSessionKey(appName, deviceId);
+            var key = GetSessionKey(user?.Id ?? Guid.Empty, appName, deviceId);
             SessionInfo newSession = CreateSessionInfo(key, appName, appVersion, deviceId, deviceName, remoteEndPoint, user);
             SessionInfo sessionInfo = _activeConnections.GetOrAdd(key, newSession);
             if (ReferenceEquals(newSession, sessionInfo))
@@ -543,7 +545,7 @@ namespace Tesserafin.Server.Core.Session
                 OnSessionStarted(newSession);
             }
 
-            sessionInfo.UserId = user?.Id ?? Guid.Empty;
+            // The session's user never changes: it is part of its key.
             sessionInfo.UserName = user?.Username;
             sessionInfo.UserPrimaryImageTag = user?.ProfileImage is null ? null : GetImageCacheTag(user);
             sessionInfo.RemoteEndPoint = remoteEndPoint;
@@ -555,11 +557,6 @@ namespace Tesserafin.Server.Core.Session
             }
 
             sessionInfo.ApplicationVersion = appVersion;
-
-            if (user is null)
-            {
-                sessionInfo.AdditionalUsers = Array.Empty<SessionUserInfo>();
-            }
 
             return sessionInfo;
         }
@@ -719,13 +716,14 @@ namespace Tesserafin.Server.Core.Session
 
                 try
                 {
-                    await SendPlaystateCommand(
-                        session.Id,
-                        session.Id,
+                    // The server stops the session itself: there is no caller to authorize.
+                    await SendMessageToSession(
+                        session,
+                        SessionMessageType.Playstate,
                         new PlaystateRequest()
                         {
                             Command = PlaystateCommand.Stop,
-                            ControllingUserId = session.UserId.ToString(),
+                            ControllingUserId = session.UserId.ToString("N", CultureInfo.InvariantCulture),
                             SeekPositionTicks = session.PlayState?.PositionTicks
                         },
                         CancellationToken.None).ConfigureAwait(true);
@@ -1272,22 +1270,7 @@ namespace Tesserafin.Server.Core.Session
             var session = Sessions.FirstOrDefault(i => string.Equals(i.Id, sessionId, StringComparison.Ordinal));
             if (session is null && throwOnMissing)
             {
-                throw new ResourceNotFoundException(
-                    string.Format(CultureInfo.InvariantCulture, "Session {0} not found.", sessionId));
-            }
-
-            return session;
-        }
-
-        private SessionInfo GetSessionToRemoteControl(string sessionId)
-        {
-            // Accept either device id or session id
-            var session = Sessions.FirstOrDefault(i => string.Equals(i.Id, sessionId, StringComparison.Ordinal));
-
-            if (session is null)
-            {
-                throw new ResourceNotFoundException(
-                    string.Format(CultureInfo.InvariantCulture, "Session {0} not found.", sessionId));
+                throw SessionNotFound(sessionId);
             }
 
             return session;
@@ -1330,7 +1313,7 @@ namespace Tesserafin.Server.Core.Session
         }
 
         /// <inheritdoc />
-        public Task SendMessageCommand(string controllingSessionId, string sessionId, MessageCommand command, CancellationToken cancellationToken)
+        public Task SendMessageCommand(SessionCaller caller, string sessionId, MessageCommand command, CancellationToken cancellationToken)
         {
             CheckDisposed();
 
@@ -1347,23 +1330,17 @@ namespace Tesserafin.Server.Core.Session
                 generalCommand.Arguments["TimeoutMs"] = command.TimeoutMs.Value.ToString(CultureInfo.InvariantCulture);
             }
 
-            return SendGeneralCommand(controllingSessionId, sessionId, generalCommand, cancellationToken);
+            return SendGeneralCommand(caller, sessionId, generalCommand, cancellationToken);
         }
 
         /// <inheritdoc />
-        public Task SendGeneralCommand(string controllingSessionId, string sessionId, GeneralCommand command, CancellationToken cancellationToken)
+        public Task SendGeneralCommand(SessionCaller caller, string sessionId, GeneralCommand command, CancellationToken cancellationToken)
         {
             CheckDisposed();
 
-            var session = GetSessionToRemoteControl(sessionId);
+            var session = GetControllableSession(caller, sessionId);
 
-            if (!string.IsNullOrEmpty(controllingSessionId))
-            {
-                var controllingSession = GetSession(controllingSessionId);
-                AssertCanControl(session, controllingSession);
-            }
-
-            return SendMessageToSession(session, SessionMessageType.GeneralCommand, command, cancellationToken);
+            return SendCommandToSession(caller, session, SessionMessageType.GeneralCommand, command, cancellationToken);
         }
 
         private static async Task SendMessageToSession<T>(SessionInfo session, SessionMessageType name, T data, CancellationToken cancellationToken)
@@ -1396,11 +1373,11 @@ namespace Tesserafin.Server.Core.Session
         }
 
         /// <inheritdoc />
-        public async Task SendPlayCommand(string controllingSessionId, string sessionId, PlayRequest command, CancellationToken cancellationToken)
+        public async Task SendPlayCommand(SessionCaller caller, string sessionId, PlayRequest command, CancellationToken cancellationToken)
         {
             CheckDisposed();
 
-            var session = GetSessionToRemoteControl(sessionId);
+            var session = GetControllableSession(caller, sessionId);
 
             var user = session.UserId.IsEmpty() ? null : _userManager.GetUserById(session.UserId);
 
@@ -1469,17 +1446,12 @@ namespace Tesserafin.Server.Core.Session
                 }
             }
 
-            if (!string.IsNullOrEmpty(controllingSessionId))
+            if (!caller.UserId.IsEmpty())
             {
-                var controllingSession = GetSession(controllingSessionId);
-                AssertCanControl(session, controllingSession);
-                if (!controllingSession.UserId.IsEmpty())
-                {
-                    command.ControllingUserId = controllingSession.UserId;
-                }
+                command.ControllingUserId = caller.UserId;
             }
 
-            await SendMessageToSession(session, SessionMessageType.Play, command, cancellationToken).ConfigureAwait(false);
+            await SendCommandToSession(caller, session, SessionMessageType.Play, command, cancellationToken).ConfigureAwait(false);
         }
 
         private IEnumerable<BaseItem> TranslateItemForPlayback(Guid id, User user)
@@ -1553,7 +1525,7 @@ namespace Tesserafin.Server.Core.Session
         }
 
         /// <inheritdoc />
-        public Task SendBrowseCommand(string controllingSessionId, string sessionId, BrowseRequest command, CancellationToken cancellationToken)
+        public Task SendBrowseCommand(SessionCaller caller, string sessionId, BrowseRequest command, CancellationToken cancellationToken)
         {
             var generalCommand = new GeneralCommand
             {
@@ -1566,35 +1538,113 @@ namespace Tesserafin.Server.Core.Session
                 }
             };
 
-            return SendGeneralCommand(controllingSessionId, sessionId, generalCommand, cancellationToken);
+            return SendGeneralCommand(caller, sessionId, generalCommand, cancellationToken);
         }
 
         /// <inheritdoc />
-        public Task SendPlaystateCommand(string controllingSessionId, string sessionId, PlaystateRequest command, CancellationToken cancellationToken)
+        public Task SendPlaystateCommand(SessionCaller caller, string sessionId, PlaystateRequest command, CancellationToken cancellationToken)
         {
             CheckDisposed();
 
-            var session = GetSessionToRemoteControl(sessionId);
+            var session = GetControllableSession(caller, sessionId);
 
-            if (!string.IsNullOrEmpty(controllingSessionId))
+            if (!caller.UserId.IsEmpty())
             {
-                var controllingSession = GetSession(controllingSessionId);
-                AssertCanControl(session, controllingSession);
-                if (!controllingSession.UserId.IsEmpty())
-                {
-                    command.ControllingUserId = controllingSession.UserId.ToString("N", CultureInfo.InvariantCulture);
-                }
+                command.ControllingUserId = caller.UserId.ToString("N", CultureInfo.InvariantCulture);
             }
 
-            return SendMessageToSession(session, SessionMessageType.Playstate, command, cancellationToken);
+            return SendCommandToSession(caller, session, SessionMessageType.Playstate, command, cancellationToken);
         }
 
-        private static void AssertCanControl(SessionInfo session, SessionInfo controllingSession)
+        /// <summary>
+        /// Sends a command, checking before each send that the caller may still control this same live session.
+        /// </summary>
+        private async Task SendCommandToSession<T>(SessionCaller caller, SessionInfo session, SessionMessageType name, T data, CancellationToken cancellationToken)
         {
-            ArgumentNullException.ThrowIfNull(session);
+            var messageId = Guid.NewGuid();
 
-            ArgumentNullException.ThrowIfNull(controllingSession);
+            foreach (var controller in session.SessionControllers)
+            {
+                // Planning the command, or an earlier send, may have taken time: the session may have
+                // ended or been replaced, and the caller's rights or membership may have changed.
+                if (!ReferenceEquals(GetControllableSession(caller, session.Id), session))
+                {
+                    throw SessionNotFound(session.Id);
+                }
+
+                await controller.SendMessage(name, messageId, data, cancellationToken).ConfigureAwait(false);
+            }
         }
+
+        /// <summary>
+        /// Gets a session the caller may control. A refusal is the same not-found as for an unknown id,
+        /// so it does not confirm that the session exists.
+        /// </summary>
+        private SessionInfo GetControllableSession(SessionCaller caller, string sessionId)
+        {
+            var session = GetSession(sessionId);
+            return CanControl(caller, session) ? session : throw SessionNotFound(sessionId);
+        }
+
+        /// <summary>
+        /// Gets a session the caller may change: its own, or any session for an administrator.
+        /// </summary>
+        private SessionInfo GetManageableSession(SessionCaller caller, string sessionId)
+        {
+            var session = GetSession(sessionId);
+            return CanManage(caller, session) ? session : throw SessionNotFound(sessionId);
+        }
+
+        private bool CanControl(SessionCaller caller, SessionInfo session)
+        {
+            if (caller.IsApiKey)
+            {
+                return true;
+            }
+
+            var user = caller.UserId.IsEmpty() ? null : _userManager.GetUserById(caller.UserId);
+            if (user is null)
+            {
+                return false;
+            }
+
+            if (user.HasPermission(PermissionKind.IsAdministrator))
+            {
+                return true;
+            }
+
+            // The rules GET /Sessions applies to the sessions a user can control.
+            bool allowed;
+            if (session.UserId.IsEmpty())
+            {
+                allowed = user.HasPermission(PermissionKind.EnableSharedDeviceControl);
+            }
+            else if (session.ContainsUser(user.Id))
+            {
+                return true;
+            }
+            else
+            {
+                allowed = user.HasPermission(PermissionKind.EnableRemoteControlOfOtherUsers);
+            }
+
+            return allowed && (string.IsNullOrWhiteSpace(session.DeviceId) || _deviceManager.CanAccessDevice(user, session.DeviceId));
+        }
+
+        private bool CanManage(SessionCaller caller, SessionInfo session)
+        {
+            if (caller.IsApiKey)
+            {
+                return true;
+            }
+
+            var user = caller.UserId.IsEmpty() ? null : _userManager.GetUserById(caller.UserId);
+            return user is not null
+                && (session.UserId.Equals(user.Id) || user.HasPermission(PermissionKind.IsAdministrator));
+        }
+
+        private static ResourceNotFoundException SessionNotFound(string sessionId)
+            => new(string.Format(CultureInfo.InvariantCulture, "Session {0} not found.", sessionId));
 
         /// <summary>
         /// Sends the restart required message.
@@ -1611,15 +1661,16 @@ namespace Tesserafin.Server.Core.Session
         /// <summary>
         /// Adds the additional user.
         /// </summary>
+        /// <param name="caller">The identity making the change.</param>
         /// <param name="sessionId">The session identifier.</param>
         /// <param name="userId">The user identifier.</param>
         /// <exception cref="UnauthorizedAccessException">Cannot modify additional users without authenticating first.</exception>
         /// <exception cref="ArgumentException">The requested user is already the primary user of the session.</exception>
-        public void AddAdditionalUser(string sessionId, Guid userId)
+        public void AddAdditionalUser(SessionCaller caller, string sessionId, Guid userId)
         {
             CheckDisposed();
 
-            var session = GetSession(sessionId);
+            var session = GetManageableSession(caller, sessionId);
 
             if (session.UserId.Equals(userId))
             {
@@ -1642,15 +1693,25 @@ namespace Tesserafin.Server.Core.Session
         /// <summary>
         /// Removes the additional user.
         /// </summary>
+        /// <param name="caller">The identity making the change.</param>
         /// <param name="sessionId">The session identifier.</param>
         /// <param name="userId">The user identifier.</param>
         /// <exception cref="UnauthorizedAccessException">Cannot modify additional users without authenticating first.</exception>
         /// <exception cref="ArgumentException">The requested user is already the primary user of the session.</exception>
-        public void RemoveAdditionalUser(string sessionId, Guid userId)
+        public void RemoveAdditionalUser(SessionCaller caller, string sessionId, Guid userId)
         {
             CheckDisposed();
 
             var session = GetSession(sessionId);
+
+            // An additional user may always leave; any other removal is a change to the session.
+            var isLeaving = !caller.UserId.IsEmpty()
+                && caller.UserId.Equals(userId)
+                && session.AdditionalUsers.Any(i => i.UserId.Equals(userId));
+            if (!isLeaving && !CanManage(caller, session))
+            {
+                throw SessionNotFound(sessionId);
+            }
 
             if (session.UserId.Equals(userId))
             {
@@ -1832,7 +1893,8 @@ namespace Tesserafin.Server.Core.Session
             }
 
             var sessions = Sessions
-                .Where(i => string.Equals(i.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase))
+                .Where(i => i.UserId.Equals(device.UserId)
+                    && string.Equals(i.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             foreach (var session in sessions)
@@ -1870,13 +1932,14 @@ namespace Tesserafin.Server.Core.Session
         /// <summary>
         /// Reports the capabilities.
         /// </summary>
+        /// <param name="caller">The identity making the change.</param>
         /// <param name="sessionId">The session identifier.</param>
         /// <param name="capabilities">The capabilities.</param>
-        public void ReportCapabilities(string sessionId, ClientCapabilities capabilities)
+        public void ReportCapabilities(SessionCaller caller, string sessionId, ClientCapabilities capabilities)
         {
             CheckDisposed();
 
-            var session = GetSession(sessionId);
+            var session = GetManageableSession(caller, sessionId);
 
             ReportCapabilities(session, capabilities, true);
         }
@@ -1972,11 +2035,11 @@ namespace Tesserafin.Server.Core.Session
         }
 
         /// <inheritdoc />
-        public void ReportNowViewingItem(string sessionId, string itemId)
+        public void ReportNowViewingItem(SessionCaller caller, string sessionId, string itemId)
         {
             ArgumentException.ThrowIfNullOrEmpty(itemId);
 
-            var session = GetSession(sessionId);
+            var session = GetManageableSession(caller, sessionId);
             var item = GetItemForSession(session, new Guid(itemId));
 
             session.NowViewingItem = GetItemInfo(item, null);

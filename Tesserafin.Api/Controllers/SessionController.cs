@@ -1,25 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Tesserafin.Api.Constants;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
 using Tesserafin.Api.ModelBinders;
 using Tesserafin.Common.Api;
-using Tesserafin.Common.Extensions;
-using Tesserafin.Controller.Devices;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Session;
-using Tesserafin.Data;
 using Tesserafin.Data.Enums;
-using Tesserafin.Extensions;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Session;
@@ -34,22 +27,18 @@ public class SessionController : BaseTesserafinApiController
 {
     private readonly ISessionManager _sessionManager;
     private readonly IUserManager _userManager;
-    private readonly IDeviceManager _deviceManager;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SessionController"/> class.
     /// </summary>
     /// <param name="sessionManager">Instance of <see cref="ISessionManager"/> interface.</param>
     /// <param name="userManager">Instance of <see cref="IUserManager"/> interface.</param>
-    /// <param name="deviceManager">Instance of <see cref="IDeviceManager"/> interface.</param>
     public SessionController(
         ISessionManager sessionManager,
-        IUserManager userManager,
-        IDeviceManager deviceManager)
+        IUserManager userManager)
     {
         _sessionManager = sessionManager;
         _userManager = userManager;
-        _deviceManager = deviceManager;
     }
 
     /// <summary>
@@ -97,8 +86,6 @@ public class SessionController : BaseTesserafinApiController
         [FromQuery, Required] string itemId,
         [FromQuery, Required] string itemName)
     {
-        EnsureCanControl(sessionId);
-
         var command = new BrowseRequest
         {
             ItemId = itemId,
@@ -106,8 +93,9 @@ public class SessionController : BaseTesserafinApiController
             ItemType = itemType
         };
 
+        await RequestHelpers.GetSession(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
         await _sessionManager.SendBrowseCommand(
-            await RequestHelpers.GetSessionId(_sessionManager, _userManager, HttpContext).ConfigureAwait(false),
+            GetCaller(),
             sessionId,
             command,
             CancellationToken.None)
@@ -142,8 +130,6 @@ public class SessionController : BaseTesserafinApiController
         [FromQuery] int? subtitleStreamIndex,
         [FromQuery] int? startIndex)
     {
-        EnsureCanControl(sessionId);
-
         var playRequest = new PlayRequest
         {
             ItemIds = itemIds,
@@ -155,8 +141,9 @@ public class SessionController : BaseTesserafinApiController
             StartIndex = startIndex
         };
 
+        await RequestHelpers.GetSession(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
         await _sessionManager.SendPlayCommand(
-            await RequestHelpers.GetSessionId(_sessionManager, _userManager, HttpContext).ConfigureAwait(false),
+            GetCaller(),
             sessionId,
             playRequest,
             CancellationToken.None)
@@ -183,10 +170,9 @@ public class SessionController : BaseTesserafinApiController
         [FromQuery] long? seekPositionTicks,
         [FromQuery] string? controllingUserId)
     {
-        EnsureCanControl(sessionId);
-
+        await RequestHelpers.GetSession(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
         await _sessionManager.SendPlaystateCommand(
-            await RequestHelpers.GetSessionId(_sessionManager, _userManager, HttpContext).ConfigureAwait(false),
+            GetCaller(),
             sessionId,
             new PlaystateRequest()
             {
@@ -214,8 +200,6 @@ public class SessionController : BaseTesserafinApiController
         [FromRoute, Required] string sessionId,
         [FromRoute, Required] GeneralCommandType command)
     {
-        EnsureCanControl(sessionId);
-
         var currentSession = await RequestHelpers.GetSession(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
         var generalCommand = new GeneralCommand
         {
@@ -223,7 +207,7 @@ public class SessionController : BaseTesserafinApiController
             ControllingUserId = currentSession.UserId
         };
 
-        await _sessionManager.SendGeneralCommand(currentSession.Id, sessionId, generalCommand, CancellationToken.None).ConfigureAwait(false);
+        await _sessionManager.SendGeneralCommand(GetCaller(), sessionId, generalCommand, CancellationToken.None).ConfigureAwait(false);
 
         return NoContent();
     }
@@ -242,8 +226,6 @@ public class SessionController : BaseTesserafinApiController
         [FromRoute, Required] string sessionId,
         [FromRoute, Required] GeneralCommandType command)
     {
-        EnsureCanControl(sessionId);
-
         var currentSession = await RequestHelpers.GetSession(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
 
         var generalCommand = new GeneralCommand
@@ -252,7 +234,7 @@ public class SessionController : BaseTesserafinApiController
             ControllingUserId = currentSession.UserId
         };
 
-        await _sessionManager.SendGeneralCommand(currentSession.Id, sessionId, generalCommand, CancellationToken.None)
+        await _sessionManager.SendGeneralCommand(GetCaller(), sessionId, generalCommand, CancellationToken.None)
             .ConfigureAwait(false);
 
         return NoContent();
@@ -272,8 +254,6 @@ public class SessionController : BaseTesserafinApiController
         [FromRoute, Required] string sessionId,
         [FromBody, Required] GeneralCommand command)
     {
-        EnsureCanControl(sessionId);
-
         var currentSession = await RequestHelpers.GetSession(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
 
         ArgumentNullException.ThrowIfNull(command);
@@ -281,7 +261,7 @@ public class SessionController : BaseTesserafinApiController
         command.ControllingUserId = currentSession.UserId;
 
         await _sessionManager.SendGeneralCommand(
-            currentSession.Id,
+            GetCaller(),
             sessionId,
             command,
             CancellationToken.None)
@@ -304,15 +284,14 @@ public class SessionController : BaseTesserafinApiController
         [FromRoute, Required] string sessionId,
         [FromBody, Required] MessageCommand command)
     {
-        EnsureCanControl(sessionId);
-
         if (string.IsNullOrWhiteSpace(command.Header))
         {
             command.Header = "Message from Server";
         }
 
+        await RequestHelpers.GetSession(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
         await _sessionManager.SendMessageCommand(
-            await RequestHelpers.GetSessionId(_sessionManager, _userManager, HttpContext).ConfigureAwait(false),
+            GetCaller(),
             sessionId,
             command,
             CancellationToken.None)
@@ -335,9 +314,7 @@ public class SessionController : BaseTesserafinApiController
         [FromRoute, Required] string sessionId,
         [FromRoute, Required] Guid userId)
     {
-        EnsureCanManageUsers(sessionId);
-
-        _sessionManager.AddAdditionalUser(sessionId, userId);
+        _sessionManager.AddAdditionalUser(GetCaller(), sessionId, userId);
         return NoContent();
     }
 
@@ -355,13 +332,7 @@ public class SessionController : BaseTesserafinApiController
         [FromRoute, Required] string sessionId,
         [FromRoute, Required] Guid userId)
     {
-        // A user may always leave a session; anything else needs the session's primary user or an administrator.
-        if (!userId.Equals(User.GetUserId()))
-        {
-            EnsureCanManageUsers(sessionId);
-        }
-
-        _sessionManager.RemoveAdditionalUser(sessionId, userId);
+        _sessionManager.RemoveAdditionalUser(GetCaller(), sessionId, userId);
         return NoContent();
     }
 
@@ -385,9 +356,12 @@ public class SessionController : BaseTesserafinApiController
         [FromQuery] bool supportsMediaControl = false,
         [FromQuery] bool supportsPersistentIdentifier = true)
     {
-        id = await ResolveWritableSessionIdAsync(id).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            id = await RequestHelpers.GetSessionId(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
+        }
 
-        _sessionManager.ReportCapabilities(id, new ClientCapabilities
+        _sessionManager.ReportCapabilities(GetCaller(), id, new ClientCapabilities
         {
             PlayableMediaTypes = playableMediaTypes,
             SupportedCommands = supportedCommands,
@@ -411,9 +385,12 @@ public class SessionController : BaseTesserafinApiController
         [FromQuery] string? id,
         [FromBody, Required] ClientCapabilitiesDto capabilities)
     {
-        id = await ResolveWritableSessionIdAsync(id).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            id = await RequestHelpers.GetSessionId(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
+        }
 
-        _sessionManager.ReportCapabilities(id, capabilities.ToClientCapabilities());
+        _sessionManager.ReportCapabilities(GetCaller(), id, capabilities.ToClientCapabilities());
 
         return NoContent();
     }
@@ -432,9 +409,9 @@ public class SessionController : BaseTesserafinApiController
         [FromQuery] string? sessionId,
         [FromQuery, Required] string? itemId)
     {
-        string session = await ResolveWritableSessionIdAsync(sessionId).ConfigureAwait(false);
+        string session = sessionId ?? await RequestHelpers.GetSessionId(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
 
-        _sessionManager.ReportNowViewingItem(session, itemId);
+        _sessionManager.ReportNowViewingItem(GetCaller(), session, itemId);
         return NoContent();
     }
 
@@ -480,91 +457,5 @@ public class SessionController : BaseTesserafinApiController
         return _userManager.GetPasswordResetProviders();
     }
 
-    /// <summary>
-    /// Refuses a command to a session the caller may not control, at dispatch, with the rights in force now.
-    /// The refusal is the same not-found an unknown session id produces, so it does not confirm that the id exists.
-    /// </summary>
-    /// <param name="sessionId">The target session id.</param>
-    private void EnsureCanControl(string sessionId)
-    {
-        var target = FindSession(sessionId);
-        if (target is not null && !CanControl(target))
-        {
-            throw SessionNotFound(sessionId);
-        }
-    }
-
-    /// <summary>
-    /// Refuses a change to a session's additional users unless the caller is its primary user or an administrator.
-    /// </summary>
-    /// <param name="sessionId">The target session id.</param>
-    private void EnsureCanManageUsers(string sessionId)
-    {
-        var target = FindSession(sessionId);
-        if (target is not null && !IsAdministrator() && !target.UserId.Equals(User.GetUserId()))
-        {
-            throw SessionNotFound(sessionId);
-        }
-    }
-
-    /// <summary>
-    /// Resolves the session a client reports about: its own when no id is given; a named session only when
-    /// the caller is that session's primary user or an administrator.
-    /// </summary>
-    /// <param name="sessionId">The optional session id named by the request.</param>
-    /// <returns>The session id to write to.</returns>
-    private async Task<string> ResolveWritableSessionIdAsync(string? sessionId)
-    {
-        var own = await RequestHelpers.GetSessionId(_sessionManager, _userManager, HttpContext).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(sessionId) || string.Equals(sessionId, own, StringComparison.Ordinal))
-        {
-            return own;
-        }
-
-        var target = FindSession(sessionId);
-        if (target is not null && !IsAdministrator() && !target.UserId.Equals(User.GetUserId()))
-        {
-            throw SessionNotFound(sessionId);
-        }
-
-        return sessionId;
-    }
-
-    private bool CanControl(SessionInfo target)
-    {
-        if (IsAdministrator())
-        {
-            return true;
-        }
-
-        var callerId = User.GetUserId();
-        if (callerId.IsEmpty())
-        {
-            return false;
-        }
-
-        if (target.ContainsUser(callerId))
-        {
-            return true;
-        }
-
-        var caller = _userManager.GetUserById(callerId);
-        if (caller is null)
-        {
-            return false;
-        }
-
-        // Mirrors what GET /Sessions lists to a non-administrator: sessions without a user, and other
-        // users' sessions only with EnableRemoteControlOfOtherUsers; both subject to device access.
-        var allowed = target.UserId.IsEmpty() || caller.HasPermission(PermissionKind.EnableRemoteControlOfOtherUsers);
-        return allowed && (string.IsNullOrWhiteSpace(target.DeviceId) || _deviceManager.CanAccessDevice(caller, target.DeviceId));
-    }
-
-    private bool IsAdministrator() => User.IsInRole(UserRoles.Administrator);
-
-    private SessionInfo? FindSession(string sessionId)
-        => _sessionManager.Sessions.FirstOrDefault(session => string.Equals(session.Id, sessionId, StringComparison.Ordinal));
-
-    private static ResourceNotFoundException SessionNotFound(string sessionId)
-        => new(string.Format(CultureInfo.InvariantCulture, "Session {0} not found.", sessionId));
+    private SessionCaller GetCaller() => new(User.GetUserId(), User.GetIsApiKey());
 }

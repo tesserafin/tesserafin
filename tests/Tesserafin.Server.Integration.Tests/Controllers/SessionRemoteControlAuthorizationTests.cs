@@ -8,6 +8,8 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Session;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions.Json;
@@ -33,6 +35,8 @@ public sealed class SessionRemoteControlAuthorizationTests
     {
         _fixture = fixture;
     }
+
+    private ISessionManager Manager => _fixture.Factory.Services.GetRequiredService<ISessionManager>();
 
     /// <summary>Every route that sends a command to a session, as (method, path suffix, body).</summary>
     /// <returns>The command routes.</returns>
@@ -305,6 +309,7 @@ public sealed class SessionRemoteControlAuthorizationTests
     /// The device id and client name come from the request, so a valid token can name another user's device.
     /// That must not hand over the other user's session, or the connections attached to it.
     /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Naming_another_users_device_does_not_take_over_its_session()
     {
@@ -315,7 +320,7 @@ public sealed class SessionRemoteControlAuthorizationTests
         using var client = _fixture.ClientFor(target.Session.DeviceId, token);
         using (var first = await SendCommandAsync(client, target.SessionId, "Playing/Pause"))
         {
-            Assert.NotEqual(HttpStatusCode.NoContent, first.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
         }
 
         // Any authenticated route that records activity reaches the session lookup.
@@ -324,17 +329,166 @@ public sealed class SessionRemoteControlAuthorizationTests
             null,
             TestContext.Current.CancellationToken))
         {
-            Assert.NotEqual(HttpStatusCode.InternalServerError, activity.StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, activity.StatusCode);
         }
 
         using (var second = await SendCommandAsync(client, target.SessionId, "Playing/Pause"))
         {
-            Assert.NotEqual(HttpStatusCode.NoContent, second.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
         }
 
         Assert.Equal(ownerId, target.Session.UserId);
         Assert.Equal([MediaType.Video], target.Session.PlayableMediaTypes);
         Assert.Empty(target.Recorder.Messages);
+    }
+
+    /// <summary>
+    /// Binding the header to the token would not be enough: a user can sign in naming another user's device.
+    /// Signing out there must not end the other user's session either.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Signing_in_on_another_users_device_id_does_not_reach_its_session()
+    {
+        var target = await CreateTargetAsync();
+        var ownerId = target.Session.UserId;
+        var name = "authz-same-device-" + Guid.NewGuid().ToString("N")[..8];
+        var password = "authz-" + Guid.NewGuid().ToString("N");
+        await CreateUserAsync(name, password, remoteControlOfOthers: false);
+        var token = await AuthenticateAsync(name, password, target.Session.DeviceId);
+
+        using var client = _fixture.ClientFor(target.Session.DeviceId, token);
+        using (var response = await SendCommandAsync(client, target.SessionId, "Playing/Pause"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        using (var logout = await client.PostAsync("/Sessions/Logout", null, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        }
+
+        Assert.Equal(ownerId, target.Session.UserId);
+        Assert.Empty(target.Recorder.Messages);
+        Assert.Contains(Manager.Sessions, session => ReferenceEquals(session, target.Session));
+    }
+
+    [Theory]
+    [MemberData(nameof(CommandRoutes))]
+    public async Task Access_lost_while_the_request_is_processed_refuses_the_command(string route)
+    {
+        var target = await CreateTargetAsync();
+        var (userId, token, device) = await CreateUserAsync(remoteControlOfOthers: false);
+        target.Session.AdditionalUsers = [new SessionUserInfo { UserId = userId, UserName = "member" }];
+
+        // The caller is a member when the request starts, and is removed while its own session is resolved.
+        using var client = _fixture.ClientFor(device, token);
+        using var response = await WhenCallerIsResolvedAsync(
+            device,
+            () => target.Session.AdditionalUsers = [],
+            () => SendCommandAsync(client, target.SessionId, route));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Empty(target.Recorder.Messages);
+    }
+
+    [Theory]
+    [MemberData(nameof(CommandRoutes))]
+    public async Task A_target_that_appears_while_the_request_is_processed_is_still_authorized(string route)
+    {
+        var target = await CreateTargetAsync();
+        var ended = target.Session;
+        var owner = _fixture.Factory.Services.GetRequiredService<IUserManager>().GetUserById(ended.UserId);
+        Assert.NotNull(owner);
+        await Manager.ReportSessionEnded(ended.Id);
+        Assert.DoesNotContain(Manager.Sessions, session => session.Id == ended.Id);
+
+        var (_, token, device) = await CreateUserAsync(remoteControlOfOthers: false);
+        var recorder = new RecordingSessionController();
+        SessionInfo? replacement = null;
+        using var client = _fixture.ClientFor(device, token);
+        using var response = await WhenCallerIsResolvedAsync(
+            device,
+            () =>
+            {
+                replacement = Manager.LogSessionActivity(ended.Client, ended.ApplicationVersion, ended.DeviceId, ended.DeviceName, "127.0.0.1", owner)
+                    .GetAwaiter().GetResult();
+                replacement.AddController(recorder);
+            },
+            () => SendCommandAsync(client, ended.Id, route));
+
+        Assert.Equal(ended.Id, replacement?.Id);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Empty(recorder.Messages);
+    }
+
+    [Fact]
+    public async Task Access_lost_between_two_sends_stops_the_command()
+    {
+        var target = await CreateTargetAsync();
+        var (userId, token, device) = await CreateUserAsync(remoteControlOfOthers: false);
+        target.Session.AdditionalUsers = [new SessionUserInfo { UserId = userId, UserName = "member" }];
+        target.Recorder.OnMessage = () => target.Session.AdditionalUsers = [];
+        var second = new RecordingSessionController();
+        target.Session.AddController(second);
+
+        using var client = _fixture.ClientFor(device, token);
+        using var response = await SendCommandAsync(client, target.SessionId, "Playing/Pause");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Single(target.Recorder.Messages);
+        Assert.Empty(second.Messages);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task A_session_without_a_user_follows_the_shared_device_permission(bool sharedDeviceControl, bool remoteControlOfOthers)
+    {
+        var sharedDevice = "authz-shared-" + Guid.NewGuid().ToString("N")[..8];
+        var shared = await Manager.LogSessionActivity("authz", "1.0", sharedDevice, "Shared device", "127.0.0.1", null);
+        var recorder = new RecordingSessionController();
+        shared.AddController(recorder);
+        var (userId, token, device) = await CreateUserAsync(remoteControlOfOthers);
+        await SetPolicyAsync(userId, administrator: false, remoteControlOfOthers, sharedDeviceControl);
+
+        using var client = _fixture.ClientFor(device, token);
+        using var response = await SendCommandAsync(client, shared.Id, "Playing/Pause");
+
+        Assert.Equal(sharedDeviceControl ? HttpStatusCode.NoContent : HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(sharedDeviceControl ? 1 : 0, recorder.Messages.Count);
+    }
+
+    /// <summary>Runs a change once, when the request first records activity on the caller's own session.</summary>
+    private async Task<HttpResponseMessage> WhenCallerIsResolvedAsync(string callerDevice, Action change, Func<Task<HttpResponseMessage>> send)
+    {
+        var changed = 0;
+        void OnActivity(object? sender, SessionEventArgs e)
+        {
+            if (e.SessionInfo.DeviceId == callerDevice && Interlocked.Exchange(ref changed, 1) == 0)
+            {
+                change();
+            }
+        }
+
+        // Signing in already created this session; without it, the request records activity again.
+        foreach (var session in Manager.Sessions.Where(session => session.DeviceId == callerDevice).ToList())
+        {
+            await Manager.ReportSessionEnded(session.Id);
+        }
+
+        Manager.SessionActivity += OnActivity;
+        try
+        {
+            var response = await send();
+            Assert.Equal(1, changed);
+            return response;
+        }
+        finally
+        {
+            Manager.SessionActivity -= OnActivity;
+        }
     }
 
     private static Task<HttpResponseMessage> SendCommandAsync(HttpClient client, string sessionId, string route)
@@ -401,13 +555,17 @@ public sealed class SessionRemoteControlAuthorizationTests
     private Task SetRemoteControlOfOthersAsync(Guid userId, bool value)
         => SetPolicyAsync(userId, administrator: false, remoteControlOfOthers: value);
 
-    private async Task SetPolicyAsync(Guid userId, bool administrator, bool remoteControlOfOthers)
+    private async Task SetPolicyAsync(Guid userId, bool administrator, bool remoteControlOfOthers, bool? sharedDeviceControl = null)
     {
         using var admin = _fixture.ClientFor(WebSocketUpgradeFixture.PrimaryDeviceId, _fixture.DurableToken);
         var user = JsonNode.Parse(await admin.GetStringAsync($"/Users/{userId:N}", TestContext.Current.CancellationToken))!;
         var policy = user["Policy"]!.AsObject();
         policy["IsAdministrator"] = administrator;
         policy["EnableRemoteControlOfOtherUsers"] = remoteControlOfOthers;
+        if (sharedDeviceControl is { } shared)
+        {
+            policy["EnableSharedDeviceControl"] = shared;
+        }
 
         using var content = new StringContent(policy.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
         using var response = await admin.PostAsync($"/Users/{userId:N}/Policy", content, TestContext.Current.CancellationToken);
@@ -440,11 +598,19 @@ public sealed class SessionRemoteControlAuthorizationTests
 
         public bool SupportsMediaControl => true;
 
+        public Action? OnMessage { get; set; }
+
         public IReadOnlyCollection<SessionMessageType> Messages => _messages.ToArray();
 
         public Task SendMessage<T>(SessionMessageType name, Guid messageId, T data, CancellationToken cancellationToken)
         {
-            _messages.Enqueue(name);
+            // The server also broadcasts notifications such as LibraryChanged; only remote commands count here.
+            if (name is SessionMessageType.Play or SessionMessageType.Playstate or SessionMessageType.GeneralCommand)
+            {
+                _messages.Enqueue(name);
+                OnMessage?.Invoke();
+            }
+
             return Task.CompletedTask;
         }
     }

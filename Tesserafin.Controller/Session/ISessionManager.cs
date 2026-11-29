@@ -118,52 +118,52 @@ namespace Tesserafin.Controller.Session
         /// <summary>
         /// Sends the general command.
         /// </summary>
-        /// <param name="controllingSessionId">The controlling session identifier.</param>
+        /// <param name="caller">The identity sending the command. Its right to control the session is checked when the command is sent.</param>
         /// <param name="sessionId">The session identifier.</param>
         /// <param name="command">The command.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
-        Task SendGeneralCommand(string controllingSessionId, string sessionId, GeneralCommand command, CancellationToken cancellationToken);
+        Task SendGeneralCommand(SessionCaller caller, string sessionId, GeneralCommand command, CancellationToken cancellationToken);
 
         /// <summary>
         /// Sends the message command.
         /// </summary>
-        /// <param name="controllingSessionId">The controlling session identifier.</param>
+        /// <param name="caller">The identity sending the command. Its right to control the session is checked when the command is sent.</param>
         /// <param name="sessionId">The session id.</param>
         /// <param name="command">The command.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
-        Task SendMessageCommand(string controllingSessionId, string sessionId, MessageCommand command, CancellationToken cancellationToken);
+        Task SendMessageCommand(SessionCaller caller, string sessionId, MessageCommand command, CancellationToken cancellationToken);
 
         /// <summary>
         /// Sends the play command.
         /// </summary>
-        /// <param name="controllingSessionId">The controlling session identifier.</param>
+        /// <param name="caller">The identity sending the command. Its right to control the session is checked when the command is sent.</param>
         /// <param name="sessionId">The session id.</param>
         /// <param name="command">The command.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
-        Task SendPlayCommand(string controllingSessionId, string sessionId, PlayRequest command, CancellationToken cancellationToken);
+        Task SendPlayCommand(SessionCaller caller, string sessionId, PlayRequest command, CancellationToken cancellationToken);
 
         /// <summary>
         /// Sends the browse command.
         /// </summary>
-        /// <param name="controllingSessionId">The controlling session identifier.</param>
+        /// <param name="caller">The identity sending the command. Its right to control the session is checked when the command is sent.</param>
         /// <param name="sessionId">The session id.</param>
         /// <param name="command">The command.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
-        Task SendBrowseCommand(string controllingSessionId, string sessionId, BrowseRequest command, CancellationToken cancellationToken);
+        Task SendBrowseCommand(SessionCaller caller, string sessionId, BrowseRequest command, CancellationToken cancellationToken);
 
         /// <summary>
         /// Sends the playstate command.
         /// </summary>
-        /// <param name="controllingSessionId">The controlling session identifier.</param>
+        /// <param name="caller">The identity sending the command. Its right to control the session is checked when the command is sent.</param>
         /// <param name="sessionId">The session id.</param>
         /// <param name="command">The command.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
-        Task SendPlaystateCommand(string controllingSessionId, string sessionId, PlaystateRequest command, CancellationToken cancellationToken);
+        Task SendPlaystateCommand(SessionCaller caller, string sessionId, PlaystateRequest command, CancellationToken cancellationToken);
 
         /// <summary>
         /// Sends the message to admin sessions.
@@ -218,23 +218,26 @@ namespace Tesserafin.Controller.Session
         /// <summary>
         /// Adds the additional user.
         /// </summary>
+        /// <param name="caller">The identity making the change. Its right to change the session is checked with it.</param>
         /// <param name="sessionId">The session identifier.</param>
         /// <param name="userId">The user identifier.</param>
-        void AddAdditionalUser(string sessionId, Guid userId);
+        void AddAdditionalUser(SessionCaller caller, string sessionId, Guid userId);
 
         /// <summary>
         /// Removes the additional user.
         /// </summary>
+        /// <param name="caller">The identity making the change. Its right to change the session is checked with it.</param>
         /// <param name="sessionId">The session identifier.</param>
         /// <param name="userId">The user identifier.</param>
-        void RemoveAdditionalUser(string sessionId, Guid userId);
+        void RemoveAdditionalUser(SessionCaller caller, string sessionId, Guid userId);
 
         /// <summary>
         /// Reports the now viewing item.
         /// </summary>
+        /// <param name="caller">The identity making the change. Its right to change the session is checked with it.</param>
         /// <param name="sessionId">The session identifier.</param>
         /// <param name="itemId">The item identifier.</param>
-        void ReportNowViewingItem(string sessionId, string itemId);
+        void ReportNowViewingItem(SessionCaller caller, string sessionId, string itemId);
 
         /// <summary>
         /// Authenticates the new session.
@@ -248,9 +251,10 @@ namespace Tesserafin.Controller.Session
         /// <summary>
         /// Reports the capabilities.
         /// </summary>
+        /// <param name="caller">The identity making the change. Its right to change the session is checked with it.</param>
         /// <param name="sessionId">The session identifier.</param>
         /// <param name="capabilities">The capabilities.</param>
-        void ReportCapabilities(string sessionId, ClientCapabilities capabilities);
+        void ReportCapabilities(SessionCaller caller, string sessionId, ClientCapabilities capabilities);
 
         /// <summary>
         /// Reports the transcoding information.
