@@ -301,6 +301,42 @@ public sealed class SessionRemoteControlAuthorizationTests
         Assert.Empty(target.Session.AdditionalUsers);
     }
 
+    /// <summary>
+    /// The device id and client name come from the request, so a valid token can name another user's device.
+    /// That must not hand over the other user's session, or the connections attached to it.
+    /// </summary>
+    [Fact]
+    public async Task Naming_another_users_device_does_not_take_over_its_session()
+    {
+        var target = await CreateTargetAsync();
+        var ownerId = target.Session.UserId;
+        var (_, token, _) = await CreateUserAsync(remoteControlOfOthers: false);
+
+        using var client = _fixture.ClientFor(target.Session.DeviceId, token);
+        using (var first = await SendCommandAsync(client, target.SessionId, "Playing/Pause"))
+        {
+            Assert.NotEqual(HttpStatusCode.NoContent, first.StatusCode);
+        }
+
+        // Any authenticated route that records activity reaches the session lookup.
+        using (var activity = await client.PostAsync(
+            "/Sessions/Capabilities?playableMediaTypes=Audio&supportsMediaControl=true",
+            null,
+            TestContext.Current.CancellationToken))
+        {
+            Assert.NotEqual(HttpStatusCode.InternalServerError, activity.StatusCode);
+        }
+
+        using (var second = await SendCommandAsync(client, target.SessionId, "Playing/Pause"))
+        {
+            Assert.NotEqual(HttpStatusCode.NoContent, second.StatusCode);
+        }
+
+        Assert.Equal(ownerId, target.Session.UserId);
+        Assert.Equal([MediaType.Video], target.Session.PlayableMediaTypes);
+        Assert.Empty(target.Recorder.Messages);
+    }
+
     private static Task<HttpResponseMessage> SendCommandAsync(HttpClient client, string sessionId, string route)
     {
         var path = $"/Sessions/{sessionId}/{route}";
