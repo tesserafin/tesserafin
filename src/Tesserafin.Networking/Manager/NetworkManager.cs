@@ -74,7 +74,7 @@ public sealed class NetworkManager : INetworkManager, IDisposable
         _interfaceSource = interfaceSource;
         _startupPublishedServerUrl = startupConfig[AddressOverrideKey];
 
-        _topology = Rebuild(_configurationManager.GetNetworkConfiguration(), LogLevel.Information);
+        _topology = Rebuild(LogLevel.Information);
 
         _ = bool.TryParse(startupConfig[DetectNetworkChangeKey], out var detectNetworkChange);
         if (detectNetworkChange)
@@ -176,15 +176,16 @@ public sealed class NetworkManager : INetworkManager, IDisposable
     }
 
     /// <summary>
-    /// Builds a topology from <paramref name="config"/> and freshly read interfaces, then publishes it.
+    /// Builds and publishes a topology from the current configuration and interfaces.
     /// </summary>
     /// <remarks>
-    /// Rebuilds are serialized so that a slower, older rebuild cannot overwrite a newer one.
+    /// Read the configuration under the rebuild lock because update notifications can arrive out of order.
     /// </remarks>
-    private NetworkTopology Rebuild(NetworkConfiguration config, LogLevel logLevel)
+    private NetworkTopology Rebuild(LogLevel logLevel)
     {
         lock (_rebuildLock)
         {
+            var config = _configurationManager.GetNetworkConfiguration();
             HappyEyeballs.HttpClientExtension.UseIPv6 = config.EnableIPv6;
             var interfaces = _interfaceSource.GetInterfaces(config.EnableIPv4, config.EnableIPv6);
             var topology = NetworkTopology.Create(config, _startupPublishedServerUrl, interfaces, _logger);
@@ -198,7 +199,7 @@ public sealed class NetworkManager : INetworkManager, IDisposable
     {
         if (evt.Key.Equals(NetworkConfigurationStore.StoreKey, StringComparison.Ordinal))
         {
-            Rebuild((NetworkConfiguration)evt.NewConfiguration, LogLevel.Information);
+            Rebuild(LogLevel.Information);
         }
     }
 
@@ -236,7 +237,7 @@ public sealed class NetworkManager : INetworkManager, IDisposable
 
         try
         {
-            Rebuild(_configurationManager.GetNetworkConfiguration(), LogLevel.Debug);
+            Rebuild(LogLevel.Debug);
         }
         catch (Exception ex)
         {

@@ -39,6 +39,7 @@ namespace Tesserafin.Networking.Tests
                 RemoteIPFilter = [],
                 IsRemoteIPFilterBlacklist = false
             };
+            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(cleared);
             configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, cleared));
 
             Assert.Equal(RemoteAccessPolicyResult.Allow, nm.ShouldAllowServerAccess(remote));
@@ -56,6 +57,7 @@ namespace Tesserafin.Networking.Tests
             Assert.False(nm.IsInLocalNetwork(IPAddress.Parse("10.0.0.5")));
 
             var updated = new NetworkConfiguration { EnableIPv4 = true, LocalNetworkSubnets = ["10.0.0.0/24"] };
+            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(updated);
             configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, updated));
 
             Assert.NotSame(before, nm.Topology);
@@ -64,6 +66,22 @@ namespace Tesserafin.Networking.Tests
 
             // The superseded topology keeps answering from its own configuration.
             Assert.True(before.IsInLocalNetwork(IPAddress.Parse("192.168.1.5")));
+        }
+
+        [Fact]
+        public void ConfigurationUpdate_DelayedNotification_UsesCurrentConfiguration()
+        {
+            var original = new NetworkConfiguration { EnableIPv4 = true, PublishedServerUriBySubnet = ["all=old.example.org"] };
+            var current = new NetworkConfiguration { EnableIPv4 = true, PublishedServerUriBySubnet = ["all=current.example.org"] };
+            var configManager = new Mock<IConfigurationManager>();
+            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(original);
+            using var nm = new NetworkManager(configManager.Object, new Mock<IConfiguration>().Object, new MockNetworkInterfaceSource(Interfaces), NullLogger<NetworkManager>.Instance);
+
+            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(current);
+            configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, current));
+            configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, original));
+
+            Assert.Equal("current.example.org", nm.GetBindAddress(IPAddress.Loopback, out _));
         }
 
         [Fact]
