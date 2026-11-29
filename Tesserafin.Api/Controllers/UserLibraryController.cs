@@ -37,9 +37,11 @@ public class UserLibraryController : BaseTesserafinApiController
     private readonly IItemWriteCommands _writes;
     private readonly IItemDeletionCommands _deletions;
     private readonly IPlaybackIntroService _intros;
+    private readonly IProviderManager _providers;
     private readonly IUserManager _userManager;
     private readonly IUserDataManager _userDataRepository;
     private readonly ILibraryManager _libraryManager;
+    private readonly IItemExtrasService _extras;
     private readonly IDtoService _dtoService;
     private readonly IUserViewManager _userViewManager;
     private readonly IFileSystem _fileSystem;
@@ -50,9 +52,11 @@ public class UserLibraryController : BaseTesserafinApiController
     /// <param name="writes">Explicit item write/resolution ownership.</param>
     /// <param name="deletions">Item deletion operations.</param>
     /// <param name="intros">Resolves visible playback intros.</param>
+    /// <param name="providers">The provider manager for metadata refreshes.</param>
     /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
     /// <param name="userDataRepository">Instance of the <see cref="IUserDataManager"/> interface.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
+    /// <param name="extras">Reads items owned by the requested media.</param>
     /// <param name="dtoService">Instance of the <see cref="IDtoService"/> interface.</param>
     /// <param name="userViewManager">Instance of the <see cref="IUserViewManager"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
@@ -60,9 +64,11 @@ public class UserLibraryController : BaseTesserafinApiController
         IItemWriteCommands writes,
         IItemDeletionCommands deletions,
         IPlaybackIntroService intros,
+        IProviderManager providers,
         IUserManager userManager,
         IUserDataManager userDataRepository,
         ILibraryManager libraryManager,
+        IItemExtrasService extras,
         IDtoService dtoService,
         IUserViewManager userViewManager,
         IFileSystem fileSystem)
@@ -70,9 +76,11 @@ public class UserLibraryController : BaseTesserafinApiController
         _writes = writes;
         _deletions = deletions;
         _intros = intros;
+        _providers = providers;
         _userManager = userManager;
         _userDataRepository = userDataRepository;
         _libraryManager = libraryManager;
+        _extras = extras;
         _dtoService = dtoService;
         _userViewManager = userViewManager;
         _fileSystem = fileSystem;
@@ -442,7 +450,7 @@ public class UserLibraryController : BaseTesserafinApiController
 
         var dtoOptions = new DtoOptions();
 
-        return Ok(item.GetExtras([ExtraType.Trailer], user)
+        return Ok(_extras.GetExtras(item, user, [ExtraType.Trailer])
             .Select(i => _dtoService.GetBaseItemDto(i, dtoOptions, user, item)));
     }
 
@@ -492,8 +500,7 @@ public class UserLibraryController : BaseTesserafinApiController
 
         var dtoOptions = new DtoOptions();
 
-        return Ok(item
-            .GetExtras(user)
+        return Ok(_extras.GetExtras(item, user)
             .Where(i => i.ExtraType.HasValue && BaseItem.DisplayExtraTypes.Contains(i.ExtraType.Value))
             .Select(i => _dtoService.GetBaseItemDto(i, dtoOptions, user, item)));
     }
@@ -669,7 +676,7 @@ public class UserLibraryController : BaseTesserafinApiController
                     ForceSave = true
                 };
 
-                await item.RefreshMetadata(_deletions, _writes, options, CancellationToken.None).ConfigureAwait(false);
+                await item.RefreshMetadata(_deletions, _writes, _providers, options, CancellationToken.None).ConfigureAwait(false);
             }
         }
     }

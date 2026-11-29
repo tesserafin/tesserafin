@@ -18,6 +18,7 @@ using Tesserafin.Api.ModelBinders;
 using Tesserafin.Api.Models.LibraryDtos;
 using Tesserafin.Common.Api;
 using Tesserafin.Common.Extensions;
+using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Collections;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Dto;
@@ -48,10 +49,14 @@ namespace Tesserafin.Api.Controllers;
 [Route("")]
 public class LibraryController : BaseTesserafinApiController
 {
+    private readonly IChannelManager _channelManager;
+    private readonly IItemListingServices _listing;
+    private readonly IStandaloneVisibilityService _visibility;
     private readonly IItemDeletionCommands _deletions;
     private readonly IProviderManager _providerManager;
     private readonly ISimilarItemsManager _similarItemsManager;
     private readonly ILibraryManager _libraryManager;
+    private readonly IItemExtrasService _extras;
     private readonly ILibraryScanCoordinator _scans;
     private readonly IUserManager _userManager;
     private readonly ICollectionManager _collectionManager;
@@ -71,6 +76,7 @@ public class LibraryController : BaseTesserafinApiController
     /// <param name="similarItemsManager">Instance of the <see cref="ISimilarItemsManager"/> interface.</param>
     /// <param name="scans">Library scan scheduling and state.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
+    /// <param name="extras">Reads items owned by the requested media.</param>
     /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
     /// <param name="collectionManager">Instance of the <see cref="ICollectionManager"/> interface.</param>
     /// <param name="dtoService">Instance of the <see cref="IDtoService"/> interface.</param>
@@ -80,11 +86,15 @@ public class LibraryController : BaseTesserafinApiController
     /// <param name="logger">Instance of the <see cref="ILogger{LibraryController}"/> interface.</param>
     /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
     /// <param name="itemSortService">Instance of the <see cref="IItemSortService"/> interface.</param>
+    /// <param name="visibility">Decides item visibility through the services, never the entity statics.</param>
+    /// <param name="listing">Supplies a folder's own listing logic (user views, channels, collections, next up).</param>
+    /// <param name="channelManager">Decides whether a channel item may be deleted.</param>
     public LibraryController(
         IItemDeletionCommands deletions,
         IProviderManager providerManager,
         ISimilarItemsManager similarItemsManager,
         ILibraryManager libraryManager,
+        IItemExtrasService extras,
         ILibraryScanCoordinator scans,
         IUserManager userManager,
         ICollectionManager collectionManager,
@@ -94,12 +104,19 @@ public class LibraryController : BaseTesserafinApiController
         ILibraryMonitor libraryMonitor,
         ILogger<LibraryController> logger,
         IServerConfigurationManager serverConfigurationManager,
-        IItemSortService itemSortService)
+        IItemSortService itemSortService,
+        IStandaloneVisibilityService visibility,
+        IItemListingServices listing,
+        IChannelManager channelManager)
     {
+        _channelManager = channelManager;
+        _listing = listing;
+        _visibility = visibility;
         _deletions = deletions;
         _providerManager = providerManager;
         _similarItemsManager = similarItemsManager;
         _libraryManager = libraryManager;
+        _extras = extras;
         _scans = scans;
         _userManager = userManager;
         _collectionManager = collectionManager;
@@ -192,7 +209,7 @@ public class LibraryController : BaseTesserafinApiController
         while (true)
         {
             themeItems = _itemSortService.Sort(
-                item.GetExtras(user).Where(e => e.ExtraType == Tesserafin.Model.Entities.ExtraType.ThemeSong),
+                _extras.GetExtras(item, user, [Tesserafin.Model.Entities.ExtraType.ThemeSong]),
                 user,
                 orderBy).ToArray();
 
@@ -268,7 +285,7 @@ public class LibraryController : BaseTesserafinApiController
         while (true)
         {
             themeItems = _itemSortService.Sort(
-                item.GetExtras(user).Where(e => e.ExtraType == Tesserafin.Model.Entities.ExtraType.ThemeVideo),
+                _extras.GetExtras(item, user, [Tesserafin.Model.Entities.ExtraType.ThemeVideo]),
                 user,
                 orderBy).ToArray();
 
@@ -402,7 +419,7 @@ public class LibraryController : BaseTesserafinApiController
             return NotFound();
         }
 
-        if (user is not null && !item.CanDelete(user))
+        if (user is not null && !item.CanDelete(user, _channelManager))
         {
             return Unauthorized("Unauthorized access");
         }
@@ -448,7 +465,7 @@ public class LibraryController : BaseTesserafinApiController
                 return NotFound();
             }
 
-            if (user is not null && !item.CanDelete(user))
+            if (user is not null && !item.CanDelete(user, _channelManager))
             {
                 return Unauthorized("Unauthorized access");
             }
@@ -1009,7 +1026,7 @@ public class LibraryController : BaseTesserafinApiController
     private BaseItem? TranslateParentItem(BaseItem item, User user)
     {
         return item.GetParent() is AggregateFolder
-            ? _libraryManager.GetUserRootFolder().GetChildren(user, true, null, _itemSortService)
+            ? _libraryManager.GetUserRootFolder().GetChildren(user, true, new InternalItemsQuery(user) { Visibility = _visibility, Listing = _listing }, _itemSortService)
                 .FirstOrDefault(i => i.PhysicalLocations.Contains(item.Path))
             : item;
     }

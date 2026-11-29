@@ -9,13 +9,11 @@ using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Tesserafin.Api.Constants;
 using Tesserafin.Api.Controllers;
-using Tesserafin.Api.Playback;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Session;
-using Tesserafin.Playback.Contract.Diagnostics;
 using Xunit;
 
 namespace Tesserafin.Server.Tests.LogForging
@@ -163,7 +161,7 @@ namespace Tesserafin.Server.Tests.LogForging
 
             public Fixture(RealFormatterLogProbe probe, string? attemptId)
             {
-                var options = new MediaOptions { Profile = new DeviceProfile(), UserId = _ownerId };
+                var options = new MediaOptions { UserId = _ownerId };
                 _session = new PlaybackSession(
                     PlaybackSessionId.NewId(),
                     PlaybackMediaKind.Video,
@@ -184,9 +182,6 @@ namespace Tesserafin.Server.Tests.LogForging
                     Mock.Of<IUserManager>(),
                     Mock.Of<IMediaSourceManager>(),
                     Mock.Of<IV2PlanStore>(),
-                    Mock.Of<IPlaybackLiveStreamResolver>(),
-                    Mock.Of<IPlaybackLiveWiringDiagnosticsStore>(),
-                    Mock.Of<IMediaEncoder>(),
                     probe.LoggerFor<PlaybackSessionsController>());
             }
 

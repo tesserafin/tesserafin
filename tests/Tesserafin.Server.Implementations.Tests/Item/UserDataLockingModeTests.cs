@@ -33,8 +33,6 @@ public abstract class UserDataLockingModeTests : IDisposable
     private const string PlaceholderKey = "00000000-0000-0000-0000-000000000001";
 
     private readonly MigratedSqliteDatabase _database;
-    private readonly ILibraryManager _previousLibraryManager;
-    private readonly IRecordingsManager _previousRecordingsManager;
     private readonly ItemPersistenceService _service;
     private readonly Guid _userId;
     private readonly Guid _otherUserId;
@@ -52,16 +50,9 @@ public abstract class UserDataLockingModeTests : IDisposable
             _otherUserId = otherUser.Id;
         }
 
-        _previousLibraryManager = BaseItem.LibraryManager;
-        _previousRecordingsManager = Video.RecordingsManager;
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(value => value.GetCollectionFolders(It.IsAny<BaseItem>())).Returns(() => []);
-        BaseItem.LibraryManager = libraryManager.Object;
-        Video.RecordingsManager = Mock.Of<IRecordingsManager>();
-
         var appHost = new Mock<IServerApplicationHost>();
         appHost.Setup(value => value.ReverseVirtualPath(It.IsAny<string>())).Returns((string path) => path);
-        _service = new ItemPersistenceService(_database.Factory(), appHost.Object, NullLogger<ItemPersistenceService>.Instance);
+        _service = new ItemPersistenceService(_database.Factory(), appHost.Object, NullLogger<ItemPersistenceService>.Instance, Mock.Of<Tesserafin.Controller.Library.IItemReadServices>());
     }
 
     public void Dispose()
@@ -136,8 +127,6 @@ public abstract class UserDataLockingModeTests : IDisposable
     {
         if (disposing)
         {
-            BaseItem.LibraryManager = _previousLibraryManager;
-            Video.RecordingsManager = _previousRecordingsManager;
             _database.Dispose();
         }
     }

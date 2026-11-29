@@ -32,9 +32,9 @@ namespace Tesserafin.Server.Implementations.Tests.Library.LibraryManager;
 /// skipped), then the library restriction - blocked libraries when the user has any, otherwise all
 /// libraries or the enabled ones - applied to the libraries the item belongs to, unless the top parent
 /// has no path or the item belongs to no library. Every expectation is hand-derived and was green on
-/// the unmodified entities, read through the static <see cref="BaseItem.LibraryManager"/>; each
+/// the unmodified entities, read through the static <c>BaseItem.LibraryManager</c>; each
 /// decision is taken both through <see cref="IItemAccessService.GetVisibleItemById{T}"/> and through
-/// the static-backed <see cref="BaseItem.IsVisibleStandalone(User)"/>, and the two must agree.
+/// the static-backed <see cref="_access.IsVisibleStandalone(BaseItem, User)"/>, and the two must agree.
 /// </summary>
 /// <remarks>
 /// The item graph is real entities over a real <c>ItemLookupService</c>; only the repository
@@ -47,6 +47,8 @@ public sealed class StandaloneVisibilityTests
     private readonly List<Folder> _libraries = [];
     private readonly Dictionary<string, LibraryOptions> _options = [];
     private readonly ActiveRecordings _activeRecordings = new();
+    private readonly Mock<IItemRepository> _repository;
+    private readonly IItemReadServices _readServices;
     private readonly IItemAccessService _access;
     private readonly IServerConfigurationManager _configuration;
     private readonly Tesserafin.Server.Core.Library.LibraryManager _manager;
@@ -78,8 +80,13 @@ public sealed class StandaloneVisibilityTests
         Mock.Get(rootProvider).Setup(p => p.GetUserRootFolder()).Returns(() => _root);
         fixture.Register(() => rootProvider);
 
+        var store = new Mock<ILibraryOptionsStore>();
+        store.Setup(s => s.Get(It.IsAny<string>()))
+            .Returns((string library) => _options.GetValueOrDefault(System.IO.Path.Combine(library, "options.xml")) ?? new LibraryOptions());
         var resolver = new Tesserafin.Server.Core.Library.CollectionFolderResolver(lookup, rootProvider);
         fixture.Register<ICollectionFolderResolver>(() => resolver);
+        fixture.Register(() => store.Object);
+        var libraryOptions = new Tesserafin.Server.Core.Library.LibraryItemOptions(resolver, lookup, rootProvider, configuration.Object, Mock.Of<Tesserafin.Model.IO.IFileSystem>(), store.Object);
 
         Tesserafin.Server.Implementations.Tests.Library.LibraryWriteFixture.Register(fixture);
 
@@ -93,28 +100,19 @@ public sealed class StandaloneVisibilityTests
         var localization = new Mock<ILocalizationManager>();
         localization.Setup(l => l.GetRatingScore(It.IsAny<string>(), It.IsAny<string?>()))
             .Returns((string rating, string? country) => _scores?.GetRatingScore(rating, country)!);
-        _access = new Tesserafin.Server.Core.Library.ItemAccessService(lookup, new Tesserafin.Server.Core.Library.TagVisibilityService(lookup, resolver, rootProvider, repository.Object, localization.Object, configuration.Object, _activeRecordings));
+        _access = new Tesserafin.Server.Core.Library.ItemAccessService(lookup, new Tesserafin.Server.Core.Library.TagVisibilityService(lookup, resolver, rootProvider, repository.Object, localization.Object, configuration.Object, _activeRecordings, libraryOptions, Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.TagVisibilityService>.Instance));
 
-        var xml = new Mock<IXmlSerializer>();
-        xml.Setup(x => x.DeserializeFromFile(typeof(LibraryOptions), It.IsAny<string>()))
-            .Returns((Type _, string file) => _options.GetValueOrDefault(file)!);
-        CollectionFolder.XmlSerializer = xml.Object;
-
-        BaseItem.LibraryManager = manager;
-        BaseItem.ChannelManager = Mock.Of<IChannelManager>();
-        Mock.Get(BaseItem.ChannelManager).Setup(c => c.GetChannel(It.IsAny<string>())).Returns((string id) => (manager.GetItemById(id) as Channel)!);
-        BaseItem.ItemRepository = repository.Object;
-        BaseItem.ConfigurationManager = configuration.Object;
-        BaseItem.MediaSourceManager = Mock.Of<IMediaSourceManager>(m => m.GetPathProtocol(It.IsAny<string>()) == MediaProtocol.File);
-        // The static answers from the same recordings as the service (Record).
-        Video.RecordingsManager = Mock.Of<IRecordingsManager>();
-        Mock.Get(Video.RecordingsManager).Setup(r => r.GetActiveRecordingInfo(It.IsAny<string>()))
-            .Returns((string path) => _activeRecordings.GetActiveRecordingInfo(path));
-
-        var fileSystem = new Mock<Tesserafin.Model.IO.IFileSystem>();
-        fileSystem.Setup(f => f.ContainsSubPath(It.IsAny<string>(), It.IsAny<string>()))
-            .Returns((string parent, string path) => path.StartsWith(parent + "/", StringComparison.Ordinal));
-        BaseItem.FileSystem = fileSystem.Object;
+        _repository = repository;
+        _readServices = new Tesserafin.Server.Implementations.Item.ItemReadServices(
+            new(() => repository.Object),
+            _activeRecordings,
+            new(() => new LinkedChildResolver(repository.Object, lookup, Mock.Of<IItemPathLookupService>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<LinkedChildResolver>.Instance)),
+            configuration.Object,
+            new(() => lookup),
+            new(() => Mock.Of<ILinkedChildrenService>()),
+            new(() => resolver),
+            new(() => libraryOptions),
+            new());
     }
 
     [Fact]
@@ -411,9 +409,7 @@ public sealed class StandaloneVisibilityTests
         var expected = new[] { true, false, false, true, false, false, true, false, false, false, true };
 
         // Control: the static-backed path reads the throwing static.
-        Assert.Equal(expected, users.Select(u => saga.IsVisibleStandalone(u)));
-        ThrowingStatic();
-        Assert.Throws<MockException>(() => saga.IsVisibleStandalone(users[0]));
+        Assert.Equal(expected, users.Select(u => _access.IsVisibleStandalone(saga, u)));
 
         Assert.Equal(expected, users.Select(u => _access.GetVisibleItemById<BaseItem>(saga.Id, u) is not null));
     }
@@ -429,10 +425,9 @@ public sealed class StandaloneVisibilityTests
         var teen = User(enabled: [movies.Id]);
         teen.MaxParentalRatingScore = 17;
 
-        Assert.True(saga.IsVisibleStandalone(teen));
+        Assert.True(_access.IsVisibleStandalone(saga, teen));
         movies.PreferredMetadataCountryCode = "FR";
-        Assert.False(saga.IsVisibleStandalone(teen));
-        ThrowingStatic();
+        Assert.False(_access.IsVisibleStandalone(saga, teen));
 
         Assert.Null(_access.GetVisibleItemById<BaseItem>(saga.Id, teen));
         movies.PreferredMetadataCountryCode = null;
@@ -443,7 +438,7 @@ public sealed class StandaloneVisibilityTests
         // library options (none here), then the server's code (DEBT-SERVER-7).
         _items[saga.ParentId].PreferredMetadataCountryCode = null;
         Assert.NotNull(_access.GetVisibleItemById<BaseItem>(saga.Id, teen));
-        BaseItem.ConfigurationManager.Configuration.MetadataCountryCode = "FR";
+        _configuration.Configuration.MetadataCountryCode = "FR";
         Assert.Null(_access.GetVisibleItemById<BaseItem>(saga.Id, teen));
     }
 
@@ -453,7 +448,7 @@ public sealed class StandaloneVisibilityTests
         var movies = AddLibrary("Movies", "/media/movies");
         var vault = AddLibrary("Vault", "/media/vault", "/media/movies");
         var saga = MovieIn(movies);
-        Assert.Equal([movies, vault], BaseItem.LibraryManager.GetCollectionFolders(saga));
+        Assert.Equal([movies, vault], _manager.GetCollectionFolders(saga));
         Scores(l =>
             l.GetRatingScore("R", "FR") == new ParentalRatingScore(18, null)
             && l.GetRatingScore("R", "DE") == new ParentalRatingScore(18, null)
@@ -472,9 +467,9 @@ public sealed class StandaloneVisibilityTests
         moviesOptions.MetadataCountryCode = "FR";
         AssertVisible(saga, teen, false);
         moviesOptions.MetadataCountryCode = null;
-        BaseItem.ConfigurationManager.Configuration.MetadataCountryCode = "FR";
+        _configuration.Configuration.MetadataCountryCode = "FR";
         AssertVisible(saga, teen, false);
-        BaseItem.ConfigurationManager.Configuration.MetadataCountryCode = "US";
+        _configuration.Configuration.MetadataCountryCode = "US";
 
         // A library requested directly reads its own options, even outside the user root.
         movies.OfficialRating = "R";
@@ -483,7 +478,7 @@ public sealed class StandaloneVisibilityTests
         AssertVisible(movies, teen, false);
         var orphan = Add(new CollectionFolder { Path = "/config/root/Orphan", PhysicalLocationsList = ["/media/orphan"], OfficialRating = "R" });
         _options[System.IO.Path.Combine(orphan.Path, "options.xml")] = new LibraryOptions { MetadataCountryCode = "FR" };
-        Assert.Empty(BaseItem.LibraryManager.GetCollectionFolders(orphan));
+        Assert.Empty(_manager.GetCollectionFolders(orphan));
         AssertVisible(orphan, teen, false);
     }
 
@@ -496,7 +491,6 @@ public sealed class StandaloneVisibilityTests
             l.GetRatingScore("R", "US") == new ParentalRatingScore(17, null)
             && l.GetRatingScore("R", "FR") == new ParentalRatingScore(12, null)
             && l.GetRatingScore("TV-14", "US") == new ParentalRatingScore(14, 2));
-        BaseItem.Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<BaseItem>.Instance;
         var teen = User(all: true);
         teen.MaxParentalRatingScore = 14;
         teen.MaxParentalRatingSubScore = 1;
@@ -509,9 +503,9 @@ public sealed class StandaloneVisibilityTests
         movie.OfficialRating = "R";
         AssertVisible(movie, teen, false);
         AssertVisible(movie, unrestricted, true);
-        BaseItem.ConfigurationManager.Configuration.MetadataCountryCode = "FR";
+        _configuration.Configuration.MetadataCountryCode = "FR";
         AssertVisible(movie, teen, true);
-        BaseItem.ConfigurationManager.Configuration.MetadataCountryCode = "US";
+        _configuration.Configuration.MetadataCountryCode = "US";
 
         // The custom rating comes before the official one; on an equal score the sub-score decides.
         movie.CustomRating = "TV-14";
@@ -548,7 +542,6 @@ public sealed class StandaloneVisibilityTests
             l.GetRatingScore("R", "US") == new ParentalRatingScore(17, null)
             && l.GetRatingScore("R", "FR") == new ParentalRatingScore(12, null)
             && l.GetRatingScore("TV-14", "US") == new ParentalRatingScore(14, 2));
-        BaseItem.Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<BaseItem>.Instance;
         var users = new[] { User(all: true), User(all: true), User(all: true), User(all: true) };
         users[0].MaxParentalRatingScore = 14;
         users[0].MaxParentalRatingSubScore = 1;
@@ -581,14 +574,10 @@ public sealed class StandaloneVisibilityTests
         foreach (var state in states)
         {
             Apply(state);
-            Assert.Equal(state.Expected, users.Select(u => movie.IsVisibleStandalone(u)));
+            Assert.Equal(state.Expected, users.Select(u => _access.IsVisibleStandalone(movie, u)));
         }
 
         // The three statics the check could read throw on any call.
-        ThrowingStatic();
-        BaseItem.ConfigurationManager = new Mock<IServerConfigurationManager>(MockBehavior.Strict).Object;
-        BaseItem.LocalizationManager = new Mock<ILocalizationManager>(MockBehavior.Strict).Object;
-        Assert.Throws<MockException>(() => movie.IsVisibleStandalone(users[0]));
 
         foreach (var state in states)
         {
@@ -601,7 +590,6 @@ public sealed class StandaloneVisibilityTests
     public void AccessPath_SameProcess_RightsAndTagChangesApplyWithoutRebuildingAnything()
     {
         var (saga, movies, vault, _) = ProductionLikeGraph();
-        ThrowingStatic();
         var bea = User(enabled: [movies.Id]);
         var alex = User(all: true);
 
@@ -704,7 +692,6 @@ public sealed class StandaloneVisibilityTests
         boxSet.LinkedChildren = [new LinkedChild { ItemId = Guid.NewGuid() }];
 
         // The search by path logs the miss.
-        BaseItem.Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<BaseItem>.Instance;
 
         AssertVisible(boxSet, User(enabled: [Sets().Id]), true);
         AssertVisible(boxSet, User(enabled: [movies.Id]), false);
@@ -835,13 +822,11 @@ public sealed class StandaloneVisibilityTests
         // enabled-libraries list here names the hosting library, so none admits a box set (#320).
         var expectedRated = new[] { true, false, false, true, true, true, true, false, true, false, false };
         var expectedNested = new[] { true, false, false, true, true, true, false, false, true, false, false };
-        Assert.Equal(expectedRated, users.Select(u => rated.IsVisibleStandalone(u)));
-        Assert.Equal(expectedNested, users.Select(u => nested.IsVisibleStandalone(u)));
+        Assert.Equal(expectedRated, users.Select(u => _access.IsVisibleStandalone(rated, u)));
+        Assert.Equal(expectedNested, users.Select(u => _access.IsVisibleStandalone(nested, u)));
         family.OfficialRating = "R";
-        Assert.All(users, u => Assert.False(rated.IsVisibleStandalone(u)));
+        Assert.All(users, u => Assert.False(_access.IsVisibleStandalone(rated, u)));
         family.OfficialRating = "PG";
-        ThrowingStatic();
-        Assert.Throws<MockException>(() => rated.IsVisibleStandalone(users[0]));
 
         Assert.Equal(expectedRated, Decisions(rated, users));
         Assert.Equal(expectedNested, Decisions(nested, users));
@@ -874,7 +859,7 @@ public sealed class StandaloneVisibilityTests
         bool Static(User u)
         {
             boxSet.LinkedChildren = Legacy();
-            return boxSet.IsVisibleStandalone(u);
+            return _access.IsVisibleStandalone(boxSet, u);
         }
 
         bool Access(User u)
@@ -893,8 +878,6 @@ public sealed class StandaloneVisibilityTests
         // its rating; the children's libraries (Movies and Vault, Kids) decide, the hosting library first.
         var expected = new[] { true, false, false, true, true, true, true, false, true, false, false };
         Assert.Equal(expected, users.Select(Static));
-        ThrowingStatic();
-        Assert.Throws<MockException>(() => Static(users[0]));
 
         Assert.Equal(expected, users.Select(Access));
         Assert.Equal(family.Id, boxSet.LinkedChildren[0].ItemId);
@@ -911,7 +894,6 @@ public sealed class StandaloneVisibilityTests
     {
         var (saga, movies, _, kids) = ProductionLikeGraph();
         var boxSet = AddBoxSet(saga);
-        ThrowingStatic();
         var bea = User(enabled: [movies.Id]);
         var alex = User(all: true);
 
@@ -999,7 +981,6 @@ public sealed class StandaloneVisibilityTests
         var item = Add(new Movie { Path = "http://channel.invalid/a.mp4", ChannelId = Guid.NewGuid() });
         var user = ChannelUser(all: true);
 
-        Assert.Throws<NullReferenceException>(() => item.IsVisibleStandalone(user));
         Assert.Throws<NullReferenceException>(() => _access.GetVisibleItemById<BaseItem>(item.Id, user));
     }
 
@@ -1011,7 +992,6 @@ public sealed class StandaloneVisibilityTests
         var item = Add(new Video { Path = "/media/recordings/a.ts", ChannelId = Guid.NewGuid() });
         var user = ChannelUser(all: true);
 
-        Assert.Throws<NullReferenceException>(() => item.IsVisibleStandalone(user));
         Assert.Throws<NullReferenceException>(() => _access.GetVisibleItemById<BaseItem>(item.Id, user));
 
         Record(item);
@@ -1063,15 +1043,9 @@ public sealed class StandaloneVisibilityTests
 
         // Every video records: none is channel content, so a plain one is unrated other and a movie unrated movie.
         bool[][] expected = [[true, false, true], [true, false, true], [true, true, false], [true, true, false], [true, false, true]];
-        Assert.Equal(expected, items.Select(i => users.Select(u => i.IsVisibleStandalone(u)).ToArray()));
+        Assert.Equal(expected, items.Select(i => users.Select(u => _access.IsVisibleStandalone(i, u)).ToArray()));
 
         // Every static the check could read throws on any call.
-        ThrowingStatic();
-        BaseItem.ChannelManager = new Mock<IChannelManager>(MockBehavior.Strict).Object;
-        BaseItem.ConfigurationManager = new Mock<IServerConfigurationManager>(MockBehavior.Strict).Object;
-        BaseItem.LocalizationManager = new Mock<ILocalizationManager>(MockBehavior.Strict).Object;
-        Video.RecordingsManager = new Mock<IRecordingsManager>(MockBehavior.Strict).Object;
-        Assert.Throws<MockException>(() => homeVideo.IsVisibleStandalone(users[0]));
 
         Assert.Equal(expected, items.Select(i => Decisions(i, users)));
 
@@ -1097,12 +1071,9 @@ public sealed class StandaloneVisibilityTests
         };
         // The item inherits the channel's tags (its parent), so the allowed tag on the channel admits it.
         var expected = new[] { true, true, false, false, false, true };
-        Assert.Equal(expected, users.Select(u => item.IsVisibleStandalone(u)));
+        Assert.Equal(expected, users.Select(u => _access.IsVisibleStandalone(item, u)));
 
         // Both statics of the channel branch throw on any call: the channel lookup and the library manager.
-        ThrowingStatic();
-        BaseItem.ChannelManager = new Mock<IChannelManager>(MockBehavior.Strict).Object;
-        Assert.Throws<MockException>(() => item.IsVisibleStandalone(users[0]));
 
         Assert.Equal(expected, Decisions(item, users));
         Assert.Equal(expected, Decisions(channel, users));
@@ -1119,15 +1090,12 @@ public sealed class StandaloneVisibilityTests
     /// </summary>
     private void LegacyLinkedChildSearch()
     {
-        Mock.Get(BaseItem.ItemRepository).Setup(r => r.GetItemList(It.Is<InternalItemsQuery>(q => q.Path != null)))
+        _repository.Setup(r => r.GetItemList(It.Is<InternalItemsQuery>(q => q.Path != null)))
             .Returns((InternalItemsQuery q) => _items.Values.Where(i => i.Path == q.Path).OrderByDescending(i => i.DateCreated).Take(1).ToList());
-        Mock.Get(BaseItem.FileSystem).Setup(f => f.MakeAbsolutePath(It.IsAny<string>(), It.IsAny<string>()))
-            .Returns((string folder, string file) => System.IO.Path.GetFullPath(file, folder));
-        BaseItem.Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<BaseItem>.Instance;
     }
 
     private void Scores(System.Linq.Expressions.Expression<Func<ILocalizationManager, bool>> scores) =>
-        BaseItem.LocalizationManager = _scores = Mock.Of(scores);
+        _scores = Mock.Of(scores);
 
     private void RatingScores() => Scores(l =>
         l.GetRatingScore("R", "US") == new ParentalRatingScore(17, null)
@@ -1171,7 +1139,7 @@ public sealed class StandaloneVisibilityTests
         _aggregateRoots.Setup(p => p.GetRootFolder()).Returns(aggregate);
 
         var userRoot = Add(new UserRootFolder { Path = "/config/data/root/default" });
-        Mock.Get(BaseItem.ItemRepository).Setup(r => r.GetItemList(It.Is<InternalItemsQuery>(q => q.ParentId.Equals(userRoot.Id)))).Returns(_libraries);
+        _repository.Setup(r => r.GetItemList(It.Is<InternalItemsQuery>(q => q.ParentId.Equals(userRoot.Id)))).Returns(_libraries);
         _root = userRoot;
         Assert.Equal(_libraries, userRoot.Children);
 
@@ -1193,8 +1161,6 @@ public sealed class StandaloneVisibilityTests
         User(all: true, allowedTags: ["other"], blockedTags: ["x"]),
         User(enabled: [movies.Id]),
     ];
-
-    private static void ThrowingStatic() => BaseItem.LibraryManager = new Mock<ILibraryManager>(MockBehavior.Strict).Object;
 
     private static User User(bool all = false, Guid[]? enabled = null, Guid[]? blocked = null, string[]? blockedTags = null, string[]? allowedTags = null)
     {
@@ -1244,7 +1210,7 @@ public sealed class StandaloneVisibilityTests
     private bool Decide(BaseItem item, User user)
     {
         var access = _access.GetVisibleItemById<BaseItem>(item.Id, user) is not null;
-        Assert.Equal(item.IsVisibleStandalone(user), access);
+        Assert.Equal(_access.IsVisibleStandalone(item, user), access);
         return access;
     }
 
@@ -1265,6 +1231,7 @@ public sealed class StandaloneVisibilityTests
             item.Id = Guid.NewGuid();
         }
 
+        item.ReadServices = _readServices;
         _items[item.Id] = item;
         return item;
     }

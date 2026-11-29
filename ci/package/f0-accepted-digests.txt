@@ -21,6 +21,75 @@
 # reviewed commit, with every changed digest recorded. Re-pinning without listing
 # what moved converts a stale oracle into a rubber stamp.
 #
+# ── Rebaselined for #305 (hlsenc backport a327bc0561), ci/ffmpeg tree 046e552e… → 50250fc4… ──
+#
+# The tree moved because both Linux runtimes now apply ci/ffmpeg/backports/series
+# after the jellyfin-ffmpeg series: upstream FFmpeg a327bc0561, which keeps the
+# hlsenc start time in AV_TIME_BASE_Q, so a video-copy remux of a seeked MPEG-TS
+# source no longer splits a segment on every keyframe. 13 of fifteen slots moved:
+#
+#   corresponding-source.tar.zst       0fb849e0… → bb4c5893…   carries ci/ffmpeg/backports/
+#   linux-arm64.tar.xz                 0a685941… → 186ac0cc…   contains all of the above
+#   linux-arm64/SOURCE.json            ba978e45… → d878f158…   upstreamBackports, new source digest
+#   linux-arm64/THIRD_PARTY_NOTICES.md eff7692e… → 739234b2…   quotes the new source digest
+#   linux-arm64/bin/ffmpeg             b2d19925… → e2f44801…   hlsenc a327bc0561
+#   linux-arm64/bin/ffprobe            c24c0122… → bda4ac2c…   libavformat rebuilt
+#   linux-arm64/sbom.cdx.json          54cdc1a4… → 57f0773e…   quotes the new source digest
+#   linux-x64.tar.xz                   906ba939… → 4eefb5a6…   contains all of the above
+#   linux-x64/SOURCE.json              e8b2462c… → 575ec595…   upstreamBackports, new source digest
+#   linux-x64/THIRD_PARTY_NOTICES.md   f646d601… → 4c2368da…   quotes the new source digest
+#   linux-x64/bin/ffmpeg               7b3b66c7… → cc3d0bbe…   hlsenc a327bc0561
+#   linux-x64/bin/ffprobe              23243d98… → c8c7735b…   libavformat rebuilt
+#   linux-x64/sbom.cdx.json            5810a854… → ee65bdd5…   quotes the new source digest
+#
+# Unchanged: linux-arm64/capability.json, linux-x64/capability.json. The fix adds no
+# protocol, demuxer, muxer or option, so the capability record does not move. No
+# new DT_NEEDED entry. The revision stays 7.1.4-tesserafin.1: win-x64's bytes do
+# not change here; its backport follows in its own change.
+#
+# Measured on run 45885106802 at head 241892be0705eafb3b534e0c73998615d497b228,
+# both architectures built natively (ubuntu-24.04 and ubuntu-24.04-arm), each
+# rebuilt bit-for-bit on a second runner, both producing the identical
+# corresponding-source archive. verify-runtime.sh's HLS-after-seek check passed
+# on both (6.0, 6.0, 5.0 s). The linux-x64 artifact downloaded from the run
+# matches the logged digests; its source archive decompresses to db4b6a71… and
+# carries build/backports/.
+#
+# ── Rebaselined for #305 (disc-image readers), ci/ffmpeg tree 4fb8697b… → 046e552e… ──
+#
+# The tree moved because both Linux runtimes now build libudfread, libbluray,
+# libdvdread and libdvdnav, localize every non-public symbol of those static
+# archives, and configure with --enable-libbluray --enable-libdvdnav
+# --enable-libdvdread. This is a functional change, so ALL fifteen delivered
+# slots moved:
+#
+#   corresponding-source.tar.zst       d83b2a54… → 0fb849e0…   four new source trees under src/
+#   linux-arm64.tar.xz                 88fee3dd… → 0a685941…   contains all of the above
+#   linux-arm64/SOURCE.json            bfa471ca… → ba978e45…   4 new components
+#   linux-arm64/THIRD_PARTY_NOTICES.md d1dc4f8e… → eff7692e…   4 new licences
+#   linux-arm64/bin/ffmpeg             7650cd78… → b2d19925…   links libbluray, libdvdnav, libdvdread
+#   linux-arm64/bin/ffprobe            19e97103… → c24c0122…   same configure
+#   linux-arm64/capability.json        c1af5caf… → 18a39287…   bluray protocol + dvdvideo demuxer
+#   linux-arm64/sbom.cdx.json          c0ef46f8… → 54cdc1a4…   4 new components
+#   linux-x64.tar.xz                   3aea62ad… → 906ba939…   contains all of the above
+#   linux-x64/SOURCE.json              c96b1f8b… → e8b2462c…   4 new components
+#   linux-x64/THIRD_PARTY_NOTICES.md   e200f4a6… → f646d601…   4 new licences
+#   linux-x64/bin/ffmpeg               fa9a9727… → 7b3b66c7…   links libbluray, libdvdnav, libdvdread
+#   linux-x64/bin/ffprobe              82196950… → 23243d98…   same configure
+#   linux-x64/capability.json          874d6ec2… → 7b1e11e9…   bluray protocol + dvdvideo demuxer
+#   linux-x64/sbom.cdx.json            941708e5… → 5810a854…   4 new components
+#
+# The revision stays 7.1.4-tesserafin.1, as for #342: win-x64's bytes do not
+# change. No new DT_NEEDED entry: libbluray dlopen()s libaacs/libbdplus only when
+# a host installed them.
+#
+# Measured on run 45624318502 at head 047de34fa870f1530a173428a61026b263817a4a,
+# both architectures built natively (ubuntu-24.04 and ubuntu-24.04-arm), each
+# rebuilt bit-for-bit on a second runner, both producing the identical
+# corresponding-source archive. A local linux-x64 build reproduced bin/ffmpeg,
+# bin/ffprobe and capability.json byte for byte and the same decompressed
+# source stream (dba6e6d0…), downloaded from the hosted artifact to compare.
+#
 # ── Rebaselined for #342 (Vulkan + libplacebo), ci/ffmpeg tree 39d5adbf… → 4fb8697b… ──
 #
 # The tree moved because both Linux runtimes now build vulkan-headers, shaderc
@@ -99,22 +168,22 @@
 # they record it. The DECOMPRESSED stream is the content-level identity, so it is
 # recorded here as well:
 #
-# stream-sha256 tesserafin-ffmpeg-7.1.4-tesserafin.1-corresponding-source.tar.zst d603451b96bc14669589399d4c74c72a2e75a9f06526f9f76672e5dde05a1e42
+# stream-sha256 tesserafin-ffmpeg-7.1.4-tesserafin.1-corresponding-source.tar.zst db4b6a7105dac07d0e641fcb906adddd5f1f757c0d9f2c331021f61d212ab745
 #
 # Hosted builds must still reproduce the compressed digests exactly: they run the
 # same runner image as the accepted run, so a difference there is a real one.
-19e9710392c9d65a4b22ca23cdab018aa0ee5f220ddd2c91d9ac5a1054c87c13  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/bin/ffprobe
-3aea62ad00ae1344191931d3670f89bc5d3c158be965e33dd33c482b10a2c1fe  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64.tar.xz
-7650cd78515fd5926b6dfe43293dedcd72f7396a0efb6d00abd723e1f44ba959  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/bin/ffmpeg
-82196950cfe533a2d2b74ce2c51fa0f758cf41ae22fe88b212152d60abae0c34  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/bin/ffprobe
-874d6ec22e0f0b1725a146e78ebb3dccdc84dac04904fc25ecf91b85f7ea71eb  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/capability.json
-88fee3dd72f80b12329f0431007fd677cc7528a2829294133c82d8a37760e6d1  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64.tar.xz
-941708e5aaa01f5b485160d1756bf6373a4f448286597742e1fdbe00ddf52180  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/sbom.cdx.json
-bfa471ca6b046e630022107c2a1f950c64b1a4c4e8b12786b44396669ba48245  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/SOURCE.json
-c0ef46f87dff1da6f7caa3a973612cdf396713274597dbe4984373dcad0f57f5  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/sbom.cdx.json
-c1af5cafaa6527252c961d126f7c2f8bc480849c0d34f93b95ae68ca9e5aa9b0  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/capability.json
-c96b1f8b68c17187c9ac9c035cc213a7255cedd52268a063eec22006f972e04c  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/SOURCE.json
-d1dc4f8e097d86eaa6bb4d7e08aed61abc4e46faf7371780e180921c3db40f78  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/THIRD_PARTY_NOTICES.md
-d83b2a5479e60744d7e4604347ae673c3b8e2f67cbf7f001c9f80e963053944c  tesserafin-ffmpeg-7.1.4-tesserafin.1-corresponding-source.tar.zst
-e200f4a6f33baddabbdbda5093788949fb2abe04bc76a7468cf88277d7fe1d4c  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/THIRD_PARTY_NOTICES.md
-fa9a9727c0593abd971788094919822849503ce6bf138c794cada93b48e60809  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/bin/ffmpeg
+186ac0cc750683b5ce929c367a63f92d61739b325a1713178eb4d8e2070b7361  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64.tar.xz
+18a3928731f33239962e081ccb9aa49bf41efecb0af40cb4089298a11abc41a9  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/capability.json
+4c2368da69f9489c300787035d0eccbf5a324b5290d7078ce4a4bd6e48591765  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/THIRD_PARTY_NOTICES.md
+4eefb5a6217f34bbd9cefd8965084a9256e81d1e6fbf9846792eb4522103ed1c  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64.tar.xz
+575ec595ff77ff76cb76a610b5366e5abc5d943bff5eecba2f61af089d1c57de  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/SOURCE.json
+57f0773ef4d4da37b99d76bcf579e2db58a721891c34759a96a918708208db94  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/sbom.cdx.json
+739234b26823d4aa434d38310bbeaa075ce68af31cadcb798d1193108d0881ea  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/THIRD_PARTY_NOTICES.md
+7b1e11e9eede45b1dc04483a813cdb7b610642ea9f77224233f6ad05b7a7c8d0  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/capability.json
+bb4c58936657c6e048714f26a3e16ba782850d4d1064d1ff2cafe2291f2d7384  tesserafin-ffmpeg-7.1.4-tesserafin.1-corresponding-source.tar.zst
+bda4ac2c1910c758a791af3968e23e218d716283170e2ea24a5ebc6af63f2af8  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/bin/ffprobe
+c8c7735b1bd3a259455315b25256014a5bd31137558b78167fe6064e3e6de7a0  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/bin/ffprobe
+cc3d0bbe03cf1e756a6f2fd1f167be94f1ae506b00eeb9424a0e8d7b3e5928ef  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/bin/ffmpeg
+d878f158bb03bfd12feaf7ebdd3e95aed0c2b845011a4be543acd3ac78a2ab7c  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/SOURCE.json
+e2f448012f0d6997e8901b17e23a14e538fa8fc2ee3f7b4b1c6ab97d1fde6470  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/bin/ffmpeg
+ee65bdd507f8d25bbb13429074773c649d390c74f80cfdcfccbf1d9e29462f74  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/sbom.cdx.json

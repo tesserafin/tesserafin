@@ -49,6 +49,56 @@ public static class EndToEndCapabilityPresets
         return (capabilities, constraints);
     }
 
+    /// <summary>
+    /// A client that plays MP3 audio as it is: one audio direct-play profile, no output profile.
+    /// </summary>
+    /// <returns>Audio direct-play capabilities with every delivery method allowed.</returns>
+    public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) AudioDirectPlay()
+    {
+        var decode = new DecodeCapabilities(
+            DirectPlayProfiles: [new DecodeProfile(MediaKind.Audio, ["mp3"], [], ["mp3"])],
+            VideoCodecs: [],
+            AudioCodecs: [new AudioCodecCapability("mp3", null, null, null, null)],
+            SubtitleDelivery: [],
+            SupportsHls: true,
+            SupportsDash: false);
+
+        return (new ClientCapabilities(decode, OutputProfiles: []), BaseConstraints(allowDirectPlay: true, allowDirectStream: true, allowTranscoding: true));
+    }
+
+    /// <summary>
+    /// A browser-like audio client: it plays MP3 as it is and declares one audio output, AAC in
+    /// fMP4 HLS segments. Against a source it does not decode (WMA, FLAC) the engine's answer is an
+    /// audio transcode delivered through that output. Every method stays allowed.
+    /// </summary>
+    /// <returns>Audio capabilities with an AAC-over-HLS output profile.</returns>
+    public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) AudioTranscodeOverHls()
+    {
+        var (direct, constraints) = AudioDirectPlay();
+        return (direct with { OutputProfiles = [new PlaybackOutputProfile(MediaKind.Audio, StreamingProtocol.Hls, "mp4", [], ["aac"], null, null, null)] }, constraints);
+    }
+
+    /// <summary>
+    /// A browser-like audio client that decodes MP3 and AAC in their own containers only, and
+    /// declares one audio output, AAC in fMP4 HLS segments. Against AAC in Matroska the engine's
+    /// answer is an audio remux through that output: the codec is copied, the container changes.
+    /// </summary>
+    /// <returns>Audio capabilities with an AAC-over-HLS output profile.</returns>
+    public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) AudioRemuxOverHls()
+    {
+        var decode = new DecodeCapabilities(
+            DirectPlayProfiles: [new DecodeProfile(MediaKind.Audio, ["mp3", "aac", "m4a"], [], ["mp3", "aac"])],
+            VideoCodecs: [],
+            AudioCodecs: [new AudioCodecCapability("mp3", null, null, null, null), new AudioCodecCapability("aac", null, null, null, null)],
+            SubtitleDelivery: [],
+            SupportsHls: true,
+            SupportsDash: false);
+
+        return (
+            new ClientCapabilities(decode, OutputProfiles: [new PlaybackOutputProfile(MediaKind.Audio, StreamingProtocol.Hls, "mp4", [], ["aac"], null, null, null)]),
+            BaseConstraints(allowDirectPlay: true, allowDirectStream: true, allowTranscoding: true));
+    }
+
     public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) Remux()
     {
         var decode = new DecodeCapabilities(
@@ -80,7 +130,7 @@ public static class EndToEndCapabilityPresets
     /// its merits, not forced by a constraint that forbade the alternatives.
     /// </remarks>
     /// <returns>Capabilities declaring mp4-only H.264/AAC direct play, with every delivery method allowed.</returns>
-    public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) RemuxMatroskaToMp4()
+    public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) RemuxMatroskaToMpegTs()
     {
         var decode = new DecodeCapabilities(
             DirectPlayProfiles: [new DecodeProfile(MediaKind.Video, [FixtureContainer], [FixtureVideoCodec], [FixtureAudioCodec])],
@@ -90,22 +140,24 @@ public static class EndToEndCapabilityPresets
             SupportsHls: true,
             SupportsDash: false);
 
-        var capabilities = new ClientCapabilities(decode, OutputProfiles: []);
+        // A remux needs an output the client declared (#374): one MPEG-TS stream over HTTP, which the
+        // session's progressive route executes (it produces MPEG-TS or Matroska, never MP4).
+        var capabilities = new ClientCapabilities(decode, OutputProfiles: [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Http, "ts", [FixtureVideoCodec], [FixtureAudioCodec], null, null, null)]);
         var constraints = BaseConstraints(allowDirectPlay: true, allowDirectStream: true, allowTranscoding: true);
 
         return (capabilities, constraints);
     }
 
     /// <summary>
-    /// Issue #59, matrix row 2: <see cref="RemuxMatroskaToMp4"/> with transcoding explicitly
+    /// Issue #59, matrix row 2: <see cref="RemuxMatroskaToMpegTs"/> with transcoding explicitly
     /// FORBIDDEN. Container is not supported but both codecs are copyable, so this is a genuine
     /// remux - which <see cref="PlaybackConstraints.AllowDirectStream"/>=true must keep permitting.
     /// Nothing here may be re-encoded, so <c>AllowTranscoding:false</c> must not block it.
     /// </summary>
-    /// <returns>The <see cref="RemuxMatroskaToMp4"/> capabilities, with constraints that forbid transcoding.</returns>
-    public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) RemuxMatroskaToMp4TranscodingForbidden()
+    /// <returns>The <see cref="RemuxMatroskaToMpegTs"/> capabilities, with constraints that forbid transcoding.</returns>
+    public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) RemuxMatroskaToMpegTsTranscodingForbidden()
     {
-        var (capabilities, _) = RemuxMatroskaToMp4();
+        var (capabilities, _) = RemuxMatroskaToMpegTs();
         var constraints = BaseConstraints(allowDirectPlay: true, allowDirectStream: true, allowTranscoding: false);
 
         return (capabilities, constraints);
@@ -206,6 +258,24 @@ public static class EndToEndCapabilityPresets
             StartTimeTicks: 0);
 
         return (capabilities, constraints);
+    }
+
+    /// <summary>
+    /// <see cref="TranscodeHls"/> with a progressive HTTP output instead of HLS (an MPEG-TS stream of
+    /// H.264 and AAC): a client that declares no HLS output. The session journey does not execute
+    /// that delivery yet (docs/playback-path-inventory.md §7, step 4), so a session with these
+    /// capabilities is planned by the existing chain, under the live wiring and its kill switch.
+    /// </summary>
+    /// <returns>Transcode capabilities whose only output is progressive HTTP.</returns>
+    public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) TranscodeProgressiveHttp()
+    {
+        var (capabilities, constraints) = TranscodeHls();
+        var outputProfiles = new List<PlaybackOutputProfile>
+        {
+            new(MediaKind.Video, StreamingProtocol.Http, "ts", [FixtureVideoCodec], [FixtureAudioCodec], null, null, null),
+        };
+
+        return (capabilities with { OutputProfiles = outputProfiles, Decode = capabilities.Decode with { SupportsHls = false } }, constraints);
     }
 
     /// <summary>

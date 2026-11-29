@@ -89,7 +89,11 @@ FROZEN_PINS = {
     # Re-pinned for #426: the Linux WEB_PAYLOAD_SHA256 moved to Web 0.3.0 and the
     # Windows accepted payload was split out, unchanged, as
     # WINDOWS_WEB_PAYLOAD_SHA256, which P02 reads.
-    "ci/package/pins.env": "8e49c8d876f4ed9ba5eb3b30df5497a3e42984da8d7f5e46a490f10c1882dcda",
+    # Re-pinned for #305 (disc-image readers): only F0_ACCEPTED_CI_TREE moved
+    # (Linux F0 baseline).
+    # Re-pinned for #305 (hlsenc backport): only F0_ACCEPTED_CI_TREE moved
+    # (Linux F0 baseline).
+    "ci/package/pins.env": "1ef7dec244140ac5c027d522785d668a1210781c22268a455f6477d18dad55ab",
     "packaging/windows/msi/Tesserafin.wxs": "097bb7c68f62a3b15d64af0c58d947ce28377810752681407afd99f0d4b983dc",
 }
 

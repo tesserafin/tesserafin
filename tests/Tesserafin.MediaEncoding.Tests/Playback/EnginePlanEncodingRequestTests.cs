@@ -67,36 +67,36 @@ public sealed class EnginePlanEncodingRequestTests
     [Fact]
     public void A_transcode_of_one_stream_or_both_to_h264_and_aac_over_hls_is_executable()
     {
-        Assert.True(EngineFilmPlanner.IsExecutableTranscode(_audioOnly));
-        Assert.True(EngineFilmPlanner.IsExecutableTranscode(VideoOnly));
-        Assert.True(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with { Transforms = [TransformKind.TranscodeVideo, TransformKind.TranscodeAudio, TransformKind.Downmix] }));
-        Assert.True(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with { Container = "ts" }));
-        Assert.True(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with
+        Assert.True(LocalMediaPlanner.IsExecutableTranscode(_audioOnly));
+        Assert.True(LocalMediaPlanner.IsExecutableTranscode(VideoOnly));
+        Assert.True(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Transforms = [TransformKind.TranscodeVideo, TransformKind.TranscodeAudio, TransformKind.Downmix] }));
+        Assert.True(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Container = "ts" }));
+        Assert.True(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with
         {
             SubtitleStreamIndex = 2,
             SubtitleDelivery = Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External,
             SubtitleFormat = "vtt",
             Transforms = [.. _audioOnly.Transforms, TransformKind.ConvertSubtitle, TransformKind.ExtractSubtitle],
         }));
-        Assert.True(EngineFilmPlanner.IsExecutableHlsOutput(_audioOnly));
-        Assert.False(EngineFilmPlanner.IsExecutableRemux(_audioOnly));
+        Assert.True(LocalMediaPlanner.IsExecutableHlsOutput(_audioOnly));
+        Assert.False(LocalMediaPlanner.IsExecutableRemux(_audioOnly));
     }
 
     [Fact]
     public void Tone_mapping_burn_in_another_target_codec_or_another_delivery_is_not_executable_from_here()
     {
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(VideoOnly with { Transforms = [.. VideoOnly.Transforms, TransformKind.Tonemap] }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(VideoOnly with { VideoRange = "SDR" }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(VideoOnly with { Transforms = [.. VideoOnly.Transforms, TransformKind.BurnInSubtitle] }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(VideoOnly with { SubtitleStreamIndex = 2, SubtitleDelivery = Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(VideoOnly with { VideoCodec = "hevc" }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with { AudioCodec = "mp3" }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with { Protocol = StreamingProtocol.Http }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with { Container = "mkv" }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with { Method = PlaybackMethod.Remux }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with { Transforms = [TransformKind.RemuxContainer, TransformKind.CopyVideo, TransformKind.CopyAudio] }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(_audioOnly with { VideoStreamIndex = null }));
-        Assert.False(EngineFilmPlanner.IsExecutableTranscode(null));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { Transforms = [.. VideoOnly.Transforms, TransformKind.Tonemap] }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { VideoRange = "SDR" }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { Transforms = [.. VideoOnly.Transforms, TransformKind.BurnInSubtitle] }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { SubtitleStreamIndex = 2, SubtitleDelivery = Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { VideoCodec = "hevc" }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { AudioCodec = "mp3" }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Protocol = StreamingProtocol.Http }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Container = "mkv" }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Method = PlaybackMethod.Remux }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Transforms = [TransformKind.RemuxContainer, TransformKind.CopyVideo, TransformKind.CopyAudio] }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { VideoStreamIndex = null }));
+        Assert.False(LocalMediaPlanner.IsExecutableTranscode(null));
     }
 
     [Fact]
@@ -104,24 +104,22 @@ public sealed class EnginePlanEncodingRequestTests
     {
         var inner = new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict);
         var store = new InMemoryV2PlanStore();
-        var planner = new EngineFilmPlanner(inner.Object, new PlaybackEngine(), store, NullLogger<EngineFilmPlanner>.Instance);
+        var planner = new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance);
         var options = new MediaOptions
         {
             ItemId = Guid.NewGuid(),
             UserId = Guid.NewGuid(),
             MediaSources = [Source("ac3")],
-            Profile = new DeviceProfile(),
         };
 
         PlaybackPlan? plan;
-        using (EngineFilmPlanner.BeginRequest(new EngineFilmRequest(Browser(), _allowed)))
+        using (LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(), _allowed)))
         {
             plan = planner.PlanVideo(options);
         }
 
         Assert.NotNull(plan);
         Assert.Equal(PlayMethod.Transcode, plan.PlayMethod);
-        Assert.Null(plan.StreamInfo);
         Assert.Equal(TranscodeReason.ContainerNotSupported | TranscodeReason.AudioCodecNotSupported, plan.TranscodeReasons);
         inner.VerifyNoOtherCalls();
     }
@@ -134,7 +132,7 @@ public sealed class EnginePlanEncodingRequestTests
             OutputProfiles = [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, "mp4", ["av1", "hevc", "h264"], ["aac"], null, null, null)],
         };
 
-        var executable = EngineFilmPlanner.WithExecutableTargetsFirst(chrome);
+        var executable = LocalMediaPlanner.WithExecutableTargetsFirst(chrome);
 
         Assert.Equal(["h264", "av1", "hevc"], executable.OutputProfiles[0].VideoCodecs);
         Assert.Equal(["aac"], executable.OutputProfiles[0].AudioCodecs);
@@ -142,19 +140,18 @@ public sealed class EnginePlanEncodingRequestTests
 
         var inner = new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict);
         var store = new InMemoryV2PlanStore();
-        var planner = new EngineFilmPlanner(inner.Object, new PlaybackEngine(), store, NullLogger<EngineFilmPlanner>.Instance);
+        var planner = new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance);
         var options = new MediaOptions
         {
             ItemId = Guid.NewGuid(),
             UserId = Guid.NewGuid(),
             MediaSources = [Source("aac", videoCodec: "mpeg4")],
-            Profile = new DeviceProfile(),
         };
 
         // MPEG-4 Part 2 is decoded by no browser: the video is encoded, to H.264, and the plan is
         // one the session's HLS route executes. Without the reordering it would be AV1, which it
         // does not - and the film would fall to the legacy planner (a strict mock here).
-        using (EngineFilmPlanner.BeginRequest(new EngineFilmRequest(chrome, _allowed)))
+        using (LocalMediaPlanner.BeginRequest(new LocalMediaRequest(chrome, _allowed)))
         {
             Assert.Equal(PlayMethod.Transcode, planner.PlanVideo(options)!.PlayMethod);
         }
@@ -226,6 +223,83 @@ public sealed class EnginePlanEncodingRequestTests
 
         var starved = EnginePlanEncodingRequest.Build(plan with { TotalBitrate = 150_000 }, Guid.NewGuid(), "ps", "device", Source("aac", audioBitrate: 192_000), null);
         Assert.Equal(EnginePlanEncodingRequest.MinimumVideoBitrate, starved.VideoBitRate);
+    }
+
+    [Fact]
+    public void An_audio_plan_renders_an_audio_only_request()
+    {
+        var plan = new PlaybackExecutionPlan(
+            PlaybackMethod.Transcode,
+            SourceId: "track",
+            Container: "mp4",
+            Protocol: StreamingProtocol.Hls,
+            VideoStreamIndex: null,
+            VideoCodec: null,
+            VideoBitrate: null,
+            Resolution: null,
+            VideoRange: null,
+            AudioStreamIndex: 0,
+            AudioCodec: "aac",
+            AudioBitrate: null,
+            AudioChannels: 2,
+            TotalBitrate: null,
+            SubtitleStreamIndex: null,
+            SubtitleDelivery: null,
+            SubtitleFormat: null,
+            Transforms: [TransformKind.RemuxContainer, TransformKind.TranscodeAudio]);
+
+        var request = EnginePlanEncodingRequest.Build(plan, Guid.NewGuid(), "ps", "device", null, null);
+
+        // Not a VideoRequestDto: the executor reads that type as "the output has video".
+        Assert.IsNotType<Tesserafin.Controller.Streaming.VideoRequestDto>(request);
+        Assert.True(request.BuiltFromRetainedPlan);
+        Assert.Null(request.VideoStreamIndex);
+        Assert.Null(request.VideoCodec);
+        Assert.Null(request.VideoBitRate);
+        Assert.Equal(0, request.AudioStreamIndex);
+        Assert.Equal("aac", request.AudioCodec);
+        Assert.False(request.AllowAudioStreamCopy);
+        Assert.False(request.EnableAutoStreamCopy);
+        Assert.Equal(2, request.TranscodingMaxAudioChannels);
+        Assert.Equal(EnginePlanEncodingRequest.DefaultAudioBitratePerChannelPair, request.AudioBitRate);
+        Assert.IsType<Tesserafin.Controller.Streaming.VideoRequestDto>(EnginePlanEncodingRequest.Build(_audioOnly, Guid.NewGuid(), "ps", "device", Source("ac3"), null));
+
+        // An audio remux names the copy itself: the executor does not weigh one for audio.
+        var remux = EnginePlanEncodingRequest.Build(
+            plan with { Method = PlaybackMethod.Remux, Transforms = [TransformKind.RemuxContainer, TransformKind.CopyAudio] },
+            Guid.NewGuid(),
+            "ps",
+            "device",
+            null,
+            null);
+        Assert.IsNotType<Tesserafin.Controller.Streaming.VideoRequestDto>(remux);
+        Assert.Equal("copy", remux.AudioCodec);
+        Assert.True(remux.AllowAudioStreamCopy);
+        Assert.Null(remux.AudioBitRate);
+        Assert.Null(remux.TranscodingMaxAudioChannels);
+    }
+
+    [Fact]
+    public void A_burnt_in_subtitle_is_requested_as_an_encode_of_the_plans_stream()
+    {
+        var burn = VideoOnly with
+        {
+            SubtitleStreamIndex = 2,
+            SubtitleFormat = "ass",
+            SubtitleDelivery = Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn,
+            Transforms = [TransformKind.RemuxContainer, TransformKind.TranscodeVideo, TransformKind.CopyAudio, TransformKind.BurnInSubtitle],
+        };
+
+        var request = EnginePlanEncodingRequest.Build(burn, Guid.NewGuid(), "ps", "device", Source("aac"), null);
+
+        Assert.Equal(2, request.SubtitleStreamIndex);
+        Assert.Equal(Tesserafin.Model.Dlna.SubtitleDeliveryMethod.Encode, request.SubtitleMethod);
+        Assert.False(request.AllowVideoStreamCopy);
+
+        // Without a burn-in nothing is overlaid: the subtitle is the client's to fetch.
+        var plain = EnginePlanEncodingRequest.Build(VideoOnly, Guid.NewGuid(), "ps", "device", Source("aac"), null);
+        Assert.Null(plain.SubtitleStreamIndex);
+        Assert.Equal(Tesserafin.Model.Dlna.SubtitleDeliveryMethod.External, plain.SubtitleMethod);
     }
 
     [Fact]

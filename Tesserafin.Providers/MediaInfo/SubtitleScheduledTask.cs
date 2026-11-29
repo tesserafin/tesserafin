@@ -8,7 +8,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
@@ -16,6 +15,7 @@ using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Subtitles;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Globalization;
+using Tesserafin.Model.IO;
 using Tesserafin.Model.Tasks;
 
 namespace Tesserafin.Providers.MediaInfo
@@ -24,29 +24,37 @@ namespace Tesserafin.Providers.MediaInfo
     {
         private readonly IItemWriteCommands _writes;
         private readonly IItemDeletionCommands _deletions;
-        private readonly ILibraryManager _libraryManager;
-        private readonly IServerConfigurationManager _config;
+        private readonly IProviderManager _providers;
+        private readonly ILibraryRootFolderProvider _roots;
+        private readonly ILibraryItemOptions _libraryOptions;
+        private readonly IItemQueryService _itemQueries;
         private readonly ISubtitleManager _subtitleManager;
         private readonly ILogger<SubtitleScheduledTask> _logger;
         private readonly ILocalizationManager _localization;
         private readonly ISubtitleProvider[] _subtitleProviders;
         private readonly IMediaSourceManager _mediaSourceManager;
+        private readonly IFileSystem _fileSystem;
 
         public SubtitleScheduledTask(
             IItemWriteCommands writes,
             IItemDeletionCommands deletions,
-            ILibraryManager libraryManager,
-            IServerConfigurationManager config,
+            IProviderManager providers,
+            ILibraryRootFolderProvider roots,
+            ILibraryItemOptions libraryOptions,
+            IItemQueryService itemQueries,
             ISubtitleManager subtitleManager,
             ILogger<SubtitleScheduledTask> logger,
             ILocalizationManager localization,
             IEnumerable<ISubtitleProvider> subtitleProviders,
-            IMediaSourceManager mediaSourceManager)
+            IMediaSourceManager mediaSourceManager,
+            IFileSystem fileSystem)
         {
             _writes = writes;
             _deletions = deletions;
-            _libraryManager = libraryManager;
-            _config = config;
+            _providers = providers;
+            _roots = roots;
+            _libraryOptions = libraryOptions;
+            _itemQueries = itemQueries;
             _subtitleManager = subtitleManager;
             _logger = logger;
             _localization = localization;
@@ -54,6 +62,7 @@ namespace Tesserafin.Providers.MediaInfo
                 .OrderBy(i => i is IHasOrder hasOrder ? hasOrder.Order : 0)
                 .ToArray();
             _mediaSourceManager = mediaSourceManager;
+            _fileSystem = fileSystem;
         }
 
         public string Name => _localization.GetLocalizedString("TaskDownloadMissingSubtitles");
@@ -77,9 +86,9 @@ namespace Tesserafin.Providers.MediaInfo
 
             var dict = new Dictionary<Guid, BaseItem>();
 
-            foreach (var library in _libraryManager.RootFolder.Children.ToList())
+            foreach (var library in _roots.GetRootFolder().Children.ToList())
             {
-                var libraryOptions = _libraryManager.GetLibraryOptions(library);
+                var libraryOptions = _libraryOptions.GetLibraryOptions(library);
 
                 string[] subtitleDownloadLanguages;
                 bool skipIfEmbeddedSubtitlesPresent;
@@ -131,7 +140,7 @@ namespace Tesserafin.Providers.MediaInfo
                         query.HasNoExternalSubtitleTrackWithLanguage = lang;
                     }
 
-                    var videosByLanguage = _libraryManager.GetItemList(query);
+                    var videosByLanguage = _itemQueries.GetItemList(query);
 
                     foreach (var video in videosByLanguage)
                     {
@@ -174,42 +183,21 @@ namespace Tesserafin.Providers.MediaInfo
         {
             var mediaStreams = video.GetMediaStreams(_mediaSourceManager);
 
-            var libraryOptions = _libraryManager.GetLibraryOptions(video);
-
-            string[] subtitleDownloadLanguages;
-            bool skipIfEmbeddedSubtitlesPresent;
-            bool skipIfAudioTrackMatches;
-            bool requirePerfectMatch;
-
-            if (libraryOptions.SubtitleDownloadLanguages is null)
-            {
-                // Subtitle downloading is not configured for this library
-                return true;
-            }
-
-            subtitleDownloadLanguages = libraryOptions.SubtitleDownloadLanguages;
-            skipIfEmbeddedSubtitlesPresent = libraryOptions.SkipSubtitlesIfEmbeddedSubtitlesPresent;
-            skipIfAudioTrackMatches = libraryOptions.SkipSubtitlesIfAudioTrackMatches;
-            requirePerfectMatch = libraryOptions.RequirePerfectSubtitleMatch;
+            var libraryOptions = _libraryOptions.GetLibraryOptions(video);
 
             var downloadedLanguages = await new SubtitleDownloader(
                 _logger,
                 _subtitleManager).DownloadSubtitles(
                     video,
                     mediaStreams,
-                    skipIfEmbeddedSubtitlesPresent,
-                    skipIfAudioTrackMatches,
-                    requirePerfectMatch,
-                    subtitleDownloadLanguages,
-                    libraryOptions.DisabledSubtitleFetchers,
-                    libraryOptions.SubtitleFetcherOrder,
+                    libraryOptions,
                     true,
                     cancellationToken).ConfigureAwait(false);
 
             // Rescan
             if (downloadedLanguages.Count > 0)
             {
-                await video.RefreshMetadata(_deletions, _writes, cancellationToken).ConfigureAwait(false);
+                await video.RefreshMetadata(_deletions, _writes, _providers, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
                 return false;
             }
 

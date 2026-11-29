@@ -25,7 +25,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library.LibraryManager;
 /// <summary>
 /// Characterisation of library membership resolution (<c>GetCollectionFolders</c>): which top-level
 /// libraries an item belongs to, and the visibility and deletion rules that read it through the
-/// static <see cref="BaseItem.LibraryManager"/>. Every expectation is hand-derived and was green on
+/// static <c>BaseItem.LibraryManager</c>. Every expectation is hand-derived and was green on
 /// the unmodified <c>LibraryManager</c>; membership is now asserted through both the
 /// <see cref="ILibraryManager"/> facade and <see cref="ICollectionFolderResolver"/> (DEBT-SERVER-2).
 /// </summary>
@@ -40,6 +40,9 @@ public sealed class CollectionFolderMembershipTests
     private readonly List<Folder> _libraries = [];
     private readonly ILibraryManager _libraryManager;
     private readonly ICollectionFolderResolver _resolver;
+    private readonly IItemReadServices _reads;
+    private readonly IStandaloneVisibilityService _scope;
+    private readonly Mock<IXmlSerializer> _xml = new();
 
     public CollectionFolderMembershipTests()
     {
@@ -61,6 +64,19 @@ public sealed class CollectionFolderMembershipTests
 
         _resolver = new Tesserafin.Server.Core.Library.CollectionFolderResolver(lookup, rootProvider);
         fixture.Register<ICollectionFolderResolver>(() => _resolver);
+        var store = new Tesserafin.Server.Core.Library.LibraryOptionsStore(_xml.Object, Mock.Of<Tesserafin.Controller.IServerApplicationPaths>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.LibraryOptionsStore>.Instance);
+        fixture.Register<ILibraryOptionsStore>(() => store);
+
+        var libraryOptions = new Tesserafin.Server.Core.Library.LibraryItemOptions(_resolver, lookup, rootProvider, configuration.Object, Mock.Of<Tesserafin.Model.IO.IFileSystem>(), store);
+        var reads = new Mock<IItemReadServices>();
+        reads.Setup(r => r.GetItemById(It.IsAny<Guid>())).Returns(lookup.GetItemById);
+        reads.Setup(r => r.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(libraryOptions.GetLibraryOptions);
+        reads.Setup(r => r.GetCollectionFolders(It.IsAny<BaseItem>(), It.IsAny<IEnumerable<Folder>?>()))
+            .Returns((BaseItem item, IEnumerable<Folder>? candidates) => candidates is null
+                ? _resolver.GetCollectionFolders(item)
+                : _resolver.GetCollectionFolders(item, candidates));
+        _reads = reads.Object;
+        _scope = new Tesserafin.Server.Core.Library.TagVisibilityService(lookup, _resolver, rootProvider, repository.Object, Mock.Of<Tesserafin.Model.Globalization.ILocalizationManager>(), configuration.Object, new Tesserafin.Controller.LiveTv.ActiveRecordings(), libraryOptions, Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.TagVisibilityService>.Instance);
 
         Tesserafin.Server.Implementations.Tests.Library.LibraryWriteFixture.Register(fixture);
 
@@ -70,11 +86,6 @@ public sealed class CollectionFolderMembershipTests
                 fixture.Create<IEnumerable<IBaseItemComparer>>()))
             .Create();
         _libraryManager = manager;
-
-        BaseItem.LibraryManager = manager;
-        BaseItem.ConfigurationManager = configuration.Object;
-        BaseItem.MediaSourceManager = Mock.Of<IMediaSourceManager>(m => m.GetPathProtocol(It.IsAny<string>()) == MediaProtocol.File);
-        Video.RecordingsManager = Mock.Of<IRecordingsManager>();
     }
 
     [Fact]
@@ -196,8 +207,7 @@ public sealed class CollectionFolderMembershipTests
     {
         var movies = AddLibrary("Movies", "/media/movies");
         var options = new LibraryOptions { PreferredMetadataLanguage = "fr" };
-        CollectionFolder.XmlSerializer = Mock.Of<IXmlSerializer>(x =>
-            x.DeserializeFromFile(typeof(LibraryOptions), System.IO.Path.Combine(movies.Path, "options.xml")) == options);
+        _xml.Setup(x => x.DeserializeFromFile(typeof(LibraryOptions), System.IO.Path.Combine(movies.Path, "options.xml"))).Returns(options);
         var movie = AddMovie(Add(new Folder { Path = "/media/movies" }), "/media/movies/j.mkv");
 
         Assert.Same(options, _libraryManager.GetLibraryOptions(movie));
@@ -211,8 +221,8 @@ public sealed class CollectionFolderMembershipTests
         var shows = AddLibrary("Shows", "/media/shows");
         var movie = AddMovie(Add(new Folder { Path = "/media/movies" }), "/media/movies/k.mkv");
 
-        Assert.True(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.EnabledFolders, movies.Id)));
-        Assert.False(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.EnabledFolders, shows.Id)));
+        Assert.True(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.EnabledFolders, movies.Id), _scope));
+        Assert.False(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.EnabledFolders, shows.Id), _scope));
     }
 
     [Fact]
@@ -222,8 +232,8 @@ public sealed class CollectionFolderMembershipTests
         var shows = AddLibrary("Shows", "/media/shows");
         var movie = AddMovie(Add(new Folder { Path = "/media/movies" }), "/media/movies/l.mkv");
 
-        Assert.False(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.BlockedMediaFolders, movies.Id)));
-        Assert.True(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.BlockedMediaFolders, shows.Id)));
+        Assert.False(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.BlockedMediaFolders, movies.Id), _scope));
+        Assert.True(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.BlockedMediaFolders, shows.Id), _scope));
     }
 
     [Fact]
@@ -232,7 +242,7 @@ public sealed class CollectionFolderMembershipTests
         var shows = AddLibrary("Shows", "/media/shows");
         var movie = AddMovie(Add(new Folder { Path = "/media/other" }), "/media/other/m.mkv");
 
-        Assert.True(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.EnabledFolders, shows.Id)));
+        Assert.True(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.EnabledFolders, shows.Id), _scope));
     }
 
     [Fact]
@@ -242,8 +252,8 @@ public sealed class CollectionFolderMembershipTests
         var shows = AddLibrary("Shows", "/media/shows");
         var movie = AddMovie(Add(new Folder { Path = "/media/movies" }), "/media/movies/n.mkv");
 
-        Assert.True(movie.CanDelete(UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, movies.Id), _libraries));
-        Assert.False(movie.CanDelete(UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, shows.Id), _libraries));
+        Assert.True(movie.CanDelete(UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, movies.Id), _libraries, Mock.Of<Tesserafin.Controller.Channels.IChannelManager>()));
+        Assert.False(movie.CanDelete(UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, shows.Id), _libraries, Mock.Of<Tesserafin.Controller.Channels.IChannelManager>()));
     }
 
     private static User UserWithFolders(PreferenceKind kind, Guid folderId)
@@ -270,6 +280,7 @@ public sealed class CollectionFolderMembershipTests
             item.Id = Guid.NewGuid();
         }
 
+        item.ReadServices = _reads;
         _items[item.Id] = item;
         return item;
     }

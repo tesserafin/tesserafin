@@ -7,9 +7,11 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json.Serialization;
+using System.Threading;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Collections;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Controller.TV;
@@ -23,7 +25,7 @@ namespace Tesserafin.Controller.Entities.Movies
     /// <summary>
     /// Class BoxSet.
     /// </summary>
-    public class BoxSet : Folder, IHasTrailers, IHasDisplayOrder, IHasLookupInfo<BoxSetInfo>
+    public class BoxSet : Folder, IHasDisplayOrder, IHasLookupInfo<BoxSetInfo>
     {
         public BoxSet()
         {
@@ -39,10 +41,6 @@ namespace Tesserafin.Controller.Entities.Movies
         [JsonIgnore]
         public override bool SupportsPeople => true;
 
-        /// <inheritdoc />
-        [JsonIgnore]
-        public IReadOnlyList<BaseItem> LocalTrailers => GetExtras([Tesserafin.Model.Entities.ExtraType.Trailer]).ToArray();
-
         /// <summary>
         /// Gets or sets the display order.
         /// </summary>
@@ -50,30 +48,23 @@ namespace Tesserafin.Controller.Entities.Movies
         public string DisplayOrder { get; set; }
 
         [JsonIgnore]
-        private bool IsLegacyBoxSet
-        {
-            get
-            {
-                if (string.IsNullOrEmpty(Path))
-                {
-                    return false;
-                }
-
-                if (LinkedChildren.Length > 0)
-                {
-                    return false;
-                }
-
-                return !FileSystem.ContainsSubPath(ConfigurationManager.ApplicationPaths.DataPath, Path);
-            }
-        }
-
-        [JsonIgnore]
         public override bool IsPreSorted => true;
 
         public override bool SupportsRawQueryItems => false;
 
         public Guid[] LibraryFolderIds { get; set; }
+
+        private bool IsLegacyBoxSet(IStandaloneVisibilityService scope)
+        {
+            if (string.IsNullOrEmpty(Path) || LinkedChildren.Length > 0)
+            {
+                return false;
+            }
+
+            return scope is null
+                ? !RequireReadServices().IsManagedLibraryPath(Path)
+                : !scope.IsManagedLibraryPath(Path);
+        }
 
         protected override bool GetBlockUnratedValue(User user)
         {
@@ -88,21 +79,21 @@ namespace Tesserafin.Controller.Entities.Movies
             return UnratedItem.Movie;
         }
 
-        protected override IEnumerable<BaseItem> GetNonCachedChildren(IDirectoryService directoryService)
+        protected override IEnumerable<BaseItem> GetNonCachedChildren(IItemResolutionService resolution, IDirectoryService directoryService, CancellationToken cancellationToken)
         {
-            if (IsLegacyBoxSet)
+            if (IsLegacyBoxSet(null))
             {
-                return base.GetNonCachedChildren(directoryService);
+                return base.GetNonCachedChildren(resolution, directoryService, cancellationToken);
             }
 
             return Enumerable.Empty<BaseItem>();
         }
 
-        protected override IReadOnlyList<BaseItem> LoadChildren()
+        protected override IReadOnlyList<BaseItem> LoadChildren(IItemRepository repository, IItemLookupService lookup)
         {
-            if (IsLegacyBoxSet)
+            if (IsLegacyBoxSet(null))
             {
-                return base.LoadChildren();
+                return base.LoadChildren(repository, lookup);
             }
 
             // Save a trip to the database
@@ -117,23 +108,6 @@ namespace Tesserafin.Controller.Entities.Movies
         public override bool IsSaveLocalMetadataEnabled()
         {
             return true;
-        }
-
-        private IEnumerable<BaseItem> Sort(IEnumerable<BaseItem> items, User user)
-        {
-            if (!Enum.TryParse<ItemSortBy>(DisplayOrder, out var sortBy))
-            {
-                sortBy = ItemSortBy.PremiereDate;
-            }
-
-            if (sortBy == ItemSortBy.Default)
-            {
-                return items;
-            }
-
-#pragma warning disable CS0618 // static LibraryManager.Sort facade left in place pending Folder.GetChildren cascade, see docs/major-rewrite-plan-v13.md § PR49/N
-            return LibraryManager.Sort(items, user, new[] { sortBy }, SortOrder.Ascending);
-#pragma warning restore CS0618
         }
 
         private IEnumerable<BaseItem> Sort(IEnumerable<BaseItem> items, User user, IItemSortService itemSortService)
@@ -154,7 +128,7 @@ namespace Tesserafin.Controller.Entities.Movies
         public override IReadOnlyList<BaseItem> GetChildren(User user, bool includeLinkedChildren, InternalItemsQuery query)
         {
             var children = base.GetChildren(user, includeLinkedChildren, query);
-            return Sort(children, user).ToArray();
+            return Sort(children, user, GetListingServices(query)?.Sort).ToArray();
         }
 
         public override IReadOnlyList<BaseItem> GetChildren(User user, bool includeLinkedChildren, InternalItemsQuery query, IItemSortService itemSortService)
@@ -163,10 +137,10 @@ namespace Tesserafin.Controller.Entities.Movies
             return Sort(children, user, itemSortService).ToArray();
         }
 
-        public override IReadOnlyList<BaseItem> GetChildren(User user, bool includeLinkedChildren, out int totalItemCount, InternalItemsQuery query = null)
+        public override IReadOnlyList<BaseItem> GetChildren(User user, bool includeLinkedChildren, out int totalItemCount, InternalItemsQuery query)
         {
             var children = base.GetChildren(user, includeLinkedChildren, out totalItemCount, query);
-            return Sort(children, user).ToArray();
+            return Sort(children, user, GetListingServices(query)?.Sort).ToArray();
         }
 
         public override IReadOnlyList<BaseItem> GetChildren(User user, bool includeLinkedChildren, out int totalItemCount, InternalItemsQuery query, IItemSortService itemSortService)
@@ -178,7 +152,7 @@ namespace Tesserafin.Controller.Entities.Movies
         public override IReadOnlyList<BaseItem> GetRecursiveChildren(User user, InternalItemsQuery query, out int totalCount)
         {
             var children = base.GetRecursiveChildren(user, query, out totalCount);
-            return Sort(children, user).ToArray();
+            return Sort(children, user, GetListingServices(query)?.Sort).ToArray();
         }
 
         public override IReadOnlyList<BaseItem> GetRecursiveChildren(User user, InternalItemsQuery query, out int totalCount, IItemSortService itemSortService)
@@ -206,9 +180,9 @@ namespace Tesserafin.Controller.Entities.Movies
             return GetItemLookupInfo<BoxSetInfo>();
         }
 
-        public override bool IsVisible(User user, bool skipAllowedTagsCheck, ITagVisibilityService tagVisibility)
+        public override bool IsVisible(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService tagVisibility)
         {
-            if (IsLegacyBoxSet)
+            if (IsLegacyBoxSet(tagVisibility))
             {
                 return base.IsVisible(user, skipAllowedTagsCheck, tagVisibility);
             }
@@ -223,10 +197,8 @@ namespace Tesserafin.Controller.Entities.Movies
                 return true;
             }
 
-            // An IBoxSetVisibilityService also supplies the libraries and the linked children; otherwise
-            // they come through the static LibraryManager (DEBT-SERVER-5).
-            var scope = tagVisibility as IBoxSetVisibilityService;
-            var userLibraryFolderIds = scope is null ? GetLibraryFolderIds(user) : GetLibraryFolderIds(user, scope);
+            var scope = tagVisibility;
+            var userLibraryFolderIds = GetLibraryFolderIds(user, scope);
             var libraryFolderIds = LibraryFolderIds ?? GetLibraryFolderIds(scope);
 
             if (libraryFolderIds.Length == 0)
@@ -252,9 +224,9 @@ namespace Tesserafin.Controller.Entities.Movies
             return true;
         }
 
-        public override bool IsVisibleStandalone(User user, ITagVisibilityService tagVisibility)
+        public override bool IsVisibleStandalone(User user, IStandaloneVisibilityService tagVisibility)
         {
-            if (IsLegacyBoxSet)
+            if (IsLegacyBoxSet(tagVisibility))
             {
                 return base.IsVisibleStandalone(user, tagVisibility);
             }
@@ -265,22 +237,15 @@ namespace Tesserafin.Controller.Entities.Movies
             return IsVisibleStandaloneInternal(user, true, tagVisibility);
         }
 
-        private Guid[] GetLibraryFolderIds(User user)
-        {
-            return LibraryManager.GetUserRootFolder().GetChildren(user, true)
-                .Select(i => i.Id)
-                .ToArray();
-        }
-
         /// <summary>
-        /// Gets the user's libraries as <see cref="GetLibraryFolderIds(User)"/> does, through the service.
+        /// Gets the ids of the libraries <paramref name="user"/> may see, through the service.
         /// </summary>
         /// <remarks>
         /// The user root's children are the libraries (<see cref="IStandaloneVisibilityService.GetLibraryIds"/>);
         /// the static path also lists the aggregate root's virtual children and the user root's linked
         /// children, which <see cref="GetLibraryFolderIds()"/> never returns, so they cannot match.
         /// </remarks>
-        private static Guid[] GetLibraryFolderIds(User user, IBoxSetVisibilityService scope)
+        private static Guid[] GetLibraryFolderIds(User user, IStandaloneVisibilityService scope)
         {
             return scope.GetLibraryIds()
                 .Select(scope.GetItemById)
@@ -291,15 +256,15 @@ namespace Tesserafin.Controller.Entities.Movies
 
         public Guid[] GetLibraryFolderIds()
         {
-            return GetLibraryFolderIds((IBoxSetVisibilityService)null);
+            return GetLibraryFolderIds((IStandaloneVisibilityService)null);
         }
 
-        private Guid[] GetLibraryFolderIds(IBoxSetVisibilityService scope)
+        private Guid[] GetLibraryFolderIds(IStandaloneVisibilityService scope)
         {
             var expandedFolders = new List<Guid>();
 
             return FlattenItems(this, expandedFolders, scope)
-                .SelectMany(i => scope?.GetCollectionFolders(i) ?? LibraryManager.GetCollectionFolders(i))
+                .SelectMany(i => scope?.GetCollectionFolders(i) ?? i.ReadServices?.GetCollectionFolders(i) ?? [])
                 .Select(i => i.Id)
                 .Distinct()
                 .ToArray();
@@ -310,26 +275,24 @@ namespace Tesserafin.Controller.Entities.Movies
         /// there is one: by id, then, for an entry without an id or whose id finds nothing, by path
         /// (DEBT-SERVER-7).
         /// </summary>
-        private List<BaseItem> GetLinkedChildren(IBoxSetVisibilityService scope)
+        private IReadOnlyList<BaseItem> GetLinkedChildren(IStandaloneVisibilityService scope)
         {
-            if (scope is null)
+            if (LinkedChildren.Length == 0)
             {
-                return GetLinkedChildren();
+                return [];
             }
 
-            return LinkedChildren
-                .Select(i => GetLinkedChild(i, scope))
-                .Where(i => i is not null)
-                .ToList();
+            var resolver = RequireReadServices().LinkedChildren;
+            return (scope is null ? resolver : resolver.ForScope(scope)).GetItems(this);
         }
 
-        private IEnumerable<BaseItem> FlattenItems(IEnumerable<BaseItem> items, List<Guid> expandedFolders, IBoxSetVisibilityService scope)
+        private IEnumerable<BaseItem> FlattenItems(IEnumerable<BaseItem> items, List<Guid> expandedFolders, IStandaloneVisibilityService scope)
         {
             return items
                 .SelectMany(i => FlattenItems(i, expandedFolders, scope));
         }
 
-        private IEnumerable<BaseItem> FlattenItems(BaseItem item, List<Guid> expandedFolders, IBoxSetVisibilityService scope)
+        private IEnumerable<BaseItem> FlattenItems(BaseItem item, List<Guid> expandedFolders, IStandaloneVisibilityService scope)
         {
             if (item is BoxSet boxset)
             {

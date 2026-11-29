@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // tesserafin#129 step 7: the legacy route under test is deprecated, and this test goes with it.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -352,6 +353,6 @@ public sealed class HlsSegmentOwnershipTests : IDisposable
             ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = httpContext }
         };
 
-        return controller.GetHlsVideoSegmentLegacy(itemId.ToString("N"), playlistId, segmentId, "ts");
+        return controller.ServeOwnedVideoSegment(itemId.ToString("N"), playlistId, segmentId, requiredPlaySessionId: null);
     }
 }

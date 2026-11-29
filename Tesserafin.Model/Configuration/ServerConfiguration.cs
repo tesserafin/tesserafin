@@ -274,11 +274,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public int ParallelImageEncodingLimit { get; set; }
 
     /// <summary>
-    /// Gets or sets the list of cast receiver applications.
-    /// </summary>
-    public CastReceiverApplication[] CastReceiverApplications { get; set; } = Array.Empty<CastReceiverApplication>();
-
-    /// <summary>
     /// Gets or sets the trickplay options.
     /// </summary>
     /// <value>The trickplay options.</value>
@@ -288,9 +283,4 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// Gets or sets a value indicating whether old authorization methods are allowed.
     /// </summary>
     public bool EnableLegacyAuthorization { get; set; }
-
-    /// <summary>
-    /// Gets or sets the options controlling the PR98 v2-playback-engine shadow comparison.
-    /// </summary>
-    public PlaybackShadowOptions PlaybackShadow { get; set; } = new PlaybackShadowOptions();
 }

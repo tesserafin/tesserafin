@@ -31,12 +31,6 @@ namespace Tesserafin.Server.Core.Sorting
         public IUserDataManager UserDataManager { get; set; }
 
         /// <summary>
-        /// Gets or sets the user manager.
-        /// </summary>
-        /// <value>The user manager.</value>
-        public IUserManager UserManager { get; set; }
-
-        /// <summary>
         /// Compares the specified x.
         /// </summary>
         /// <param name="x">The x.</param>
@@ -54,7 +48,7 @@ namespace Tesserafin.Server.Core.Sorting
         /// <returns>DateTime.</returns>
         private int GetValue(BaseItem x)
         {
-            return x.IsPlayed(User, userItemData: null) ? 0 : 1;
+            return x.IsPlayed(User, UserDataManager) ? 0 : 1;
         }
     }
 }

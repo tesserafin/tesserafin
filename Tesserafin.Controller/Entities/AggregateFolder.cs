@@ -5,15 +5,17 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Extensions;
-using Tesserafin.Model.IO;
 
 namespace Tesserafin.Controller.Entities
 {
@@ -54,28 +56,23 @@ namespace Tesserafin.Controller.Entities
 
         public string[] PhysicalLocationsList { get; set; }
 
-        public override bool CanDelete()
+        public override bool CanDelete(IChannelManager channels)
         {
             return false;
         }
 
-        protected override FileSystemMetadata[] GetFileSystemChildren(IDirectoryService directoryService)
-        {
-            return CreateResolveArgs(directoryService, true).FileSystemChildren;
-        }
-
-        protected override IReadOnlyList<BaseItem> LoadChildren()
+        protected override IReadOnlyList<BaseItem> LoadChildren(IItemRepository repository, IItemLookupService lookup)
         {
             lock (_childIdsLock)
             {
                 if (_childrenIds is null || _childrenIds.Length == 0)
                 {
-                    var list = base.LoadChildren();
+                    var list = base.LoadChildren(repository, lookup);
                     _childrenIds = list.Select(i => i.Id).ToArray();
                     return list;
                 }
 
-                return _childrenIds.Select(LibraryManager.GetItemById).Where(i => i is not null).ToList();
+                return _childrenIds.Select(id => lookup is null ? GetRelatedItem(id) : lookup.GetItemById(id)).Where(i => i is not null).ToList();
             }
         }
 
@@ -87,15 +84,18 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        public override bool RequiresRefresh()
+        public override bool RequiresRefresh(MetadataRefreshServices services)
         {
-            var changed = base.RequiresRefresh() || _requiresRefresh;
+            var changed = base.RequiresRefresh(services) || _requiresRefresh;
 
             if (!changed)
             {
                 var locations = PhysicalLocations;
 
-                var newLocations = CreateResolveArgs(new DirectoryService(FileSystem), false).PhysicalLocations;
+                ClearCache();
+                var directory = services.FileSystem.GetDirectoryInfo(ContainingFolderPath);
+                var (_, newLocations) = FileData.ReadLibraryDirectory(directory, new DirectoryService(services.FileSystem), services.FileSystem, services.ApplicationPaths, services.Logger, physicalRoot: true);
+                _requiresRefresh = _requiresRefresh || !newLocations.SequenceEqual(locations);
 
                 if (!locations.SequenceEqual(newLocations))
                 {
@@ -106,60 +106,35 @@ namespace Tesserafin.Controller.Entities
             return changed;
         }
 
-        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, IItemNamingService itemNamingService)
+        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
         {
             ClearCache();
 
-            var changed = base.BeforeMetadataRefresh(replaceAllMetadata, itemNamingService) || _requiresRefresh;
+            var changed = base.BeforeMetadataRefresh(replaceAllMetadata, services) || _requiresRefresh;
             _requiresRefresh = false;
             return changed;
         }
 
-        private ItemResolveArgs CreateResolveArgs(IDirectoryService directoryService, bool setPhysicalLocations)
+        protected override IEnumerable<BaseItem> GetNonCachedChildren(IItemResolutionService resolution, IDirectoryService directoryService, CancellationToken cancellationToken)
         {
             ClearCache();
 
-            var path = ContainingFolderPath;
+            var (entries, locations) = resolution.DiscoverPhysicalRoot(this, directoryService);
+            _requiresRefresh = _requiresRefresh || !locations.SequenceEqual(PhysicalLocations);
+            PhysicalLocationsList = locations;
 
-            var args = new ItemResolveArgs(ConfigurationManager.ApplicationPaths, LibraryManager)
-            {
-                FileInfo = FileSystem.GetDirectoryInfo(path)
-            };
-
-            // Gather child folder and files
-            if (args.IsDirectory)
-            {
-                // When resolving the root, we need it's grandchildren (children of user views)
-                var flattenFolderDepth = 2;
-
-                var files = FileData.GetFilteredFileSystemEntries(directoryService, args.Path, FileSystem, CollectionFolder.ApplicationHost, Logger, args, flattenFolderDepth: flattenFolderDepth, resolveShortcuts: true);
-
-                // Need to remove subpaths that may have been resolved from shortcuts
-                // Example: if \\server\movies exists, then strip out \\server\movies\action
-                files = LibraryManager.NormalizeRootPathList(files).ToArray();
-
-                args.FileSystemChildren = files;
-            }
-
-            _requiresRefresh = _requiresRefresh || !args.PhysicalLocations.SequenceEqual(PhysicalLocations);
-            if (setPhysicalLocations)
-            {
-                PhysicalLocationsList = args.PhysicalLocations;
-            }
-
-            return args;
+            return resolution.ResolveFolderChildren(
+                this,
+                entries ?? throw new DirectoryNotFoundException($"Cannot read library directory {ContainingFolderPath}."),
+                directoryService,
+                cancellationToken).Concat(_virtualChildren);
         }
 
-        protected override IEnumerable<BaseItem> GetNonCachedChildren(IDirectoryService directoryService)
-        {
-            return base.GetNonCachedChildren(directoryService).Concat(_virtualChildren);
-        }
-
-        protected override async Task ValidateChildrenInternal(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemImageService images, IProgress<double> progress, bool recursive, bool refreshChildMetadata, bool allowRemoveRoot, MetadataRefreshOptions refreshOptions, IDirectoryService directoryService, CancellationToken cancellationToken)
+        protected override async Task ValidateChildrenInternal(IFolderValidationServices services, IProgress<double> progress, bool recursive, bool refreshChildMetadata, bool allowRemoveRoot, MetadataRefreshOptions refreshOptions, IDirectoryService directoryService, CancellationToken cancellationToken)
         {
             ClearCache();
 
-            await base.ValidateChildrenInternal(deletions, writes, images, progress, recursive, refreshChildMetadata, allowRemoveRoot, refreshOptions, directoryService, cancellationToken)
+            await base.ValidateChildrenInternal(services, progress, recursive, refreshChildMetadata, allowRemoveRoot, refreshOptions, directoryService, cancellationToken)
                 .ConfigureAwait(false);
 
             ClearCache();

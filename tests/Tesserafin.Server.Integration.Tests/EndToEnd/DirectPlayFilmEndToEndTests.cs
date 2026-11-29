@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
+using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
@@ -78,9 +79,6 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
         _mediaStreamRepository = _factory.Services.GetRequiredService<IMediaStreamRepository>();
         _configManager = _factory.Services.GetRequiredService<IServerConfigurationManager>();
 
-        // The film journey must not depend on the global engine mode: it is decided by the engine
-        // even with the mode left at its Legacy default.
-        _configManager.Configuration.PlaybackShadow.Mode = PlaybackEngineMode.Legacy;
         _workDir = Directory.CreateTempSubdirectory("consol-film-e2e-").FullName;
         _fixturePath = await EndToEndMediaFixtures.CreateH264AacMp4Async(_workDir, durationSeconds: FixtureSeconds);
         _fixtureBytes = await File.ReadAllBytesAsync(_fixturePath, TestContext.Current.CancellationToken);
@@ -101,11 +99,22 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
     }
 
     [Fact]
-    public async Task Film_StartAndSeek_ServesRangesFromTheSessionFile()
+    public Task Film_StartAndSeek_ServesRangesFromTheSessionFile() => StartAndSeek_ServesRangesFromTheSessionFileAsync(SeededVideoKind.Film, "film-start");
+
+    [Fact]
+    public Task Episode_StartAndSeek_ServesRangesFromTheSessionFile() => StartAndSeek_ServesRangesFromTheSessionFileAsync(SeededVideoKind.Episode, "episode-start");
+
+    [Fact]
+    public Task HomeVideo_StartAndSeek_ServesRangesFromTheSessionFile() => StartAndSeek_ServesRangesFromTheSessionFileAsync(SeededVideoKind.HomeVideo, "home-video-start");
+
+    [Fact]
+    public Task MusicVideo_StartAndSeek_ServesRangesFromTheSessionFile() => StartAndSeek_ServesRangesFromTheSessionFileAsync(SeededVideoKind.MusicVideo, "music-video-start");
+
+    private async Task StartAndSeek_ServesRangesFromTheSessionFileAsync(SeededVideoKind kind, string name)
     {
-        var (client, userId) = await SignInAsync("film-start");
-        var itemId = SeedFilm();
-        var session = await CreateSessionAsync(client, itemId, userId, "film-start-ps");
+        var (client, userId) = await SignInAsync(name);
+        var itemId = SeedVideo(kind: kind);
+        var session = await CreateSessionAsync(client, itemId, userId, name + "-ps");
 
         Assert.Equal(PlaybackMethod.DirectPlay, session.Method);
         Assert.Equal(PlaybackEngine.EngineVersion, session.DecisionVersion);
@@ -113,8 +122,6 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
         var descriptor = await GetDescriptorAsync(client, session.Id);
         Assert.StartsWith(FormattableString.Invariant($"/Playback/Sessions/{session.Id:N}/File?"), descriptor.Url, StringComparison.Ordinal);
         Assert.DoesNotContain("ApiKey", descriptor.Url, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(PlaybackEngine.EngineVersion, descriptor.ServedBy);
-        Assert.Null(descriptor.FallbackReason);
         Assert.Equal("mp4", descriptor.Container);
         Assert.Equal("video/mp4", descriptor.MimeType);
 
@@ -148,8 +155,8 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
     public async Task Film_ParametersThatDoNotMatchTheSession_AreNotServed()
     {
         var (client, userId) = await SignInAsync("film-params");
-        var itemId = SeedFilm();
-        var otherItemId = SeedFilm();
+        var itemId = SeedVideo();
+        var otherItemId = SeedVideo();
         var session = await CreateSessionAsync(client, itemId, userId, "film-params-ps");
         var descriptor = await GetDescriptorAsync(client, session.Id);
 
@@ -162,7 +169,7 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
     public async Task Film_Stop_DeletesTheSessionAndRevokesItsCapability()
     {
         var (client, userId) = await SignInAsync("film-stop");
-        var itemId = SeedFilm();
+        var itemId = SeedVideo();
         var session = await CreateSessionAsync(client, itemId, userId, "film-stop-ps");
         var descriptor = await GetDescriptorAsync(client, session.Id);
         var capability = await MintMediaCapabilityAsync(client, itemId, "film-stop-ps");
@@ -187,7 +194,7 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
     {
         var (owner, ownerId) = await SignInAsync("film-owner");
         var (intruder, _) = await SignInAsync("film-intruder");
-        var itemId = SeedFilm();
+        var itemId = SeedVideo();
         var session = await CreateSessionAsync(owner, itemId, ownerId, "film-owner-ps");
         var descriptor = await GetDescriptorAsync(owner, session.Id);
 
@@ -217,7 +224,7 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
     {
         const string Tag = "film-withdrawn";
         var (client, userId) = await SignInAsync("film-withdrawn");
-        var itemId = SeedFilm(tags: [Tag]);
+        var itemId = SeedVideo(tags: [Tag]);
         var session = await CreateSessionAsync(client, itemId, userId, "film-withdrawn-ps");
         var descriptor = await GetDescriptorAsync(client, session.Id);
         await AssertRangeAsync(client, descriptor.Url, 0, 9);
@@ -236,7 +243,7 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
         try
         {
             var (client, userId) = await SignInAsync("film-resume");
-            var itemId = SeedFilm();
+            var itemId = SeedVideo();
             var first = await CreateSessionAsync(client, itemId, userId, "film-resume-1");
             var position = TimeSpan.FromSeconds(FixtureSeconds / 2).Ticks;
 
@@ -307,16 +314,17 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
         Assert.True(saved.IsSuccessStatusCode, FormattableString.Invariant($"POST Users/Configuration: {(int)saved.StatusCode}"));
     }
 
-    private Guid SeedFilm(string[]? tags = null) =>
+    private Guid SeedVideo(string[]? tags = null, SeededVideoKind kind = SeededVideoKind.Film) =>
         LibraryItemSeeder.SeedVideo(
             _factory.Services.GetRequiredService<IItemWriteCommands>(),
             _mediaStreamRepository,
             _fixturePath,
             "mp4",
             _streams,
-            $"Consolidation film {Guid.NewGuid()}",
+            $"Consolidation {kind} {Guid.NewGuid()}",
             runTimeTicks: TimeSpan.FromSeconds(FixtureSeconds).Ticks,
-            tags: tags);
+            tags: tags,
+            kind: kind);
 
     private static async Task<PlaybackSessionResponse> CreateSessionAsync(HttpClient client, Guid itemId, Guid userId, string playSessionId)
     {
@@ -417,41 +425,43 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
     /// reflection and needs it public, so CA1034 is suppressed as in PlaybackSessionsControllerTests.
     /// </remarks>
 #pragma warning disable CA1034 // Nested types should not be visible
-    public sealed class LegacyFreeFactory : E2eApplicationFactory
+    public class LegacyFreeFactory : E2eApplicationFactory
     {
+        /// <summary>
+        /// Gets the FFmpeg the server runs: <c>TESSERAFIN_PROJECT_FFMPEG</c> when set (the project's
+        /// FFmpeg build, which tone-maps and opens disc images), otherwise the default one.
+        /// </summary>
+        protected override string ServerFfmpegPath
+            => Environment.GetEnvironmentVariable("TESSERAFIN_PROJECT_FFMPEG") is { Length: > 0 } path ? path : FfmpegPath;
+
+        /// <summary>
+        /// Gets the channel plugin this host serves channel-plugin items from.
+        /// </summary>
+        internal TestChannel Channel { get; } = new();
+
         /// <inheritdoc/>
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
-                services.AddSingleton<IPlaybackSessionPlanner>(provider => new EngineFilmPlanner(
-                    new LegacyChainReached(),
+                services.AddSingleton<IPlaybackSessionPlanner>(provider => new LocalMediaPlanner(
                     provider.GetRequiredService<IPlaybackEngine>(),
                     provider.GetRequiredService<IV2PlanStore>(),
-                    provider.GetRequiredService<ILogger<EngineFilmPlanner>>()));
-                services.AddSingleton<IPlaybackLiveStreamResolver, LegacyChainReached>();
+                    provider.GetRequiredService<ILogger<LocalMediaPlanner>>(),
+                    canTonemap: () => provider.GetRequiredService<IMediaEncoder>().SupportsFilter("tonemapx"),
+                    canReadDiscImage: isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType)));
+                services.AddSingleton(Channel);
+                services.AddSingleton<IChannel>(Channel);
             });
         }
     }
 
-    private sealed class LegacyChainReached : IPlaybackSessionPlanner, IPlaybackLiveStreamResolver
+    private sealed class LegacyChainReached : IPlaybackSessionPlanner
     {
         public PlaybackPlan? PlanAudio(MediaOptions options) => throw new InvalidOperationException("The legacy planner (StreamBuilder) was reached.");
 
         public PlaybackPlan? PlanVideo(MediaOptions options) => throw new InvalidOperationException("The legacy planner (StreamBuilder) was reached.");
-
-        public StreamInfo Resolve(
-            PlaybackSessionId sessionId,
-            StreamInfo legacyStreamInfo,
-            MediaSourceInfo mediaSource,
-            DeviceProfile profile,
-            Guid itemId,
-            string? deviceId,
-            string playSessionId,
-            long startTimeTicks,
-            bool alwaysBurnInSubtitleWhenTranscoding)
-            => throw new InvalidOperationException("The live-stream resolver (ToStreamInfo) was reached.");
     }
 #pragma warning restore CA1034
 }

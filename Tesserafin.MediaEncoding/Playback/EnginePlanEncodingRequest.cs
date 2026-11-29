@@ -57,8 +57,8 @@ public static class EnginePlanEncodingRequest
     }
 
     /// <summary>
-    /// Renders the encoding request of an executable HLS plan
-    /// (<see cref="EngineFilmPlanner.IsExecutableHlsOutput"/>).
+    /// Renders the encoding request of an executable HLS or progressive plan
+    /// (<see cref="LocalMediaPlanner.IsExecutableSessionOutput"/>).
     /// </summary>
     /// <param name="plan">The retained execution plan.</param>
     /// <param name="itemId">The item the session plays.</param>
@@ -66,8 +66,12 @@ public static class EnginePlanEncodingRequest
     /// <param name="deviceId">The device the session was planned for.</param>
     /// <param name="source">The media source the plan selected, for the bitrate of a copied audio stream.</param>
     /// <param name="transcodeReasons">The session's recorded reasons, for the job's diagnostics.</param>
-    /// <returns>The request the executor is started with.</returns>
-    public static VideoRequestDto Build(
+    /// <returns>
+    /// The request the executor is started with: a <see cref="VideoRequestDto"/> when the plan has a
+    /// video stream, otherwise an audio-only <see cref="StreamingRequestDto"/>, which the executor
+    /// reads as an audio output (no video stream mapped, an embedded picture included).
+    /// </returns>
+    public static StreamingRequestDto Build(
         PlaybackExecutionPlan plan,
         Guid itemId,
         string? playSessionId,
@@ -76,41 +80,54 @@ public static class EnginePlanEncodingRequest
         string? transcodeReasons)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (!EngineFilmPlanner.IsExecutableHlsOutput(plan))
+        if (!LocalMediaPlanner.IsExecutableSessionOutput(plan))
         {
             throw new ArgumentException("Only an executable remux or transcode plan has an encoding request.", nameof(plan));
         }
+
+        var progressive = plan.Protocol == StreamingProtocol.Http;
 
         var copiesVideo = CopiesVideo(plan);
         var copiesAudio = CopiesAudio(plan);
         int? audioBitrate = copiesAudio || plan.AudioStreamIndex is null ? null : plan.AudioBitrate ?? DefaultAudioBitrate(plan, source);
 
-        return new VideoRequestDto
-        {
-            Id = itemId,
-            MediaSourceId = plan.SourceId,
-            PlaySessionId = playSessionId,
-            DeviceId = deviceId,
-            SegmentContainer = plan.Container,
-            MinSegments = 1,
-            VideoCodec = plan.VideoCodec,
-            AudioCodec = plan.AudioCodec,
-            VideoStreamIndex = plan.VideoStreamIndex,
-            AudioStreamIndex = plan.AudioStreamIndex,
-            EnableAutoStreamCopy = copiesVideo || copiesAudio,
-            AllowVideoStreamCopy = copiesVideo,
-            AllowAudioStreamCopy = copiesAudio,
-            VideoBitRate = copiesVideo ? null : VideoBitrate(plan, source, audioBitrate),
-            MaxWidth = copiesVideo ? null : plan.Resolution?.Width,
-            MaxHeight = copiesVideo ? null : plan.Resolution?.Height,
-            AudioBitRate = audioBitrate,
-            MaxAudioChannels = copiesAudio ? null : plan.AudioChannels,
-            TranscodingMaxAudioChannels = copiesAudio ? null : plan.AudioChannels,
-            SubtitleMethod = Tesserafin.Model.Dlna.SubtitleDeliveryMethod.External,
-            Context = EncodingContext.Streaming,
-            TranscodeReasons = transcodeReasons,
-            BuiltFromRetainedPlan = true,
-        };
+        var request = plan.VideoStreamIndex is null ? new StreamingRequestDto() : new VideoRequestDto();
+        request.Id = itemId;
+        request.MediaSourceId = plan.SourceId;
+        request.PlaySessionId = playSessionId;
+        request.DeviceId = deviceId;
+        // One HTTP stream in the plan's container, or HLS segments of it.
+        request.Container = progressive ? plan.Container : null;
+        request.SegmentContainer = progressive ? null : plan.Container;
+        request.MinSegments = progressive ? null : 1;
+        request.VideoCodec = plan.VideoCodec;
+        // An audio-only request takes its output codec as it is: the executor weighs a stream copy
+        // for video requests only. A copied audio stream is therefore named "copy" here.
+        request.AudioCodec = plan.VideoStreamIndex is null && copiesAudio ? "copy" : plan.AudioCodec;
+        request.VideoStreamIndex = plan.VideoStreamIndex;
+        request.AudioStreamIndex = plan.AudioStreamIndex;
+        request.EnableAutoStreamCopy = copiesVideo || copiesAudio;
+        request.AllowVideoStreamCopy = copiesVideo;
+        request.AllowAudioStreamCopy = copiesAudio;
+        request.VideoBitRate = copiesVideo || plan.VideoStreamIndex is null ? null : VideoBitrate(plan, source, audioBitrate);
+        request.MaxWidth = copiesVideo ? null : plan.Resolution?.Width;
+        request.MaxHeight = copiesVideo ? null : plan.Resolution?.Height;
+        request.AudioBitRate = audioBitrate;
+        request.MaxAudioChannels = copiesAudio ? null : plan.AudioChannels;
+        request.TranscodingMaxAudioChannels = copiesAudio ? null : plan.AudioChannels;
+        // A burnt-in subtitle is part of the video encode: the executor overlays the plan's stream.
+        // Any other subtitle is the client's to fetch beside the stream.
+        var burns = plan.SubtitleDelivery == Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn;
+        request.SubtitleStreamIndex = burns ? plan.SubtitleStreamIndex : null;
+        request.SubtitleMethod = burns ? Tesserafin.Model.Dlna.SubtitleDeliveryMethod.Encode : Tesserafin.Model.Dlna.SubtitleDeliveryMethod.External;
+        request.Context = EncodingContext.Streaming;
+        request.TranscodeReasons = transcodeReasons;
+        request.BuiltFromRetainedPlan = true;
+
+        // An opened tuner stream is read through its provider (pipe:0), which the executor finds by
+        // this id; the stream's own path is a route the executor has no credential for.
+        request.LiveStreamId = string.IsNullOrEmpty(source?.LiveStreamId) ? null : source.LiveStreamId;
+        return request;
     }
 
     /// <summary>
