@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Session;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions.Json;
@@ -460,6 +461,80 @@ public sealed class SessionRemoteControlAuthorizationTests
         Assert.Equal(sharedDeviceControl ? 1 : 0, recorder.Messages.Count);
     }
 
+    /// <summary>
+    /// The device restriction is part of who may control a session. Naming a forbidden device in a request
+    /// must not rewrite what the server knows about that device and lift the restriction.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Naming_a_forbidden_device_does_not_make_it_accessible()
+    {
+        var target = await CreateTargetAsync();
+        var forbidden = target.Session.DeviceId;
+        var name = "authz-restricted-" + Guid.NewGuid().ToString("N")[..8];
+        var password = "authz-" + Guid.NewGuid().ToString("N");
+        var device = "authz-allowed-" + Guid.NewGuid().ToString("N")[..8];
+        var userId = await CreateUserAsync(name, password, remoteControlOfOthers: true);
+        var token = await AuthenticateAsync(name, password, device);
+        await SetPolicyAsync(userId, administrator: false, remoteControlOfOthers: true, enabledDevices: [device]);
+
+        using var client = _fixture.ClientFor(device, token);
+        using (var before = await SendCommandAsync(client, target.SessionId, "Playing/Pause"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, before.StatusCode);
+        }
+
+        Assert.False(await CanSignInAsync(name, password, forbidden));
+
+        using var naming = _fixture.ClientFor(forbidden, token);
+        using (var capabilities = await naming.PostAsync(
+            "/Sessions/Capabilities?playableMediaTypes=Audio&supportsMediaControl=true&supportsPersistentIdentifier=false",
+            null,
+            TestContext.Current.CancellationToken))
+        {
+            Assert.NotEqual(HttpStatusCode.InternalServerError, capabilities.StatusCode);
+        }
+
+        using (var after = await SendCommandAsync(client, target.SessionId, "Playing/Pause"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, after.StatusCode);
+        }
+
+        Assert.Empty(target.Recorder.Messages);
+        Assert.False(await CanSignInAsync(name, password, forbidden));
+    }
+
+    /// <summary>Signing out on a device id ends what that user held there, not another user's active playback.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Signing_out_on_another_users_device_id_keeps_its_active_playback()
+    {
+        var target = await CreateTargetAsync();
+        var credentials = _fixture.Service<IPlaybackCredentialService>();
+        var itemId = Guid.NewGuid();
+        var demand = new PlaybackCapabilityDemand(PlaybackCapabilityScope.Media, itemId, null);
+        PlaybackCapabilityGrant Mint(Guid userId, string sessionId) => credentials.MintCapability(
+            new PlaybackCapabilityRequest(userId, sessionId, target.Session.DeviceId, Guid.NewGuid().ToString("N"), itemId, null, [PlaybackCapabilityScope.Media]));
+
+        var name = "authz-same-device-" + Guid.NewGuid().ToString("N")[..8];
+        var password = "authz-" + Guid.NewGuid().ToString("N");
+        var userId = await CreateUserAsync(name, password, remoteControlOfOthers: false);
+        var token = await AuthenticateAsync(name, password, target.Session.DeviceId);
+        var own = Assert.Single(Manager.Sessions, session => session.UserId.Equals(userId));
+        var ownPlayback = Mint(userId, own.Id);
+        var targetPlayback = Mint(target.Session.UserId, target.SessionId);
+        Assert.True(credentials.ValidateCapability(targetPlayback.Value, demand).IsValid);
+
+        using var client = _fixture.ClientFor(target.Session.DeviceId, token);
+        using (var logout = await client.PostAsync("/Sessions/Logout", null, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        }
+
+        Assert.False(credentials.ValidateCapability(ownPlayback.Value, demand).IsValid);
+        Assert.True(credentials.ValidateCapability(targetPlayback.Value, demand).IsValid);
+    }
+
     /// <summary>Runs a change once, when the request first records activity on the caller's own session.</summary>
     private async Task<HttpResponseMessage> WhenCallerIsResolvedAsync(string callerDevice, Action change, Func<Task<HttpResponseMessage>> send)
     {
@@ -555,7 +630,7 @@ public sealed class SessionRemoteControlAuthorizationTests
     private Task SetRemoteControlOfOthersAsync(Guid userId, bool value)
         => SetPolicyAsync(userId, administrator: false, remoteControlOfOthers: value);
 
-    private async Task SetPolicyAsync(Guid userId, bool administrator, bool remoteControlOfOthers, bool? sharedDeviceControl = null)
+    private async Task SetPolicyAsync(Guid userId, bool administrator, bool remoteControlOfOthers, bool? sharedDeviceControl = null, string[]? enabledDevices = null)
     {
         using var admin = _fixture.ClientFor(WebSocketUpgradeFixture.PrimaryDeviceId, _fixture.DurableToken);
         var user = JsonNode.Parse(await admin.GetStringAsync($"/Users/{userId:N}", TestContext.Current.CancellationToken))!;
@@ -567,6 +642,12 @@ public sealed class SessionRemoteControlAuthorizationTests
             policy["EnableSharedDeviceControl"] = shared;
         }
 
+        if (enabledDevices is not null)
+        {
+            policy["EnableAllDevices"] = false;
+            policy["EnabledDevices"] = new JsonArray([.. enabledDevices.Select(id => JsonValue.Create(id))]);
+        }
+
         using var content = new StringContent(policy.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
         using var response = await admin.PostAsync($"/Users/{userId:N}/Policy", content, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
@@ -574,15 +655,25 @@ public sealed class SessionRemoteControlAuthorizationTests
 
     private async Task<string> AuthenticateAsync(string name, string password, string deviceId)
     {
+        using var response = await SignInAsync(name, password, deviceId);
+        response.EnsureSuccessStatusCode();
+        var document = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
+        return document["AccessToken"]!.GetValue<string>();
+    }
+
+    private async Task<bool> CanSignInAsync(string name, string password, string deviceId)
+    {
+        using var response = await SignInAsync(name, password, deviceId);
+        return response.IsSuccessStatusCode;
+    }
+
+    private async Task<HttpResponseMessage> SignInAsync(string name, string password, string deviceId)
+    {
         using var client = _fixture.Factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
         request.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, MediaBoundaryFixture.AuthorizationHeader(deviceId, null));
         request.Content = JsonContent.Create(new { Username = name, Pw = password }, options: JsonDefaults.Options);
-
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var document = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
-        return document["AccessToken"]!.GetValue<string>();
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private sealed record Target(string UserName, string Password, SessionInfo Session, RecordingSessionController Recorder)
