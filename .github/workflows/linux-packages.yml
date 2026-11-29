@@ -31,6 +31,9 @@ on:
       - '.github/workflows/linux-packages.yml'
       - 'ci/package/**'
       - 'ci/tests/package.test.sh'
+      - 'ci/native-recovery-*.sh'
+      - 'ci/recovery-evidence.py'
+      - 'ci/tests/recovery-evidence.test.py'
       - 'ci/ffmpeg/**'
       - 'packaging/linux/**'
       - 'docs/distribution/L0-linux-packages.md'
@@ -343,6 +346,131 @@ jobs:
         env:
           RID: ${{ matrix.rid }}
         run: ./ci/package/accept-rpm.sh --artifacts "${RUNNER_TEMP}/artifacts" --rid "${RID}"
+
+  rpm-recovery-source:
+    name: RPM disk-loss recovery - source host
+    needs: build
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      host: ${{ steps.snapshot.outputs.host }}
+      rpm: ${{ steps.snapshot.outputs.rpm }}
+      sha256: ${{ steps.snapshot.outputs.sha256 }}
+      handoff-id: ${{ steps.handoff.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: linux-packages-linux-x64
+          path: ${{ runner.temp }}/artifacts
+      - name: Seed the installed RPM and take a cold snapshot
+        id: snapshot
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          TF_NATIVE_RECOVERY_PHASE: source
+          TF_NATIVE_RECOVERY_HANDOFF: ${{ runner.temp }}/rpm-recovery-handoff
+        run: |
+          set -euo pipefail
+          umask 077
+          evidence="$RUNNER_TEMP/rpm-recovery-evidence"
+          mkdir -p "$TF_NATIVE_RECOVERY_HANDOFF" "$evidence"
+          python3 ci/recovery-evidence.py init --expected-source "$CANDIDATE_SHA" \
+            --scope "RPM disk-loss recovery, source host; same candidate package" --out "$evidence/source.json"
+          shopt -s nullglob
+          packages=("$RUNNER_TEMP/artifacts"/tesserafin-server-*-1.x86_64.rpm)
+          [[ ${#packages[@]} -eq 1 ]]
+          rpm="$(basename "${packages[0]}")"
+          sha256="$(awk -v rpm="$rpm" '$2 == rpm { print $1 }' "$RUNNER_TEMP/artifacts/SHA256SUMS-linux-x64.txt")"
+          [[ "$sha256" =~ ^[0-9a-f]{64}$ ]]
+          host="$(sha256sum /proc/sys/kernel/random/boot_id | cut -d ' ' -f 1)"
+          printf 'host=%s\nrpm=%s\nsha256=%s\n' "$host" "$rpm" "$sha256" >> "$GITHUB_OUTPUT"
+          printf '{"host":"%s","rpm":"%s","sha256":"%s"}\n' "$host" "$rpm" "$sha256" > "$evidence/package.json"
+          raw="$RUNNER_TEMP/rpm-recovery-raw.log"
+          status=0
+          bash ci/native-recovery-rpm.sh "${packages[0]}" "$sha256" > "$raw" 2>&1 || status=$?
+          python3 ci/recovery-evidence.py result --raw "$raw" --exit-code "$status" \
+            --phase native-rpm-source --out "$evidence/result.json"
+      - name: Transfer disposable state and fixture credentials
+        id: handoff
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rpm-recovery-handoff-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rpm-recovery-handoff/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Retain allowlisted source evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rpm-recovery-source-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rpm-recovery-evidence/*.json
+          if-no-files-found: error
+          retention-days: 14
+
+  rpm-recovery-restore:
+    name: RPM disk-loss recovery - fresh host
+    needs: rpm-recovery-source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write # Delete the disposable handoff artifact after recovery.
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: linux-packages-linux-x64
+          path: ${{ runner.temp }}/artifacts
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          artifact-ids: ${{ needs.rpm-recovery-source.outputs.handoff-id }}
+          path: ${{ runner.temp }}/rpm-recovery-handoff
+      - name: Restore the snapshot on a different host and compare state
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_HOST: ${{ needs.rpm-recovery-source.outputs.host }}
+          RPM: ${{ needs.rpm-recovery-source.outputs.rpm }}
+          RPM_SHA256: ${{ needs.rpm-recovery-source.outputs.sha256 }}
+          TF_NATIVE_RECOVERY_PHASE: recover
+          TF_NATIVE_RECOVERY_HANDOFF: ${{ runner.temp }}/rpm-recovery-handoff
+        run: |
+          set -euo pipefail
+          umask 077
+          evidence="$RUNNER_TEMP/rpm-recovery-evidence"
+          mkdir -p "$evidence"
+          python3 ci/recovery-evidence.py init --expected-source "$CANDIDATE_SHA" \
+            --scope "RPM disk-loss recovery, fresh host; same candidate package" --out "$evidence/source.json"
+          host="$(sha256sum /proc/sys/kernel/random/boot_id | cut -d ' ' -f 1)"
+          [[ "$SOURCE_HOST" =~ ^[0-9a-f]{64}$ && "$host" != "$SOURCE_HOST" ]]
+          [[ "$RPM" =~ ^tesserafin-server-[0-9A-Za-z.+~_-]+-1\.x86_64\.rpm$ && "$RPM_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '{"host":"%s","source_host":"%s","rpm":"%s","sha256":"%s"}\n' \
+            "$host" "$SOURCE_HOST" "$RPM" "$RPM_SHA256" > "$evidence/package.json"
+          raw="$RUNNER_TEMP/rpm-recovery-raw.log"
+          status=0
+          bash ci/native-recovery-rpm.sh "$RUNNER_TEMP/artifacts/$RPM" "$RPM_SHA256" > "$raw" 2>&1 || status=$?
+          python3 ci/recovery-evidence.py result --raw "$raw" --exit-code "$status" \
+            --phase native-rpm-recover --out "$evidence/result.json"
+      - name: Retain allowlisted recovery evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rpm-recovery-restore-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rpm-recovery-evidence/*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Delete the handoff artifact
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HANDOFF_ID: ${{ needs.rpm-recovery-source.outputs.handoff-id }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$HANDOFF_ID"
 
   accept-archive:
     name: Portable archive ${{ matrix.rid }}
