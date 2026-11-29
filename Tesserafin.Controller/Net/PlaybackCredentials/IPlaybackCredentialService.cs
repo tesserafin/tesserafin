@@ -99,11 +99,13 @@ public interface IPlaybackCredentialService
     int RevokeUser(Guid userId, string? exceptSessionId);
 
     /// <summary>
-    /// Revokes every capability and ticket issued to a device.
+    /// Revokes every capability and ticket issued to a user on a device. Clients choose their device id,
+    /// so another user's credentials on the same id are kept.
     /// </summary>
     /// <param name="deviceId">The device being removed.</param>
+    /// <param name="userId">The user signed out of it.</param>
     /// <returns>How many credentials were removed.</returns>
-    int RevokeDevice(string deviceId);
+    int RevokeDevice(string deviceId, Guid userId);
 
     /// <summary>
     /// Revokes only the capabilities of one play session. Other concurrent play sessions of the

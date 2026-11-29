@@ -30,18 +30,20 @@ public interface IDeviceManager
     Task<Device> CreateDevice(Device device);
 
     /// <summary>
-    /// Saves the capabilities.
+    /// Saves the capabilities a user's client reported for a device. They never apply to another user.
     /// </summary>
+    /// <param name="userId">The user whose client reported them.</param>
     /// <param name="deviceId">The device id.</param>
     /// <param name="capabilities">The capabilities.</param>
-    void SaveCapabilities(string deviceId, ClientCapabilities capabilities);
+    void SaveCapabilities(Guid userId, string deviceId, ClientCapabilities capabilities);
 
     /// <summary>
-    /// Gets the capabilities.
+    /// Gets the capabilities a user's client reported for a device.
     /// </summary>
+    /// <param name="userId">The user whose client reported them.</param>
     /// <param name="deviceId">The device id.</param>
     /// <returns>ClientCapabilities.</returns>
-    ClientCapabilities GetCapabilities(string? deviceId);
+    ClientCapabilities GetCapabilities(Guid userId, string? deviceId);
 
     /// <summary>
     /// Gets the device information.

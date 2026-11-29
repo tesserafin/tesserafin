@@ -213,7 +213,7 @@ namespace Tesserafin.Server.Core.Session
         {
             if (!string.IsNullOrEmpty(info.DeviceId))
             {
-                var capabilities = _deviceManager.GetCapabilities(info.DeviceId);
+                var capabilities = _deviceManager.GetCapabilities(info.UserId, info.DeviceId);
 
                 if (capabilities is not null)
                 {
@@ -705,32 +705,49 @@ namespace Tesserafin.Server.Core.Session
 
         private async void CheckForInactiveSteams(object state)
         {
-            var inactiveSessions = Sessions.Where(i =>
-                    i.NowPlayingItem is not null
-                    && i.PlayState.IsPaused
-                    && (DateTime.UtcNow - i.LastPausedDate).Value.TotalMinutes > _config.Configuration.InactiveSessionThreshold);
+            try
+            {
+                await StopInactiveSessionsAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // An exception leaving an async void timer callback would end the process.
+                _logger.LogError(ex, "Error checking for inactive sessions.");
+            }
+        }
 
-            foreach (var session in inactiveSessions)
+        /// <summary>Stops the sessions that have been paused for longer than the configured threshold.</summary>
+        /// <returns>A task that completes when every inactive session has been asked to stop.</returns>
+        internal async Task StopInactiveSessionsAsync()
+        {
+            foreach (var session in Sessions.Where(IsInactive).ToList())
             {
                 _logger.LogDebug("Session {Session} has been inactive for {InactiveTime} minutes. Stopping it.", session.Id, _config.Configuration.InactiveSessionThreshold);
 
                 try
                 {
                     // The server stops the session itself: there is no caller to authorize.
-                    await SendMessageToSession(
-                        session,
-                        SessionMessageType.Playstate,
-                        new PlaystateRequest()
+                    var messageId = Guid.NewGuid();
+                    foreach (var controller in session.SessionControllers)
+                    {
+                        // Playback may have resumed, or the session ended, since it was selected or last sent to.
+                        if (!IsInactive(session) || !ReferenceEquals(GetSession(session.Id, false), session))
+                        {
+                            break;
+                        }
+
+                        var request = new PlaystateRequest()
                         {
                             Command = PlaystateCommand.Stop,
                             ControllingUserId = session.UserId.ToString("N", CultureInfo.InvariantCulture),
                             SeekPositionTicks = session.PlayState?.PositionTicks
-                        },
-                        CancellationToken.None).ConfigureAwait(true);
+                        };
+                        await controller.SendMessage(SessionMessageType.Playstate, messageId, request, CancellationToken.None).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogDebug(ex, "Error calling SendPlaystateCommand for stopping inactive session {Session}.", session.Id);
+                    _logger.LogDebug(ex, "Error stopping inactive session {Session}.", session.Id);
                 }
             }
 
@@ -740,6 +757,15 @@ namespace Tesserafin.Server.Core.Session
             {
                 StopInactiveCheckTimer();
             }
+        }
+
+        private bool IsInactive(SessionInfo session)
+        {
+            // Resuming clears the pause date before the pause flag, so the date is read once and may be null.
+            return session.NowPlayingItem is not null
+                && session.PlayState.IsPaused
+                && session.LastPausedDate is { } pausedSince
+                && (DateTime.UtcNow - pausedSince).TotalMinutes > _config.Configuration.InactiveSessionThreshold;
         }
 
         private BaseItem GetNowPlayingItem(SessionInfo session, Guid itemId)
@@ -1877,7 +1903,7 @@ namespace Tesserafin.Server.Core.Session
 
             // Also by device, not only by session: a ticket minted seconds before the session was
             // torn down would otherwise outlive the device it was issued to.
-            _credentialService.RevokeDevice(device.DeviceId);
+            _credentialService.RevokeDevice(device.DeviceId, device.UserId);
 
             await _deviceManager.DeleteDevice(device).ConfigureAwait(false);
 
@@ -1960,7 +1986,13 @@ namespace Tesserafin.Server.Core.Session
                         SessionInfo = session
                     });
 
-                _deviceManager.SaveCapabilities(session.DeviceId, capabilities);
+                // The device id comes from the request. Capabilities can exempt a device from the user's
+                // device restriction, so they are kept only for a device that user may already access.
+                var user = session.UserId.IsEmpty() ? null : _userManager.GetUserById(session.UserId);
+                if (user is not null && !string.IsNullOrEmpty(session.DeviceId) && _deviceManager.CanAccessDevice(user, session.DeviceId))
+                {
+                    _deviceManager.SaveCapabilities(user.Id, session.DeviceId, capabilities);
+                }
             }
         }
 

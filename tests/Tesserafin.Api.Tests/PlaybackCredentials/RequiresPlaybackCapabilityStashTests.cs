@@ -140,7 +140,7 @@ public class RequiresPlaybackCapabilityStashTests
 
         public int RevokeUser(Guid userId, string? exceptSessionId) => throw new NotSupportedException();
 
-        public int RevokeDevice(string deviceId) => throw new NotSupportedException();
+        public int RevokeDevice(string deviceId, Guid userId) => throw new NotSupportedException();
 
         public int RevokePlaySession(string playSessionId) => throw new NotSupportedException();
 

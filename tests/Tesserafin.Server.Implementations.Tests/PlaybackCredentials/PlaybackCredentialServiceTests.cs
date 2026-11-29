@@ -389,10 +389,23 @@ public class PlaybackCredentialServiceTests
         var mine = _service.MintCapability(Request(deviceId: "device-a"));
         var theirs = _service.MintCapability(Request(sessionId: "session-b", deviceId: "device-b"));
 
-        _service.RevokeDevice("device-a");
+        _service.RevokeDevice("device-a", UserA);
 
         Assert.False(_service.ValidateCapability(mine.Value, Demand()).IsValid);
         Assert.True(_service.ValidateCapability(theirs.Value, Demand()).IsValid);
+    }
+
+    [Fact]
+    public void Device_revocation_keeps_another_users_credentials_on_the_same_device_id()
+    {
+        var otherUser = Guid.NewGuid();
+        var capability = _service.MintCapability(Request(deviceId: "device-a"));
+        var ticket = _service.MintWebSocketTicket(new WebSocketTicketRequest(UserA, "session-a", "device-a"));
+
+        Assert.Equal(0, _service.RevokeDevice("device-a", otherUser));
+
+        Assert.True(_service.ValidateCapability(capability.Value, Demand()).IsValid);
+        Assert.True(_service.ConsumeWebSocketTicket(ticket.Value).IsValid);
     }
 
     [Fact]
@@ -533,7 +546,7 @@ public class PlaybackCredentialServiceTests
     {
         var ticket = _service.MintWebSocketTicket(new WebSocketTicketRequest(UserA, "session-a", "device-a"));
 
-        _service.RevokeDevice("device-a");
+        _service.RevokeDevice("device-a", UserA);
 
         Assert.False(_service.ConsumeWebSocketTicket(ticket.Value).IsValid);
     }

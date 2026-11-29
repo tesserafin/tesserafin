@@ -30,7 +30,7 @@ namespace Tesserafin.Server.Implementations.Devices
     {
         private readonly IDbContextFactory<TesserafinDbContext> _dbProvider;
         private readonly IUserManager _userManager;
-        private readonly ConcurrentDictionary<string, ClientCapabilities> _capabilitiesMap = new();
+        private readonly ConcurrentDictionary<(Guid UserId, string DeviceId), ClientCapabilities> _capabilitiesMap = new();
         private readonly ConcurrentDictionary<int, Device> _devices;
         private readonly ConcurrentDictionary<string, DeviceOptions> _deviceOptions;
 
@@ -66,9 +66,9 @@ namespace Tesserafin.Server.Implementations.Devices
         public event EventHandler<GenericEventArgs<Tuple<string, DeviceOptions>>>? DeviceOptionsUpdated;
 
         /// <inheritdoc />
-        public void SaveCapabilities(string deviceId, ClientCapabilities capabilities)
+        public void SaveCapabilities(Guid userId, string deviceId, ClientCapabilities capabilities)
         {
-            _capabilitiesMap[deviceId] = capabilities;
+            _capabilitiesMap[(userId, deviceId)] = capabilities;
         }
 
         /// <inheritdoc />
@@ -120,14 +120,14 @@ namespace Tesserafin.Server.Implementations.Devices
         }
 
         /// <inheritdoc />
-        public ClientCapabilities GetCapabilities(string? deviceId)
+        public ClientCapabilities GetCapabilities(Guid userId, string? deviceId)
         {
             if (deviceId is null)
             {
                 return new();
             }
 
-            return _capabilitiesMap.TryGetValue(deviceId, out ClientCapabilities? result)
+            return _capabilitiesMap.TryGetValue((userId, deviceId), out ClientCapabilities? result)
                 ? result
                 : new();
         }
@@ -245,12 +245,12 @@ namespace Tesserafin.Server.Implementations.Devices
             }
 
             return user.GetPreference(PreferenceKind.EnabledDevices).Contains(deviceId, StringComparison.OrdinalIgnoreCase)
-                   || !GetCapabilities(deviceId).SupportsPersistentIdentifier;
+                   || !GetCapabilities(user.Id, deviceId).SupportsPersistentIdentifier;
         }
 
         private DeviceInfo ToDeviceInfo(Device authInfo, DeviceOptions? options = null)
         {
-            var caps = GetCapabilities(authInfo.DeviceId);
+            var caps = GetCapabilities(authInfo.UserId, authInfo.DeviceId);
             var user = _userManager.GetUserById(authInfo.UserId) ?? throw new ResourceNotFoundException("User with UserId " + authInfo.UserId + " not found");
 
             return new()

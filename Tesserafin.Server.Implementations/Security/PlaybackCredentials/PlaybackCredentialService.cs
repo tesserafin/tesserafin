@@ -331,9 +331,9 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService, IOwn
     }
 
     /// <inheritdoc />
-    public int RevokeDevice(string deviceId)
-        => RevokeCapabilities(e => string.Equals(e.DeviceId, deviceId, StringComparison.Ordinal))
-           + RevokeTickets(e => string.Equals(e.DeviceId, deviceId, StringComparison.Ordinal));
+    public int RevokeDevice(string deviceId, Guid userId)
+        => RevokeCapabilities(e => e.UserId.Equals(userId) && string.Equals(e.DeviceId, deviceId, StringComparison.Ordinal))
+           + RevokeTickets(e => e.UserId.Equals(userId) && string.Equals(e.DeviceId, deviceId, StringComparison.Ordinal));
 
     /// <inheritdoc />
     public int RevokePlaySession(string playSessionId)

@@ -495,6 +495,19 @@ public sealed class SessionRemoteControlAuthorizationTests
             Assert.NotEqual(HttpStatusCode.InternalServerError, capabilities.StatusCode);
         }
 
+        // Nor can another, unrestricted user lift it by signing in there.
+        var otherName = "authz-unrestricted-" + Guid.NewGuid().ToString("N")[..8];
+        var otherPassword = "authz-" + Guid.NewGuid().ToString("N");
+        await CreateUserAsync(otherName, otherPassword, remoteControlOfOthers: false);
+        using (var other = _fixture.ClientFor(forbidden, await AuthenticateAsync(otherName, otherPassword, forbidden)))
+        using (var capabilities = await other.PostAsync(
+            "/Sessions/Capabilities?playableMediaTypes=Audio&supportsMediaControl=true&supportsPersistentIdentifier=false",
+            null,
+            TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, capabilities.StatusCode);
+        }
+
         using (var after = await SendCommandAsync(client, target.SessionId, "Playing/Pause"))
         {
             Assert.Equal(HttpStatusCode.NotFound, after.StatusCode);
