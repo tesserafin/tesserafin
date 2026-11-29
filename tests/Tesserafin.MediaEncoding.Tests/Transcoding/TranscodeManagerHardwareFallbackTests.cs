@@ -10,10 +10,13 @@ using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Session;
+using Tesserafin.Controller.Streaming;
 using Tesserafin.MediaEncoding.Transcoding;
 using Tesserafin.Model.Configuration;
+using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
+using Tesserafin.Model.Session;
 using Xunit;
 
 namespace Tesserafin.MediaEncoding.Tests.Transcoding;
@@ -136,7 +139,26 @@ public sealed class TranscodeManagerHardwareFallbackTests
         Assert.Null(manager.GetTranscodeFailure("/nowhere/x.m3u8", TranscodingJobType.Hls));
     }
 
-    private static (TranscodeManager Manager, EncodingOptions Configured, Mock<IServerConfigurationManager> ConfigurationManager) Create(HardwareAccelerationType configuredBackend)
+    [Fact]
+    public void Progress_IsReportedForTheJobsOwner_OnASharedDeviceId()
+    {
+        var sessions = new Mock<ISessionManager>();
+        var (manager, _, _) = Create(HardwareAccelerationType.none, sessions.Object);
+        var owner = Guid.NewGuid();
+        using var job = new TranscodingJob(NullLogger<TranscodingJob>.Instance) { UserId = owner };
+        using var state = new StreamState(Mock.Of<IMediaSourceManager>(), TranscodingJobType.Progressive, Mock.Of<ITranscodeManager>())
+        {
+            MediaSource = new MediaSourceInfo(),
+            Request = new StreamingRequestDto { DeviceId = "shared-device" }
+        };
+
+        manager.ReportTranscodingProgress(job, state, null, null, 50, null, null);
+
+        sessions.Verify(s => s.ReportTranscodingInfo(owner, "shared-device", It.Is<TranscodingInfo>(i => i.CompletionPercentage == 50)), Times.Once);
+        sessions.Verify(s => s.ReportTranscodingInfo(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TranscodingInfo>()), Times.Once);
+    }
+
+    private static (TranscodeManager Manager, EncodingOptions Configured, Mock<IServerConfigurationManager> ConfigurationManager) Create(HardwareAccelerationType configuredBackend, ISessionManager? sessionManager = null)
     {
         var configured = new EncodingOptions
         {
@@ -157,7 +179,7 @@ public sealed class TranscodeManagerHardwareFallbackTests
             appPaths,
             configurationManager.Object,
             Mock.Of<IUserManager>(),
-            Mock.Of<ISessionManager>(),
+            sessionManager ?? Mock.Of<ISessionManager>(),
             new EncodingHelper(
                 appPaths,
                 Mock.Of<IMediaEncoder>(),

@@ -642,7 +642,9 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             var hardwareAccelerationType = job?.CurrentAttempt?.Backend
                 ?? GetEffectiveEncodingOptions(state.Request.MediaSourceId).HardwareAccelerationType;
 
-            _sessionManager.ReportTranscodingInfo(deviceId, new TranscodingInfo
+            // The authenticated owner, never a query parameter: another user may name this device.
+            var userId = job?.UserId ?? state.User?.Id ?? Guid.Empty;
+            _sessionManager.ReportTranscodingInfo(userId, deviceId, new TranscodingInfo
             {
                 Bitrate = bitRate ?? state.TotalOutputBitrate,
                 AudioCodec = audioCodec,
@@ -724,7 +726,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             if (user is not null && !user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding))
             {
                 // No job is registered for this start yet: there is none to stop.
-                OnTranscodeFailedToStart(null, state);
+                OnTranscodeFailedToStart(null, userId, state);
 
                 throw new ArgumentException("User does not have access to video transcoding.");
             }
@@ -840,7 +842,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
 
             if (registered)
             {
-                OnTranscodeFailedToStart(transcodingJob, state);
+                OnTranscodeFailedToStart(transcodingJob, userId, state);
             }
 
             if (logStream is not null)
@@ -909,7 +911,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             var pumpFault = transcodingJob.DirectStreamPump?.Fault;
             if (pumpFault is not null)
             {
-                OnTranscodeFailedToStart(transcodingJob, state);
+                OnTranscodeFailedToStart(transcodingJob, userId, state);
 
                 throw new FfmpegException("The live stream feeding FFmpeg failed before any output was produced.", pumpFault);
             }
@@ -1045,7 +1047,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
         }
     }
 
-    private void OnTranscodeFailedToStart(TranscodingJob? job, StreamState state)
+    private void OnTranscodeFailedToStart(TranscodingJob? job, Guid userId, StreamState state)
     {
         // The job of the start that failed, itself - not whichever job is found on its output,
         // which a start that failed before it registered anything has no claim on.
@@ -1067,7 +1069,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
 
         if (!string.IsNullOrWhiteSpace(state.Request.DeviceId))
         {
-            _sessionManager.ClearTranscodingInfo(state.Request.DeviceId);
+            _sessionManager.ClearTranscodingInfo(userId, state.Request.DeviceId);
         }
     }
 

@@ -504,10 +504,7 @@ namespace Tesserafin.Server.Core.Session
             session.FullNowPlayingItem = null;
             session.PlayState = new PlayerStateInfo();
 
-            if (!string.IsNullOrEmpty(session.DeviceId))
-            {
-                ClearTranscodingInfo(session.DeviceId);
-            }
+            session.TranscodingInfo = null;
         }
 
         // The client chooses the app name and device id. The authenticated user is part of the key, so
@@ -850,9 +847,9 @@ namespace Tesserafin.Server.Core.Session
 
             await UpdateNowPlayingItem(session, info, libraryItem, true).ConfigureAwait(false);
 
-            if (!string.IsNullOrEmpty(session.DeviceId) && info.PlayMethod != PlayMethod.Transcode)
+            if (info.PlayMethod != PlayMethod.Transcode)
             {
-                ClearTranscodingInfo(session.DeviceId);
+                session.TranscodingInfo = null;
             }
 
             session.StartAutomaticProgress(info);
@@ -986,9 +983,9 @@ namespace Tesserafin.Server.Core.Session
 
             await UpdateNowPlayingItem(session, info, libraryItem, !isAutomated).ConfigureAwait(false);
 
-            if (!string.IsNullOrEmpty(session.DeviceId) && info.PlayMethod != PlayMethod.Transcode)
+            if (info.PlayMethod != PlayMethod.Transcode)
             {
-                ClearTranscodingInfo(session.DeviceId);
+                session.TranscodingInfo = null;
             }
 
             var users = GetUsers(session);
@@ -2078,10 +2075,11 @@ namespace Tesserafin.Server.Core.Session
         }
 
         /// <inheritdoc />
-        public void ReportTranscodingInfo(string deviceId, TranscodingInfo info)
+        public void ReportTranscodingInfo(Guid userId, string deviceId, TranscodingInfo info)
         {
-            var session = Sessions.FirstOrDefault(i =>
-                string.Equals(i.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase));
+            // Two users can have a session on the same device id.
+            var session = Sessions.FirstOrDefault(i => i.UserId.Equals(userId)
+                && string.Equals(i.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase));
 
             if (session is not null)
             {
@@ -2090,9 +2088,9 @@ namespace Tesserafin.Server.Core.Session
         }
 
         /// <inheritdoc />
-        public void ClearTranscodingInfo(string deviceId)
+        public void ClearTranscodingInfo(Guid userId, string deviceId)
         {
-            ReportTranscodingInfo(deviceId, null);
+            ReportTranscodingInfo(userId, deviceId, null);
         }
 
         /// <inheritdoc />

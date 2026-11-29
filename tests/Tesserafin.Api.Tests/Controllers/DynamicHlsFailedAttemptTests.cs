@@ -760,7 +760,7 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
         mediaEncoder.Setup(e => e.GetInputArgument(It.IsAny<string>(), It.IsAny<MediaSourceInfo>())).Returns("file:\"film.mkv\"");
 
         _sessionManager
-            .Setup(s => s.ReportTranscodingInfo(It.IsAny<string>(), It.IsAny<TranscodingInfo>()))
+            .Setup(s => s.ReportTranscodingInfo(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TranscodingInfo>()))
             .Callback(() => Interlocked.Exchange(ref _reportGate, null)?.Hit());
 
         var encodingHelper = new EncodingHelper(

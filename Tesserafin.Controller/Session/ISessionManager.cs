@@ -257,17 +257,19 @@ namespace Tesserafin.Controller.Session
         void ReportCapabilities(SessionCaller caller, string sessionId, ClientCapabilities capabilities);
 
         /// <summary>
-        /// Reports the transcoding information.
+        /// Reports the transcoding information of a user's session on a device.
         /// </summary>
+        /// <param name="userId">The authenticated user the transcode was started for, or an empty id for none.</param>
         /// <param name="deviceId">The device identifier.</param>
         /// <param name="info">The information.</param>
-        void ReportTranscodingInfo(string deviceId, TranscodingInfo info);
+        void ReportTranscodingInfo(Guid userId, string deviceId, TranscodingInfo info);
 
         /// <summary>
-        /// Clears the transcoding information.
+        /// Clears the transcoding information of a user's session on a device.
         /// </summary>
+        /// <param name="userId">The authenticated user the transcode was started for, or an empty id for none.</param>
         /// <param name="deviceId">The device identifier.</param>
-        void ClearTranscodingInfo(string deviceId);
+        void ClearTranscodingInfo(Guid userId, string deviceId);
 
         /// <summary>
         /// Gets the session.
