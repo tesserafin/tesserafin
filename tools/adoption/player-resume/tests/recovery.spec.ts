@@ -30,7 +30,7 @@ test.afterAll(() => {
 
 async function savedTicks(page: Page, token: string) {
     const response = await page.request.get(`/UserItems/${baseline.itemId}/UserData`, {
-        headers: { 'X-Emby-Token': token }
+        headers: { Authorization: `MediaBrowser Client="tf-a2", Device="roundtrip", DeviceId="recovery-player-oracle", Version="1.0", Token="${token}"` }
     });
     expect(response.status(), 'read saved player data').toBe(200);
     const data = await response.json();
