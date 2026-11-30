@@ -17,6 +17,7 @@ Outcome per asset:
   UNLISTED   attached, but in no SHA256SUMS file        -> exit 1 with --require-complete
   ABSENT     listed in a SHA256SUMS file, not attached  -> reported, exit 1 with --strict-absent
   NODIGEST   GitHub returned no digest (old upload) and --download was not given
+  MISSING    required asset or coverage input is absent -> exit 1, always
 
 SHA256SUMS files themselves are excluded from the coverage requirement.
 
@@ -101,7 +102,7 @@ def classify(assets: list[dict], sums: dict[str, str], local: dict[str, str]) ->
 
 def exit_code(rows, conflicts, require_complete: bool, strict_absent: bool) -> int:
     statuses = {r[0] for r in rows}
-    if conflicts or "MISMATCH" in statuses:
+    if conflicts or ({"MISMATCH", "MISSING"} & statuses):
         return 1
     if require_complete and ({"UNLISTED", "NODIGEST"} & statuses):
         return 1
@@ -131,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--download", action="store_true", help="download every asset and hash it locally")
     p.add_argument("--require-complete", action="store_true", help="fail when an asset is not covered")
     p.add_argument("--strict-absent", action="store_true", help="fail when a listed file is not attached")
+    p.add_argument("--expect-asset", action="append", default=[], metavar="NAME",
+                   help="require this exact asset name on the release (repeatable)")
     args = p.parse_args(argv)
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -147,7 +150,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             p.error("give --repo and --tag, or --release-json")
 
-        files = {f.name: f.read_text() for f in sorted(sums_dir.glob("SHA256SUMS*.txt"))}
+        assets = release["assets"]
+        attached = {asset["name"] for asset in assets}
+        sums_names = {name for name in attached if SUMS_NAME.fullmatch(name)}
+        sums_bytes = {path.name: path.read_bytes() for path in sorted(sums_dir.glob("SHA256SUMS*.txt"))
+                      if path.name in sums_names}
+        files = {name: data.decode("utf-8") for name, data in sums_bytes.items()}
         sums, conflicts = merge_sums(files)
 
         local: dict[str, str] = {}
@@ -162,13 +170,23 @@ def main(argv: list[str] | None = None) -> int:
                 gh("release", "download", args.tag, "-R", args.repo, "-p", asset["name"], "-D", str(dl))
                 local[asset["name"]] = sha256_file(dl / asset["name"])
 
-    rows = classify(release["assets"], sums, local)
+    rows = classify(assets, sums, local)
+    for asset in assets:
+        name = asset["name"]
+        digest = asset.get("digest")
+        if name in sums_bytes and digest and digest != "sha256:" + hashlib.sha256(sums_bytes[name]).hexdigest():
+            rows.append(("MISMATCH", name, f"checksum file bytes disagree with {digest}"))
+    rows.extend(("MISSING", name, "expected release asset") for name in sorted(set(args.expect_asset) - attached))
+    rows.extend(("MISSING", name, "attached checksum file is unavailable") for name in sorted(sums_names - files.keys()))
+    if args.require_complete and not (attached - sums_names):
+        rows.append(("MISSING", "release", "no payload assets to verify"))
     print(f"release {release.get('tag_name', '?')}: sums files {sorted(files) or 'NONE'}")
     for status, name, detail in rows:
         print(f"{status:9} {name}  {detail}")
     for conflict in conflicts:
         print(f"CONFLICT  {conflict}")
-    counts = {s: sum(1 for r in rows if r[0] == s) for s in ("OK", "MISMATCH", "UNLISTED", "ABSENT", "NODIGEST")}
+    counts = {s: sum(1 for r in rows if r[0] == s)
+              for s in ("OK", "MISMATCH", "UNLISTED", "ABSENT", "NODIGEST", "MISSING")}
     print("summary " + " ".join(f"{k}={v}" for k, v in counts.items()) + f" CONFLICT={len(conflicts)}")
     return exit_code(rows, conflicts, args.require_complete, args.strict_absent)
 

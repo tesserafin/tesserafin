@@ -3,11 +3,9 @@
 Status: **prepared, not submitted.** The owner submits the application at
 <https://signpath.org/apply>; nothing here contacts SignPath.
 
-Decision source: owner ruling 2026-11-05 on #386: no paid signing for now, so
-Windows artifacts are signed through the free SignPath Foundation OSS programme.
-The conditions below are quoted from <https://signpath.org/terms> as read on
-2026-11-05. Re-read them before submitting; the page states that parts are still
-draft.
+The 2026-11-05 owner ruling on #386 selects the free SignPath Foundation OSS
+programme. Admission remains pending. The conditions below were checked
+against the [Foundation terms](https://signpath.org/terms) on 2026-11-30.
 
 ## 1. Conditions and Tesserafin's status
 
@@ -17,15 +15,16 @@ draft.
 | **OSI licence, no commercial dual licensing, for all components** | met, to re-check at application time | Server and Web are GPL-2.0. Bundled FFmpeg runtime is LGPL/GPL, built from source (`docs/distribution/F0-ffmpeg-runtime.md`). .NET runtime is MIT. Confirm the shipped third-party notice list has no non-OSI component. |
 | **No proprietary code** (system libraries allowed) | met, to re-check | Same list as above. |
 | **Maintained** | met | Active commit history on `tesserafin/tesserafin`. |
-| **Released in the form to be signed** | **gap** | An **unsigned** public Windows release (ZIP and/or MSI) must exist before applying. The existing `1.0.0` / `v1.1.0` releases are being reclassified as 0.1 / 0.2 (#386). Plan: publish an unsigned 0.x pre-release with the win-x64 ZIP **and** MSI, then apply. The MSI needs §2 of the plan (retained, accepted MSI) first. |
+| **Released in the form to be signed** | **gap** | GitHub reports no current release. Publish the unsigned 0.x pre-release containing both Windows formats before applying. The MSI needs the retained candidate from [W6 §2](W6-signing-and-msi-publication-plan.md). |
 | **Documented on the download page** | **gap** | The download page must describe what the software does. Owner of that page: `tesserafin-website`. |
-| **MFA for every team member, on SignPath and GitHub** | **gap** | The org setting "Require two-factor authentication" is **off** for `tesserafin` (`two_factor_requirement_enabled: false`). Turn it on (org settings → Authentication security). |
+| **MFA for every team member, on SignPath and GitHub** | **gap** | GitHub reported `two_factor_requirement_enabled: false` on 2026-11-30. The owner can require 2FA for the organization and verify MFA coverage for both services. |
 | **Roles: authors, reviewers, approvers** | to declare | Today one maintainer holds all three roles (org has 1 member, team `core`). That is allowed as long as it is stated; see §2. |
 | **Code signing policy on home + download pages** | **gap** | Text drafted in §2; goes on `tesserafin-website` and the GitHub Release notes. |
 | **Privacy:** no transfer to systems the user did not choose, otherwise policy + install-time display + opt-out | **to verify** | List every outbound connection the server makes **by default** (metadata providers enabled on new libraries, image providers, plugin repository, update checks). If any happens without the operator choosing it, it needs a privacy policy shown during installation and an opt-out, or the default changes. |
 | **Announce system changes** | met | MSI installs a Windows service and sets ProgramData ACLs, as documented in `install-windows.md`. Re-check that the installer UI says so. |
 | **Provide uninstallation** | met | `install-windows.md` §3.3 (`msiexec /x`, Add/Remove Programs). ZIP: document "stop the service and delete the folder" next to it. |
 | **Verifiable automated build; manual approval per release** | met by design | GitHub Actions on GitHub-hosted runners; reproducible unsigned ZIP (W2/W5). Manual approval doubles the `release-signing` environment gate (#386 decision 5). |
+| **Own binaries and embedded upstream components** | **to verify** | Inventory the EXE and assemblies proposed for individual signatures. Ask SignPath to confirm eligibility of the modified Jellyfin fork and its branch history. Include third-party OSS binaries in the ZIP/MSI under their upstream signatures or unsigned. Confirm the product name and version restrictions for the files the project will sign. |
 
 ## 2. Draft "Code signing policy" (for the website and release pages)
 
@@ -68,6 +67,7 @@ each default connection (metadata and image providers) and how to turn it off.
 3. Publish the code signing policy and a functional description on the download page.
 4. Publish an unsigned 0.x Windows pre-release (ZIP + MSI).
 5. Submit the application (owner).
-6. On acceptance: replace the self-signed step of the test pipeline with SignPath's
-   GitHub action, behind the `release-signing` environment.
+6. On acceptance, configure the production SignPath job behind the
+   `release-signing` environment. The separate PR rehearsal uses a generated
+   test certificate and synthetic artifacts.
 7. First signed release: the official **1.0** launch.

@@ -61,13 +61,46 @@ class ClassifyTests(unittest.TestCase):
 
 
 class OfflineMainTests(unittest.TestCase):
-    def test_offline_run(self):
+    def run_offline(self, assets, files, *flags):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
-            (d / "release.json").write_text(json.dumps({"tag_name": "t", "assets": [asset("x", A), asset("y", B)]}))
-            (d / "SHA256SUMS-linux.txt").write_text(f"{A}  x\n")
-            self.assertEqual(v.main(["--release-json", str(d / "release.json")]), 0)
-            self.assertEqual(v.main(["--release-json", str(d / "release.json"), "--require-complete"]), 1)
+            release = d / "release.json"
+            release.write_text(json.dumps({"tag_name": "t", "assets": assets}))
+            for name, content in files.items():
+                (d / name).write_text(content)
+            return v.main(["--release-json", str(release), *flags])
+
+    def test_offline_run(self):
+        name = "SHA256SUMS-linux.txt"
+        assets = [asset("x", A), asset("y", B), asset(name)]
+        files = {name: f"{A}  x\n"}
+        self.assertEqual(self.run_offline(assets, files), 0)
+        self.assertEqual(self.run_offline(assets, files, "--require-complete"), 1)
+
+    def test_strict_release_cannot_pass_without_payloads(self):
+        self.assertEqual(self.run_offline([], {}, "--require-complete"), 1)
+
+    def test_ignores_checksum_files_not_attached_to_release(self):
+        self.assertEqual(self.run_offline([asset("x", A)],
+                                         {"SHA256SUMS-other.txt": f"{A}  x\n"},
+                                         "--require-complete"), 1)
+
+    def test_attached_checksum_file_must_be_available(self):
+        self.assertEqual(self.run_offline([asset("x", A), asset("SHA256SUMS-linux.txt")], {}), 1)
+
+    def test_offline_sums_bytes_must_match_release_asset_digest(self):
+        name = "SHA256SUMS-linux.txt"
+        assets = [asset("x", A), asset(name, B)]
+        self.assertEqual(self.run_offline(assets, {name: f"{A}  x\n"}), 1)
+
+    def test_expected_windows_payload_is_required_even_when_checksums_are_consistent(self):
+        name = "SHA256SUMS-win-x64.txt"
+        assets = [asset("win-x64.zip", A), asset(name)]
+        files = {name: f"{A}  win-x64.zip\n"}
+        self.assertEqual(self.run_offline(assets, files, "--require-complete", "--strict-absent",
+                                         "--expect-asset", "win-x64.zip"), 0)
+        self.assertEqual(self.run_offline(assets, files, "--require-complete", "--strict-absent",
+                                         "--expect-asset", "win-x64.msi"), 1)
 
 
 if __name__ == "__main__":

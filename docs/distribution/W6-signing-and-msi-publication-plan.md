@@ -1,16 +1,20 @@
 # Windows signing and MSI publication — state and plan
 
-Status: **plan, owner decisions recorded 2026-11-05** (§6). It creates no
-certificate, no key, no secret and no signing job, and changes no workflow. The signing decision of
-[W0 §11](W0-windows-server.md) and [W5-A0 §D](W5-A0-acceptance-contract.md) stands
-and is not reopened here; this document only turns it into an executable sequence
-and lists the decisions it is waiting on.
-
-Measured 2026-11-05 against release `v1.1.0` and `master` `0eff74dd97`.
+Status as of 2026-11-30. The owner decisions are recorded in §6. The tree is
+at version 0.3.0 and GitHub reports no releases or tags on
+`tesserafin/tesserafin`. The next distribution milestone is an unsigned
+Windows pre-release containing both the ZIP and MSI. The signing and custody
+requirements are in [W0 §11](W0-windows-server.md) and
+[W5-A0 §D](W5-A0-acceptance-contract.md).
 
 ## 1. Where things stand
 
-### 1.1 Release `v1.1.0` checksum coverage
+### 1.1 Historical `v1.1.0` checksum coverage
+
+This is evidence from the 2026-11-05 audit, when the release still existed. The
+digest in `ci/windows/w5/accepted-unsigned-zip.json` identifies that historical
+build. Acceptance of the next ZIP requires the new release candidate's source,
+version, runtime and Web input digests.
 
 `ci/release-checksums/verify_release_checksums.py --repo tesserafin/tesserafin --tag v1.1.0`
 compares every attached asset with the release's own `SHA256SUMS*.txt` files and
@@ -29,7 +33,7 @@ No digest disagrees. The gaps are coverage gaps: there is no
 `SHA256SUMS-linux-arm64.txt` and no `SHA256SUMS-win-x64.txt`, and the `linux-x64`
 file names two `-2` packages that the release does not carry.
 
-### 1.2 Why the MSI is not attached
+### 1.2 MSI artifact retention
 
 This is by construction, not an omission at release time:
 
@@ -47,8 +51,11 @@ This is by construction, not an omission at release time:
 
 ### 1.3 Signing
 
-Nothing is Authenticode-signed. Vendor UNDECIDED. Custody, timestamping and
-verification requirements are fixed by W0 §11 / W5-A0 §D (non-exportable key,
+The proposed production signer is SignPath Foundation, pending admission.
+The PR-only [Authenticode rehearsal](../../.github/workflows/w6-windows-signing-rehearsal.yml)
+signs synthetic EXE and MSI inputs and checks the signer and both digests with
+an ephemeral certificate. Production requirements are fixed by W0 §11 / W5-A0 §D
+(non-exportable key,
 no key material in Actions secrets, signing reachable only from `master`,
 SHA-256 + RFC 3161 timestamp, signed artifact names the accepted unsigned digest).
 
@@ -63,11 +70,11 @@ provenance is recorded. Proposed, in order:
    manifest, `ci/windows/w6/accepted-msi.json`, mirroring
    `accepted-unsigned-zip.json`. Accepting "the" MSI means accepting one specific
    build and its manifest — not "any build of this commit".
-2. **A producing workflow** reachable only from `master` / `workflow_dispatch`
-   (never `pull_request`), building the MSI from the accepted ZIP inputs by
-   digest, verifying payload digests against the W4 contract, and uploading it
-   once. It runs the existing W4 install/upgrade/uninstall probes on that exact
-   file before acceptance.
+2. **A producing workflow** dispatched from `master`, building from an accepted
+   ZIP for the selected release candidate. It verifies that the accepted record's
+   source commit and ZIP digest match the checkout and downloaded ZIP. The job
+   runs the W4 lifecycle checks on the retained candidate, records payload and
+   authored-table digests and uploads the candidate once.
 3. **Owner acceptance** of that one artifact (run id + digest), committed as the
    manifest in step 1.
 4. **Attach** the MSI to the release together with `SHA256SUMS-win-x64.txt`
@@ -81,9 +88,8 @@ never a rebuild.
 
 ## 3. Checksum completion checklist (x64 + arm64)
 
-**Owner ruling (2026-11-05):** repairing the existing `v1.1.0` release is not a
-priority; the next release comes first. The items below therefore apply to the
-**next** release, and the `v1.1.0` gaps in §1.1 stay as recorded.
+**Owner ruling (2026-11-05):** the next release comes first. The checklist
+applies to the next pre-release. See §1.1 for the historical audit.
 
 - [ ] `SHA256SUMS-linux-arm64.txt` for the arm64 assets. The digests must be
       taken from the **build run's own output** (or recomputed from a fresh
@@ -92,9 +98,18 @@ priority; the next release comes first. The items below therefore apply to the
 - [ ] `SHA256SUMS-win-x64.txt` containing the ZIP line (equal to the accepted
       ZIP manifest) and the MSI line.
 - [ ] Every sums file lists exactly the attached assets (no `-2`-style leftovers).
-- [ ] Gate future releases with
-      `verify_release_checksums.py --repo … --tag … --require-complete --strict-absent`
-      after upload; exit 0 is the release's "checksums complete" evidence.
+- [ ] After upload to the draft, export the draft's release JSON by ID and run
+      the verifier against the staged checksum files. Require the Windows
+      ZIP, MSI, manifest and checksum file by their exact upload names.
+
+      ```bash
+      gh api "repos/tesserafin/tesserafin/releases/$RELEASE_ID" > release.json
+      python3 ci/release-checksums/verify_release_checksums.py \
+        --release-json release.json --sums-dir "$STAGING_DIR" \
+        --require-complete --strict-absent \
+        --expect-asset "$ZIP_NAME" --expect-asset "$MSI_NAME" \
+        --expect-asset accepted-msi.json --expect-asset SHA256SUMS-win-x64.txt
+      ```
 
 Editing release assets is an owner action (W5-A4: tag and GitHub Release are
 owner-only). This document does not do it.
@@ -183,17 +198,19 @@ A PR-side variant with a throwaway self-signed certificate (no `environment`, no
 5. **`release-signing` environment** with the owner as required reviewer:
    **accepted**.
 
-Versioning: the owner wants the public, presentable launch to be **1.0**, and the
-current `1.0.0` / `v1.1.0` releases to be treated as **0.1** / **0.2**. How the
-existing tags and releases are renamed or removed is a separate, not yet executed
-decision (see #386). Signing therefore targets the official 1.0 launch, and the
-SignPath "already released" condition is met by an unsigned 0.x pre-release.
+Versioning: the public launch is **1.0**. The former `1.0.0` and `v1.1.0` cuts
+were the 0.1 and 0.2 pre-launch builds. An unsigned 0.x Windows pre-release
+comes before the SignPath application to satisfy the already-released condition.
 
 ## 7. Next concrete actions
 
-1. SignPath Foundation application (checklist in
-   [`signpath-foundation-application.md`](signpath-foundation-application.md)).
-2. Self-signed test pipeline PR (§5 variant), no secrets.
-3. `w6` MSI producing workflow + `accepted-msi.json` (§2).
-4. SignPath onboarding once accepted (review can take weeks — apply well before 1.0).
-5. Release checksum gate (§3, last item) added to the release procedure.
+1. Select the 0.x release candidate and accept its win-x64 ZIP from the W5
+   reproducibility evidence.
+2. Retain and accept that candidate's MSI and provenance through the W6 workflow
+   (§2). The PR-only signing rehearsal gives a separate check of EXE and MSI
+   signatures on Windows.
+3. Upload the draft assets and verify their checksums and exact asset names
+   (§3). The owner publishes the unsigned pre-release.
+4. Complete the [SignPath application checklist](signpath-foundation-application.md)
+   and submit the application. On admission, configure trusted signing behind the
+   owner approval environment for the first signed release.
