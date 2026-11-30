@@ -16,5 +16,10 @@ namespace Tesserafin.Model.Configuration
         /// </summary>
         /// <value>The type.</value>
         public MetadataPluginType Type { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether this fetcher requires explicit library enablement.
+        /// </summary>
+        public bool RequiresLibraryOptIn { get; set; }
     }
 }

@@ -14,6 +14,7 @@ using Tesserafin.Controller.BaseItemManager;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
+using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LibraryTaskScheduler;
 using Tesserafin.Controller.Lyrics;
@@ -35,6 +36,25 @@ namespace Tesserafin.Providers.Tests.Manager
     public class ProviderManagerTests
     {
         private static readonly ILogger<ProviderManager> _logger = new NullLogger<ProviderManager>();
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void GetMetadataProviders_OptInRequiresExplicitLibrarySelection(bool includeDisabled)
+        {
+            var provider = new Mock<IRemoteMetadataProvider<Series, SeriesInfo>>();
+            provider.As<ILibraryOptInMetadataProvider>();
+            provider.SetupGet(p => p.Name).Returns("TVmaze");
+            var item = new Series();
+            var baseItemManager = Mock.Of<IBaseItemManager>(manager =>
+                manager.IsMetadataFetcherEnabled(item, It.IsAny<TypeOptions>(), "TVmaze") == true);
+            using var providerManager = GetProviderManager(baseItemManager: baseItemManager);
+            AddParts(providerManager, metadataProviders: [provider.Object]);
+
+            Assert.Empty(providerManager.GetMetadataProviders<Series>(item, new LibraryOptions(), includeDisabled));
+            var options = new LibraryOptions { TypeOptions = [new TypeOptions { Type = "Series", MetadataFetchers = ["tvmaze"] }] };
+            Assert.Same(provider.Object, Assert.Single(providerManager.GetMetadataProviders<Series>(item, options, includeDisabled)));
+        }
 
         public static TheoryData<Mock<IMetadataService>[], int> RefreshSingleItemOrderData()
             => new()

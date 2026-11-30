@@ -1,9 +1,8 @@
 # Metadata provider credentials — operator guide and disposition
 
 Tesserafin ships **no third-party metadata provider credential of its own**. Where a
-provider requires an API key, that key is operator-supplied configuration. A provider
-with no key configured is inert: it fetches nothing, and the rest of the server is
-unaffected.
+provider requires an API key, the operator supplies it. That provider starts
+fetching metadata once the key is configured.
 
 This document records the operator setup and the disposition that produced it. It
 covers the [C3] secrets slice's *credential-removal* half (#96, #172, #174); it does
@@ -33,6 +32,23 @@ use of the returned data or artwork. Review the provider's current terms for you
 use. Project-owned access and the planned paid official clients remain a separate
 [provider-by-provider decision](metadata-provider-decision.md); supplying an
 operator key does not resolve that product decision.
+
+## TVmaze (optional series metadata)
+
+In the dashboard, open **Libraries → Manage library**, then select **TVmaze**
+under the metadata downloaders for series and episodes. The selection is per
+library and starts unchecked. The public catalogue works without an account
+or API key.
+
+Use **Identify** on a series to search by title or enter an IMDb title ID or
+link. Select the correct year when several series share a name. TVmaze supplies
+catalogue titles and dates for series and individually numbered episodes in
+the original broadcast order. Its coverage and title language depend on the
+catalogue. Use library settings and local metadata when working with a
+different episode order.
+
+The item details link back to TVmaze when a TVmaze ID is recorded. The public
+catalogue is distributed under [CC BY-SA](https://www.tvmaze.com/api#licensing).
 
 ## TheMovieDb (TMDb)
 
