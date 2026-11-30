@@ -23,18 +23,19 @@ namespace Tesserafin.Controller.Library
         /// </summary>
         private readonly IServerApplicationPaths _appPaths;
 
-        private readonly ILibraryManager _libraryManager;
+        private readonly IItemResolutionPolicy _policy;
         private LibraryOptions _libraryOptions;
+        private string[] _physicalLocations;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ItemResolveArgs" /> class.
         /// </summary>
         /// <param name="appPaths">The app paths.</param>
-        /// <param name="libraryManager">The library manager.</param>
-        public ItemResolveArgs(IServerApplicationPaths appPaths, ILibraryManager libraryManager)
+        /// <param name="policy">The explicit resolution policy.</param>
+        public ItemResolveArgs(IServerApplicationPaths appPaths, IItemResolutionPolicy policy)
         {
             _appPaths = appPaths;
-            _libraryManager = libraryManager;
+            _policy = policy;
         }
 
         /// <summary>
@@ -45,7 +46,7 @@ namespace Tesserafin.Controller.Library
 
         public LibraryOptions LibraryOptions
         {
-            get => _libraryOptions ??= Parent is null ? new LibraryOptions() : _libraryManager.GetLibraryOptions(Parent);
+            get => _libraryOptions ??= Parent is null ? new LibraryOptions() : _policy.GetLibraryOptions(Parent);
             set => _libraryOptions = value;
         }
 
@@ -100,25 +101,13 @@ namespace Tesserafin.Controller.Library
         /// Gets a value indicating whether this instance is physical root.
         /// </summary>
         /// <value><c>true</c> if this instance is physical root; otherwise, <c>false</c>.</value>
-        public bool IsPhysicalRoot => IsDirectory && BaseItem.FileSystem.AreEqual(Path, _appPaths.RootFolderPath);
+        public bool IsPhysicalRoot => IsDirectory && _policy.AreEqualPaths(Path, _appPaths.RootFolderPath);
 
-        /// <summary>
-        /// Gets or sets the additional locations.
-        /// </summary>
-        /// <value>The additional locations.</value>
-        private List<string> AdditionalLocations { get; set; }
-
-        /// <summary>
-        /// Gets the physical locations.
-        /// </summary>
-        /// <value>The physical locations.</value>
+        /// <summary>Gets or sets the directory path and discovered shortcut locations.</summary>
         public string[] PhysicalLocations
         {
-            get
-            {
-                var paths = string.IsNullOrEmpty(Path) ? Array.Empty<string>() : [Path];
-                return AdditionalLocations is null ? paths : [.. paths, .. AdditionalLocations];
-            }
+            get => _physicalLocations ?? (string.IsNullOrEmpty(Path) ? [] : [Path]);
+            set => _physicalLocations = value;
         }
 
         public CollectionType? CollectionType { get; set; }
@@ -136,7 +125,7 @@ namespace Tesserafin.Controller.Library
                 // Not officially supported but in some cases we can handle it.
                 if (item is null)
                 {
-                    var parents = parent.GetParents();
+                    var parents = parent.GetParents(_policy);
                     foreach (var currentParent in parents)
                     {
                         if (currentParent is T)
@@ -160,19 +149,6 @@ namespace Tesserafin.Controller.Library
         public override bool Equals(object obj)
         {
             return Equals(obj as ItemResolveArgs);
-        }
-
-        /// <summary>
-        /// Adds the additional location.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="path"/> is <c>null</c> or empty.</exception>
-        public void AddAdditionalLocation(string path)
-        {
-            ArgumentException.ThrowIfNullOrEmpty(path);
-
-            AdditionalLocations ??= new List<string>();
-            AdditionalLocations.Add(path);
         }
 
         // REVIEW: @bond
@@ -232,7 +208,7 @@ namespace Tesserafin.Controller.Library
         /// <returns>The configured content type.</returns>
         public CollectionType? GetConfiguredContentType()
         {
-            return _libraryManager.GetConfiguredContentType(Path);
+            return _policy.GetConfiguredContentType(Path);
         }
 
         /// <summary>
@@ -245,7 +221,7 @@ namespace Tesserafin.Controller.Library
             for (var i = 0; i < numberOfChildren; i++)
             {
                 var child = FileSystemChildren[i];
-                if (_libraryManager.IgnoreFile(child, Parent))
+                if (_policy.IgnoreFile(child, Parent))
                 {
                     continue;
                 }
@@ -277,7 +253,7 @@ namespace Tesserafin.Controller.Library
                     return true;
                 }
 
-                return args.Path is not null && BaseItem.FileSystem.AreEqual(args.Path, Path);
+                return args.Path is not null && _policy.AreEqualPaths(args.Path, Path);
             }
 
             return false;

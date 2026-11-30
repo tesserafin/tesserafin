@@ -9,7 +9,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
-using Tesserafin.Data.Events;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Providers;
@@ -19,14 +18,8 @@ namespace Tesserafin.Controller.Providers
     /// <summary>
     /// Interface IProviderManager.
     /// </summary>
-    public interface IProviderManager
+    public interface IProviderManager : IItemMetadataDispatcher
     {
-        event EventHandler<GenericEventArgs<BaseItem>> RefreshStarted;
-
-        event EventHandler<GenericEventArgs<BaseItem>> RefreshCompleted;
-
-        event EventHandler<GenericEventArgs<Tuple<BaseItem, double>>> RefreshProgress;
-
         /// <summary>
         /// Queues the refresh.
         /// </summary>
@@ -43,15 +36,6 @@ namespace Tesserafin.Controller.Providers
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
         Task RefreshFullItem(BaseItem item, MetadataRefreshOptions options, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Refreshes the metadata.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="options">The options.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>Task.</returns>
-        Task<ItemUpdateType> RefreshSingleItem(BaseItem item, MetadataRefreshOptions options, CancellationToken cancellationToken);
 
         /// <summary>
         /// Saves the image.
@@ -98,14 +82,12 @@ namespace Tesserafin.Controller.Providers
         /// <param name="imageProviders">Image providers to use.</param>
         /// <param name="metadataServices">Metadata services to use.</param>
         /// <param name="metadataProviders">Metadata providers to use.</param>
-        /// <param name="metadataSavers">Metadata savers to use.</param>
         /// <param name="externalIds">External IDs to use.</param>
         /// <param name="externalUrlProviders">The list of external url providers.</param>
         void AddParts(
             IEnumerable<IImageProvider> imageProviders,
             IEnumerable<IMetadataService> metadataServices,
             IEnumerable<IMetadataProvider> metadataProviders,
-            IEnumerable<IMetadataSaver> metadataSavers,
             IEnumerable<IExternalId> externalIds,
             IEnumerable<IExternalUrlProvider> externalUrlProviders);
 
@@ -183,23 +165,6 @@ namespace Tesserafin.Controller.Providers
         IEnumerable<ExternalIdInfo> GetExternalIdInfos(IHasProviderIds item);
 
         /// <summary>
-        /// Saves the metadata.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="updateType">Type of the update.</param>
-        /// <returns>The task object representing the asynchronous operation.</returns>
-        Task SaveMetadataAsync(BaseItem item, ItemUpdateType updateType);
-
-        /// <summary>
-        /// Saves the metadata.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="updateType">Type of the update.</param>
-        /// <param name="savers">The metadata savers.</param>
-        /// <returns>The task object representing the asynchronous operation.</returns>
-        Task SaveMetadataAsync(BaseItem item, ItemUpdateType updateType, IEnumerable<string> savers);
-
-        /// <summary>
         /// Gets the metadata options.
         /// </summary>
         /// <param name="item">The item.</param>
@@ -221,13 +186,5 @@ namespace Tesserafin.Controller.Providers
             where TLookupType : ItemLookupInfo;
 
         HashSet<Guid> GetRefreshQueue();
-
-        void OnRefreshStart(BaseItem item);
-
-        void OnRefreshProgress(BaseItem item, double progress);
-
-        void OnRefreshComplete(BaseItem item);
-
-        double? GetRefreshProgress(Guid id);
     }
 }

@@ -19,15 +19,15 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 using Tesserafin.LiveTv;
 using Tesserafin.Model.Channels;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.Globalization;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Querying;
 using Episode = Tesserafin.Controller.Entities.TV.Episode;
@@ -43,6 +43,11 @@ namespace Tesserafin.LiveTv.Channels
     /// </summary>
     public class ChannelManager : IChannelManager, IDisposable
     {
+        private readonly IItemPeopleCommands _peopleCommands;
+        private readonly ILocalizationManager _localization;
+        private readonly IItemWriteCommands _writes;
+        private readonly IStandaloneVisibilityService _visibility;
+        private readonly IItemDeletionCommands _deletions;
         private readonly IUserManager _userManager;
         private readonly IUserDataManager _userDataManager;
         private readonly IDtoService _dtoService;
@@ -59,6 +64,9 @@ namespace Tesserafin.LiveTv.Channels
         /// <summary>
         /// Initializes a new instance of the <see cref="ChannelManager"/> class.
         /// </summary>
+        /// <param name="peopleCommands">Credit and person metadata writes.</param>
+        /// <param name="writes">Explicit item write/resolution ownership.</param>
+        /// <param name="deletions">Item deletion operations.</param>
         /// <param name="userManager">The user manager.</param>
         /// <param name="dtoService">The dto service.</param>
         /// <param name="libraryManager">The library manager.</param>
@@ -69,7 +77,12 @@ namespace Tesserafin.LiveTv.Channels
         /// <param name="providerManager">The provider manager.</param>
         /// <param name="memoryCache">The memory cache.</param>
         /// <param name="channels">The channels.</param>
+        /// <param name="visibility">Decides item visibility through the services, never the entity statics.</param>
+        /// <param name="localization">Scores ratings when item metadata changes.</param>
         public ChannelManager(
+            IItemPeopleCommands peopleCommands,
+            IItemWriteCommands writes,
+            IItemDeletionCommands deletions,
             IUserManager userManager,
             IDtoService dtoService,
             ILibraryManager libraryManager,
@@ -79,8 +92,15 @@ namespace Tesserafin.LiveTv.Channels
             IUserDataManager userDataManager,
             IProviderManager providerManager,
             IMemoryCache memoryCache,
-            IEnumerable<IChannel> channels)
+            IEnumerable<IChannel> channels,
+            IStandaloneVisibilityService visibility,
+            ILocalizationManager localization)
         {
+            _peopleCommands = peopleCommands;
+            _localization = localization;
+            _writes = writes;
+            _visibility = visibility;
+            _deletions = deletions;
             _userManager = userManager;
             _dtoService = dtoService;
             _libraryManager = libraryManager;
@@ -222,7 +242,7 @@ namespace Tesserafin.LiveTv.Channels
                 var userId = user.Id.ToString("N", CultureInfo.InvariantCulture);
                 channels = channels.Where(i =>
                 {
-                    if (!i.IsVisible(user))
+                    if (!i.IsVisible(user, false, _visibility))
                     {
                         return false;
                     }
@@ -328,7 +348,7 @@ namespace Tesserafin.LiveTv.Channels
 
         private MediaSourceInfo[] GetSavedMediaSources(BaseItem item)
         {
-            var path = Path.Combine(item.GetInternalMetadataPath(), "channelmediasourceinfos.json");
+            var path = Path.Combine(item.GetInternalMetadataPath(_config.ApplicationPaths.InternalMetadataPath), "channelmediasourceinfos.json");
 
             try
             {
@@ -344,7 +364,7 @@ namespace Tesserafin.LiveTv.Channels
 
         private async Task SaveMediaSources(BaseItem item, List<MediaSourceInfo> mediaSources)
         {
-            var path = Path.Combine(item.GetInternalMetadataPath(), "channelmediasourceinfos.json");
+            var path = Path.Combine(item.GetInternalMetadataPath(_config.ApplicationPaths.InternalMetadataPath), "channelmediasourceinfos.json");
 
             if (mediaSources is null || mediaSources.Count == 0)
             {
@@ -486,11 +506,14 @@ namespace Tesserafin.LiveTv.Channels
 
             if (isNew)
             {
-                item.OnMetadataChanged();
-                _libraryManager.CreateItem(item, null);
+                item.OnMetadataChanged(_localization);
+                _writes.CreateItem(item, null);
             }
 
             await item.RefreshMetadata(
+                _deletions,
+                _writes,
+                _providerManager,
                 new MetadataRefreshOptions(new DirectoryService(_fileSystem))
                 {
                     ForceSave = !isNew && forceUpdate
@@ -742,7 +765,7 @@ namespace Tesserafin.LiveTv.Channels
                     var deadItem = _libraryManager.GetItemById(deadId);
                     if (deadItem is not null)
                     {
-                        _libraryManager.DeleteItem(
+                        await _deletions.DeleteAsync(
                             deadItem,
                             new DeleteOptions
                             {
@@ -750,7 +773,7 @@ namespace Tesserafin.LiveTv.Channels
                                 DeleteFromExternalProvider = false
                             },
                             parentItem,
-                            false);
+                            cancellationToken).ConfigureAwait(false);
                     }
                 }
             }
@@ -1110,7 +1133,7 @@ namespace Tesserafin.LiveTv.Channels
                 item.Path = mediaSource?.Path;
             }
 
-            if (LiveTvChannelImageHelper.UpdateChannelImageIfNeeded(item, null, info.ImageUrl))
+            if (LiveTvChannelImageHelper.UpdateChannelImageIfNeeded(item, null, info.ImageUrl, _fileSystem))
             {
                 _logger.LogDebug("Forcing update due to ImageUrl {0}", item.Name);
                 forceUpdate = true;
@@ -1135,20 +1158,20 @@ namespace Tesserafin.LiveTv.Channels
                 }
             }
 
-            item.OnMetadataChanged();
+            item.OnMetadataChanged(_localization);
 
             if (isNew)
             {
-                _libraryManager.CreateItem(item, parentFolder);
+                _writes.CreateItem(item, parentFolder);
 
                 if (info.People is not null && info.People.Count > 0)
                 {
-                    await _libraryManager.UpdatePeopleAsync(item, info.People, cancellationToken).ConfigureAwait(false);
+                    await _peopleCommands.UpdateAsync(item, info.People, cancellationToken).ConfigureAwait(false);
                 }
             }
             else if (forceUpdate)
             {
-                await item.UpdateToRepositoryAsync(ItemUpdateType.None, cancellationToken).ConfigureAwait(false);
+                await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.None, cancellationToken).ConfigureAwait(false);
             }
 
             if ((isNew || forceUpdate) && info.Type == ChannelItemType.Media)

@@ -53,6 +53,7 @@ namespace Tesserafin.Providers.MediaInfo
         /// <summary>
         /// Initializes a new instance of the <see cref="ProbeProvider"/> class.
         /// </summary>
+        /// <param name="peopleCommands">Credit and person metadata writes.</param>
         /// <param name="mediaSourceManager">Instance of the <see cref="IMediaSourceManager"/> interface.</param>
         /// <param name="mediaEncoder">Instance of the <see cref="IMediaEncoder"/> interface.</param>
         /// <param name="blurayExaminer">Instance of the <see cref="IBlurayExaminer"/> interface.</param>
@@ -60,7 +61,7 @@ namespace Tesserafin.Providers.MediaInfo
         /// <param name="chapterManager">Instance of the <see cref="IChapterManager"/> interface.</param>
         /// <param name="config">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
         /// <param name="subtitleManager">Instance of the <see cref="ISubtitleManager"/> interface.</param>
-        /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
+        /// <param name="itemOptions">Effective library options for the probed item.</param>
         /// <param name="itemPeopleService">Instance of the <see cref="IItemPeopleService"/> interface.</param>
         /// <param name="loggerFactory">Instance of the <see cref="ILoggerFactory"/>.</param>
         /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
@@ -69,6 +70,7 @@ namespace Tesserafin.Providers.MediaInfo
         /// <param name="mediaAttachmentRepository">Instance of the <see cref="IMediaAttachmentRepository"/> interface.</param>
         /// <param name="mediaStreamRepository">Instance of the <see cref="IMediaStreamRepository"/> interface.</param>
         public ProbeProvider(
+            IItemPeopleCommands peopleCommands,
             IMediaSourceManager mediaSourceManager,
             IMediaEncoder mediaEncoder,
             IBlurayExaminer blurayExaminer,
@@ -76,7 +78,7 @@ namespace Tesserafin.Providers.MediaInfo
             IChapterManager chapterManager,
             IServerConfigurationManager config,
             ISubtitleManager subtitleManager,
-            ILibraryManager libraryManager,
+            ILibraryItemOptions itemOptions,
             IItemPeopleService itemPeopleService,
             IFileSystem fileSystem,
             ILoggerFactory loggerFactory,
@@ -86,11 +88,12 @@ namespace Tesserafin.Providers.MediaInfo
             IMediaStreamRepository mediaStreamRepository)
         {
             _logger = loggerFactory.CreateLogger<ProbeProvider>();
-            _audioResolver = new AudioResolver(loggerFactory.CreateLogger<AudioResolver>(), localization, mediaEncoder, fileSystem, namingOptions);
-            _subtitleResolver = new SubtitleResolver(loggerFactory.CreateLogger<SubtitleResolver>(), localization, mediaEncoder, fileSystem, namingOptions);
-            _lyricResolver = new LyricResolver(loggerFactory.CreateLogger<LyricResolver>(), localization, mediaEncoder, fileSystem, namingOptions);
+            _audioResolver = new AudioResolver(loggerFactory.CreateLogger<AudioResolver>(), localization, mediaEncoder, fileSystem, config.ApplicationPaths, namingOptions);
+            _subtitleResolver = new SubtitleResolver(loggerFactory.CreateLogger<SubtitleResolver>(), localization, mediaEncoder, fileSystem, config.ApplicationPaths, namingOptions);
+            _lyricResolver = new LyricResolver(loggerFactory.CreateLogger<LyricResolver>(), localization, mediaEncoder, fileSystem, config.ApplicationPaths, namingOptions);
 
             _videoProber = new FFProbeVideoInfo(
+                peopleCommands,
                 loggerFactory.CreateLogger<FFProbeVideoInfo>(),
                 mediaSourceManager,
                 mediaEncoder,
@@ -99,7 +102,7 @@ namespace Tesserafin.Providers.MediaInfo
                 chapterManager,
                 config,
                 subtitleManager,
-                libraryManager,
+                itemOptions,
                 itemPeopleService,
                 _audioResolver,
                 _subtitleResolver,
@@ -107,10 +110,11 @@ namespace Tesserafin.Providers.MediaInfo
                 mediaStreamRepository);
 
             _audioProber = new AudioFileProber(
+                peopleCommands,
                 loggerFactory.CreateLogger<AudioFileProber>(),
                 mediaSourceManager,
                 mediaEncoder,
-                libraryManager,
+                itemOptions,
                 _lyricResolver,
                 lyricManager,
                 mediaStreamRepository,

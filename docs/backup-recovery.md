@@ -147,9 +147,10 @@ rollback. The Docker scripts (`docker/backup.sh`, `docker/restore.sh`) are not u
 
 ### Native `.deb` rehearsal evidence
 
-[`ci/native-recovery-deb.sh`](../ci/native-recovery-deb.sh), run by the
-`Native recovery rehearsal` workflow, performs that procedure on a disposable
-`ubuntu-24.04` amd64 hosted runner. It refuses to run outside such a host.
+[`ci/native-recovery-deb.sh`](../ci/native-recovery-deb.sh) performed this
+procedure on a disposable Ubuntu 24.04 amd64 runner. The former native recovery
+workflow downloaded the pre-launch packages and is retired ahead of their
+deletion. The script remains for a future rehearsal using the launch packages.
 
 | Step | What it asserts |
 | --- | --- |
@@ -189,7 +190,18 @@ and oracle (`native-recovery-deb.sh`, which follows the package extension) on th
 digest-pinned Rocky 9 lifecycle image from `ci/package/accept-rpm.sh`, with systemd as
 PID 1 on native x86_64, in a privileged container that is discarded afterwards;
 `dnf remove` replaces `apt purge`. Evidence phase `native-rpm`. Every `.deb` limit
-applies, plus: a container rather than a VM, and no RPM disk-loss or aarch64 run.
+applies to that same-host run, which used an x86_64 container.
+
+The [Linux packages workflow](../.github/workflows/linux-packages.yml) rehearses
+RPM disk-loss recovery across two hosted x86_64 runners. Both jobs install the
+same candidate RPM built by the workflow and verify its SHA-256. Each job starts
+with a fresh Rocky 9 systemd container, and the recovery job checks that its
+runner has a different boot ID. Only the cold snapshot, checksum and disposable
+oracle data cross between jobs in a short-lived artifact. The recovery job
+regenerates the media fixture, compares the restored state and deletes the
+handoff artifact. The phases reported are `native-rpm-source` and
+`native-rpm-recover`. A run is accepted when both phases pass on the same
+candidate. It covers a same-package restore of the CI-built x86_64 RPM.
 
 ### Native `.deb` disk-loss rehearsal
 

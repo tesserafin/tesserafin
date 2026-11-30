@@ -56,18 +56,12 @@ public sealed class UserRootFolderProviderTests : IDisposable
         // BaseItem.ItemRepository.GetItemList(...) (Folder.cs GetCachedChildren). Stub it to an empty
         // result: this provider never sets Children itself, so this is purely incidental plumbing the
         // reflection-based copy touches, not something UserRootFolderProvider depends on.
-        BaseItem.ItemRepository = Mock.Of<IItemRepository>(r => r.GetItemList(It.IsAny<InternalItemsQuery>()) == Array.Empty<BaseItem>());
 
         _configurationManagerMock = new Mock<IServerConfigurationManager>();
         _configurationManagerMock.Setup(c => c.ApplicationPaths.DefaultUserViewsPath).Returns(_userRootPath);
         _configurationManagerMock.Setup(c => c.ApplicationPaths.ProgramDataPath).Returns(Path.GetTempPath());
         _configurationManagerMock.Setup(c => c.Configuration).Returns(new ServerConfiguration());
         _configurationManagerMock.Setup(c => c.GetConfiguration("metadata")).Returns(new MetadataConfiguration());
-
-        // Same DeepCopy-reflection hazard as BaseItem.ItemRepository above: BaseItem.SortName's getter
-        // (also reflected over by DeepCopy) calls CreateSortName(), which reads
-        // BaseItem.ConfigurationManager.Configuration.SortRemoveWords.
-        BaseItem.ConfigurationManager = _configurationManagerMock.Object;
 
         _fileSystemMock = new Mock<IFileSystem>();
         _fileSystemMock
@@ -94,7 +88,8 @@ public sealed class UserRootFolderProviderTests : IDisposable
             _fileSystemMock.Object,
             _itemStoreMock.Object,
             _itemLookupServiceMock.Object,
-            NullLogger<UserRootFolderProvider>.Instance);
+            NullLogger<UserRootFolderProvider>.Instance,
+            Mock.Of<IItemReadServices>(r => r.GetChildren(It.IsAny<Folder>()) == Array.Empty<BaseItem>()));
     }
 
     public void Dispose()
@@ -384,6 +379,7 @@ public sealed class UserRootFolderProviderTests : IDisposable
         services.AddSingleton(_itemStoreMock.Object);
         services.AddSingleton(_itemLookupServiceMock.Object);
         services.AddSingleton<Microsoft.Extensions.Logging.ILogger<UserRootFolderProvider>>(NullLogger<UserRootFolderProvider>.Instance);
+        services.AddSingleton(Mock.Of<Tesserafin.Controller.Library.IItemReadServices>());
         services.AddSingleton<IUserRootFolderProvider, UserRootFolderProvider>();
 
         using var provider = services.BuildServiceProvider();
@@ -402,6 +398,7 @@ public sealed class UserRootFolderProviderTests : IDisposable
         services.AddSingleton(_itemStoreMock.Object);
         services.AddSingleton(_itemLookupServiceMock.Object);
         services.AddSingleton<Microsoft.Extensions.Logging.ILogger<UserRootFolderProvider>>(NullLogger<UserRootFolderProvider>.Instance);
+        services.AddSingleton(Mock.Of<Tesserafin.Controller.Library.IItemReadServices>());
         services.AddSingleton<IUserRootFolderProvider, UserRootFolderProvider>();
 
         using var provider = services.BuildServiceProvider();

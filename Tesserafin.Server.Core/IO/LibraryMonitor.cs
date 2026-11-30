@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Providers;
 using Tesserafin.Model.IO;
 using Tesserafin.Server.Core.Library;
 
@@ -18,7 +19,13 @@ namespace Tesserafin.Server.Core.IO
     public sealed class LibraryMonitor : ILibraryMonitor, IDisposable
     {
         private readonly ILogger<LibraryMonitor> _logger;
-        private readonly ILibraryManager _libraryManager;
+        private readonly ILibraryRootFolderProvider _roots;
+        private readonly ILibraryItemOptions _libraryOptions;
+        private readonly IItemPathLookupService _itemPaths;
+        private readonly IItemLookupService _items;
+        private readonly Lazy<IProviderManager> _providers;
+        private readonly ILibraryWriteTracker _writes;
+        private readonly IItemChangeEvents _changes;
         private readonly IServerConfigurationManager _configurationManager;
         private readonly IFileSystem _fileSystem;
         private readonly DotIgnoreIgnoreRule _dotIgnoreIgnoreRule;
@@ -33,31 +40,44 @@ namespace Tesserafin.Server.Core.IO
         /// </summary>
         private readonly List<FileRefresher> _activeRefreshers = [];
 
-        /// <summary>
-        /// A dynamic list of paths that should be ignored.  Added to during our own file system modifications.
-        /// </summary>
-        private readonly ConcurrentDictionary<string, string> _tempIgnoredPaths = new(StringComparer.OrdinalIgnoreCase);
-
         private bool _disposed;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LibraryMonitor" /> class.
         /// </summary>
         /// <param name="logger">The logger.</param>
-        /// <param name="libraryManager">The library manager.</param>
+        /// <param name="roots">The physical library root provider.</param>
+        /// <param name="libraryOptions">The effective library settings.</param>
+        /// <param name="itemPaths">The catalogue path lookup service.</param>
+        /// <param name="items">The catalogue identity lookup service.</param>
+        /// <param name="providers">The deferred refresh queue owner, which also uses the library monitor.</param>
+        /// <param name="writes">Shared filesystem write suppression.</param>
+        /// <param name="changes">The completed item change feed.</param>
         /// <param name="configurationManager">The configuration manager.</param>
         /// <param name="fileSystem">The filesystem.</param>
         /// <param name="appLifetime">The <see cref="IHostApplicationLifetime"/>.</param>
         /// <param name="dotIgnoreIgnoreRule">The .ignore rule handler.</param>
         public LibraryMonitor(
             ILogger<LibraryMonitor> logger,
-            ILibraryManager libraryManager,
+            ILibraryRootFolderProvider roots,
+            ILibraryItemOptions libraryOptions,
+            IItemPathLookupService itemPaths,
+            IItemLookupService items,
+            Lazy<IProviderManager> providers,
+            ILibraryWriteTracker writes,
+            IItemChangeEvents changes,
             IServerConfigurationManager configurationManager,
             IFileSystem fileSystem,
             IHostApplicationLifetime appLifetime,
             DotIgnoreIgnoreRule dotIgnoreIgnoreRule)
         {
-            _libraryManager = libraryManager;
+            _roots = roots;
+            _libraryOptions = libraryOptions;
+            _itemPaths = itemPaths;
+            _items = items;
+            _providers = providers;
+            _writes = writes;
+            _changes = changes;
             _logger = logger;
             _configurationManager = configurationManager;
             _fileSystem = fileSystem;
@@ -72,7 +92,7 @@ namespace Tesserafin.Server.Core.IO
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
 
-            _tempIgnoredPaths[path] = path;
+            _writes.Begin(path);
         }
 
         /// <inheritdoc />
@@ -80,12 +100,7 @@ namespace Tesserafin.Server.Core.IO
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
 
-            // This is an arbitrary amount of time, but delay it because file system writes often trigger events long after the file was actually written to.
-            // Seeing long delays in some situations, especially over the network, sometimes up to 45 seconds
-            // But if we make this delay too high, we risk missing legitimate changes, such as user adding a new file, or hand-editing metadata
-            await Task.Delay(45000).ConfigureAwait(false);
-
-            _tempIgnoredPaths.TryRemove(path, out _);
+            await _writes.CompleteAsync(path).ConfigureAwait(false);
 
             if (refreshPath)
             {
@@ -107,7 +122,7 @@ namespace Tesserafin.Server.Core.IO
                 return false;
             }
 
-            var options = _libraryManager.GetLibraryOptions(item);
+            var options = _libraryOptions.GetLibraryOptions(item);
 
             return options is not null && options.EnableRealtimeMonitor;
         }
@@ -115,13 +130,13 @@ namespace Tesserafin.Server.Core.IO
         /// <inheritdoc />
         public void Start()
         {
-            _libraryManager.ItemAdded += OnLibraryManagerItemAdded;
-            _libraryManager.ItemRemoved += OnLibraryManagerItemRemoved;
+            _changes.ItemAdded += OnItemAdded;
+            _changes.ItemRemoved += OnItemRemoved;
 
             var pathsToWatch = new List<string>();
 
-            var paths = _libraryManager
-                .RootFolder
+            var paths = _roots
+                .GetRootFolder()
                 .Children
                 .Where(IsLibraryMonitorEnabled)
                 .OfType<Folder>()
@@ -156,7 +171,7 @@ namespace Tesserafin.Server.Core.IO
         /// </summary>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">The <see cref="ItemChangeEventArgs"/> instance containing the event data.</param>
-        private void OnLibraryManagerItemRemoved(object? sender, ItemChangeEventArgs e)
+        private void OnItemRemoved(object? sender, ItemChangeEventArgs e)
         {
             if (e.Parent is AggregateFolder)
             {
@@ -169,7 +184,7 @@ namespace Tesserafin.Server.Core.IO
         /// </summary>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">The <see cref="ItemChangeEventArgs"/> instance containing the event data.</param>
-        private void OnLibraryManagerItemAdded(object? sender, ItemChangeEventArgs e)
+        private void OnItemAdded(object? sender, ItemChangeEventArgs e)
         {
             if (e.Parent is AggregateFolder)
             {
@@ -364,7 +379,7 @@ namespace Tesserafin.Server.Core.IO
             }
 
             // Ignore certain files, If the parent of an ignored path has a change event, ignore that too
-            foreach (var i in _tempIgnoredPaths.Keys)
+            foreach (var i in _writes.Paths)
             {
                 if (_fileSystem.AreEqual(i, path)
                     || _fileSystem.ContainsSubPath(i, path))
@@ -423,7 +438,7 @@ namespace Tesserafin.Server.Core.IO
                     }
                 }
 
-                var newRefresher = new FileRefresher(path, _configurationManager, _libraryManager, _logger);
+                var newRefresher = new FileRefresher(path, _configurationManager, _itemPaths, _items, _providers, _fileSystem, _logger);
                 newRefresher.Completed += OnNewRefresherCompleted;
                 _activeRefreshers.Add(newRefresher);
             }
@@ -445,8 +460,8 @@ namespace Tesserafin.Server.Core.IO
         /// </summary>
         public void Stop()
         {
-            _libraryManager.ItemAdded -= OnLibraryManagerItemAdded;
-            _libraryManager.ItemRemoved -= OnLibraryManagerItemRemoved;
+            _changes.ItemAdded -= OnItemAdded;
+            _changes.ItemRemoved -= OnItemRemoved;
 
             foreach (var watcher in _fileSystemWatchers.Values.ToList())
             {

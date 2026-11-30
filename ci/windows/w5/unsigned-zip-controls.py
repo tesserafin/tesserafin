@@ -48,6 +48,7 @@ REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 VERIFIER = os.path.join(HERE, "verify-unsigned-zip.py")
 WORKFLOW = os.path.join(REPO_ROOT, ".github", "workflows", "w5-unsigned-zip.yml")
 TREE_DIGEST = os.path.join(REPO_ROOT, "ci", "windows", "w2", "pkg-tree-digest.py")
+SHARED_VERSION_PATH = os.path.join(REPO_ROOT, "SharedVersion.cs")
 
 # Bytes at W5-A0's master f90fd18862a79d4f08cb4a52223bc852a3ffd541. W5-A1 edits
 # none of these; a pin is the only thing that can say so about a file it never
@@ -64,10 +65,14 @@ FROZEN_PINS = {
     "ci/windows/w2/two-runner-controls.py": "303b2ebf7cdf6c82b24eb4077eb26696c6b0c7c7e8dc0016656a28efe7f19491",
     "ci/windows/w2/web-payload-controls.py": "6ccc80158e1194a5ede42b6925f7305c31b6c1a0ddc00e3e3a47d2d819fd2f17",
     "ci/windows/w2/zip-controls.py": "36f3496c3011a199fe3ac8b1e3b6c9aee7a9f0bba2c500ed5bcd0420a5e8f277",
-    ".github/workflows/w0-windows-probe.yml": "e092e3c3a6af555e2b3c2f0675c19adb81b563cf4d763d1d2d441041768136e3",
+    # Re-pinned for #357: its `dotnet test` call moved to Microsoft.Testing.Platform syntax.
+    ".github/workflows/w0-windows-probe.yml": "176be938da325f264db7addb8a14f6978fa9c04011d4bb04235980f0f1d438f2",
     ".github/workflows/w1-windows-build-inputs-consume.yml": "61c1434b722c34068609b98f61f6065039b2e641bd826185b69f1e28c9d67125",
     ".github/workflows/w1-windows-build-inputs.yml": "c2e4785b9e0183fe00c72abf5331e5d3a62e918298c0d1e8d46514374f3bd527",
-    ".github/workflows/w1-windows-ffmpeg-runtime.yml": "803cc465bb7d38c33a86cec28cc043d2199fbb2851279c01a2f804e820c12b0d",
+    # Re-pinned: one step added before the source fetch, ensure-tls-trust.sh
+    # (runner image 20261103 left the pinned CLANG64 CA bundle empty, curl 77).
+    # The build, package and comparison steps are byte-identical.
+    ".github/workflows/w1-windows-ffmpeg-runtime.yml": "3fddfb3ce5303dd63f094403ab0400e88b968b5237cbfdf0aac721999dd3b03d",
     ".github/workflows/w1-windows-runtime-publish.yml": "6d0d482952cae8a6a3b2bb9640d58351298d495cda8ca1989ed4030d8f73da38",
     ".github/workflows/w1-windows-runtime-retention.yml": "c3eb3cdc6a05c5890164affa2c581b9ea2fcc9990278b54ae7aeb89032b30e32",
     ".github/workflows/w2-windows-ffmpeg-consume.yml": "78f2ea7f9cc5c5282edb577c9132e00d69b6c26b261df48fc006edf93a908996",
@@ -75,14 +80,20 @@ FROZEN_PINS = {
     ".github/workflows/w2-windows-server-zip.yml": "337921cc0e473701a29d0ea193e70884ec93c68de1ba1d57bf1d84ec63dc4ac1",
     ".github/workflows/w2-windows-web-payload.yml": "4347e06bfd33ed0ad0c431959ac4301f2e8c19bd8d438327e14e2b3ce6ed98ef",
     ".github/workflows/w2-windows-zip-two-runner.yml": "fbfcbf19931cb5396e391443714b62da77bff43b7998b06c6999cb7c726c368b",
-    ".github/workflows/w3-windows-service-host.yml": "60678f742861628d92680cf846452675bd3f3d1b8403f1e6d732c85b7cf716e2",
+    # Re-pinned for #357: its `dotnet test` call moved to Microsoft.Testing.Platform syntax.
+    ".github/workflows/w3-windows-service-host.yml": "31907297eba8ea83a6632fd024fdf1a6d79d42a0f5175c006b4b091b0f166a48",
     ".github/workflows/w4-windows-msi.yml": "deffcba556b413f5823ec8605f3ad6560a703f0b95660763968c124fd7b001c0",
     "ci/windows/runtime-retention/consume.ps1": "80e3ca9aaa9323192537afafb01302869d2a58a869d1faf613048fc60dde3053",
     "ci/windows/runtime-retention/accepted-runtime.json": "b599c3c1a2e6130549759b2beb5701fef6a196357a8244d4f0ecd751e4d11adb",
-    # Re-pinned for #342: only F0_ACCEPTED_CI_TREE moved (Linux F0 baseline);
-    # WEB_PAYLOAD_SHA256, which P02 reads, is unchanged.
-    "ci/package/pins.env": "7239360f3f2d1299db4282a465c46446ff9e5694221f138f88667141e0a6cfa7",
-    "SharedVersion.cs": "beeb301584718715830f5302bb483df461238388060fd821d7711c785df03fd4",
+    # Re-pinned for #342: only F0_ACCEPTED_CI_TREE moved (Linux F0 baseline).
+    # Re-pinned for #426: the Linux WEB_PAYLOAD_SHA256 moved to Web 0.3.0 and the
+    # Windows accepted payload was split out, unchanged, as
+    # WINDOWS_WEB_PAYLOAD_SHA256, which P02 reads.
+    # Re-pinned for #305 (disc-image readers): only F0_ACCEPTED_CI_TREE moved
+    # (Linux F0 baseline).
+    # Re-pinned for #305 (hlsenc backport): only F0_ACCEPTED_CI_TREE moved
+    # (Linux F0 baseline).
+    "ci/package/pins.env": "1ef7dec244140ac5c027d522785d668a1210781c22268a455f6477d18dad55ab",
     "packaging/windows/msi/Tesserafin.wxs": "097bb7c68f62a3b15d64af0c58d947ce28377810752681407afd99f0d4b983dc",
 }
 
@@ -138,7 +149,10 @@ def run_verify(module, fx, **overrides):
 # Fixtures
 # ===========================================================================
 
-PACKAGE = "tesserafin-server_1.0.0_win-x64"
+# The verifier's own derivation, so fixtures, audit and verifier can never
+# disagree about the name (see verify-unsigned-zip.py declared_package()).
+PACKAGE = load_verifier().PACKAGE
+ARCHIVE = PACKAGE + ".zip"
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 EPOCH = 1789000000
 WEB_EPOCH = 1785852822
@@ -447,7 +461,7 @@ def audit(text, work):
         if "-SourceDateEpoch ${{ needs.prepare.outputs.epoch }}" not in job:
             findings.append("EPOCH: %s is not given prepare's single epoch" % name)
         uploads = re.findall(r"^\s+path: (.+)$", job, re.M)
-        if len(uploads) != 1 or not uploads[0].endswith("\\out\\tesserafin-server_1.0.0_win-x64.zip"):
+        if len(uploads) != 1 or not uploads[0].endswith("\\out\\" + ARCHIVE):
             findings.append("UPLOAD: %s uploads %s, not the ZIP alone" % (name, uploads))
         retention = re.findall(r"retention-days: (\d+)", job)
         if not retention or any(int(r) < 14 for r in retention):
@@ -500,7 +514,7 @@ def workflow_controls(work):
          "    name: Assemble the win-x64 ZIP on allocation B\n    needs: [prepare]\n",
          "    name: Assemble the win-x64 ZIP on allocation B\n    needs: [prepare, assemble-a]\n", "ALLOCATION"),
         ("W09", "assemble A uploads a hash file beside the ZIP",
-         "          path: ${{ runner.temp }}\\w5a1-a\\out\\tesserafin-server_1.0.0_win-x64.zip\n",
+         "          path: ${{ runner.temp }}\\w5a1-a\\out\\" + ARCHIVE + "\n",
          "          path: ${{ runner.temp }}\\w5a1-a\\out\\sha256.txt\n", "UPLOAD"),
         ("W10", "the verify job can be skipped",
          "    if: ${{ always() }}\n", "", "VERIFY-SKIPPABLE"),
@@ -547,18 +561,45 @@ def pin_controls():
     w2 = sorted("ci/windows/w2/" + n for n in os.listdir(os.path.join(REPO_ROOT, "ci", "windows", "w2")))
     added = [n for n in w2 if n not in FROZEN_PINS]
     record(not drift and not added, "P01",
-           "frozen W2 inputs, W0-W4 workflows, SharedVersion.cs and Tesserafin.wxs keep their "
+           "frozen W2 inputs, W0-W4 workflows and Tesserafin.wxs keep their "
            "W5-A0 master bytes (drift %s, added under w2/ %s)" % (drift or "none", added or "none"))
+
+    # SharedVersion.cs is deliberately NOT frozen: the version must be able to
+    # move (pre-launch renumbering, tesserafin#386). What stays fixed is that
+    # the name has one source. P03 proves the verifier follows it, P04 that the
+    # workflow uploads exactly that name, P05 that a malformed source is refused.
+    text = open(SHARED_VERSION_PATH, encoding="utf-8").read()
+    declared = re.search(r'\[assembly: ?AssemblyVersion\("([^"]*)"\)\]', text).group(1)
+    record(PACKAGE == "tesserafin-server_%s_win-x64" % declared, "P03",
+           "the verifier's package name %s follows SharedVersion.cs AssemblyVersion %s"
+           % (PACKAGE, declared))
+    workflow = open(WORKFLOW, encoding="utf-8").read()
+    names = sorted(set(re.findall(r"tesserafin-server_[^\s\\/\"']*_win-x64\.zip", "\n".join(code_lines(workflow)))))
+    record(names == [ARCHIVE], "P04",
+           "w5-unsigned-zip.yml names exactly %s (found %s)" % (ARCHIVE, names))
+    with tempfile.TemporaryDirectory(prefix="w5-version-") as tmp:
+        refused = []
+        for bad in ('[assembly: AssemblyVersion("1.0")]', '[assembly: AssemblyVersion("1.0.0.0")]',
+                    '[assembly: AssemblyVersion("01.0.0")]', "// no version"):
+            probe = os.path.join(tmp, "SharedVersion.cs")
+            with open(probe, "w", encoding="utf-8") as handle:
+                handle.write(bad + "\n")
+            try:
+                load_verifier().declared_package(probe)
+            except SystemExit:
+                refused.append(bad)
+        record(len(refused) == 4, "P05",
+               "a SharedVersion.cs the assembler would refuse is refused (%d of 4)" % len(refused))
 
     verifier = load_verifier()
     pins_env = open(os.path.join(REPO_ROOT, "ci", "package", "pins.env"), encoding="utf-8").read()
-    web = re.search(r"^WEB_PAYLOAD_SHA256=([0-9a-f]{64})$", pins_env, re.M).group(1)
+    web = re.search(r"^WINDOWS_WEB_PAYLOAD_SHA256=([0-9a-f]{64})$", pins_env, re.M).group(1)
     accepted = json.load(open(os.path.join(REPO_ROOT, "ci", "windows", "runtime-retention",
                                            "accepted-runtime.json"), encoding="utf-8"))
     record(verifier.PINS == {"web": web, "ffmpeg": accepted["runtimeSha256"]}
            and web == "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
            and accepted["runtimeSha256"] == "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e",
-           "P02", "the verifier's pins equal pins.env WEB_PAYLOAD_SHA256 and accepted-runtime.json runtimeSha256")
+           "P02", "the verifier's pins equal pins.env WINDOWS_WEB_PAYLOAD_SHA256 and accepted-runtime.json runtimeSha256")
 
 
 def main():

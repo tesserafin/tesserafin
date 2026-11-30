@@ -3,8 +3,8 @@
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Sorting;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
 using Tesserafin.Model.Querying;
 
 namespace Tesserafin.Server.Core.Sorting
@@ -31,12 +31,6 @@ namespace Tesserafin.Server.Core.Sorting
         /// </summary>
         /// <value>The user data manager.</value>
         public IUserDataManager UserDataManager { get; set; }
-
-        /// <summary>
-        /// Gets or sets the user manager.
-        /// </summary>
-        /// <value>The user manager.</value>
-        public IUserManager UserManager { get; set; }
 
         /// <summary>
         /// Compares the specified x.

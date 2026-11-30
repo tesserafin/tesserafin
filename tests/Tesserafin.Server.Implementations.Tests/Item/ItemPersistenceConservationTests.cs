@@ -13,16 +13,16 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
+using Tesserafin.Data.Entities;
+using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Entities;
 using Tesserafin.Server.Implementations.Item;
 using Tesserafin.Server.Implementations.Tests.Library.LibraryManager;
 using Xunit;
-using DbLinkedChildType = Tesserafin.Database.Implementations.Entities.LinkedChildType;
+using DbLinkedChildType = Tesserafin.Data.Entities.LinkedChildType;
 
 namespace Tesserafin.Server.Implementations.Tests.Item;
 
@@ -33,9 +33,7 @@ public sealed class ItemPersistenceConservationTests : IDisposable
 
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<TesserafinDbContext> _options;
-    private readonly ILibraryManager _previousLibraryManager;
-    private readonly IRecordingsManager _previousRecordingsManager;
-    private readonly Mock<ILibraryManager> _libraryManager = new();
+    private readonly Mock<IItemReadServices> _reads = new();
     private readonly Dictionary<Guid, BaseItem> _items = [];
     private readonly ItemPersistenceService _service;
     private readonly Guid _userId;
@@ -66,14 +64,8 @@ public sealed class ItemPersistenceConservationTests : IDisposable
         });
         context.SaveChanges();
 
-        _previousLibraryManager = BaseItem.LibraryManager;
-        _previousRecordingsManager = Video.RecordingsManager;
-        _libraryManager.Setup(value => value.GetItemById(It.IsAny<Guid>()))
-            .Returns((Guid id) => _items.GetValueOrDefault(id)!);
-        _libraryManager.Setup(value => value.GetCollectionFolders(It.IsAny<BaseItem>()))
-            .Returns(() => []);
-        BaseItem.LibraryManager = _libraryManager.Object;
-        Video.RecordingsManager = new Mock<IRecordingsManager>().Object;
+        _reads.Setup(value => value.GetItemById(It.IsAny<Guid>()))
+            .Returns((Guid id) => _items.GetValueOrDefault(id));
 
         var factory = new Mock<IDbContextFactory<TesserafinDbContext>>();
         factory.Setup(value => value.CreateDbContext()).Returns(CreateContext);
@@ -81,13 +73,11 @@ public sealed class ItemPersistenceConservationTests : IDisposable
             .Returns(() => Task.FromResult(CreateContext()));
         var appHost = new Mock<IServerApplicationHost>();
         appHost.Setup(value => value.ReverseVirtualPath(It.IsAny<string>())).Returns((string path) => path);
-        _service = new ItemPersistenceService(factory.Object, appHost.Object, NullLogger<ItemPersistenceService>.Instance);
+        _service = new ItemPersistenceService(factory.Object, appHost.Object, NullLogger<ItemPersistenceService>.Instance, _reads.Object);
     }
 
     public void Dispose()
     {
-        BaseItem.LibraryManager = _previousLibraryManager;
-        Video.RecordingsManager = _previousRecordingsManager;
         _connection.Dispose();
     }
 
@@ -234,7 +224,7 @@ public sealed class ItemPersistenceConservationTests : IDisposable
         var absentLibrary = new Folder { Id = Guid.NewGuid(), Name = "not-persisted" };
         _items[parent.Id] = parent;
         _items[child.Id] = child;
-        _libraryManager.Setup(value => value.GetCollectionFolders(child)).Returns([absentLibrary]);
+        _reads.Setup(value => value.GetCollectionFolders(child, null)).Returns([absentLibrary]);
 
         _service.SaveItems(childFirst ? [child, parent] : [parent, child], CancellationToken.None);
 

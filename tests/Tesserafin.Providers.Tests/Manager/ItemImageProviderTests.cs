@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Tesserafin.Controller;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
@@ -137,11 +138,6 @@ namespace Tesserafin.Providers.Tests.Manager
             var oldTime = new DateTime(1970, 1, 1);
             var updatedTime = updateTime ? new DateTime(2021, 1, 1) : oldTime;
 
-            var fileSystem = new Mock<IFileSystem>();
-            fileSystem.Setup(fs => fs.GetLastWriteTimeUtc(It.IsAny<FileSystemMetadata>()))
-                .Returns(updatedTime);
-            BaseItem.FileSystem = fileSystem.Object;
-
             // all valid paths - matching for strictly updating
             var item = GetItemWithImages(imageType, imageCount, true);
             // set size to non-zero to allow for image size reset to occur
@@ -153,7 +149,14 @@ namespace Tesserafin.Providers.Tests.Manager
             }
 
             var images = GetImages(imageType, imageCount, true);
+            foreach (var image in images)
+            {
+                image.FileInfo.LastWriteTimeUtc = updatedTime;
+            }
 
+            var fileSystem = new Mock<IFileSystem>();
+            fileSystem.Setup(fs => fs.GetLastWriteTimeUtc(It.IsAny<FileSystemMetadata>()))
+                .Returns((FileSystemMetadata file) => file.LastWriteTimeUtc);
             var itemImageProvider = GetItemImageProvider(null, fileSystem);
             var changed = itemImageProvider.MergeImages(item, images, new ImageRefreshOptions(Mock.Of<IDirectoryService>()));
 
@@ -265,7 +268,6 @@ namespace Tesserafin.Providers.Tests.Manager
         public async Task RefreshImages_EmptyItemPopulatedProviderDynamic_AddsImages(ImageType imageType, int imageCount, bool responseHasPath, MediaProtocol protocol)
         {
             // Has to exist for querying DateModified time on file, results stored but not checked so not populating
-            BaseItem.FileSystem = Mock.Of<IFileSystem>();
 
             var item = new Video();
 
@@ -377,7 +379,6 @@ namespace Tesserafin.Providers.Tests.Manager
             // Set path and media source manager so images will be downloaded (EnableImageStub will return false)
             var item = GetItemWithImages(imageType, initialImageCount, false);
             item.Path = "non-empty path";
-            BaseItem.MediaSourceManager = Mock.Of<IMediaSourceManager>();
 
             // seek 2 so it won't short-circuit out of downloading when populated
             var libraryOptions = GetLibraryOptions(item, imageType, 2);
@@ -571,20 +572,19 @@ namespace Tesserafin.Providers.Tests.Manager
                     string.Format(CultureInfo.InvariantCulture, _testDataImagePath, 1)
                 });
 
-            return new ItemImageProvider(new NullLogger<ItemImageProvider>(), providerManager, mockFileSystem.Object);
+            return new ItemImageProvider(new NullLogger<ItemImageProvider>(), providerManager, mockFileSystem.Object, Mock.Of<IServerApplicationPaths>());
         }
 
         private static Video GetItemWithImages(ImageType type, int count, bool validPaths)
         {
             // Has to exist for querying DateModified time on file, results stored but not checked so not populating
-            BaseItem.FileSystem ??= Mock.Of<IFileSystem>();
 
             var item = new Mock<Video>
             {
                 CallBase = true
             };
             item.Setup(m => m.IsSaveLocalMetadataEnabled()).Returns(false);
-            item.Setup(m => m.GetInternalMetadataPath()).Returns(string.Empty);
+            item.Setup(m => m.GetInternalMetadataPath(It.IsAny<string>())).Returns(string.Empty);
 
             var path = validPaths ? _testDataImagePath.Format : "invalid path {0}";
             for (int i = 0; i < count; i++)

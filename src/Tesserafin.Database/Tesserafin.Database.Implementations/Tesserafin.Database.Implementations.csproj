@@ -13,7 +13,7 @@
   <PropertyGroup>
     <Authors>Tesserafin Contributors</Authors>
     <PackageId>Tesserafin.Database.Implementations</PackageId>
-    <VersionPrefix>1.0.0</VersionPrefix>
+    <VersionPrefix>0.3.0</VersionPrefix>
     <RepositoryUrl>https://github.com/tesserafin/tesserafin</RepositoryUrl>
     <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
   </PropertyGroup>
@@ -22,6 +22,10 @@
     <!-- Include all symbols in the main nupkg until Azure Artifact Feed starts supporting ingesting NuGet symbol packages. -->
     <AllowedOutputExtensionsInPackageBuildOutputFolder>$(AllowedOutputExtensionsInPackageBuildOutputFolder);.pdb</AllowedOutputExtensionsInPackageBuildOutputFolder>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../Tesserafin.Data/Tesserafin.Data.csproj" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Polly" />

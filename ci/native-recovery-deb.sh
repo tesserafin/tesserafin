@@ -244,6 +244,9 @@ if [[ "${PHASE}" == source ]]; then
   printf '%s\n' "${ITEMID}" "${BEFORE_USERS}" "${BEFORE_LIBS}" "${BEFORE_PLAY}" > "${HANDOFF}/baseline.txt"
   echo
   if [[ "${FAILED}" == 0 ]]; then
+    if [[ "${PKG}" == rpm ]]; then
+      echo "NATIVE-SOURCE: rpm snapshot handed off"; exit 0
+    fi
     echo "NATIVE-SOURCE: snapshot handed off"; exit 0
   else
     echo "NATIVE-SOURCE: FAILED"; exit 1
@@ -340,7 +343,9 @@ AFTER_PLAY="$(playstate "${USERID2}" "${ITEMID}" "${TOKEN2}")"
 systemctl stop tesserafin
 
 echo
-if [[ "${FAILED}" == 0 && "${PHASE}" == recover ]]; then
+if [[ "${FAILED}" == 0 && "${PHASE}" == recover && "${PKG}" == rpm ]]; then
+  echo "NATIVE-RECOVER: rpm snapshot restored on a fresh host and verified"; exit 0
+elif [[ "${FAILED}" == 0 && "${PHASE}" == recover ]]; then
   echo "NATIVE-RECOVER: deb snapshot restored on a fresh host and verified"; exit 0
 elif [[ "${FAILED}" == 0 && "${PKG}" == rpm ]]; then
   echo "NATIVE-ROUNDTRIP: rpm cold snapshot restored and verified"; exit 0

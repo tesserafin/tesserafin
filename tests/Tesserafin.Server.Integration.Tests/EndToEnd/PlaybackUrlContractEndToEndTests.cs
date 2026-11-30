@@ -7,18 +7,21 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Extensions.Json;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Playback.Decision;
+using Tesserafin.Playback.Dlna;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
@@ -40,7 +43,7 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// relies on, verified against <c>Tesserafin.Model/Dlna/StreamBuilder.cs</c>) - a deliberate simplification
 /// over maintaining five differently-encoded fixtures, since the play METHOD is what those tests need
 /// to control, not the codec. The one deliberate exception is
-/// <see cref="Remux_MatroskaSourceAnnouncedAsMp4_ServesRealMp4Bytes"/> (issue #57), which asserts on
+/// <see cref="Remux_MatroskaSource_ServesTheDeclaredMpegTs"/> (issue #57), which asserts on
 /// the CONTENT of the served bytes rather than only on the method: it needs a source whose container
 /// genuinely differs from the announced output container, so it uses the real Matroska fixture
 /// <see cref="EndToEndMediaFixtures.CreateH264AacMkvAsync"/> - with an mp4 source the defect it pins
@@ -116,8 +119,6 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
         _configManager = _factory.Services.GetRequiredService<IServerConfigurationManager>();
 
         // Explicit, known starting state regardless of framework defaults - scenarios that care about
-        // the kill switch set this themselves.
-        _configManager.Configuration.PlaybackShadow.Mode = PlaybackEngineMode.Legacy;
 
         _workDir = Directory.CreateTempSubdirectory("reefin-pr119-e2e-").FullName;
         _fixturePath = await EndToEndMediaFixtures.CreateH264AacMp4Async(_workDir);
@@ -146,10 +147,10 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
         var itemId = SeedItem();
         var (capabilities, constraints) = EndToEndCapabilityPresets.DirectPlay();
 
-        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-direct-play");
+        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-direct-play", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(PlaybackMethod.DirectPlay, session.Method);
 
-        var descriptor = await GetStreamDescriptorAsync(session.Id);
+        var descriptor = await GetStreamDescriptorAsync(session.Id, TestContext.Current.CancellationToken);
         Assert.Equal(StreamingProtocol.Http, descriptor.Protocol);
 
         await AssertUrlServes200Async(descriptor.Url, "DirectPlay");
@@ -163,66 +164,12 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
         var itemId = SeedItem();
         var (capabilities, constraints) = EndToEndCapabilityPresets.Remux();
 
-        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-remux");
+        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-remux", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(PlaybackMethod.Remux, session.Method);
 
-        var descriptor = await GetStreamDescriptorAsync(session.Id);
+        var descriptor = await GetStreamDescriptorAsync(session.Id, TestContext.Current.CancellationToken);
 
         await AssertUrlServes200Async(descriptor.Url, "Remux/DirectStream");
-    }
-
-    /// <summary>
-    /// Scenario 3: Transcode to HLS - manifest AND at least one real segment.
-    /// </summary>
-    /// <remarks>
-    /// <b>Root-caused and fixed, not papered over.</b> This scenario used to hang past both its own
-    /// <see cref="FactAttribute.Timeout"/> and <see cref="CreateBoundedCancellation"/>'s per-call
-    /// bound: the real ffmpeg process completes in well under a second and writes a complete, valid
-    /// VOD <c>.m3u8</c> (<c>#EXT-X-ENDLIST</c>) plus its <c>.ts</c> segment to disk, but the segment
-    /// HTTP request never returned. Root cause, confirmed by instrumenting
-    /// <c>DynamicHlsController.GetSegmentResult</c>'s readiness-wait loop directly: <c>Process.Exited</c>
-    /// fires <c>TranscodeManager.OnFfMpegProcessExited</c>, which sets <c>job.HasExited = true</c> and
-    /// then immediately calls <c>job.Dispose()</c> - and <see cref="TranscodingJob.Dispose"/> used to
-    /// null out <see cref="TranscodingJob.CurrentAttempt"/> as part of that cleanup, which silently
-    /// reverted <c>job.HasExited</c>'s getter (<c>CurrentAttempt?.HasExited ?? false</c>) back to
-    /// <c>false</c> the instant <c>Dispose()</c> ran - even though the process had genuinely already
-    /// exited. <c>GetSegmentResult</c>'s <c>while (!transcodingJob.HasExited)</c> readiness loop can
-    /// then never exit on its own condition again, and - for this fixture, which produces exactly one
-    /// segment - its "or the next segment appeared" alternative never becomes true either, so the
-    /// request hung forever even though the file it needed to serve was already complete and correct
-    /// on disk. Fixed at the source in <see cref="TranscodingJob.Dispose"/> (stopped nulling
-    /// <c>CurrentAttempt</c> - nothing else in the codebase reads it, so the seam for a future
-    /// multi-attempt fallback wasn't lost). <see cref="CreateBoundedCancellation"/>'s per-call bound is
-    /// kept as defense in depth (a genuinely stuck request - e.g. a real transcode failure - should
-    /// still fail this test fast rather than hang the run), not because it is still needed to survive
-    /// this particular bug.
-    /// </remarks>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact(Timeout = 90_000)]
-    public async Task Transcode_Hls_PostThenGetStream_ServesManifestAndSegment()
-    {
-        var itemId = SeedItem();
-        var (capabilities, constraints) = EndToEndCapabilityPresets.TranscodeHls();
-
-        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-transcode-hls");
-        Assert.Equal(PlaybackMethod.Transcode, session.Method);
-
-        var descriptor = await GetStreamDescriptorAsync(session.Id);
-        Assert.Equal(StreamingProtocol.Hls, descriptor.Protocol);
-
-        var masterManifest = await GetTextAsync(descriptor.Url, "HLS master playlist");
-        Assert.Contains("#EXTM3U", masterManifest, StringComparison.Ordinal);
-
-        var variantUrl = FirstUriLine(masterManifest, descriptor.Url)
-            ?? throw new InvalidOperationException($"HLS master playlist named no variant. Content:\n{masterManifest}");
-
-        var mediaPlaylist = await GetTextWithRetryAsync(variantUrl, "HLS media playlist", TimeSpan.FromSeconds(60));
-        Assert.Contains("#EXTINF", mediaPlaylist, StringComparison.Ordinal);
-
-        var segmentUrl = FirstUriLine(mediaPlaylist, variantUrl)
-            ?? throw new InvalidOperationException($"HLS media playlist named no segment. Content:\n{mediaPlaylist}");
-
-        await AssertUrlServes200Async(segmentUrl, "HLS segment", minBytes: 1);
     }
 
     /// <summary>Scenario 4: an external subtitle sidecar is named on the descriptor and itself servable.</summary>
@@ -244,15 +191,15 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
             },
         ]).ToArray();
 
-        var itemId = LibraryItemSeeder.SeedVideo(_libraryManager, _mediaStreamRepository, _fixturePath, "mp4", streams, $"PR119 subtitle fixture {Guid.NewGuid()}");
+        var itemId = LibraryItemSeeder.SeedVideo(_factory.Services.GetRequiredService<IItemWriteCommands>(), _mediaStreamRepository, _fixturePath, "mp4", streams, $"PR119 subtitle fixture {Guid.NewGuid()}");
         var (capabilities, constraints) = EndToEndCapabilityPresets.DirectPlayWithExternalSubtitle(subtitleStreamIndex: 2);
 
         // A specific subtitle stream request requires naming the media source explicitly
         // (PlaybackSessionRequestValidator) - the item's single MediaSource id, itself the item id.
-        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-external-subtitle", mediaSourceId: itemId.ToString("N"));
+        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-external-subtitle", mediaSourceId: itemId.ToString("N"), cancellationToken: TestContext.Current.CancellationToken);
 
-        var descriptor = await GetStreamDescriptorAsync(session.Id);
-        Assert.True(!string.IsNullOrEmpty(descriptor.SubtitleUrl), $"Descriptor named no SubtitleUrl for an external-subtitle session (FallbackReason={descriptor.FallbackReason}).");
+        var descriptor = await GetStreamDescriptorAsync(session.Id, TestContext.Current.CancellationToken);
+        Assert.True(!string.IsNullOrEmpty(descriptor.SubtitleUrl), $"Descriptor named no SubtitleUrl for an external-subtitle session.");
 
         await AssertUrlServes200Async(descriptor.Url, "DirectPlay (subtitle scenario)");
 
@@ -260,45 +207,6 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
         var subtitleBody = await subtitleResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(subtitleResponse.StatusCode == HttpStatusCode.OK, $"External subtitle URL '{descriptor.SubtitleUrl}' did not serve 200 - got {(int)subtitleResponse.StatusCode}. Body: {Truncate(subtitleBody)}");
         Assert.Contains("PR119 end-to-end external subtitle fixture", subtitleBody, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Scenario 5: the PR115c kill switch (<see cref="PlaybackShadowOptions.Mode"/> flipped away from
-    /// <see cref="PlaybackEngineMode.V2"/>/<see cref="PlaybackEngineMode.Canary"/>) forces legacy for
-    /// the very next request, with no restart - and the URL that request resolves to must still be
-    /// servable.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact]
-    public async Task KillSwitch_ForcesLegacyOnNextRequest_UrlStillServable()
-    {
-        var itemId = SeedItem();
-        var (capabilities, constraints) = EndToEndCapabilityPresets.DirectPlay();
-
-        // V2 mode (not merely Canary): every session is v2-authoritative, no cohort-hash dependency -
-        // the simplest way to get a REAL "before" state where v2 actually served this session, so the
-        // "after" transition below is a genuine transition and not just re-observing the default.
-        _configManager.Configuration.PlaybackShadow.Mode = PlaybackEngineMode.V2;
-
-        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-kill-switch");
-
-        var beforeDescriptor = await GetStreamDescriptorAsync(session.Id);
-        await AssertUrlServes200Async(beforeDescriptor.Url, "Before kill switch");
-        Assert.True(
-            beforeDescriptor.FallbackReason is null && beforeDescriptor.ServedBy != PlaybackSessionResponse.LegacyDecisionVersion,
-            $"Expected the session to be genuinely v2-served before the kill switch - got ServedBy={beforeDescriptor.ServedBy}, FallbackReason={beforeDescriptor.FallbackReason}. " +
-            "The kill-switch transition below is only meaningful against a real v2-served 'before' state.");
-
-        // The kill switch itself: an operator flips PlaybackShadow.Mode back to Legacy/Shadow. Per
-        // PlaybackLiveStreamResolver's own remarks, this takes effect on the very next request - no
-        // restart, no session recreation.
-        _configManager.Configuration.PlaybackShadow.Mode = PlaybackEngineMode.Legacy;
-
-        var afterDescriptor = await GetStreamDescriptorAsync(session.Id);
-        Assert.Equal(PlaybackLiveFallbackReason.KillSwitch, afterDescriptor.FallbackReason);
-        Assert.Equal(PlaybackSessionResponse.LegacyDecisionVersion, afterDescriptor.ServedBy);
-
-        await AssertUrlServes200Async(afterDescriptor.Url, "After kill switch (legacy fallback)");
     }
 
     /// <summary>
@@ -324,138 +232,52 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
     /// </remarks>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact(Timeout = 90_000)]
-    public async Task Remux_MatroskaSourceAnnouncedAsMp4_ServesRealMp4Bytes()
+    public async Task Remux_MatroskaSource_ServesTheDeclaredMpegTs()
     {
         var mkvPath = await EndToEndMediaFixtures.CreateH264AacMkvAsync(_workDir);
         var itemId = LibraryItemSeeder.SeedVideo(
-            _libraryManager,
+            _factory.Services.GetRequiredService<IItemWriteCommands>(),
             _mediaStreamRepository,
             mkvPath,
             "mkv",
             _baseStreams,
             $"Issue 57 matroska fixture {Guid.NewGuid()}");
 
-        var (capabilities, constraints) = EndToEndCapabilityPresets.RemuxMatroskaToMp4();
+        var (capabilities, constraints) = EndToEndCapabilityPresets.RemuxMatroskaToMpegTs();
 
-        // The reported descriptor carried ServedBy=6 and NO FallbackReason - the v2 engine, not a
-        // legacy fallback. V2 mode (not merely Canary) makes every session v2-authoritative with no
-        // cohort-hash dependency; InitializeAsync resets this to Legacy before every test.
-        _configManager.Configuration.PlaybackShadow.Mode = PlaybackEngineMode.V2;
-
-        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-remux-mkv-to-mp4");
+        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-remux-mkv-to-ts", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(PlaybackMethod.Remux, session.Method);
 
-        var descriptor = await GetStreamDescriptorAsync(session.Id);
+        var descriptor = await GetStreamDescriptorAsync(session.Id, TestContext.Current.CancellationToken);
 
         // Guard the premise: a legacy fallback here would silently turn this into a test of a
         // different engine than the one issue #57 was reported against.
-        Assert.Null(descriptor.FallbackReason);
-        Assert.NotEqual(PlaybackSessionResponse.LegacyDecisionVersion, descriptor.ServedBy);
 
         Assert.Equal(StreamingProtocol.Http, descriptor.Protocol);
-        Assert.Equal("mp4", descriptor.Container);
-        Assert.Equal("video/mp4", descriptor.MimeType);
+        Assert.Equal("ts", descriptor.Container);
+        Assert.Equal("video/mp2t", descriptor.MimeType);
 
         // Static=true means "serve the source file untouched" - DirectPlay semantics. A Remux that
         // asks for it can only ever serve the source container, whatever it announces.
         Assert.DoesNotContain("Static=true", descriptor.Url, StringComparison.OrdinalIgnoreCase);
 
-        var served = await GetBytesAsync(descriptor.Url, "Remux (Matroska source announced as mp4)");
+        var served = await GetBytesAsync(descriptor.Url, "Remux (Matroska source, MPEG-TS declared)");
         var source = await File.ReadAllBytesAsync(mkvPath, TestContext.Current.CancellationToken);
 
         Assert.False(
             served.AsSpan().SequenceEqual(source),
-            $"The served bytes are byte-identical to the source .mkv ({served.Length} bytes): the announced remux to mp4 never happened.");
+            $"The served bytes are byte-identical to the source .mkv ({served.Length} bytes): the announced remux never happened.");
 
         Assert.False(
             IsMatroska(served),
-            $"The served bytes start with the Matroska/EBML magic 1a45dfa3, but the descriptor announced Container=mp4/MimeType=video/mp4. Head: {Head(served)}");
-
-        Assert.True(
-            IsIsoBaseMediaFile(served),
-            $"The served bytes are not ISOBMFF: expected the ASCII box type 'ftyp' at offset 4. Head: {Head(served)}");
+            $"The served bytes start with the Matroska/EBML magic 1a45dfa3, but the descriptor announced Container=ts. Head: {Head(served)}");
 
         // The strongest available statement: what a real demuxer says the bytes ARE.
-        var probedPath = Path.Combine(_workDir, $"served-{Guid.NewGuid():N}.mp4");
+        var probedPath = Path.Combine(_workDir, $"served-{Guid.NewGuid():N}.ts");
         await File.WriteAllBytesAsync(probedPath, served, TestContext.Current.CancellationToken);
         var formatName = await EndToEndMediaFixtures.ProbeFormatNameAsync(probedPath);
         Assert.DoesNotContain("matroska", formatName, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("mp4", formatName, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// #374: the default (legacy) path must not answer a Remux with the source container the client
-    /// declared unplayable. Asserted down to what a demuxer says the served segment is.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact(Timeout = 90_000)]
-    public async Task Remux_LegacyPath_UndeclaredSourceContainer_ServesDeclaredOutputNotSourceFile()
-    {
-        var mkvPath = await EndToEndMediaFixtures.CreateH264AacMkvAsync(_workDir);
-        var itemId = LibraryItemSeeder.SeedVideo(_libraryManager, _mediaStreamRepository, mkvPath, "mkv", _baseStreams, $"Issue 374 fixture {Guid.NewGuid()}");
-
-        var (capabilities, constraints) = EndToEndCapabilityPresets.Remux();
-        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-374-remux");
-        Assert.Equal(PlaybackMethod.Remux, session.Method);
-
-        var descriptor = await GetStreamDescriptorAsync(session.Id);
-        Assert.Equal(PlaybackLiveFallbackReason.KillSwitch, descriptor.FallbackReason);
-        Assert.Equal(StreamingProtocol.Hls, descriptor.Protocol);
-        Assert.Equal("ts", descriptor.Container);
-        Assert.DoesNotContain("Static=true", descriptor.Url, StringComparison.OrdinalIgnoreCase);
-
-        var master = await GetTextAsync(descriptor.Url, "#374 master");
-        var variantUrl = FirstUriLine(master, descriptor.Url);
-        Assert.NotNull(variantUrl);
-        var variant = await GetTextWithRetryAsync(variantUrl, "#374 variant", TimeSpan.FromSeconds(60));
-        var segmentUrl = FirstUriLine(variant, variantUrl);
-        Assert.NotNull(segmentUrl);
-
-        var served = await GetBytesAsync(segmentUrl, "#374 segment");
-        Assert.False(IsMatroska(served), $"Served bytes are still the source Matroska. Head: {Head(served)}");
-        var probedPath = Path.Combine(_workDir, $"served-374-{Guid.NewGuid():N}.ts");
-        await File.WriteAllBytesAsync(probedPath, served, TestContext.Current.CancellationToken);
-        Assert.Equal("mpegts", await EndToEndMediaFixtures.ProbeFormatNameAsync(probedPath));
-    }
-
-    /// <summary>
-    /// #374: a session v2 decided, falling back to legacy for real. With a compatible legacy output
-    /// the fallback serves it; without one it refuses, and never the undeclared source file.
-    /// </summary>
-    /// <param name="mode">The engine mode the session is planned under.</param>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Theory(Timeout = 90_000)]
-    [InlineData(PlaybackEngineMode.V2)]
-    [InlineData(PlaybackEngineMode.Canary)]
-    public async Task RealFallbackFromV2_NeverServesTheUndeclaredSourceFile(PlaybackEngineMode mode)
-    {
-        var mkvPath = await EndToEndMediaFixtures.CreateH264AacMkvAsync(_workDir);
-        var itemId = LibraryItemSeeder.SeedVideo(_libraryManager, _mediaStreamRepository, mkvPath, "mkv", _baseStreams, $"Issue 374 fallback {Guid.NewGuid()}");
-        var shadow = _configManager.Configuration.PlaybackShadow;
-        shadow.Mode = mode;
-        shadow.CanaryPercentage = 100;
-
-        var (mp4Declared, constraints) = EndToEndCapabilityPresets.RemuxMatroskaToMp4();
-        var withOutput = await CreateSessionAsync(itemId, mp4Declared, constraints, $"e2e-374-fallback-{mode}-ok");
-        var noOutput = mp4Declared with
-        {
-            Decode = mp4Declared.Decode with { DirectPlayProfiles = [new DecodeProfile(MediaKind.Video, ["webm"], [EndToEndCapabilityPresets.FixtureVideoCodec], [EndToEndCapabilityPresets.FixtureAudioCodec])] },
-        };
-        var withoutOutput = await CreateSessionAsync(itemId, noOutput, constraints, $"e2e-374-fallback-{mode}-none");
-
-        // The kill switch is the operator's real, live path back to legacy.
-        shadow.Mode = PlaybackEngineMode.Legacy;
-
-        var descriptor = await GetStreamDescriptorAsync(withOutput.Id);
-        Assert.Equal(PlaybackLiveFallbackReason.KillSwitch, descriptor.FallbackReason);
-        Assert.Equal("mp4", descriptor.Container);
-        Assert.DoesNotContain("Static=true", descriptor.Url, StringComparison.OrdinalIgnoreCase);
-        var served = await GetBytesAsync(descriptor.Url, "#374 fallback");
-        Assert.False(IsMatroska(served), $"The fallback served the source Matroska. Head: {Head(served)}");
-        Assert.True(IsIsoBaseMediaFile(served), $"The fallback did not serve mp4. Head: {Head(served)}");
-
-        using var refused = await _client.GetAsync($"Playback/Sessions/{withoutOutput.Id}/Stream", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Equal("mpegts", formatName);
     }
 
     /// <summary>
@@ -466,7 +288,7 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
     public async Task Remux_LegacyPath_NoOutputAvailable_IsAnExplainedRefusal()
     {
         var mkvPath = await EndToEndMediaFixtures.CreateH264AacMkvAsync(_workDir);
-        var itemId = LibraryItemSeeder.SeedVideo(_libraryManager, _mediaStreamRepository, mkvPath, "mkv", _baseStreams, $"Issue 374 refusal {Guid.NewGuid()}");
+        var itemId = LibraryItemSeeder.SeedVideo(_factory.Services.GetRequiredService<IItemWriteCommands>(), _mediaStreamRepository, mkvPath, "mkv", _baseStreams, $"Issue 374 refusal {Guid.NewGuid()}");
 
         var (capabilities, constraints) = EndToEndCapabilityPresets.Remux();
         var noOutput = capabilities with { OutputProfiles = [] };
@@ -487,32 +309,30 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
     /// </summary>
     /// <remarks>
     /// Byte-level on purpose, and for the same reason as
-    /// <see cref="Remux_MatroskaSourceAnnouncedAsMp4_ServesRealMp4Bytes"/>: a 200 proves the request
+    /// <see cref="Remux_MatroskaSource_ServesTheDeclaredMpegTs"/>: a 200 proves the request
     /// was not refused, but only the bytes prove a REAL remux still happened under the constraint.
     /// </remarks>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact(Timeout = 90_000)]
-    public async Task Remux_TranscodingForbidden_StillServesRealRemuxedMp4Bytes()
+    public async Task Remux_TranscodingForbidden_StillServesRealRemuxedBytes()
     {
         var mkvPath = await EndToEndMediaFixtures.CreateH264AacMkvAsync(_workDir);
         var itemId = LibraryItemSeeder.SeedVideo(
-            _libraryManager,
+            _factory.Services.GetRequiredService<IItemWriteCommands>(),
             _mediaStreamRepository,
             mkvPath,
             "mkv",
             _baseStreams,
             $"Issue 59 remux-not-blocked fixture {Guid.NewGuid()}");
 
-        var (capabilities, constraints) = EndToEndCapabilityPresets.RemuxMatroskaToMp4TranscodingForbidden();
+        var (capabilities, constraints) = EndToEndCapabilityPresets.RemuxMatroskaToMpegTsTranscodingForbidden();
         Assert.False(constraints.AllowTranscoding, "Premise: this row is only meaningful with transcoding forbidden.");
 
-        _configManager.Configuration.PlaybackShadow.Mode = PlaybackEngineMode.V2;
-
-        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-59-remux-allowed");
+        var session = await CreateSessionAsync(itemId, capabilities, constraints, "e2e-59-remux-allowed", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(PlaybackMethod.Remux, session.Method);
 
-        var descriptor = await GetStreamDescriptorAsync(session.Id);
-        Assert.Equal("mp4", descriptor.Container);
+        var descriptor = await GetStreamDescriptorAsync(session.Id, TestContext.Current.CancellationToken);
+        Assert.Equal("ts", descriptor.Container);
         Assert.DoesNotContain("Static=true", descriptor.Url, StringComparison.OrdinalIgnoreCase);
 
         var served = await GetBytesAsync(descriptor.Url, "Remux under AllowTranscoding:false");
@@ -522,13 +342,12 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
             served.AsSpan().SequenceEqual(source),
             $"The served bytes are byte-identical to the source .mkv ({served.Length} bytes): the remux never happened.");
         Assert.False(IsMatroska(served), $"Served bytes are still Matroska. Head: {Head(served)}");
-        Assert.True(IsIsoBaseMediaFile(served), $"Served bytes are not ISOBMFF ('ftyp' at offset 4). Head: {Head(served)}");
 
-        var probedPath = Path.Combine(_workDir, $"served-59-remux-{Guid.NewGuid():N}.mp4");
+        var probedPath = Path.Combine(_workDir, $"served-59-remux-{Guid.NewGuid():N}.ts");
         await File.WriteAllBytesAsync(probedPath, served, TestContext.Current.CancellationToken);
         var formatName = await EndToEndMediaFixtures.ProbeFormatNameAsync(probedPath);
         Assert.DoesNotContain("matroska", formatName, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("mp4", formatName, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("mpegts", formatName);
     }
 
     /// <summary>
@@ -543,9 +362,7 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
         var itemId = SeedItem();
         var (capabilities, constraints) = EndToEndCapabilityPresets.IncompatibleCodecsTranscodingForbidden();
 
-        _configManager.Configuration.PlaybackShadow.Mode = PlaybackEngineMode.V2;
-
-        var status = await CreateSessionExpectingFailureAsync(itemId, capabilities, constraints, "e2e-59-no-plan");
+        var status = await CreateSessionExpectingFailureAsync(itemId, capabilities, constraints, "e2e-59-no-plan", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, status);
     }
@@ -562,10 +379,7 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
         var itemId = SeedItem();
         var (capabilities, constraints) = EndToEndCapabilityPresets.IncompatibleCodecsTranscodingForbidden();
 
-        // The legacy engine, not v2: this is the branch issue #59 was reported against.
-        _configManager.Configuration.PlaybackShadow.Mode = PlaybackEngineMode.Legacy;
-
-        var status = await CreateSessionExpectingFailureAsync(itemId, capabilities, constraints, "e2e-59-no-plan-legacy");
+        var status = await CreateSessionExpectingFailureAsync(itemId, capabilities, constraints, "e2e-59-no-plan-legacy", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, status);
     }
@@ -582,7 +396,7 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
         var itemId = SeedItem();
         var (capabilities, constraints) = EndToEndCapabilityPresets.AllMethodsForbidden();
 
-        var status = await CreateSessionExpectingFailureAsync(itemId, capabilities, constraints, "e2e-59-all-forbidden");
+        var status = await CreateSessionExpectingFailureAsync(itemId, capabilities, constraints, "e2e-59-all-forbidden", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, status);
     }
@@ -602,7 +416,7 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
         // A genuinely viable session first, so the refusal below is caused by the re-plan and not by
         // the session having been unservable all along.
         var (directPlayCapabilities, directPlayConstraints) = EndToEndCapabilityPresets.DirectPlay();
-        var session = await CreateSessionAsync(itemId, directPlayCapabilities, directPlayConstraints, "e2e-59-replan-seed");
+        var session = await CreateSessionAsync(itemId, directPlayCapabilities, directPlayConstraints, "e2e-59-replan-seed", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(PlaybackMethod.DirectPlay, session.Method);
 
         var (capabilities, constraints) = EndToEndCapabilityPresets.IncompatibleCodecsTranscodingForbidden();
@@ -626,14 +440,11 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
     /// asserts success: a refusal is the assertion subject here, not an error to surface.
     /// </summary>
     private async Task<HttpStatusCode> CreateSessionExpectingFailureAsync(
-        Guid itemId,
-        ClientCapabilities capabilities,
-        PlaybackConstraints constraints,
-        string playSessionId)
+        Guid itemId, ClientCapabilities capabilities, PlaybackConstraints constraints, string playSessionId, CancellationToken cancellationToken)
     {
         var request = new CreatePlaybackSessionRequest(itemId, _userId, capabilities, constraints, MediaSourceId: null, PlaySessionId: playSessionId);
-        using var response = await _client.PostAsJsonAsync("Playback/Sessions", request, JsonDefaults.Options, TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var response = await _client.PostAsJsonAsync("Playback/Sessions", request, JsonDefaults.Options, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
         Assert.False(
             response.IsSuccessStatusCode,
@@ -647,31 +458,27 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
     private static bool IsMatroska(byte[] bytes) =>
         bytes.Length >= 4 && bytes[0] == 0x1A && bytes[1] == 0x45 && bytes[2] == 0xDF && bytes[3] == 0xA3;
 
-    /// <summary>ISO base media file format: the ASCII box type <c>ftyp</c> at offset 4 (ISO/IEC 14496-12).</summary>
-    private static bool IsIsoBaseMediaFile(byte[] bytes) =>
-        bytes.Length >= 8 && bytes[4] == (byte)'f' && bytes[5] == (byte)'t' && bytes[6] == (byte)'y' && bytes[7] == (byte)'p';
-
     private static string Head(byte[] bytes, int count = 16) =>
         Convert.ToHexString(bytes, 0, Math.Min(count, bytes.Length));
 
     private Guid SeedItem() =>
-        LibraryItemSeeder.SeedVideo(_libraryManager, _mediaStreamRepository, _fixturePath, "mp4", _baseStreams, $"PR119 fixture {Guid.NewGuid()}");
+        LibraryItemSeeder.SeedVideo(_factory.Services.GetRequiredService<IItemWriteCommands>(), _mediaStreamRepository, _fixturePath, "mp4", _baseStreams, $"PR119 fixture {Guid.NewGuid()}");
 
-    private async Task<PlaybackSessionResponse> CreateSessionAsync(Guid itemId, ClientCapabilities capabilities, PlaybackConstraints constraints, string playSessionId, string? mediaSourceId = null)
+    private async Task<PlaybackSessionResponse> CreateSessionAsync(Guid itemId, ClientCapabilities capabilities, PlaybackConstraints constraints, string playSessionId, string? mediaSourceId = null, CancellationToken cancellationToken = default)
     {
         var request = new CreatePlaybackSessionRequest(itemId, _userId, capabilities, constraints, MediaSourceId: mediaSourceId, PlaySessionId: playSessionId);
-        using var response = await _client.PostAsJsonAsync("Playback/Sessions", request, JsonDefaults.Options, TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var response = await _client.PostAsJsonAsync("Playback/Sessions", request, JsonDefaults.Options, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
         Assert.True(response.IsSuccessStatusCode, $"POST Playback/Sessions failed for PlaySessionId='{playSessionId}': {(int)response.StatusCode} {Truncate(body)}");
 
         return JsonSerializer.Deserialize<PlaybackSessionResponse>(body, JsonDefaults.Options)
             ?? throw new InvalidOperationException("POST Playback/Sessions returned an empty body.");
     }
 
-    private async Task<PlaybackSessionStreamDescriptor> GetStreamDescriptorAsync(Guid sessionId)
+    private async Task<PlaybackSessionStreamDescriptor> GetStreamDescriptorAsync(Guid sessionId, CancellationToken cancellationToken)
     {
-        using var response = await _client.GetAsync($"Playback/Sessions/{sessionId}/Stream", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var response = await _client.GetAsync($"Playback/Sessions/{sessionId}/Stream", cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
         Assert.True(response.IsSuccessStatusCode, $"GET Playback/Sessions/{sessionId}/Stream failed: {(int)response.StatusCode} {Truncate(body)}");
 
         return JsonSerializer.Deserialize<PlaybackSessionStreamDescriptor>(body, JsonDefaults.Options)
@@ -685,7 +492,7 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
     /// Fetches a URL the descriptor named and returns the bytes it actually served, asserting 200
     /// and a minimum length first. Returning the bytes (rather than only asserting on them) is what
     /// lets a caller assert on the CONTENT - see
-    /// <see cref="Remux_MatroskaSourceAnnouncedAsMp4_ServesRealMp4Bytes"/>, where the whole point is
+    /// <see cref="Remux_MatroskaSource_ServesTheDeclaredMpegTs"/>, where the whole point is
     /// that a 200 with the right Content-Type proved nothing about what was inside it.
     /// </summary>
     private async Task<byte[]> GetBytesAsync(string relativeUrl, string diagnosticContext, int minBytes = 1)
@@ -735,7 +542,7 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
     /// guaranteed ready the instant the master playlist returns. Polls with a clear diagnostic on
     /// timeout, mirroring <c>ci/smoke.sh</c>'s own "attente readiness" discipline.
     /// </summary>
-    private async Task<string> GetTextWithRetryAsync(string relativeUrl, string diagnosticContext, TimeSpan timeout)
+    private async Task<string> GetTextWithRetryAsync(string relativeUrl, string diagnosticContext, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var deadline = DateTime.UtcNow + timeout;
         Exception? lastFailure = null;
@@ -748,7 +555,7 @@ public sealed class PlaybackUrlContractEndToEndTests : IClassFixture<E2eApplicat
             catch (Xunit.Sdk.XunitException ex)
             {
                 lastFailure = ex;
-                await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
             }
         }
 

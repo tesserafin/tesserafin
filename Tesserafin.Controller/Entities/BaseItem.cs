@@ -15,8 +15,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller.Channels;
-using Tesserafin.Controller.Chapters;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
@@ -24,10 +22,10 @@ using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Extensions;
+using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
@@ -94,8 +92,6 @@ namespace Tesserafin.Controller.Entities
         private string _forcedSortName;
 
         private string _name;
-
-        private string _originalLanguage;
 
         public const char SlugChar = '-';
 
@@ -220,11 +216,7 @@ namespace Tesserafin.Controller.Entities
         public string OriginalTitle { get; set; }
 
         [JsonIgnore]
-        public string OriginalLanguage
-        {
-            get => _originalLanguage;
-            set => _originalLanguage = LocalizationManager?.FindLanguageInfo(value)?.TwoLetterISOLanguageName ?? value;
-        }
+        public string OriginalLanguage { get; set; }
 
         /// <summary>
         /// Gets or sets the id.
@@ -339,7 +331,7 @@ namespace Tesserafin.Controller.Entities
                     return LocationType.Virtual;
                 }
 
-                return FileSystem.IsPathFile(path) ? LocationType.FileSystem : LocationType.Remote;
+                return MediaPath.IsFile(path) ? LocationType.FileSystem : LocationType.Remote;
             }
         }
 
@@ -355,7 +347,7 @@ namespace Tesserafin.Controller.Entities
                     return null;
                 }
 
-                return MediaSourceManager.GetPathProtocol(path);
+                return MediaPath.GetProtocol(path);
             }
         }
 
@@ -470,31 +462,11 @@ namespace Tesserafin.Controller.Entities
         public Guid ParentId { get; set; }
 
         /// <summary>
-        /// Gets or sets the logger.
+        /// Gets or sets the catalogue reads this item performs on itself (children, played state, active recording).
+        /// The catalogue attaches them when it loads or saves the item.
         /// </summary>
-        public static ILogger<BaseItem> Logger { get; set; }
-
-        public static ILibraryManager LibraryManager { get; set; }
-
-        public static IServerConfigurationManager ConfigurationManager { get; set; }
-
-        public static IProviderManager ProviderManager { get; set; }
-
-        public static ILocalizationManager LocalizationManager { get; set; }
-
-        public static IItemRepository ItemRepository { get; set; }
-
-        public static IChapterManager ChapterManager { get; set; }
-
-        public static IFileSystem FileSystem { get; set; }
-
-        public static IUserDataManager UserDataManager { get; set; }
-
-        public static IChannelManager ChannelManager { get; set; }
-
-        public static IMediaSourceManager MediaSourceManager { get; set; }
-
-        public static IMediaSegmentManager MediaSegmentManager { get; set; }
+        [JsonIgnore]
+        public IItemReadServices ReadServices { get; set; }
 
         /// <summary>
         /// Gets or sets the name of the forced sort.
@@ -507,7 +479,6 @@ namespace Tesserafin.Controller.Entities
             set
             {
                 _forcedSortName = value;
-                _sortName = null;
             }
         }
 
@@ -527,6 +498,11 @@ namespace Tesserafin.Controller.Entities
                         // Need the ToLower because that's what CreateSortName does
                         _sortName = ModifySortChunks(ForcedSortName).ToLowerInvariant();
                     }
+                    else if (ReadServices is null)
+                    {
+                        // A detached item may be bound to a catalogue with different sort rules later.
+                        return CreateSortName();
+                    }
                     else
                     {
                         _sortName = CreateSortName();
@@ -543,19 +519,7 @@ namespace Tesserafin.Controller.Entities
         public virtual Guid DisplayParentId => ParentId;
 
         [JsonIgnore]
-        public BaseItem DisplayParent
-        {
-            get
-            {
-                var id = DisplayParentId;
-                if (id.IsEmpty())
-                {
-                    return null;
-                }
-
-                return LibraryManager.GetItemById(id);
-            }
-        }
+        public BaseItem DisplayParent => GetRelatedItem(DisplayParentId);
 
         /// <summary>
         /// Gets or sets the date that the item first debuted. For movies this could be premiere date, episodes would be first aired.
@@ -739,8 +703,7 @@ namespace Tesserafin.Controller.Entities
 #pragma warning disable SA1201 // kept adjacent to IsTopParent for readability; it mirrors that property's logic
         /// <summary>
         /// Gets a value indicating whether this item is a top-level parent, resolving its parent
-        /// via the given lookup service instead of the static <see cref="LibraryManager"/>. Mirrors
-        /// the <see cref="IsTopParent"/> property but keeps the check off the static path.
+        /// via the supplied lookup service.
         /// </summary>
         /// <param name="lookup">The lookup service used to resolve the parent.</param>
         /// <returns><c>true</c> if this item is a top parent; otherwise, <c>false</c>.</returns>
@@ -845,11 +808,40 @@ namespace Tesserafin.Controller.Entities
             return Id.ToString("N", CultureInfo.InvariantCulture);
         }
 
-        public virtual bool CanDelete()
+        /// <summary>Gets listing services from the request or the attached catalogue.</summary>
+        /// <param name="query">The current request, when supplied.</param>
+        /// <returns>The listing services.</returns>
+        protected IItemListingReads GetListingServices(InternalItemsQuery query = null)
+            => query?.Listing ?? ReadServices?.Listing;
+
+        /// <summary>Gets the libraries containing this item.</summary>
+        /// <param name="candidates">The libraries to check, when supplied by the caller.</param>
+        /// <returns>The containing libraries.</returns>
+        protected IReadOnlyList<Folder> GetContainingLibraries(IEnumerable<Folder> candidates = null)
+            => ReadServices?.GetCollectionFolders(this, candidates) ?? [];
+
+        /// <summary>Gets the item's effective library options.</summary>
+        /// <returns>The effective options or library defaults.</returns>
+        protected LibraryOptions GetEffectiveLibraryOptions() => ReadServices?.GetLibraryOptions(this) ?? new LibraryOptions();
+
+        /// <summary>Resolves a saved item reference through the attached catalogue.</summary>
+        /// <param name="id">The referenced item's id.</param>
+        /// <returns>The referenced item, if present.</returns>
+        protected BaseItem GetRelatedItem(Guid id) => id.IsEmpty() ? null : ReadServices?.GetItemById(id);
+
+        /// <summary>
+        /// Gets the attached catalogue reads.
+        /// </summary>
+        /// <returns>The read services.</returns>
+        /// <exception cref="InvalidOperationException">The item was neither loaded from nor saved to the catalogue.</exception>
+        protected IItemReadServices RequireReadServices()
+            => ReadServices ?? throw new InvalidOperationException($"{GetType().Name} {Id} has no catalogue read services: it was neither loaded from nor saved to the catalogue.");
+
+        public virtual bool CanDelete(IChannelManager channels)
         {
             if (SourceType == SourceType.Channel)
             {
-                return ChannelManager.CanDelete(this);
+                return channels.CanDelete(this);
             }
 
             return IsFileProtocol;
@@ -869,7 +861,7 @@ namespace Tesserafin.Controller.Entities
                 return allowed.Contains(ChannelId);
             }
 
-            var collectionFolders = LibraryManager.GetCollectionFolders(this, allCollectionFolders);
+            var collectionFolders = GetContainingLibraries(allCollectionFolders);
 
             foreach (var folder in collectionFolders)
             {
@@ -882,15 +874,10 @@ namespace Tesserafin.Controller.Entities
             return false;
         }
 
-        public BaseItem GetOwner()
-        {
-            var ownerId = OwnerId;
-            return ownerId.IsEmpty() ? null : LibraryManager.GetItemById(ownerId);
-        }
+        public BaseItem GetOwner() => GetRelatedItem(OwnerId);
 
         /// <summary>
-        /// Gets the owner via the given lookup service, without touching the static
-        /// <see cref="LibraryManager"/>.
+        /// Gets the owner via the given lookup service.
         /// </summary>
         /// <param name="lookup">The lookup service.</param>
         /// <returns>BaseItem.</returns>
@@ -902,16 +889,14 @@ namespace Tesserafin.Controller.Entities
             return ownerId.IsEmpty() ? null : lookup.GetItemById(ownerId);
         }
 
-        public bool CanDelete(User user, List<Folder> allCollectionFolders)
+        public bool CanDelete(User user, List<Folder> allCollectionFolders, IChannelManager channels)
         {
-            return CanDelete() && IsAuthorizedToDelete(user, allCollectionFolders);
+            return CanDelete(channels) && IsAuthorizedToDelete(user, allCollectionFolders);
         }
 
-        public virtual bool CanDelete(User user)
+        public virtual bool CanDelete(User user, IChannelManager channels)
         {
-            var allCollectionFolders = LibraryManager.GetUserRootFolder().Children.OfType<Folder>().ToList();
-
-            return CanDelete(user, allCollectionFolders);
+            return CanDelete(user, null, channels);
         }
 
         public virtual bool CanDownload()
@@ -935,16 +920,12 @@ namespace Tesserafin.Controller.Entities
             return Name;
         }
 
-        public virtual string GetInternalMetadataPath()
+        /// <summary>Builds the item's stable metadata path using an explicitly supplied root.</summary>
+        /// <param name="basePath">The internal metadata root.</param>
+        /// <returns>The item-owned metadata directory.</returns>
+        public virtual string GetInternalMetadataPath(string basePath)
         {
-            var basePath = ConfigurationManager.ApplicationPaths.InternalMetadataPath;
-
-            return GetInternalMetadataPath(basePath);
-        }
-
-        protected virtual string GetInternalMetadataPath(string basePath)
-        {
-            if (SourceType == SourceType.Channel)
+            if (!ChannelId.Equals(Guid.Empty))
             {
                 return System.IO.Path.Join(basePath, "channels", ChannelId.ToString("N", CultureInfo.InvariantCulture), Id.ToString("N", CultureInfo.InvariantCulture));
             }
@@ -971,8 +952,9 @@ namespace Tesserafin.Controller.Entities
             }
 
             var sortable = Name.Trim().ToLowerInvariant();
+            var defaults = ReadServices?.MetadataDefaults ?? ItemMetadataDefaults.BuiltIn;
 
-            foreach (var search in ConfigurationManager.Configuration.SortRemoveWords)
+            foreach (var search in defaults.SortRemoveWords)
             {
                 // Remove from beginning if a space follows
                 if (sortable.StartsWith(search + " ", StringComparison.Ordinal))
@@ -990,12 +972,12 @@ namespace Tesserafin.Controller.Entities
                 }
             }
 
-            foreach (var removeChar in ConfigurationManager.Configuration.SortRemoveCharacters)
+            foreach (var removeChar in defaults.SortRemoveCharacters)
             {
                 sortable = sortable.Replace(removeChar, string.Empty, StringComparison.Ordinal);
             }
 
-            foreach (var replaceChar in ConfigurationManager.Configuration.SortReplaceCharacters)
+            foreach (var replaceChar in defaults.SortReplaceCharacters)
             {
                 sortable = sortable.Replace(replaceChar, " ", StringComparison.Ordinal);
             }
@@ -1047,20 +1029,10 @@ namespace Tesserafin.Controller.Entities
             return result;
         }
 
-        public BaseItem GetParent()
-        {
-            var parentId = ParentId;
-            if (parentId.IsEmpty())
-            {
-                return null;
-            }
-
-            return LibraryManager.GetItemById(parentId);
-        }
+        public BaseItem GetParent() => GetRelatedItem(ParentId);
 
         /// <summary>
-        /// Gets the parent via the given lookup service, without touching the static
-        /// <see cref="LibraryManager"/>.
+        /// Gets the parent via the given lookup service.
         /// </summary>
         /// <param name="lookup">The lookup service.</param>
         /// <returns>BaseItem.</returns>
@@ -1090,9 +1062,7 @@ namespace Tesserafin.Controller.Entities
         }
 
         /// <summary>
-        /// Gets the parents via the given lookup service, without touching the static
-        /// <see cref="LibraryManager"/>. Each hop up the chain is resolved through
-        /// <paramref name="lookup"/>.
+        /// Gets the parents by resolving each hop through <paramref name="lookup"/>.
         /// </summary>
         /// <param name="lookup">The lookup service.</param>
         /// <returns>IEnumerable{BaseItem}.</returns>
@@ -1128,8 +1098,7 @@ namespace Tesserafin.Controller.Entities
         }
 
         /// <summary>
-        /// Finds a parent of a given type via the given lookup service, without touching the
-        /// static <see cref="LibraryManager"/>.
+        /// Finds a parent of a given type via the given lookup service.
         /// </summary>
         /// <param name="lookup">The lookup service.</param>
         /// <typeparam name="T">Type of parent.</typeparam>
@@ -1259,14 +1228,14 @@ namespace Tesserafin.Controller.Entities
                 MediaStreams = mediaSourceManager.GetMediaStreams(item.Id),
                 MediaAttachments = mediaSourceManager.GetMediaAttachments(item.Id),
                 Name = GetMediaSourceName(item, commonPrefix),
-                Path = enablePathSubstitution ? GetMappedPath(item, itemPath, protocol) : itemPath,
+                Path = enablePathSubstitution && protocol == MediaProtocol.File ? mediaSourceManager.MapFilePath(itemPath) : itemPath,
                 RunTimeTicks = item.RunTimeTicks,
                 Container = item.Container,
                 Size = item.Size,
                 Type = type,
                 HasSegments = mediaSegmentManager.IsTypeSupported(item)
                     && (protocol is null or MediaProtocol.File)
-                    && mediaSegmentManager.HasSegments(item.Id)
+                    && mediaSegmentManager.HasSegments(item)
             };
 
             if (string.IsNullOrEmpty(info.Path))
@@ -1518,35 +1487,32 @@ namespace Tesserafin.Controller.Entities
             return prefix;
         }
 
-        public Task RefreshMetadata(CancellationToken cancellationToken)
-        {
-            return RefreshMetadata(new MetadataRefreshOptions(new DirectoryService(FileSystem)), cancellationToken);
-        }
-
         /// <summary>
         /// The base implementation to refresh metadata.
         /// </summary>
+        /// <param name="deletions">Explicit deletion operations for this refresh.</param>
+        /// <param name="writes">Explicit item write/resolution ownership.</param>
+        /// <param name="providers">The provider manager executing this refresh.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>true if a provider reports we changed.</returns>
-        public async Task<ItemUpdateType> RefreshMetadata(MetadataRefreshOptions options, CancellationToken cancellationToken)
+        public async Task<ItemUpdateType> RefreshMetadata(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, CancellationToken cancellationToken)
         {
             var requiresSave = false;
 
-            if (SupportsOwnedItems)
+            if (IsFileProtocol && SupportsOwnedItems)
             {
                 try
                 {
-                    if (IsFileProtocol)
-                    {
-                        requiresSave = await RefreshedOwnedItems(options, GetFileSystemChildren(options.DirectoryService), cancellationToken).ConfigureAwait(false);
-                    }
-
-                    await LibraryManager.UpdateImagesAsync(this).ConfigureAwait(false); // ensure all image properties in DB are fresh
+                    requiresSave = await RefreshOwnedItemsAsync(deletions, writes, providers, options, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
-                    Logger.LogError(ex, "Error refreshing owned items for {Path}", Path ?? Name);
+                    providers.ReportOwnedItemRefreshFailure(this, ex);
                 }
             }
 
@@ -1557,27 +1523,18 @@ namespace Tesserafin.Controller.Entities
                 }
                 : options;
 
-            return await ProviderManager.RefreshSingleItem(this, refreshOptions, cancellationToken).ConfigureAwait(false);
+            return await providers.RefreshSingleItem(this, refreshOptions, cancellationToken).ConfigureAwait(false);
         }
 
-        protected bool IsVisibleStandaloneInternal(User user, bool checkFolders)
+        protected bool IsVisibleStandaloneInternal(User user, bool checkFolders, IStandaloneVisibilityService scope)
         {
-            return IsVisibleStandaloneInternal(user, checkFolders, null);
-        }
-
-        protected bool IsVisibleStandaloneInternal(User user, bool checkFolders, ITagVisibilityService tagVisibility)
-        {
-            // An IStandaloneVisibilityService also supplies the parents and libraries; otherwise they
-            // come through the static LibraryManager (DEBT-SERVER-4).
-            var scope = tagVisibility as IStandaloneVisibilityService;
-
-            if (!IsVisible(user, false, tagVisibility))
+            if (!IsVisible(user, false, scope))
             {
                 return false;
             }
 
-            var parents = scope?.GetParents(this) ?? GetParents().ToList();
-            if (parents.Any(i => !i.IsVisible(user, true, tagVisibility)))
+            var parents = scope.GetParents(this);
+            if (parents.Any(i => !i.IsVisible(user, true, scope)))
             {
                 return false;
             }
@@ -1591,7 +1548,7 @@ namespace Tesserafin.Controller.Entities
                     return true;
                 }
 
-                var itemCollectionFolders = (scope?.GetCollectionFolders(this) ?? LibraryManager.GetCollectionFolders(this)).Select(i => i.Id).ToList();
+                var itemCollectionFolders = scope.GetCollectionFolders(this).Select(i => i.Id).ToList();
 
                 if (itemCollectionFolders.Count > 0)
                 {
@@ -1600,7 +1557,7 @@ namespace Tesserafin.Controller.Entities
                     if (blockedMediaFolders.Length > 0)
                     {
                         // User has blocked folders - get all library folders and exclude blocked ones
-                        userCollectionFolderIds = (scope?.GetLibraryIds() ?? LibraryManager.GetUserRootFolder().Children.Select(i => i.Id))
+                        userCollectionFolderIds = scope.GetLibraryIds()
                             .Where(id => !blockedMediaFolders.Contains(id));
                     }
                     else if (user.HasPermission(PermissionKind.EnableAllFolders))
@@ -1629,22 +1586,35 @@ namespace Tesserafin.Controller.Entities
             ParentId = parent is null ? Guid.Empty : parent.Id;
         }
 
+        /// <summary>Discovers and refreshes relationships owned by this item.</summary>
+        /// <param name="deletions">Explicit deletion operations for this refresh.</param>
+        /// <param name="writes">Explicit catalogue write operations.</param>
+        /// <param name="providers">The provider manager executing this refresh.</param>
+        /// <param name="options">The metadata refresh options.</param>
+        /// <param name="cancellationToken">Cancellation for discovery and writes.</param>
+        /// <returns>Whether the metadata provider should save after refreshing owned items.</returns>
+        protected virtual Task<bool> RefreshOwnedItemsAsync(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, CancellationToken cancellationToken)
+            => RefreshedOwnedItems(deletions, writes, providers, options, GetFileSystemChildren(options.DirectoryService), cancellationToken);
+
         /// <summary>
         /// Refreshes owned items such as trailers, theme videos, special features, etc.
         /// Returns true or false indicating if changes were found.
         /// </summary>
+        /// <param name="deletions">Explicit deletion operations for this refresh.</param>
+        /// <param name="writes">Explicit item write/resolution ownership.</param>
+        /// <param name="providers">The provider manager executing this refresh.</param>
         /// <param name="options">The metadata refresh options.</param>
         /// <param name="fileSystemChildren">The list of filesystem children.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns><c>true</c> if any items have changed, else <c>false</c>.</returns>
-        protected virtual async Task<bool> RefreshedOwnedItems(MetadataRefreshOptions options, IReadOnlyList<FileSystemMetadata> fileSystemChildren, CancellationToken cancellationToken)
+        protected virtual async Task<bool> RefreshedOwnedItems(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, IReadOnlyList<FileSystemMetadata> fileSystemChildren, CancellationToken cancellationToken)
         {
             if (!IsFileProtocol || !SupportsOwnedItems || IsInMixedFolder || this is ICollectionFolder or UserRootFolder or AggregateFolder || this.GetType() == typeof(Folder))
             {
                 return false;
             }
 
-            return await RefreshExtras(this, options, fileSystemChildren, cancellationToken).ConfigureAwait(false);
+            return await writes.RefreshExtrasAsync(this, providers, deletions, options, fileSystemChildren, cancellationToken).ConfigureAwait(false);
         }
 
         protected virtual FileSystemMetadata[] GetFileSystemChildren(IDirectoryService directoryService)
@@ -1652,77 +1622,19 @@ namespace Tesserafin.Controller.Entities
             return directoryService.GetFileSystemEntries(ContainingFolderPath);
         }
 
-        private async Task<bool> RefreshExtras(BaseItem item, MetadataRefreshOptions options, IReadOnlyList<FileSystemMetadata> fileSystemChildren, CancellationToken cancellationToken)
-        {
-            var extras = LibraryManager.FindExtras(item, fileSystemChildren, options.DirectoryService).ToArray();
-            var newExtraIds = Array.ConvertAll(extras, x => x.Id);
-
-            var currentExtraIds = LibraryManager.GetItemList(new InternalItemsQuery()
-            {
-                OwnerIds = [item.Id]
-            }).Select(e => e.Id).ToArray();
-
-            var extrasChanged = !currentExtraIds.OrderBy(x => x).SequenceEqual(newExtraIds.OrderBy(x => x));
-
-            if (!extrasChanged && !options.ReplaceAllMetadata && options.MetadataRefreshMode != MetadataRefreshMode.FullRefresh)
-            {
-                return false;
-            }
-
-            var ownerId = item.Id;
-
-            var tasks = extras.Select(i =>
-            {
-                var subOptions = new MetadataRefreshOptions(options);
-                if (!i.OwnerId.Equals(ownerId) || !i.ParentId.IsEmpty())
-                {
-                    subOptions.ForceSave = true;
-                }
-
-                i.OwnerId = ownerId;
-                i.ParentId = Guid.Empty;
-                return RefreshMetadataForOwnedItem(i, true, subOptions, cancellationToken);
-            });
-
-            var removedExtraIds = currentExtraIds.Where(e => !newExtraIds.Contains(e)).ToArray();
-            if (removedExtraIds.Length > 0)
-            {
-                var removedExtras = LibraryManager.GetItemList(new InternalItemsQuery()
-                {
-                    ItemIds = removedExtraIds
-                });
-                foreach (var removedExtra in removedExtras)
-                {
-                    // Only delete items that are actual extras (have ExtraType set)
-                    // Items with OwnerId but no ExtraType might be alternate versions, not extras
-                    if (removedExtra.ExtraType.HasValue)
-                    {
-                        LibraryManager.DeleteItem(removedExtra, new DeleteOptions()
-                        {
-                            DeleteFileLocation = false
-                        });
-                    }
-                }
-            }
-
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-
-            return true;
-        }
-
         public string GetPresentationUniqueKey()
         {
             return PresentationUniqueKey ?? CreatePresentationUniqueKey();
         }
 
-        public virtual bool RequiresRefresh()
+        public virtual bool RequiresRefresh(MetadataRefreshServices services)
         {
             if (string.IsNullOrEmpty(Path) || DateModified == DateTime.MinValue)
             {
                 return false;
             }
 
-            var info = FileSystem.GetFileSystemInfo(Path);
+            var info = services.FileSystem.GetFileSystemInfo(Path);
 
             return info.Exists && this.HasChanged(info.LastWriteTimeUtc);
         }
@@ -1743,6 +1655,23 @@ namespace Tesserafin.Controller.Entities
             return list;
         }
 
+        /// <summary>Copies this item and applies resolved file metadata without changing this instance.</summary>
+        /// <param name="resolved">The same identity and concrete item type after discovery.</param>
+        /// <param name="changes">The metadata changes applied to the copy.</param>
+        /// <returns>A detached item carrying the resolved changes.</returns>
+        public BaseItem CopyWithResolvedMetadata(BaseItem resolved, out ItemUpdateType changes)
+        {
+            ArgumentNullException.ThrowIfNull(resolved);
+            if (!Id.Equals(resolved.Id) || GetType() != resolved.GetType())
+            {
+                throw new ArgumentException("Resolved metadata must have the same identity and concrete type.", nameof(resolved));
+            }
+
+            var staged = CopyForWrite();
+            changes = staged.UpdateFromResolvedItem(resolved);
+            return staged;
+        }
+
         internal virtual ItemUpdateType UpdateFromResolvedItem(BaseItem newItem)
         {
             var updateType = ItemUpdateType.None;
@@ -1758,7 +1687,6 @@ namespace Tesserafin.Controller.Entities
 
         public void AfterMetadataRefresh()
         {
-            _sortName = null;
         }
 
         /// <summary>
@@ -1766,81 +1694,124 @@ namespace Tesserafin.Controller.Entities
         /// </summary>
         /// <returns>System.String.</returns>
         public string GetPreferredMetadataLanguage()
-        {
-            string lang = PreferredMetadataLanguage;
+            => GetPreferredMetadataLanguage(
+                GetParents,
+                () => GetContainingLibraries(),
+                () => GetEffectiveLibraryOptions().PreferredMetadataLanguage,
+                () => (ReadServices?.MetadataDefaults ?? ItemMetadataDefaults.BuiltIn).Language);
 
-            if (string.IsNullOrEmpty(lang))
-            {
-                lang = GetParents()
-                    .Select(i => i.PreferredMetadataLanguage)
-                    .FirstOrDefault(i => !string.IsNullOrEmpty(i));
-            }
+        /// <summary>Resolves the item's language followed by the parent, library and server defaults.</summary>
+        /// <param name="getParents">Reads the item's parents in nearest-first order.</param>
+        /// <param name="getLibraries">Resolves the item's libraries in catalogue order.</param>
+        /// <param name="getLibraryLanguage">Reads the language in the effective library options.</param>
+        /// <param name="getServerLanguage">Reads the server's default language.</param>
+        /// <returns>The preferred metadata language.</returns>
+        protected string GetPreferredMetadataLanguage(
+            Func<IEnumerable<BaseItem>> getParents,
+            Func<IEnumerable<Folder>> getLibraries,
+            Func<string> getLibraryLanguage,
+            Func<string> getServerLanguage)
+            => ResolveMetadataPreference(
+                PreferredMetadataLanguage,
+                getParents,
+                getLibraries,
+                static item => item.PreferredMetadataLanguage,
+                getLibraryLanguage,
+                getServerLanguage);
 
-            if (string.IsNullOrEmpty(lang))
-            {
-                lang = LibraryManager.GetCollectionFolders(this)
-                    .Select(i => i.PreferredMetadataLanguage)
-                    .FirstOrDefault(i => !string.IsNullOrEmpty(i));
-            }
-
-            if (string.IsNullOrEmpty(lang))
-            {
-                lang = LibraryManager.GetLibraryOptions(this).PreferredMetadataLanguage;
-            }
-
-            if (string.IsNullOrEmpty(lang))
-            {
-                lang = ConfigurationManager.Configuration.PreferredMetadataLanguage;
-            }
-
-            return lang;
-        }
-
-        /// <summary>
-        /// Gets the preferred metadata country code.
-        /// </summary>
-        /// <returns>System.String.</returns>
+        /// <summary>Gets the preferred metadata country code.</summary>
+        /// <returns>The country code.</returns>
         public string GetPreferredMetadataCountryCode()
-        {
-            return GetPreferredMetadataCountryCode(null);
-        }
+            => GetPreferredMetadataCountryCode(null);
 
         private string GetPreferredMetadataCountryCode(IStandaloneVisibilityService scope)
+            => ResolveMetadataPreference(
+                PreferredMetadataCountryCode,
+                () => scope?.GetParents(this) ?? GetParents(),
+                () => scope?.GetCollectionFolders(this) ?? GetContainingLibraries(),
+                static item => item.PreferredMetadataCountryCode,
+                () => (scope is null ? GetEffectiveLibraryOptions() : scope.GetLibraryOptions(this))?.MetadataCountryCode,
+                () => scope is null
+                    ? (ReadServices?.MetadataDefaults ?? ItemMetadataDefaults.BuiltIn).CountryCode
+                    : scope.GetServerMetadataCountryCode());
+
+        /// <summary>Resolves inherited metadata preferences from the supplied catalogue and settings.</summary>
+        /// <param name="lookup">The item identity lookup.</param>
+        /// <param name="collections">The library membership resolver.</param>
+        /// <param name="options">The effective library options.</param>
+        /// <param name="configuration">The server-wide metadata defaults.</param>
+        /// <returns>The preferred metadata language and country code.</returns>
+        public (string Language, string CountryCode) GetMetadataLocale(
+            IItemLookupService lookup,
+            ICollectionFolderResolver collections,
+            LibraryOptions options,
+            ServerConfiguration configuration)
+            => ResolveMetadataLocale(lookup, collections, () => options, configuration);
+
+        /// <summary>Resolves inherited preferences, reading effective library options only if needed.</summary>
+        /// <param name="lookup">The item identity lookup.</param>
+        /// <param name="collections">The library membership resolver.</param>
+        /// <param name="itemOptions">The effective library options service.</param>
+        /// <param name="configuration">The server-wide metadata defaults.</param>
+        /// <returns>The preferred metadata language and country code.</returns>
+        public (string Language, string CountryCode) GetMetadataLocale(
+            IItemLookupService lookup,
+            ICollectionFolderResolver collections,
+            ILibraryItemOptions itemOptions,
+            ServerConfiguration configuration)
+            => ResolveMetadataLocale(lookup, collections, () => itemOptions.GetLibraryOptions(this), configuration);
+
+        private (string Language, string CountryCode) ResolveMetadataLocale(
+            IItemLookupService lookup,
+            ICollectionFolderResolver collections,
+            Func<LibraryOptions> getOptions,
+            ServerConfiguration configuration)
         {
-            string lang = PreferredMetadataCountryCode;
+            List<Folder> libraries = null;
+            LibraryOptions options = null;
+            IEnumerable<BaseItem> ReadParents() => GetParents(lookup);
+            IEnumerable<Folder> ReadLibraries() => libraries ??= collections.GetCollectionFolders(this);
+            LibraryOptions ReadOptions() => options ??= getOptions();
 
-            if (string.IsNullOrEmpty(lang))
+            var language = GetPreferredMetadataLanguage(
+                ReadParents,
+                ReadLibraries,
+                () => ReadOptions().PreferredMetadataLanguage,
+                () => configuration.PreferredMetadataLanguage);
+            var country = ResolveMetadataPreference(
+                PreferredMetadataCountryCode,
+                ReadParents,
+                ReadLibraries,
+                static item => item.PreferredMetadataCountryCode,
+                () => ReadOptions()?.MetadataCountryCode,
+                () => configuration.MetadataCountryCode);
+            return (language, country);
+        }
+
+        private static string ResolveMetadataPreference(
+            string value,
+            Func<IEnumerable<BaseItem>> getParents,
+            Func<IEnumerable<Folder>> getLibraries,
+            Func<BaseItem, string> getPreference,
+            Func<string> getLibraryDefault,
+            Func<string> getServerDefault)
+        {
+            if (string.IsNullOrEmpty(value))
             {
-                lang = (scope?.GetParents(this) ?? GetParents())
-                    .Select(i => i.PreferredMetadataCountryCode)
-                    .FirstOrDefault(i => !string.IsNullOrEmpty(i));
+                value = getParents().Select(getPreference).FirstOrDefault(preference => !string.IsNullOrEmpty(preference));
             }
 
-            if (string.IsNullOrEmpty(lang))
+            if (string.IsNullOrEmpty(value))
             {
-                lang = (scope?.GetCollectionFolders(this) ?? LibraryManager.GetCollectionFolders(this))
-                    .Select(i => i.PreferredMetadataCountryCode)
-                    .FirstOrDefault(i => !string.IsNullOrEmpty(i));
+                value = getLibraries().Select(getPreference).FirstOrDefault(preference => !string.IsNullOrEmpty(preference));
             }
 
-            if (string.IsNullOrEmpty(lang))
+            if (string.IsNullOrEmpty(value))
             {
-                // The options of the item itself when it is a library, else of its first library (DEBT-SERVER-7).
-                var options = scope is null
-                    ? LibraryManager.GetLibraryOptions(this)
-                    : (this as CollectionFolder ?? scope.GetCollectionFolders(this).OfType<CollectionFolder>().FirstOrDefault())?.GetLibraryOptions();
-                lang = options?.MetadataCountryCode;
+                value = getLibraryDefault();
             }
 
-            if (string.IsNullOrEmpty(lang))
-            {
-                // The server's, through the service when it supplies it (DEBT-SERVER-8).
-                lang = scope is IRatingVisibilityService ratings
-                    ? ratings.GetServerMetadataCountryCode()
-                    : ConfigurationManager.Configuration.MetadataCountryCode;
-            }
-
-            return lang;
+            return string.IsNullOrEmpty(value) ? getServerDefault() : value;
         }
 
         /// <summary>
@@ -1859,21 +1830,7 @@ namespace Tesserafin.Controller.Entities
                 return false;
             }
 
-            var libraryOptions = LibraryManager.GetLibraryOptions(this);
-
-            return libraryOptions.SaveLocalMetadata;
-        }
-
-        /// <summary>
-        /// Determines if a given user has access to this item, reading tags through the static <see cref="LibraryManager"/>.
-        /// </summary>
-        /// <param name="user">The user.</param>
-        /// <param name="skipAllowedTagsCheck">Don't check for allowed tags.</param>
-        /// <returns><c>true</c> if [is parental allowed] [the specified user]; otherwise, <c>false</c>.</returns>
-        /// <exception cref="ArgumentNullException">If user is null.</exception>
-        public bool IsParentalAllowed(User user, bool skipAllowedTagsCheck)
-        {
-            return IsParentalAllowed(user, skipAllowedTagsCheck, null);
+            return GetEffectiveLibraryOptions().SaveLocalMetadata;
         }
 
         /// <summary>
@@ -1881,21 +1838,19 @@ namespace Tesserafin.Controller.Entities
         /// </summary>
         /// <param name="user">The user.</param>
         /// <param name="skipAllowedTagsCheck">Don't check for allowed tags.</param>
-        /// <param name="tagVisibility">Where the tags come from; <c>null</c> reads them through the static <see cref="LibraryManager"/>.</param>
+        /// <param name="scope">Supplies tags, parents, libraries and rating scores.</param>
         /// <returns><c>true</c> if [is parental allowed] [the specified user]; otherwise, <c>false</c>.</returns>
-        /// <exception cref="ArgumentNullException">If user is null.</exception>
-        public bool IsParentalAllowed(User user, bool skipAllowedTagsCheck, ITagVisibilityService tagVisibility)
+        /// <exception cref="ArgumentNullException">If user or scope is null.</exception>
+        public bool IsParentalAllowed(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService scope)
         {
             ArgumentNullException.ThrowIfNull(user);
+            ArgumentNullException.ThrowIfNull(scope);
 
-            if (!(tagVisibility?.IsVisibleViaTags(this, user, skipAllowedTagsCheck) ?? IsVisibleViaTags(user, skipAllowedTagsCheck)))
+            if (!scope.IsVisibleViaTags(this, user, skipAllowedTagsCheck))
             {
                 return false;
             }
 
-            // The parents and libraries the rating reads come from the service when it supplies them
-            // (DEBT-SERVER-4).
-            var scope = tagVisibility as IStandaloneVisibilityService;
             var maxAllowedRating = user.MaxParentalRatingScore;
             var maxAllowedSubRating = user.MaxParentalRatingSubScore;
             var rating = GetCustomRatingForComparision(scope);
@@ -1911,9 +1866,7 @@ namespace Tesserafin.Controller.Entities
             }
 
             var countryCode = GetPreferredMetadataCountryCode(scope);
-            var ratingScore = scope is IRatingVisibilityService ratings
-                ? ratings.GetRatingScore(rating, countryCode)
-                : LocalizationManager.GetRatingScore(rating, countryCode);
+            var ratingScore = scope.GetRatingScore(rating, countryCode);
 
             // Could not determine rating level
             if (ratingScore is null)
@@ -1922,7 +1875,7 @@ namespace Tesserafin.Controller.Entities
 
                 if (!isAllowed)
                 {
-                    Logger.LogDebug("{0} has an unrecognized parental rating of {1}.", Name, rating);
+                    scope.Logger.LogDebug("{0} has an unrecognized parental rating of {1}.", Name, rating);
                 }
 
                 return isAllowed;
@@ -1941,7 +1894,7 @@ namespace Tesserafin.Controller.Entities
             return !maxAllowedSubRating.HasValue || (ratingScore.SubScore ?? 0) <= maxAllowedSubRating.Value;
         }
 
-        public ParentalRatingScore GetParentalRatingScore()
+        public ParentalRatingScore GetParentalRatingScore(ILocalizationManager localization)
         {
             var rating = CustomRatingForComparison;
 
@@ -1955,12 +1908,12 @@ namespace Tesserafin.Controller.Entities
                 return null;
             }
 
-            return LocalizationManager.GetRatingScore(rating, GetPreferredMetadataCountryCode());
+            return localization.GetRatingScore(rating, GetPreferredMetadataCountryCode());
         }
 
         public List<string> GetInheritedTags()
         {
-            return CombineInheritedTags(this, GetParents(), LibraryManager.GetCollectionFolders(this)).ToList();
+            return CombineInheritedTags(this, GetParents(), GetContainingLibraries()).ToList();
         }
 
         /// <summary>
@@ -2107,27 +2060,15 @@ namespace Tesserafin.Controller.Entities
         }
 
         /// <summary>
-        /// Determines if this item should be visible to a given user, reading tags through the static <see cref="LibraryManager"/>.
-        /// Kept for the published surface; overrides belong on the overload that takes an <see cref="ITagVisibilityService"/>.
-        /// </summary>
-        /// <param name="user">The user.</param>
-        /// <param name="skipAllowedTagsCheck">Don't check for allowed tags.</param>
-        /// <returns><c>true</c> if the specified user is visible; otherwise, <c>false</c>.</returns>
-        public virtual bool IsVisible(User user, bool skipAllowedTagsCheck = false)
-        {
-            return IsVisible(user, skipAllowedTagsCheck, null);
-        }
-
-        /// <summary>
         /// Determines if this folder should be visible to a given user.
         /// Default is just parental allowed. Can be overridden for more functionality.
         /// </summary>
         /// <param name="user">The user.</param>
         /// <param name="skipAllowedTagsCheck">Don't check for allowed tags.</param>
-        /// <param name="tagVisibility">Where the tags come from; <c>null</c> reads them through the static <see cref="LibraryManager"/>. Overrides pass it on.</param>
+        /// <param name="tagVisibility">Supplies tags, parents, libraries and rating scores. Overrides pass it on.</param>
         /// <returns><c>true</c> if the specified user is visible; otherwise, <c>false</c>.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="user" /> is <c>null</c>.</exception>
-        public virtual bool IsVisible(User user, bool skipAllowedTagsCheck, ITagVisibilityService tagVisibility)
+        public virtual bool IsVisible(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService tagVisibility)
         {
             ArgumentNullException.ThrowIfNull(user);
 
@@ -2135,25 +2076,14 @@ namespace Tesserafin.Controller.Entities
         }
 
         /// <summary>
-        /// Determines if this item, its parents and its libraries admit a given user, reading tags through the static <see cref="LibraryManager"/>.
-        /// Kept for the published surface; overrides belong on the overload that takes an <see cref="ITagVisibilityService"/>.
-        /// </summary>
-        /// <param name="user">The user.</param>
-        /// <returns><c>true</c> if the item is visible to the user.</returns>
-        public virtual bool IsVisibleStandalone(User user)
-        {
-            return IsVisibleStandalone(user, null);
-        }
-
-        /// <summary>
         /// Determines if this item, its parents and its libraries admit a given user.
         /// </summary>
         /// <param name="user">The user.</param>
-        /// <param name="tagVisibility">Where the tags come from; <c>null</c> reads them through the static <see cref="LibraryManager"/>. Overrides pass it on.</param>
+        /// <param name="tagVisibility">Supplies tags, parents, libraries and rating scores. Overrides pass it on.</param>
         /// <returns><c>true</c> if the item is visible to the user.</returns>
-        public virtual bool IsVisibleStandalone(User user, ITagVisibilityService tagVisibility)
+        public virtual bool IsVisibleStandalone(User user, IStandaloneVisibilityService tagVisibility)
         {
-            if (GetSourceType(tagVisibility as IStandaloneVisibilityService) == SourceType.Channel)
+            if (GetSourceType(tagVisibility) == SourceType.Channel)
             {
                 return IsVisibleStandaloneInternal(user, false, tagVisibility) && Channel.IsChannelVisible(this, user, tagVisibility);
             }
@@ -2174,113 +2104,6 @@ namespace Tesserafin.Controller.Entities
         public BaseItemKind GetBaseItemKind()
         {
             return _baseItemKind ??= Enum.Parse<BaseItemKind>(GetClientTypeName());
-        }
-
-        /// <summary>
-        /// Gets the linked child.
-        /// </summary>
-        /// <param name="info">The info.</param>
-        /// <returns>BaseItem.</returns>
-        protected BaseItem GetLinkedChild(LinkedChild info)
-        {
-            return GetLinkedChild(info, null);
-        }
-
-        /// <summary>
-        /// Gets the linked child.
-        /// </summary>
-        /// <param name="info">The info.</param>
-        /// <param name="scope">Where the items come from: by id from it, and by path when it is an
-        /// <see cref="ILinkedChildVisibilityService"/>; <c>null</c> reads them through the static <see cref="LibraryManager"/>.</param>
-        /// <returns>BaseItem.</returns>
-        protected BaseItem GetLinkedChild(LinkedChild info, IBoxSetVisibilityService scope)
-        {
-            // First get using the cached Id
-            if (info.ItemId.HasValue)
-            {
-                if (info.ItemId.Value.IsEmpty())
-                {
-                    return null;
-                }
-
-                var itemById = GetLinkedItemById(info.ItemId.Value, scope);
-
-                if (itemById is not null)
-                {
-                    return itemById;
-                }
-            }
-
-            var item = FindLinkedChild(info, scope);
-
-            // If still null, log
-            if (item is null)
-            {
-                // Don't keep searching over and over
-                info.ItemId = Guid.Empty;
-            }
-            else
-            {
-                // Cache the id for next time
-                info.ItemId = item.Id;
-            }
-
-            return item;
-        }
-
-#pragma warning disable CS0618 // Type or member is obsolete - fallback for legacy LinkedChild data
-        private BaseItem FindLinkedChild(LinkedChild info, IBoxSetVisibilityService scope)
-        {
-            // First try to find by ItemId (new preferred method)
-            if (info.ItemId.HasValue && !info.ItemId.Value.Equals(Guid.Empty))
-            {
-                var item = GetLinkedItemById(info.ItemId.Value, scope);
-                if (item is not null)
-                {
-                    return item;
-                }
-
-                Logger.LogWarning("Unable to find linked item by ItemId {0}", info.ItemId);
-            }
-
-            // Fall back to Path (legacy method)
-            var path = info.Path;
-            if (!string.IsNullOrEmpty(path))
-            {
-                path = FileSystem.MakeAbsolutePath(ContainingFolderPath, path);
-
-                var itemByPath = scope is ILinkedChildVisibilityService paths
-                    ? paths.FindByPath(path)
-                    : LibraryManager.FindByPath(path, null);
-
-                if (itemByPath is null)
-                {
-                    Logger.LogWarning("Unable to find linked item at path {0}", info.Path);
-                }
-
-                return itemByPath;
-            }
-
-            // Fall back to LibraryItemId (legacy method)
-            if (!string.IsNullOrEmpty(info.LibraryItemId))
-            {
-                var item = GetLinkedItemById(new Guid(info.LibraryItemId), scope);
-
-                if (item is null)
-                {
-                    Logger.LogWarning("Unable to find linked item by LibraryItemId {0}", info.LibraryItemId);
-                }
-
-                return item;
-            }
-
-            return null;
-        }
-#pragma warning restore CS0618
-
-        private static BaseItem GetLinkedItemById(Guid id, IBoxSetVisibilityService scope)
-        {
-            return scope is null ? LibraryManager.GetItemById(id) : scope.GetItemById(id);
         }
 
         /// <summary>
@@ -2326,86 +2149,6 @@ namespace Tesserafin.Controller.Entities
             {
                 Genres = [.. genres, name];
             }
-        }
-
-        /// <summary>
-        /// Marks the played.
-        /// </summary>
-        /// <param name="user">The user.</param>
-        /// <param name="datePlayed">The date played.</param>
-        /// <param name="resetPosition">if set to <c>true</c> [reset position].</param>
-        /// <exception cref="ArgumentNullException">Throws if user is null.</exception>
-        public virtual void MarkPlayed(
-            User user,
-            DateTime? datePlayed,
-            bool resetPosition)
-        {
-            ArgumentNullException.ThrowIfNull(user);
-
-            var data = UserDataManager.GetUserData(user, this) ?? new UserItemData()
-            {
-                Key = GetUserDataKeys().First(),
-            };
-
-            if (datePlayed.HasValue)
-            {
-                // Increment
-                data.PlayCount++;
-            }
-
-            // Ensure it's at least one
-            data.PlayCount = Math.Max(data.PlayCount, 1);
-
-            if (resetPosition)
-            {
-                data.PlaybackPositionTicks = 0;
-            }
-
-            data.LastPlayedDate = datePlayed ?? data.LastPlayedDate ?? DateTime.UtcNow;
-            data.Played = true;
-
-            UserDataManager.SaveUserData(user, this, data, UserDataSaveReason.TogglePlayed, CancellationToken.None);
-        }
-
-        /// <summary>
-        /// Marks the unplayed.
-        /// </summary>
-        /// <param name="user">The user.</param>
-        /// <exception cref="ArgumentNullException">Throws if user is null.</exception>
-        public virtual void MarkUnplayed(User user)
-        {
-            ArgumentNullException.ThrowIfNull(user);
-
-            var data = UserDataManager.GetUserData(user, this);
-
-            // I think it is okay to do this here.
-            // if this is only called when a user is manually forcing something to un-played
-            // then it probably is what we want to do...
-            ResetPlayedState(data);
-
-            UserDataManager.SaveUserData(user, this, data, UserDataSaveReason.TogglePlayed, CancellationToken.None);
-        }
-
-        /// <summary>
-        /// Clears the played state on the supplied user data.
-        /// </summary>
-        /// <param name="data">The user data to reset.</param>
-        protected static void ResetPlayedState(UserItemData data)
-        {
-            ArgumentNullException.ThrowIfNull(data);
-
-            data.PlayCount = 0;
-            data.PlaybackPositionTicks = 0;
-            data.LastPlayedDate = null;
-            data.Played = false;
-        }
-
-        /// <summary>
-        /// Do whatever refreshing is necessary when the filesystem pertaining to this item has changed.
-        /// </summary>
-        public virtual void ChangedExternally()
-        {
-            ProviderManager.QueueRefresh(Id, new MetadataRefreshOptions(new DirectoryService(FileSystem)), RefreshPriority.High);
         }
 
         /// <summary>
@@ -2472,10 +2215,12 @@ namespace Tesserafin.Controller.Entities
         /// <summary>
         /// Deletes the image.
         /// </summary>
+        /// <param name="writes">Explicit item write/resolution ownership.</param>
+        /// <param name="fileSystem">The filesystem used to delete local images.</param>
         /// <param name="type">The type.</param>
         /// <param name="index">The index.</param>
         /// <returns>A task.</returns>
-        public async Task DeleteImageAsync(ImageType type, int index)
+        public async Task DeleteImageAsync(IItemWriteCommands writes, IFileSystem fileSystem, ImageType type, int index)
         {
             var info = GetImageInfo(type, index);
 
@@ -2489,13 +2234,13 @@ namespace Tesserafin.Controller.Entities
             var path = info.Path;
             if (info.IsLocalFile && !string.IsNullOrWhiteSpace(path))
             {
-                FileSystem.DeleteFile(path);
+                fileSystem.DeleteFile(path);
             }
 
             // Remove from item
             RemoveImage(info);
 
-            await UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
+            await UpdateToRepositoryAsync(writes, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
         }
 
         public void RemoveImage(ItemImageInfo image)
@@ -2513,11 +2258,15 @@ namespace Tesserafin.Controller.Entities
             ImageInfos = [.. ImageInfos, image];
         }
 
-        public virtual async Task UpdateToRepositoryAsync(ItemUpdateType updateReason, CancellationToken cancellationToken)
-         => await LibraryManager.UpdateItemAsync(this, GetParent(), updateReason, cancellationToken).ConfigureAwait(false);
+        /// <summary>Copies item state for write preparation without changing the published instance.</summary>
+        /// <returns>A shallow copy; mutable child objects remain shared.</returns>
+        public BaseItem CopyForWrite() => (BaseItem)MemberwiseClone();
 
-        public async Task ReattachUserDataAsync(CancellationToken cancellationToken) =>
-            await LibraryManager.ReattachUserDataAsync(this, cancellationToken).ConfigureAwait(false);
+        public virtual async Task UpdateToRepositoryAsync(IItemWriteCommands writes, ItemUpdateType updateReason, CancellationToken cancellationToken)
+         => await writes.UpdateItemAsync(this, null, updateReason, cancellationToken).ConfigureAwait(false);
+
+        public async Task ReattachUserDataAsync(IItemWriteCommands writes, CancellationToken cancellationToken) =>
+            await writes.ReattachUserDataAsync(this, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// Validates that images within the item are still on the filesystem.
@@ -2567,71 +2316,7 @@ namespace Tesserafin.Controller.Entities
         /// <param name="imageIndex">Index of the image.</param>
         /// <returns>ItemImageInfo.</returns>
         public ItemImageInfo GetImageInfo(ImageType imageType, int imageIndex)
-        {
-            if (imageType == ImageType.Chapter)
-            {
-                var chapter = ChapterManager.GetChapter(Id, imageIndex);
-
-                if (chapter is null)
-                {
-                    return null;
-                }
-
-                var path = chapter.ImagePath;
-
-                if (string.IsNullOrEmpty(path))
-                {
-                    return null;
-                }
-
-                return new ItemImageInfo
-                {
-                    Path = path,
-                    DateModified = chapter.ImageDateModified,
-                    Type = imageType
-                };
-            }
-
-            return GetImages(imageType)
-                .ElementAtOrDefault(imageIndex);
-        }
-
-        /// <summary>
-        /// Computes image index for given image or raises if no matching image found.
-        /// </summary>
-        /// <param name="image">Image to compute index for.</param>
-        /// <exception cref="ArgumentException">Image index cannot be computed as no matching image found.
-        /// </exception>
-        /// <returns>Image index.</returns>
-        public int GetImageIndex(ItemImageInfo image)
-        {
-            ArgumentNullException.ThrowIfNull(image);
-
-            if (image.Type == ImageType.Chapter)
-            {
-                var chapters = ChapterManager.GetChapters(Id);
-                for (var i = 0; i < chapters.Count; i++)
-                {
-                    if (chapters[i].ImagePath == image.Path)
-                    {
-                        return i;
-                    }
-                }
-
-                throw new ArgumentException("No chapter index found for image path", image.Path);
-            }
-
-            var images = GetImages(image.Type).ToArray();
-            for (var i = 0; i < images.Length; i++)
-            {
-                if (images[i].Path == image.Path)
-                {
-                    return i;
-                }
-            }
-
-            throw new ArgumentException("No image index found for image path", image.Path);
-        }
+            => GetImages(imageType).ElementAtOrDefault(imageIndex);
 
         public IEnumerable<ItemImageInfo> GetImages(ImageType imageType)
         {
@@ -2689,7 +2374,7 @@ namespace Tesserafin.Controller.Entities
                 {
                     if (existing.IsLocalFile)
                     {
-                        var newDateModified = FileSystem.GetLastWriteTimeUtc(newImage);
+                        var newDateModified = newImage.LastWriteTimeUtc;
 
                         // If date changed then we need to reset saved image dimensions
                         if (existing.DateModified != newDateModified && (existing.Width > 0 || existing.Height > 0))
@@ -2712,29 +2397,30 @@ namespace Tesserafin.Controller.Entities
             return imageUpdated || newImageList.Count > 0;
         }
 
-        private ItemImageInfo GetImageInfo(FileSystemMetadata file, ImageType type)
+        private static ItemImageInfo GetImageInfo(FileSystemMetadata file, ImageType type)
         {
             return new ItemImageInfo
             {
                 Path = file.FullName,
                 Type = type,
-                DateModified = FileSystem.GetLastWriteTimeUtc(file)
+                DateModified = file.LastWriteTimeUtc
             };
         }
 
         /// <summary>
         /// Gets the file system path to delete when the item is to be deleted.
         /// </summary>
+        /// <param name="fileSystem">The filesystem that supplies source and sidecar metadata.</param>
         /// <returns>The metadata for the deleted paths.</returns>
-        public virtual IEnumerable<FileSystemMetadata> GetDeletePaths()
+        public virtual IEnumerable<FileSystemMetadata> GetDeletePaths(IFileSystem fileSystem)
         {
             return new[]
             {
-                FileSystem.GetFileSystemInfo(Path)
-            }.Concat(GetLocalMetadataFilesToDelete());
+                fileSystem.GetFileSystemInfo(Path)
+            }.Concat(GetLocalMetadataFilesToDelete(fileSystem));
         }
 
-        protected List<FileSystemMetadata> GetLocalMetadataFilesToDelete()
+        protected List<FileSystemMetadata> GetLocalMetadataFilesToDelete(IFileSystem fileSystem)
         {
             if (IsFolder || !IsInMixedFolder)
             {
@@ -2743,7 +2429,7 @@ namespace Tesserafin.Controller.Entities
 
             var filename = System.IO.Path.GetFileNameWithoutExtension(Path);
 
-            return FileSystem.GetFiles(System.IO.Path.GetDirectoryName(Path), _supportedExtensions, false, false)
+            return fileSystem.GetFiles(System.IO.Path.GetDirectoryName(Path), _supportedExtensions, false, false)
                 .Where(i => System.IO.Path.GetFileNameWithoutExtension(i.FullName).StartsWith(filename, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
@@ -2753,7 +2439,7 @@ namespace Tesserafin.Controller.Entities
             return type == ImageType.Backdrop || type == ImageType.Chapter;
         }
 
-        public Task SwapImagesAsync(ImageType type, int index1, int index2)
+        public Task SwapImagesAsync(IItemWriteCommands writes, IFileSystem fileSystem, ImageType type, int index1, int index2)
         {
             if (!AllowsMultipleImages(type))
             {
@@ -2778,39 +2464,39 @@ namespace Tesserafin.Controller.Entities
             var path1 = info1.Path;
             var path2 = info2.Path;
 
-            FileSystem.SwapFiles(path1, path2);
+            fileSystem.SwapFiles(path1, path2);
 
             // Refresh these values
-            info1.DateModified = FileSystem.GetLastWriteTimeUtc(info1.Path);
-            info2.DateModified = FileSystem.GetLastWriteTimeUtc(info2.Path);
+            info1.DateModified = fileSystem.GetLastWriteTimeUtc(info1.Path);
+            info2.DateModified = fileSystem.GetLastWriteTimeUtc(info2.Path);
 
             info1.Width = 0;
             info1.Height = 0;
             info2.Width = 0;
             info2.Height = 0;
 
-            return UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, CancellationToken.None);
+            return UpdateToRepositoryAsync(writes, ItemUpdateType.ImageUpdate, CancellationToken.None);
         }
 
-        public virtual bool IsPlayed(User user, UserItemData userItemData)
+        public virtual bool IsPlayed(User user, IUserDataManager userDataManager, UserItemData userItemData = null)
         {
-            userItemData ??= UserDataManager.GetUserData(user, this);
+            userItemData ??= userDataManager.GetUserData(user, this);
 
             return userItemData is not null && userItemData.Played;
         }
 
-        public bool IsFavoriteOrLiked(User user, UserItemData userItemData)
+        public bool IsFavoriteOrLiked(User user, IUserDataManager userDataManager, UserItemData userItemData = null)
         {
-            userItemData ??= UserDataManager.GetUserData(user, this);
+            userItemData ??= userDataManager.GetUserData(user, this);
 
             return userItemData is not null && (userItemData.IsFavorite || (userItemData.Likes ?? false));
         }
 
-        public virtual bool IsUnplayed(User user, UserItemData userItemData)
+        public virtual bool IsUnplayed(User user, IUserDataManager userDataManager, UserItemData userItemData = null)
         {
             ArgumentNullException.ThrowIfNull(user);
 
-            userItemData ??= UserDataManager.GetUserData(user, this);
+            userItemData ??= userDataManager.GetUserData(user, this);
 
             return userItemData is null || !userItemData.Played;
         }
@@ -2820,14 +2506,14 @@ namespace Tesserafin.Controller.Entities
             return GetItemLookupInfo<ItemLookupInfo>();
         }
 
-        protected T GetItemLookupInfo<T>()
+        protected T GetItemLookupInfo<T>((string Language, string CountryCode)? locale = null)
             where T : ItemLookupInfo, new()
         {
             return new T
             {
                 Path = Path,
-                MetadataCountryCode = GetPreferredMetadataCountryCode(),
-                MetadataLanguage = GetPreferredMetadataLanguage(),
+                MetadataCountryCode = locale.HasValue ? locale.Value.CountryCode : GetPreferredMetadataCountryCode(),
+                MetadataLanguage = locale.HasValue ? locale.Value.Language : GetPreferredMetadataLanguage(),
                 Name = GetNameForMetadataLookup(),
                 OriginalTitle = OriginalTitle,
                 ProviderIds = ProviderIds,
@@ -2847,12 +2533,10 @@ namespace Tesserafin.Controller.Entities
         /// This is called before any metadata refresh and returns true if changes were made.
         /// </summary>
         /// <param name="replaceAllMetadata">Whether to replace all metadata.</param>
-        /// <param name="itemNamingService">Instance of the <see cref="IItemNamingService"/> interface.</param>
+        /// <param name="services">The metadata refresh services.</param>
         /// <returns>true if the item has change, else false.</returns>
-        public virtual bool BeforeMetadataRefresh(bool replaceAllMetadata, IItemNamingService itemNamingService)
+        public virtual bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
         {
-            _sortName = null;
-
             var hasChanges = false;
 
             if (string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Path))
@@ -2862,16 +2546,6 @@ namespace Tesserafin.Controller.Entities
             }
 
             return hasChanges;
-        }
-
-        protected static string GetMappedPath(BaseItem item, string path, MediaProtocol? protocol)
-        {
-            if (protocol == MediaProtocol.File)
-            {
-                return LibraryManager.GetPathAfterNetworkSubstitution(path, item);
-            }
-
-            return path;
         }
 
         public virtual void FillUserDataDtoValues(
@@ -2899,100 +2573,6 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        protected async Task RefreshMetadataForOwnedItem(BaseItem ownedItem, bool copyTitleMetadata, MetadataRefreshOptions options, CancellationToken cancellationToken)
-        {
-            var newOptions = new MetadataRefreshOptions(options)
-            {
-                SearchResult = null
-            };
-
-            var item = this;
-
-            if (copyTitleMetadata)
-            {
-                // Take some data from the main item, for querying purposes
-                if (!item.Genres.SequenceEqual(ownedItem.Genres, StringComparer.Ordinal))
-                {
-                    newOptions.ForceSave = true;
-                    ownedItem.Genres = item.Genres;
-                }
-
-                if (!item.Studios.SequenceEqual(ownedItem.Studios, StringComparer.Ordinal))
-                {
-                    newOptions.ForceSave = true;
-                    ownedItem.Studios = item.Studios;
-                }
-
-                if (!item.ProductionLocations.SequenceEqual(ownedItem.ProductionLocations, StringComparer.Ordinal))
-                {
-                    newOptions.ForceSave = true;
-                    ownedItem.ProductionLocations = item.ProductionLocations;
-                }
-
-                if (item.CommunityRating != ownedItem.CommunityRating)
-                {
-                    ownedItem.CommunityRating = item.CommunityRating;
-                    newOptions.ForceSave = true;
-                }
-
-                if (item.CriticRating != ownedItem.CriticRating)
-                {
-                    ownedItem.CriticRating = item.CriticRating;
-                    newOptions.ForceSave = true;
-                }
-
-                if (!string.Equals(item.Overview, ownedItem.Overview, StringComparison.Ordinal))
-                {
-                    ownedItem.Overview = item.Overview;
-                    newOptions.ForceSave = true;
-                }
-
-                if (!string.Equals(item.OfficialRating, ownedItem.OfficialRating, StringComparison.Ordinal))
-                {
-                    ownedItem.OfficialRating = item.OfficialRating;
-                    newOptions.ForceSave = true;
-                }
-
-                if (!string.Equals(item.CustomRating, ownedItem.CustomRating, StringComparison.Ordinal))
-                {
-                    ownedItem.CustomRating = item.CustomRating;
-                    newOptions.ForceSave = true;
-                }
-            }
-
-            await ownedItem.RefreshMetadata(newOptions, cancellationToken).ConfigureAwait(false);
-        }
-
-        protected async Task RefreshMetadataForOwnedVideo(MetadataRefreshOptions options, bool copyTitleMetadata, string path, CancellationToken cancellationToken)
-        {
-            var newOptions = new MetadataRefreshOptions(options)
-            {
-                SearchResult = null
-            };
-
-            var id = LibraryManager.GetNewItemId(path, typeof(Video));
-
-            // Try to retrieve it from the db. If we don't find it, use the resolved version
-            if (LibraryManager.GetItemById(id) is not Video video)
-            {
-                video = LibraryManager.ResolvePath(FileSystem.GetFileSystemInfo(path)) as Video;
-
-                newOptions.ForceSave = true;
-            }
-
-            if (video is null)
-            {
-                return;
-            }
-
-            if (video.OwnerId.IsEmpty())
-            {
-                video.OwnerId = Id;
-            }
-
-            await RefreshMetadataForOwnedItem(video, copyTitleMetadata, newOptions, cancellationToken).ConfigureAwait(false);
-        }
-
         public string GetEtag(User user)
         {
             var list = GetEtagValues(user);
@@ -3010,7 +2590,7 @@ namespace Tesserafin.Controller.Entities
 
         public virtual IEnumerable<Guid> GetAncestorIds()
         {
-            return GetParents().Select(i => i.Id).Concat(LibraryManager.GetCollectionFolders(this).Select(i => i.Id));
+            return GetParents().Select(i => i.Id).Concat(GetContainingLibraries().Select(i => i.Id));
         }
 
         public BaseItem GetTopParent()
@@ -3028,18 +2608,13 @@ namespace Tesserafin.Controller.Entities
             return [Id];
         }
 
-        public virtual double? GetRefreshProgress()
-        {
-            return null;
-        }
-
-        public virtual ItemUpdateType OnMetadataChanged()
+        public virtual ItemUpdateType OnMetadataChanged(ILocalizationManager localization)
         {
             var updateType = ItemUpdateType.None;
 
             var item = this;
 
-            var rating = item.GetParentalRatingScore();
+            var rating = item.GetParentalRatingScore(localization);
             if (rating is not null)
             {
                 if (rating.Score != item.InheritedParentalRatingValue)
@@ -3071,8 +2646,9 @@ namespace Tesserafin.Controller.Entities
         /// Updates the official rating based on content and returns true or false indicating if it changed.
         /// </summary>
         /// <param name="children">Media children.</param>
+        /// <param name="localization">Scores the ratings.</param>
         /// <returns><c>true</c> if the rating was updated; otherwise <c>false</c>.</returns>
-        public bool UpdateRatingToItems(IReadOnlyList<BaseItem> children)
+        public bool UpdateRatingToItems(IReadOnlyList<BaseItem> children, ILocalizationManager localization)
         {
             var currentOfficialRating = OfficialRating;
 
@@ -3081,7 +2657,7 @@ namespace Tesserafin.Controller.Entities
                 .Select(i => i.OfficialRating)
                 .Where(i => !string.IsNullOrEmpty(i))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(rating => (rating, LocalizationManager.GetRatingScore(rating, GetPreferredMetadataCountryCode())))
+                .Select(rating => (rating, localization.GetRatingScore(rating, GetPreferredMetadataCountryCode())))
                 .OrderBy(i => i.Item2 is null ? 1001 : i.Item2.Score)
                 .ThenBy(i => i.Item2 is null ? 1001 : i.Item2.SubScore)
                 .Select(i => i.rating);
@@ -3092,77 +2668,6 @@ namespace Tesserafin.Controller.Entities
                 currentOfficialRating ?? string.Empty,
                 OfficialRating ?? string.Empty,
                 StringComparison.OrdinalIgnoreCase);
-        }
-
-        [Obsolete("Use GetExtras plus IItemSortService.Sort instead. Kept for plugin compatibility until Plugin SDK v2.")]
-        public IReadOnlyList<BaseItem> GetThemeSongs(User user = null)
-        {
-#pragma warning disable CS0618
-            return GetThemeSongs(user, Array.Empty<(ItemSortBy, SortOrder)>());
-#pragma warning restore CS0618
-        }
-
-        [Obsolete("Use GetExtras plus IItemSortService.Sort instead. Kept for plugin compatibility until Plugin SDK v2.")]
-        public IReadOnlyList<BaseItem> GetThemeSongs(User user, IEnumerable<(ItemSortBy SortBy, SortOrder SortOrder)> orderBy)
-        {
-#pragma warning disable CS0618 // static LibraryManager.Sort facade left in place pending Folder.GetChildren cascade, see docs/major-rewrite-plan-v13.md § PR49/N
-            return LibraryManager.Sort(GetExtras(user).Where(e => e.ExtraType == Tesserafin.Model.Entities.ExtraType.ThemeSong), user, orderBy).ToArray();
-#pragma warning restore CS0618
-        }
-
-        [Obsolete("Use GetExtras plus IItemSortService.Sort instead. Kept for plugin compatibility until Plugin SDK v2.")]
-        public IReadOnlyList<BaseItem> GetThemeVideos(User user = null)
-        {
-#pragma warning disable CS0618
-            return GetThemeVideos(user, Array.Empty<(ItemSortBy, SortOrder)>());
-#pragma warning restore CS0618
-        }
-
-        [Obsolete("Use GetExtras plus IItemSortService.Sort instead. Kept for plugin compatibility until Plugin SDK v2.")]
-        public IReadOnlyList<BaseItem> GetThemeVideos(User user, IEnumerable<(ItemSortBy SortBy, SortOrder SortOrder)> orderBy)
-        {
-#pragma warning disable CS0618 // static LibraryManager.Sort facade left in place pending Folder.GetChildren cascade, see docs/major-rewrite-plan-v13.md § PR49/N
-            return LibraryManager.Sort(GetExtras(user).Where(e => e.ExtraType == Tesserafin.Model.Entities.ExtraType.ThemeVideo), user, orderBy).ToArray();
-#pragma warning restore CS0618
-        }
-
-        /// <summary>
-        /// Gets the ids of the items whose owned extras belong to this item.
-        /// </summary>
-        /// <returns>An array containing the owner ids.</returns>
-        protected virtual Guid[] GetExtraOwnerIds()
-        {
-            return [Id];
-        }
-
-        /// <summary>
-        /// Get all extras associated with this item, sorted by <see cref="SortName"/>.
-        /// </summary>
-        /// <param name="user">The user to apply parental restrictions for, or <c>null</c> to skip restriction checks.</param>
-        /// <returns>An enumerable containing the items.</returns>
-        public IEnumerable<BaseItem> GetExtras(User user = null)
-        {
-            return LibraryManager.GetItemList(new InternalItemsQuery(user)
-            {
-                OwnerIds = GetExtraOwnerIds(),
-                OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)]
-            });
-        }
-
-        /// <summary>
-        /// Get all extras with specific types that are associated with this item.
-        /// </summary>
-        /// <param name="extraTypes">The types of extras to retrieve.</param>
-        /// <param name="user">The user to apply parental restrictions for, or <c>null</c> to skip restriction checks.</param>
-        /// <returns>An enumerable containing the extras.</returns>
-        public IEnumerable<BaseItem> GetExtras(IReadOnlyCollection<ExtraType> extraTypes, User user = null)
-        {
-            return LibraryManager.GetItemList(new InternalItemsQuery(user)
-            {
-                OwnerIds = GetExtraOwnerIds(),
-                ExtraTypes = extraTypes.ToArray(),
-                OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)]
-            });
         }
 
         public virtual long GetRunTimeTicksForPlayState()

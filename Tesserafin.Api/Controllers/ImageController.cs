@@ -21,9 +21,11 @@ using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
 using Tesserafin.Common.Api;
 using Tesserafin.Common.Configuration;
+using Tesserafin.Controller.Chapters;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Extensions;
@@ -42,8 +44,13 @@ namespace Tesserafin.Api.Controllers;
 [Route("")]
 public class ImageController : BaseTesserafinApiController
 {
+    private readonly IItemWriteCommands _writes;
+    private readonly IItemImageService _images;
+    private readonly IChapterManager _chapterManager;
     private readonly IUserManager _userManager;
+    private readonly INamedItemCatalog _namedItems;
     private readonly ILibraryManager _libraryManager;
+    private readonly IItemPeopleService _people;
     private readonly IProviderManager _providerManager;
     private readonly IImageProcessor _imageProcessor;
     private readonly IFileSystem _fileSystem;
@@ -54,7 +61,12 @@ public class ImageController : BaseTesserafinApiController
     /// <summary>
     /// Initializes a new instance of the <see cref="ImageController"/> class.
     /// </summary>
+    /// <param name="writes">Explicit item write/resolution ownership.</param>
+    /// <param name="images">Explicit image preparation and commit lifecycle.</param>
+    /// <param name="chapterManager">Instance of the <see cref="IChapterManager"/> interface.</param>
     /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
+    /// <param name="namedItems">Read-only named catalogue.</param>
+    /// <param name="people">Read-only people catalogue.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     /// <param name="providerManager">Instance of the <see cref="IProviderManager"/> interface.</param>
     /// <param name="imageProcessor">Instance of the <see cref="IImageProcessor"/> interface.</param>
@@ -63,8 +75,13 @@ public class ImageController : BaseTesserafinApiController
     /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
     /// <param name="appPaths">Instance of the <see cref="IApplicationPaths"/> interface.</param>
     public ImageController(
+        IItemWriteCommands writes,
+        IItemImageService images,
+        IChapterManager chapterManager,
         IUserManager userManager,
+        INamedItemCatalog namedItems,
         ILibraryManager libraryManager,
+        IItemPeopleService people,
         IProviderManager providerManager,
         IImageProcessor imageProcessor,
         IFileSystem fileSystem,
@@ -72,8 +89,13 @@ public class ImageController : BaseTesserafinApiController
         IServerConfigurationManager serverConfigurationManager,
         IApplicationPaths appPaths)
     {
+        _writes = writes;
+        _images = images;
+        _chapterManager = chapterManager;
         _userManager = userManager;
+        _namedItems = namedItems;
         _libraryManager = libraryManager;
+        _people = people;
         _providerManager = providerManager;
         _imageProcessor = imageProcessor;
         _fileSystem = fileSystem;
@@ -131,7 +153,7 @@ public class ImageController : BaseTesserafinApiController
                 await _userManager.ClearProfileImageAsync(user).ConfigureAwait(false);
             }
 
-            user.ProfileImage = new Database.Implementations.Entities.ImageInfo(Path.Combine(userDataPath, "profile" + extension));
+            user.ProfileImage = new global::Tesserafin.Data.Entities.ImageInfo(Path.Combine(userDataPath, "profile" + extension));
 
             await _providerManager
                 .SaveImage(stream, mimeType, user.ProfileImage.Path)
@@ -303,7 +325,7 @@ public class ImageController : BaseTesserafinApiController
             return NotFound();
         }
 
-        await item.DeleteImageAsync(imageType, imageIndex ?? 0).ConfigureAwait(false);
+        await item.DeleteImageAsync(_writes, _fileSystem, imageType, imageIndex ?? 0).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -331,7 +353,7 @@ public class ImageController : BaseTesserafinApiController
             return NotFound();
         }
 
-        await item.DeleteImageAsync(imageType, imageIndex).ConfigureAwait(false);
+        await item.DeleteImageAsync(_writes, _fileSystem, imageType, imageIndex).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -371,7 +393,7 @@ public class ImageController : BaseTesserafinApiController
             // Handle image/png; charset=utf-8
             var mimeType = Request.ContentType?.Split(';').FirstOrDefault();
             await _providerManager.SaveImage(item, stream, mimeType, imageType, null, CancellationToken.None).ConfigureAwait(false);
-            await item.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
+            await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
 
             return NoContent();
         }
@@ -415,7 +437,7 @@ public class ImageController : BaseTesserafinApiController
             // Handle image/png; charset=utf-8
             var mimeType = Request.ContentType?.Split(';').FirstOrDefault();
             await _providerManager.SaveImage(item, stream, mimeType, imageType, null, CancellationToken.None).ConfigureAwait(false);
-            await item.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
+            await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
 
             return NoContent();
         }
@@ -447,7 +469,7 @@ public class ImageController : BaseTesserafinApiController
             return NotFound();
         }
 
-        await item.SwapImagesAsync(imageType, imageIndex, newIndex).ConfigureAwait(false);
+        await item.SwapImagesAsync(_writes, _fileSystem, imageType, imageIndex, newIndex).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -479,7 +501,13 @@ public class ImageController : BaseTesserafinApiController
             return list;
         }
 
-        await _libraryManager.UpdateImagesAsync(item).ConfigureAwait(false); // this makes sure dimensions and hashes are correct
+        var images = await _images.PrepareRefreshAsync(item, false, true, HttpContext.RequestAborted).ConfigureAwait(false);
+        await using (images.ConfigureAwait(false))
+        {
+            await images.CommitAsync(HttpContext.RequestAborted).ConfigureAwait(false);
+        }
+
+        itemImages = item.ImageInfos;
 
         foreach (var image in itemImages)
         {
@@ -801,7 +829,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? foregroundLayer,
         [FromRoute, Required] int imageIndex)
     {
-        var item = _libraryManager.GetArtist(name);
+        var item = _namedItems.Find<MusicArtist>(name);
         if (item is null)
         {
             return NotFound();
@@ -879,7 +907,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? foregroundLayer,
         [FromQuery] int? imageIndex)
     {
-        var item = _libraryManager.GetGenre(name);
+        var item = _namedItems.Find<Genre>(name);
         if (item is null)
         {
             return NotFound();
@@ -957,7 +985,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? backgroundColor,
         [FromQuery] string? foregroundLayer)
     {
-        var item = _libraryManager.GetGenre(name);
+        var item = _namedItems.Find<Genre>(name);
         if (item is null)
         {
             return NotFound();
@@ -1035,7 +1063,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? foregroundLayer,
         [FromQuery] int? imageIndex)
     {
-        var item = _libraryManager.GetMusicGenre(name);
+        var item = _namedItems.Find<MusicGenre>(name);
         if (item is null)
         {
             return NotFound();
@@ -1113,7 +1141,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? backgroundColor,
         [FromQuery] string? foregroundLayer)
     {
-        var item = _libraryManager.GetMusicGenre(name);
+        var item = _namedItems.Find<MusicGenre>(name);
         if (item is null)
         {
             return NotFound();
@@ -1191,7 +1219,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? foregroundLayer,
         [FromQuery] int? imageIndex)
     {
-        var item = _libraryManager.GetPerson(name);
+        var item = _people.GetPerson(name);
         if (item is null)
         {
             return NotFound();
@@ -1269,7 +1297,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? backgroundColor,
         [FromQuery] string? foregroundLayer)
     {
-        var item = _libraryManager.GetPerson(name);
+        var item = _people.GetPerson(name);
         if (item is null)
         {
             return NotFound();
@@ -1347,7 +1375,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? foregroundLayer,
         [FromQuery] int? imageIndex)
     {
-        var item = _libraryManager.GetStudio(name);
+        var item = _namedItems.Find<Studio>(name);
         if (item is null)
         {
             return NotFound();
@@ -1425,7 +1453,7 @@ public class ImageController : BaseTesserafinApiController
         [FromQuery] string? backgroundColor,
         [FromQuery] string? foregroundLayer)
     {
-        var item = _libraryManager.GetStudio(name);
+        var item = _namedItems.Find<Studio>(name);
         if (item is null)
         {
             return NotFound();
@@ -1863,7 +1891,13 @@ public class ImageController : BaseTesserafinApiController
 
         if (imageInfo is null)
         {
-            imageInfo = item?.GetImageInfo(imageType, imageIndex ?? 0);
+            if (item is not null)
+            {
+                imageInfo = imageType == ImageType.Chapter
+                    ? GetChapterImage(item.Id, imageIndex ?? 0)
+                    : item.GetImageInfo(imageType, imageIndex ?? 0);
+            }
+
             if (imageInfo is null)
             {
                 return NotFound(string.Format(NumberFormatInfo.InvariantInfo, "{0} does not have an image of type {1}", item?.Name, imageType));
@@ -1887,7 +1921,12 @@ public class ImageController : BaseTesserafinApiController
 
         if (!imageInfo.IsLocalFile && item is not null)
         {
-            imageInfo = await _libraryManager.ConvertImageToLocal(item, imageInfo, imageIndex ?? 0).ConfigureAwait(false);
+            var images = await _images.PrepareLocalImageAsync(item, imageInfo, imageIndex ?? 0, true, HttpContext.RequestAborted).ConfigureAwait(false);
+            await using (images.ConfigureAwait(false))
+            {
+                await images.CommitAsync(HttpContext.RequestAborted).ConfigureAwait(false);
+                imageInfo = images.Image ?? throw new InvalidOperationException("The requested image is unavailable.");
+            }
         }
 
         var options = new ImageProcessingOptions
@@ -1916,6 +1955,22 @@ public class ImageController : BaseTesserafinApiController
             cacheDuration,
             responseHeaders,
             tag).ConfigureAwait(false);
+    }
+
+    private ItemImageInfo? GetChapterImage(Guid itemId, int imageIndex)
+    {
+        var chapter = _chapterManager.GetChapter(itemId, imageIndex);
+        if (string.IsNullOrEmpty(chapter?.ImagePath))
+        {
+            return null;
+        }
+
+        return new ItemImageInfo
+        {
+            Path = chapter.ImagePath,
+            DateModified = chapter.ImageDateModified,
+            Type = ImageType.Chapter
+        };
     }
 
     private ImageFormat[] GetOutputFormats(ImageFormat? format)

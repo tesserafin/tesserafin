@@ -17,6 +17,8 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
+using Tesserafin.Controller.Channels;
+using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.IO;
@@ -27,9 +29,8 @@ using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Dlna;
@@ -46,12 +47,15 @@ namespace Tesserafin.Server.Core.Library
         // Do not use a pipe here because Roku http requests to the server will fail, without any explicit error message.
         private const char LiveStreamIdDelimiter = '_';
 
+        private readonly IItemWriteCommands _writes;
+        private readonly IItemDeletionCommands _deletions;
+        private readonly Lazy<IProviderManager> _providerManager;
+
         private readonly IServerApplicationHost _appHost;
         private readonly IItemRepository _itemRepo;
         private readonly IUserManager _userManager;
         private readonly IItemLookupService _itemLookupService;
         private readonly IItemAccessService _itemAccessService;
-        private readonly IFileSystem _fileSystem;
         private readonly ILogger<MediaSourceManager> _logger;
         private readonly IUserDataManager _userDataManager;
         private readonly IMediaEncoder _mediaEncoder;
@@ -61,13 +65,19 @@ namespace Tesserafin.Server.Core.Library
         private readonly IMediaStreamRepository _mediaStreamRepository;
         private readonly IMediaAttachmentRepository _mediaAttachmentRepository;
         private readonly IMediaSegmentManager _mediaSegmentManager;
+        private readonly Lazy<IChannelManager> _channelManager;
         private readonly ConcurrentDictionary<string, ILiveStream> _openStreams = new ConcurrentDictionary<string, ILiveStream>(StringComparer.OrdinalIgnoreCase);
         private readonly AsyncNonKeyedLocker _liveStreamLocker = new(1);
         private readonly JsonSerializerOptions _jsonOptions = JsonDefaults.Options;
 
+        private readonly IServerConfigurationManager _configuration;
+
         private IMediaSourceProvider[] _providers;
 
         public MediaSourceManager(
+            IItemWriteCommands writes,
+            IItemDeletionCommands deletions,
+            Lazy<IProviderManager> providers,
             IServerApplicationHost appHost,
             IItemRepository itemRepo,
             IApplicationPaths applicationPaths,
@@ -76,21 +86,26 @@ namespace Tesserafin.Server.Core.Library
             IItemLookupService itemLookupService,
             IItemAccessService itemAccessService,
             ILogger<MediaSourceManager> logger,
-            IFileSystem fileSystem,
             IUserDataManager userDataManager,
             IMediaEncoder mediaEncoder,
             IDirectoryService directoryService,
             IMediaStreamRepository mediaStreamRepository,
             IMediaAttachmentRepository mediaAttachmentRepository,
-            IMediaSegmentManager mediaSegmentManager)
+            IMediaSegmentManager mediaSegmentManager,
+            Lazy<IChannelManager> channelManager,
+            IServerConfigurationManager configuration)
         {
+            _writes = writes;
+            _deletions = deletions;
+            _providerManager = providers;
+            _channelManager = channelManager;
+            _configuration = configuration;
             _appHost = appHost;
             _itemRepo = itemRepo;
             _userManager = userManager;
             _itemLookupService = itemLookupService;
             _itemAccessService = itemAccessService;
             _logger = logger;
-            _fileSystem = fileSystem;
             _userDataManager = userDataManager;
             _mediaEncoder = mediaEncoder;
             _localizationManager = localizationManager;
@@ -193,6 +208,9 @@ namespace Tesserafin.Server.Core.Library
                     || (item.MediaType == MediaType.Audio && mediaSources[0].MediaStreams.All(i => i.Type != MediaStreamType.Audio))))
             {
                 await item.RefreshMetadata(
+                    _deletions,
+                    _writes,
+                    _providerManager.Value,
                     new MetadataRefreshOptions(_directoryService)
                     {
                         EnableRemoteContentProbe = true,
@@ -243,46 +261,13 @@ namespace Tesserafin.Server.Core.Library
             return SortMediaSources(list, preferredId).ToArray();
         }
 
-        /// <inheritdoc />>
+        /// <inheritdoc />
         public MediaProtocol GetPathProtocol(string path)
-        {
-            if (string.IsNullOrEmpty(path))
-            {
-                return MediaProtocol.File;
-            }
+            => MediaPath.GetProtocol(path);
 
-            if (path.StartsWith("Rtsp", StringComparison.OrdinalIgnoreCase))
-            {
-                return MediaProtocol.Rtsp;
-            }
-
-            if (path.StartsWith("Rtmp", StringComparison.OrdinalIgnoreCase))
-            {
-                return MediaProtocol.Rtmp;
-            }
-
-            if (path.StartsWith("Http", StringComparison.OrdinalIgnoreCase))
-            {
-                return MediaProtocol.Http;
-            }
-
-            if (path.StartsWith("rtp", StringComparison.OrdinalIgnoreCase))
-            {
-                return MediaProtocol.Rtp;
-            }
-
-            if (path.StartsWith("ftp", StringComparison.OrdinalIgnoreCase))
-            {
-                return MediaProtocol.Ftp;
-            }
-
-            if (path.StartsWith("udp", StringComparison.OrdinalIgnoreCase))
-            {
-                return MediaProtocol.Udp;
-            }
-
-            return _fileSystem.IsPathFile(path) ? MediaProtocol.File : MediaProtocol.Http;
-        }
+        /// <inheritdoc />
+        public string MapFilePath(string path)
+            => path.ApplyNetworkPathSubstitutions(_configuration.Configuration.PathSubstitutions);
 
         public bool SupportsDirectStream(string path, MediaProtocol protocol)
         {
@@ -393,9 +378,8 @@ namespace Tesserafin.Server.Core.Library
 
             var hasMediaSources = (IHasMediaSources)item;
 
-            // channelManager not injectable here: IChannelManager -> IDtoService -> IMediaSourceManager
-            // is an existing DI edge, so IMediaSourceManager -> IChannelManager would be circular.
-            var sources = hasMediaSources.GetMediaSources(enablePathSubstitution, this, _mediaSegmentManager, BaseItem.ChannelManager);
+            // Deferred: IChannelManager -> IDtoService -> IMediaSourceManager.
+            var sources = hasMediaSources.GetMediaSources(enablePathSubstitution, this, _mediaSegmentManager, _channelManager.Value);
 
             if (user is not null)
             {
@@ -1017,6 +1001,30 @@ namespace Tesserafin.Server.Core.Library
                 .AddMediaInfoWithProbe(stream, false, false, cancellationToken).ConfigureAwait(false);
 
             return [stream];
+        }
+
+        /// <inheritdoc />
+        public async Task<MediaSourceInfo> OpenRecordingStream(ActiveRecordingInfo info, string mediaSourceId, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(info);
+
+            var stream = new ActiveRecordingStream(info, mediaSourceId);
+            var mediaSource = stream.MediaSource;
+
+            // Probed through the provider, as an opened tuner stream is: the recording's own
+            // LiveRecordings route is [Authorize]d and the probe has no credential for it.
+            await new LiveStreamHelper(_mediaEncoder, _logger, _appPaths)
+                .AddMediaInfoWithProbe(mediaSource, false, null, false, stream, cancellationToken)
+                .ConfigureAwait(false);
+            AddMediaInfo(mediaSource);
+
+            using (await _liveStreamLocker.LockAsync(cancellationToken).ConfigureAwait(false))
+            {
+                _openStreams[mediaSource.LiveStreamId] = stream;
+            }
+
+            _logger.LogInformation("Recording {RecordingId} opened as live stream {LiveStreamId}", info.Id, mediaSource.LiveStreamId);
+            return mediaSource;
         }
 
         public async Task CloseLiveStream(string id)

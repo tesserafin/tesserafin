@@ -50,7 +50,7 @@
 #  10. ALWAYS tears down — server process AND temp directory — via a trap, on success, failure,
 #      Ctrl-C or SIGTERM alike. Pass --keep to retain the temp tree for debugging.
 #
-# MEDIA FIXTURES — four scenarios, two libraries:
+# MEDIA FIXTURES — seven scenarios, four libraries:
 #
 #   library "Movies" (CollectionType=movies) — EXACTLY TWO ITEMS, SEE THE CONTRACT NOTE BELOW
 #     Smoke Test Movie (2020)/Smoke Test Movie (2020).mp4      H264 + AAC in MP4    -> DIRECT PLAY
@@ -59,6 +59,36 @@
 #
 #   library "Codec Probes" (CollectionType=homevideos)
 #     Remux Probe (2022)/Remux Probe (2022).mkv                H264 + AAC in MKV    -> REMUX
+#
+#   library "Film Probes" (no CollectionType: mixed content)
+#     Container Film (2023)/Container Film (2023).ts           H264 + AAC in MPEG-TS -> REMUX, AS A MOVIE
+#     Container Film (2023)/Container Film (2023).en.srt       SubRip sidecar       -> EXTERNAL SUB
+#     Dubbed Film (2024)/Dubbed Film (2024).mkv                H264 1.2 Mbps + 2 x AC-3 in MKV -> TRANSCODE, AS A MOVIE
+#     Dubbed Film (2024)/Dubbed Film (2024).en.srt             SubRip sidecar       -> EXTERNAL SUB
+#       (video a browser decodes, audio it does not: the video is copied and the audio encoded;
+#        two audio tracks that differ - 1000 Hz French, 440 Hz English and default - so a track
+#        change is audible in what is produced; a bitrate ceiling under the source's turns it into
+#        a video encode. The server lists the external subtitle first: its audio indices are 2, 3)
+#
+#   library "Series Probes" (CollectionType=tvshows)
+#     Probe Series/Season 01/Probe Series S01E01.mkv           H264 + AC-3 in MKV, 20 s  -> TRANSCODE (audio), AS AN EPISODE
+#     Probe Series/Season 01/Probe Series S01E02.ts            H264 + AAC in MPEG-TS, 20 s -> REMUX, AS AN EPISODE
+#       (the session video journey owns episodes as it owns films; two consecutive episodes so
+#        the browser proof also covers the queue moving from one to the next)
+#
+#   WHY A THIRD LIBRARY FOR THE REMUX FILM: "Remux Probe" is a `Video` (homevideos resolves
+#   nothing else), and the film playback journey only owns items of type `Movie`. A Movie cannot
+#   go into "Movies" (exactly two items, below) and a second movies-typed library is ruled out
+#   too, so the film lives in a mixed-content library, where a folder named "Title (Year)"
+#   resolves as a Movie. It is 30 s long with a keyframe every second, unlike the 2 s fixtures:
+#   a copy can only be cut at keyframes, and a seek and a resume need somewhere to go.
+#
+#   WHY MPEG-TS AND NOT MATROSKA FOR THE FILM: measured on this rig (2026-11-13), the Chrome
+#   channel the specs run under answers canPlayType("video/x-matroska"), so the Web client
+#   declares mkv and the server rightly DIRECT PLAYS H264/AAC-in-Matroska - the film played,
+#   sought and resumed from the session file route. No browser plays a bare MPEG transport
+#   stream in <video>, and the client declares no such container, so the same codecs in .ts
+#   are a remux in every channel.
 #
 #   WHY MPEG-4 PART 2 + AC-3 FOR THE TRANSCODE FIXTURE: Chromium ships no MPEG-4 Part 2 (a.k.a.
 #   MPEG-4 Visual / DivX / Xvid, ffprobe codec_name "mpeg4") video decoder and no AC-3 audio
@@ -211,6 +241,8 @@ MEDIA_DIR="$DATADIR/media/movies"
 # Second media root, indexed as a separate non-movies library so the movies library keeps the
 # exactly-two-items shape reefin-web's library.spec.ts hard-codes (see the header).
 PROBE_DIR="$DATADIR/media/probes"
+FILM_ROOT="$DATADIR/media/films"
+SERIES_ROOT="$DATADIR/media/series"
 LOG_FILE="$DATADIR/server.log"
 mkdir -p "$CONFIG_DIR" "$MEDIA_DIR" "$PROBE_DIR"
 
@@ -319,6 +351,15 @@ assert_container() {
     log "    ffprobe ok: format_name=$actual (contains '$2')"
 }
 
+assert_under_mib() {
+    # assert_under_mib FILE N — for a fixture whose purpose needs more bytes than the 1 MiB rule.
+    local bytes
+    bytes="$(stat -c %s "$1" 2>/dev/null || echo 0)"
+    [ "$bytes" -gt 0 ] || fixture_fail "$1: file is empty or missing"
+    [ "$bytes" -lt $(( $2 * 1048576 )) ] || fixture_fail "$1: ${bytes} bytes — this fixture must stay under $2 MiB"
+    log "    size ok: ${bytes} bytes (cap $2 MiB)"
+}
+
 assert_under_1mib() {
     local bytes
     bytes="$(stat -c %s "$1" 2>/dev/null || echo 0)"
@@ -350,7 +391,16 @@ TRANSCODE_DIR="$MEDIA_DIR/Transcode Probe (2021)"
 TRANSCODE_FILE="$TRANSCODE_DIR/Transcode Probe (2021).mp4"
 REMUX_DIR="$PROBE_DIR/Remux Probe (2022)"
 REMUX_FILE="$REMUX_DIR/Remux Probe (2022).mkv"
-mkdir -p "$DIRECTPLAY_DIR" "$TRANSCODE_DIR" "$REMUX_DIR"
+FILM_DIR="$FILM_ROOT/Container Film (2023)"
+FILM_FILE="$FILM_DIR/Container Film (2023).ts"
+FILM_SUBTITLE_FILE="$FILM_DIR/Container Film (2023).en.srt"
+DUBBED_DIR="$FILM_ROOT/Dubbed Film (2024)"
+DUBBED_FILE="$DUBBED_DIR/Dubbed Film (2024).mkv"
+DUBBED_SUBTITLE_FILE="$DUBBED_DIR/Dubbed Film (2024).en.srt"
+SEASON_DIR="$SERIES_ROOT/Probe Series/Season 01"
+EPISODE1_FILE="$SEASON_DIR/Probe Series S01E01.mkv"
+EPISODE2_FILE="$SEASON_DIR/Probe Series S01E02.ts"
+mkdir -p "$DIRECTPLAY_DIR" "$TRANSCODE_DIR" "$REMUX_DIR" "$FILM_DIR" "$DUBBED_DIR" "$SEASON_DIR"
 
 banner "Synthesizing media fixtures with ffmpeg (each one ffprobe-verified)"
 
@@ -419,6 +469,97 @@ REMUX_FP="$(probe_fingerprint "$REMUX_FILE")"
     $DIRECTPLAY_FILE: $DIRECTPLAY_FP
     $REMUX_FILE: $REMUX_FP"
 log "    remux ok: stream fingerprints identical to the direct-play MP4 ($(printf '%s' "$DIRECTPLAY_FP" | tr '\n' ' '))"
+
+# --- 5. REMUX, AS A MOVIE: H264 + AAC in MPEG-TS, 30 s, a keyframe every second -----------
+log "fixture: $FILM_FILE (remux film — H264 + AAC in MPEG-TS, 30 s)"
+# -g/-keyint_min 15 at 15 fps: one keyframe per second, so a stream copy can be cut into
+# several HLS segments and a seek lands inside the film rather than at its only keyframe.
+ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i "testsrc=size=320x240:rate=15:duration=30" \
+    -f lavfi -i "sine=frequency=1000:duration=30" \
+    -c:v libx264 -preset ultrafast -crf 36 -pix_fmt yuv420p \
+    -g 15 -keyint_min 15 -sc_threshold 0 \
+    -c:a aac -b:a 64k -f mpegts \
+    "$FILM_FILE"
+assert_container "$FILM_FILE" mpegts
+assert_codec     "$FILM_FILE" v:0 h264
+assert_codec     "$FILM_FILE" a:0 aac
+assert_under_1mib "$FILM_FILE"
+log "fixture: $FILM_SUBTITLE_FILE (external subtitle — SubRip sidecar of the remux film)"
+cat > "$FILM_SUBTITLE_FILE" <<'SRT'
+1
+00:00:00,500 --> 00:00:10,000
+Tesserafin E2E remux film subtitle, cue one.
+
+2
+00:00:10,000 --> 00:00:29,000
+Tesserafin E2E remux film subtitle, cue two.
+SRT
+assert_container "$FILM_SUBTITLE_FILE" srt
+
+# --- 6. TRANSCODE, AS A MOVIE: H264 + two AC-3 tracks in Matroska, 30 s ---------------------
+log "fixture: $DUBBED_FILE (transcode film — H264 + 2 x AC-3 in Matroska, 30 s)"
+# The second track is the default one, so the track the server selects for a user with no
+# preference is not simply the first; the two tones tell the tracks apart.
+# The video is a constant 1.2 Mbps, not the near-empty CRF stream of the other fixtures: the
+# player's quality menu only offers ceilings BELOW the source bitrate, and the browser proof needs
+# one that forces the video to be encoded. That is why this fixture is allowed 8 MiB.
+ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i "testsrc2=size=320x240:rate=15:duration=30" \
+    -f lavfi -i "sine=frequency=1000:duration=30" \
+    -f lavfi -i "sine=frequency=440:duration=30" \
+    -map 0:v -map 1:a -map 2:a \
+    -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+    -b:v 1200k -minrate 1200k -maxrate 1200k -bufsize 1200k -x264-params nal-hrd=cbr \
+    -g 15 -keyint_min 15 -sc_threshold 0 \
+    -c:a ac3 -b:a 64k -ac 2 \
+    -metadata:s:a:0 language=fre -metadata:s:a:1 language=eng \
+    -disposition:a:0 0 -disposition:a:1 default \
+    -f matroska \
+    "$DUBBED_FILE"
+assert_container "$DUBBED_FILE" matroska
+assert_codec     "$DUBBED_FILE" v:0 h264
+assert_codec     "$DUBBED_FILE" a:0 ac3
+assert_codec     "$DUBBED_FILE" a:1 ac3
+assert_under_mib "$DUBBED_FILE" 8
+log "fixture: $DUBBED_SUBTITLE_FILE (external subtitle — SubRip sidecar of the transcode film)"
+cat > "$DUBBED_SUBTITLE_FILE" <<'SRT'
+1
+00:00:00,500 --> 00:00:10,000
+Tesserafin E2E transcode film subtitle, cue one.
+
+2
+00:00:10,000 --> 00:00:29,000
+Tesserafin E2E transcode film subtitle, cue two.
+SRT
+assert_container "$DUBBED_SUBTITLE_FILE" srt
+assert_codec     "$FILM_SUBTITLE_FILE" s:0 subrip
+
+# --- 7. EPISODES: a transcode and a remux, as consecutive episodes of one series --------------
+log "fixture: $EPISODE1_FILE (transcode episode — H264 + AC-3 in Matroska, 20 s)"
+ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i "testsrc=size=320x240:rate=15:duration=20" \
+    -f lavfi -i "sine=frequency=660:duration=20" \
+    -c:v libx264 -preset ultrafast -crf 36 -pix_fmt yuv420p \
+    -g 15 -keyint_min 15 -sc_threshold 0 \
+    -c:a ac3 -b:a 64k -ac 2 -f matroska \
+    "$EPISODE1_FILE"
+assert_container "$EPISODE1_FILE" matroska
+assert_codec     "$EPISODE1_FILE" v:0 h264
+assert_codec     "$EPISODE1_FILE" a:0 ac3
+assert_under_1mib "$EPISODE1_FILE"
+log "fixture: $EPISODE2_FILE (remux episode — H264 + AAC in MPEG-TS, 20 s)"
+ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i "testsrc=size=320x240:rate=15:duration=20" \
+    -f lavfi -i "sine=frequency=880:duration=20" \
+    -c:v libx264 -preset ultrafast -crf 36 -pix_fmt yuv420p \
+    -g 15 -keyint_min 15 -sc_threshold 0 \
+    -c:a aac -b:a 64k -f mpegts \
+    "$EPISODE2_FILE"
+assert_container "$EPISODE2_FILE" mpegts
+assert_codec     "$EPISODE2_FILE" v:0 h264
+assert_codec     "$EPISODE2_FILE" a:0 aac
+assert_under_1mib "$EPISODE2_FILE"
 
 # ---------------------------------------------------------------------------
 # network.xml — the ONLY way to set the listen port (see this script's header).
@@ -600,6 +741,11 @@ add_library() {
 # library MUST be created as a movies collection — and must remain the ONLY one, because
 # library.spec.ts and theme-glass.spec.ts both resolve it with a first-match `.find()`.
 add_library "Movies" movies "$MEDIA_DIR" false
+# The remux FILM: a mixed-content library (no collection type), where it resolves as a Movie
+# without becoming a third card of the movies grid or a second movies-typed library.
+add_library "Film Probes" "" "$FILM_ROOT" false
+# The episodes: a tvshows library, so the folders resolve as a Series, a Season and Episodes.
+add_library "Series Probes" tvshows "$SERIES_ROOT" false
 # The remux fixture lives here rather than in Movies so the movies grid keeps exactly two
 # cards. homevideos still resolves to Video items, so ffprobe metadata and external-subtitle
 # resolution work identically — only the card count of the contract library is protected.
@@ -609,7 +755,7 @@ add_library "Codec Probes" homevideos "$PROBE_DIR" true
 # ---------------------------------------------------------------------------
 # Wait for the library scan — asynchronous, so "server up" is NOT "view present".
 # ---------------------------------------------------------------------------
-banner "Waiting for both library views to materialize in /UserViews"
+banner "Waiting for the four library views to materialize in /UserViews"
 views_ready=0
 for _ in $(seq 1 "$READY_TIMEOUT"); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -626,7 +772,8 @@ try:
 except Exception:
     sys.exit(1)
 types = [i.get("CollectionType") for i in items]
-sys.exit(0 if types.count("movies") == 1 and "homevideos" in types else 1)
+names = [i.get("Name") for i in items]
+sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and "Film Probes" in names and "tvshows" in types else 1)
 ' 2>/dev/null; then
         views_ready=1
         break
@@ -634,15 +781,16 @@ sys.exit(0 if types.count("movies") == 1 and "homevideos" in types else 1)
     sleep 1
 done
 if [ "$views_ready" -ne 1 ]; then
-    echo "ERROR: /UserViews did not settle on exactly one movies view plus a homevideos view within ${READY_TIMEOUT}s." >&2
+    echo "ERROR: /UserViews did not settle on exactly one movies view plus a homevideos view and the Film Probes view within ${READY_TIMEOUT}s." >&2
     echo "Last /UserViews response: ${VIEWS:-<none>}" >&2
     tail -40 "$LOG_FILE" >&2 || true
     exit 1
 fi
-log "both library views are visible in /UserViews"
+log "the four library views are visible in /UserViews"
 
 MOVIES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("CollectionType") == "movies"))')"
 PROBES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("CollectionType") == "homevideos"))')"
+FILMS_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("Name") == "Film Probes"))')"
 
 # ---------------------------------------------------------------------------
 # Fixture materialization — ffprobe proved the bytes on disk; this proves the SERVER
@@ -674,12 +822,18 @@ for _ in $(seq 1 "$READY_TIMEOUT"); do
     fi
     ITEMS_MOVIES="$(fetch_items "$MOVIES_VIEW_ID")"
     ITEMS_PROBES="$(fetch_items "$PROBES_VIEW_ID")"
-    if [ -z "$ITEMS_MOVIES" ] || [ -z "$ITEMS_PROBES" ]; then
-        CHECK_REPORT="  /Items returned nothing (movies body: ${#ITEMS_MOVIES} bytes, probes body: ${#ITEMS_PROBES} bytes) — curl failed or the server answered non-2xx"
+    ITEMS_FILMS="$(fetch_items "$FILMS_VIEW_ID")"
+    # A tvshows view answers a recursive parentId listing with nothing; the episodes are read by
+    # type instead (no other library holds an episode).
+    ITEMS_SERIES="$(curl -fsS --max-time 15 \
+        "${BASE_URL}/Items?userId=${USER_ID}&recursive=true&includeItemTypes=Episode&fields=MediaStreams,MediaSources,Path" \
+        -H "Authorization: ${AUTH_CLIENT}, Token=\"${TOKEN}\"" 2>/dev/null || true)"
+    if [ -z "$ITEMS_MOVIES" ] || [ -z "$ITEMS_PROBES" ] || [ -z "$ITEMS_FILMS" ] || [ -z "$ITEMS_SERIES" ]; then
+        CHECK_REPORT="  /Items returned nothing (movies body: ${#ITEMS_MOVIES} bytes, probes body: ${#ITEMS_PROBES} bytes, films body: ${#ITEMS_FILMS} bytes) — curl failed or the server answered non-2xx"
         sleep 1
         continue
     fi
-    if CHECK_REPORT="$(TESSERAFIN_ITEMS_MOVIES="$ITEMS_MOVIES" TESSERAFIN_ITEMS_PROBES="$ITEMS_PROBES" python3 -c '
+    if CHECK_REPORT="$(TESSERAFIN_ITEMS_MOVIES="$ITEMS_MOVIES" TESSERAFIN_ITEMS_PROBES="$ITEMS_PROBES" TESSERAFIN_ITEMS_FILMS="$ITEMS_FILMS" TESSERAFIN_ITEMS_SERIES="$ITEMS_SERIES" python3 -c '
 import json, os, sys
 
 def load(var):
@@ -690,6 +844,8 @@ def load(var):
 
 movies = [i for i in load("TESSERAFIN_ITEMS_MOVIES") if i.get("Type") == "Movie"]
 probes = [i for i in load("TESSERAFIN_ITEMS_PROBES") if i.get("Type") in ("Video", "Movie")]
+films = [i for i in load("TESSERAFIN_ITEMS_FILMS") if i.get("Type") in ("Video", "Movie")]
+episodes = [i for i in load("TESSERAFIN_ITEMS_SERIES") if i.get("Type") in ("Video", "Movie", "Episode")]
 
 problems = []
 
@@ -732,6 +888,44 @@ smoke = check(movies, "Smoke Test Movie", "h264", "aac", "mp4")
 check(movies, "Transcode Probe", "mpeg4", "ac3", "mp4")
 check(probes, "Remux Probe", "h264", "aac", "mkv")
 
+# The remux film must be a MOVIE: the film playback journey owns nothing else, and a fixture
+# that resolved as a plain Video would leave that journey untested behind a green rig.
+film = check(films, "Container Film", "h264", "aac", "ts")
+dubbed = check(films, "Dubbed Film", "h264", "ac3", "mkv")
+if len(films) != 2:
+    problems.append("film probes library holds %d items, expected exactly 2 (names: %s)"
+                    % (len(films), [i.get("Name") for i in films]))
+if dubbed is not None:
+    if dubbed.get("Type") != "Movie":
+        problems.append("Dubbed Film resolved as %r, expected a Movie" % dubbed.get("Type"))
+    audio = [s for s in dubbed.get("MediaStreams", []) or [] if s.get("Type") == "Audio"]
+    # The server normalises the bibliographic "fre" to the terminology code "fra".
+    if sorted((s.get("Language") or "").replace("fre", "fra") for s in audio) != ["eng", "fra"]:
+        problems.append("Dubbed Film audio tracks are %s, expected one French and one English"
+                        % [(s.get("Index"), s.get("Language"), s.get("Codec")) for s in audio])
+if film is not None:
+    if film.get("Type") != "Movie":
+        problems.append("Container Film resolved as %r, expected a Movie" % film.get("Type"))
+    if not any(s.get("Type") == "Subtitle" and s.get("IsExternal") and (s.get("Codec") or "").lower() == "subrip"
+               for s in film.get("MediaStreams", []) or []):
+        problems.append("Container Film has no external subrip subtitle stream")
+
+# The episodes must be EPISODES of one series, in order: the session video journey owns them,
+# and the queue proof moves from the first to the second.
+episode1 = check(episodes, "Probe Series S01E01", "h264", "ac3", "mkv")
+episode2 = check(episodes, "Probe Series S01E02", "h264", "aac", "ts")
+if len(episodes) != 2:
+    problems.append("series probes library holds %d videos, expected exactly 2 episodes (names: %s)"
+                    % (len(episodes), [(i.get("Name"), i.get("Type")) for i in episodes]))
+for label, episode, number in (("S01E01", episode1, 1), ("S01E02", episode2, 2)):
+    if episode is None:
+        continue
+    if episode.get("Type") != "Episode":
+        problems.append("%s resolved as %r, expected an Episode" % (label, episode.get("Type")))
+    elif episode.get("IndexNumber") != number or episode.get("ParentIndexNumber") != 1:
+        problems.append("%s numbered S%sE%s, expected S1E%d"
+                        % (label, episode.get("ParentIndexNumber"), episode.get("IndexNumber"), number))
+
 # The external subtitle must arrive as an IsExternal subtitle stream, not merely as a
 # file sitting in the folder.
 if smoke is not None:
@@ -752,6 +946,8 @@ if problems:
 
 print("  movies library: %s" % sorted(i.get("Name") for i in movies))
 print("  probes library: %s" % sorted(i.get("Name") for i in probes))
+print("  film probes library: %s" % sorted(i.get("Name") for i in films))
+print("  series probes library: %s" % sorted(i.get("Name") for i in episodes))
 ' 2>&1)"; then
         items_verified=1
         break
@@ -851,8 +1047,10 @@ for _ in $(seq 1 30); do
         -H "Authorization: ${AUTH_CLIENT}, Token=\"${RESTRICTED_TOKEN}\"" 2>/dev/null || true)"
     if [ -n "$RVIEWS" ] && printf '%s' "$RVIEWS" | python3 -c '
 import json,sys
-types = [i.get("CollectionType") for i in json.load(sys.stdin).get("Items", [])]
-sys.exit(0 if types.count("movies") == 1 and "homevideos" not in types else 1)
+items = json.load(sys.stdin).get("Items", [])
+types = [i.get("CollectionType") for i in items]
+names = [i.get("Name") for i in items]
+sys.exit(0 if types.count("movies") == 1 and "homevideos" not in types and "Film Probes" not in names and "tvshows" not in types else 1)
 ' 2>/dev/null; then
         restricted_ok=1
         break
@@ -863,7 +1061,7 @@ if [ "$restricted_ok" -ne 1 ]; then
     echo "ERROR: the restricted user still sees the wrong views. Last /UserViews: ${RVIEWS:-<none>}" >&2
     exit 1
 fi
-log "restricted /UserViews: movies visible, homevideos absent — fixture contract holds"
+log "restricted /UserViews: movies visible, homevideos and Film Probes absent — fixture contract holds"
 
 # OBSERVED, not asserted (see the header note): what direct addressing of the withheld
 # library answers for this user, so the semantics the browser spec pins are on record here.

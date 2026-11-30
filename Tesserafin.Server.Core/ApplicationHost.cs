@@ -17,10 +17,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Prometheus.DotNetRuntime;
-using Tesserafin.Api.Auth.HlsJobOwnership;
-using Tesserafin.Api.Helpers;
 using Tesserafin.Common;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Events;
@@ -78,7 +77,6 @@ using Tesserafin.Networking.Manager;
 using Tesserafin.Networking.Udp;
 using Tesserafin.Photos;
 using Tesserafin.Playback.Engine;
-using Tesserafin.Playback.Shadow;
 using Tesserafin.Providers.Books;
 using Tesserafin.Providers.Books.ComicBookInfo;
 using Tesserafin.Providers.Books.ComicInfo;
@@ -102,6 +100,7 @@ using Tesserafin.Server.Core.IO;
 using Tesserafin.Server.Core.Library;
 using Tesserafin.Server.Core.Library.Search;
 using Tesserafin.Server.Core.Library.SimilarItems;
+using Tesserafin.Server.Core.Library.Validators;
 using Tesserafin.Server.Core.Localization;
 using Tesserafin.Server.Core.Playlists;
 using Tesserafin.Server.Core.Plugins;
@@ -121,7 +120,6 @@ using Tesserafin.Server.Implementations.SystemBackupService;
 using Tesserafin.XbmcMetadata.Providers;
 using static Tesserafin.Controller.Extensions.ConfigurationExtensions;
 using IConfigurationManager = Tesserafin.Common.Configuration.IConfigurationManager;
-using WebSocketManager = Tesserafin.Server.Core.HttpServer.WebSocketManager;
 
 namespace Tesserafin.Server.Core
 {
@@ -290,24 +288,11 @@ namespace Tesserafin.Server.Core
         public string RestoreBackupPath { get; set; }
 
         public string ExpandVirtualPath(string path)
-        {
-            if (path is null)
-            {
-                return null;
-            }
-
-            var appPaths = ApplicationPaths;
-
-            return path.Replace(appPaths.VirtualDataPath, appPaths.DataPath, StringComparison.OrdinalIgnoreCase)
-                .Replace(appPaths.VirtualInternalMetadataPath, appPaths.InternalMetadataPath, StringComparison.OrdinalIgnoreCase);
-        }
+            => VirtualPaths.Expand(ApplicationPaths, path);
 
         public string ReverseVirtualPath(string path)
         {
-            var appPaths = ApplicationPaths;
-
-            return path.Replace(appPaths.DataPath, appPaths.VirtualDataPath, StringComparison.OrdinalIgnoreCase)
-                .Replace(appPaths.InternalMetadataPath, appPaths.VirtualInternalMetadataPath, StringComparison.OrdinalIgnoreCase);
+            return VirtualPaths.Reverse(ApplicationPaths, path);
         }
 
         /// <summary>
@@ -540,12 +525,17 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IItemRepository>(sp => sp.GetRequiredService<BaseItemRepository>());
             serviceCollection.AddSingleton<IItemQueryHelpers>(sp => sp.GetRequiredService<BaseItemRepository>());
             serviceCollection.AddSingleton<IItemPersistenceService, ItemPersistenceService>();
+            serviceCollection.AddSingleton<IItemReadServices, ItemReadServices>();
+            serviceCollection.AddTransient(provider => new Lazy<IItemRepository>(provider.GetRequiredService<IItemRepository>));
+            serviceCollection.AddTransient(provider => new Lazy<ICollectionFolderResolver>(provider.GetRequiredService<ICollectionFolderResolver>));
+            serviceCollection.AddTransient(provider => new Lazy<ILibraryItemOptions>(provider.GetRequiredService<ILibraryItemOptions>));
             serviceCollection.AddSingleton<INextUpService, NextUpService>();
             serviceCollection.AddSingleton<IItemCountService, ItemCountService>();
             serviceCollection.AddSingleton<ILinkedChildrenService, LinkedChildrenService>();
             serviceCollection.AddSingleton<IItemSortService, ItemSortService>();
             serviceCollection.AddSingleton<IItemNamingService, ItemNamingService>();
             serviceCollection.AddSingleton<IItemPeopleService, ItemPeopleService>();
+            serviceCollection.AddSingleton<PeopleValidator>();
             serviceCollection.AddSingleton<IPeopleRepository, PeopleRepository>();
             serviceCollection.AddSingleton<IChapterRepository, ChapterRepository>();
             serviceCollection.AddSingleton<IMediaAttachmentRepository, MediaAttachmentRepository>();
@@ -554,6 +544,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IKeyframeRepository, KeyframeRepository>();
             serviceCollection.AddSingleton<IItemTypeLookup, ItemTypeLookup>();
 
+            serviceCollection.AddSingleton<IFfmpegProcessRunner, Tesserafin.MediaEncoding.Encoder.FfmpegProcessRunner>();
             serviceCollection.AddSingleton<IMediaEncoder, Tesserafin.MediaEncoding.Encoder.MediaEncoder>();
             serviceCollection.AddSingleton<EncodingHelper>();
             serviceCollection.AddSingleton<IPathManager, PathManager>();
@@ -562,7 +553,22 @@ namespace Tesserafin.Server.Core
             // TODO: Refactor to eliminate the circular dependencies here so that Lazy<T> isn't required
             serviceCollection.AddTransient(provider => new Lazy<ILibraryMonitor>(provider.GetRequiredService<ILibraryMonitor>));
             serviceCollection.AddTransient(provider => new Lazy<IProviderManager>(provider.GetRequiredService<IProviderManager>));
+            // The provider manager also initiates folder validation, which consumes the scan context.
+            serviceCollection.AddTransient(provider => new Lazy<IItemMetadataDispatcher>(provider.GetRequiredService<IProviderManager>));
             serviceCollection.AddTransient(provider => new Lazy<IExternalDataManager>(provider.GetRequiredService<IExternalDataManager>));
+            // Deletion can refresh metadata and remove channel data; these services themselves
+            // consume the deletion port. Defer their construction, never their command completion.
+            serviceCollection.AddTransient(provider => new Lazy<IMediaSourceManager>(provider.GetRequiredService<IMediaSourceManager>));
+            serviceCollection.AddTransient(provider => new Lazy<IMediaSegmentManager>(provider.GetRequiredService<IMediaSegmentManager>));
+            serviceCollection.AddTransient(provider => new Lazy<IChannelManager>(provider.GetRequiredService<IChannelManager>));
+            // Folder listing hands these to the entities on their query; each of them lists children itself.
+            serviceCollection.AddTransient(provider => new Lazy<ICollectionManager>(provider.GetRequiredService<ICollectionManager>));
+            serviceCollection.AddTransient(provider => new Lazy<IUserViewManager>(provider.GetRequiredService<IUserViewManager>));
+            serviceCollection.AddTransient(provider => new Lazy<ITVSeriesManager>(provider.GetRequiredService<ITVSeriesManager>));
+            serviceCollection.AddSingleton<IItemListingServices, ItemListingServices>();
+            serviceCollection.AddSingleton<IItemListingReads, ItemListingReads>();
+            serviceCollection.AddTransient(provider => new Lazy<IItemListingReads>(provider.GetRequiredService<IItemListingReads>));
+            serviceCollection.AddSingleton<IFolderValidationServices, FolderValidationServices>();
 
             // LiveTvPresenceProvider (PR108) needs the registered ILiveTvService count to reproduce
             // LiveTvManager.IsLiveTvEnabled, but the in-tree DefaultLiveTvService implementation
@@ -573,11 +579,32 @@ namespace Tesserafin.Server.Core
 
             serviceCollection.AddSingleton<ItemLookupService>();
             serviceCollection.AddSingleton<IItemLookupService>(sp => sp.GetRequiredService<ItemLookupService>());
+            serviceCollection.AddSingleton<IItemPathLookupService>(sp => sp.GetRequiredService<ItemLookupService>());
+            serviceCollection.AddSingleton<LinkedChildResolver>();
+            serviceCollection.AddTransient(provider => new Lazy<IItemLookupService>(provider.GetRequiredService<IItemLookupService>));
+            serviceCollection.AddTransient(provider => new Lazy<ILinkedChildrenService>(provider.GetRequiredService<ILinkedChildrenService>));
+            serviceCollection.AddTransient(provider => new Lazy<LinkedChildResolver>(provider.GetRequiredService<LinkedChildResolver>));
             serviceCollection.AddSingleton<IItemCacheStore>(sp => sp.GetRequiredService<ItemLookupService>());
             serviceCollection.AddSingleton<IItemAccessService, ItemAccessService>();
+            serviceCollection.AddSingleton<ItemChangeEvents>();
+            serviceCollection.AddSingleton<IItemChangeEvents>(s => s.GetRequiredService<ItemChangeEvents>());
+            serviceCollection.AddSingleton<IItemChangePublisher>(s => s.GetRequiredService<ItemChangeEvents>());
             serviceCollection.AddSingleton<IItemStore, ItemStore>();
+            serviceCollection.AddSingleton<ILibraryItemOptions, LibraryItemOptions>();
+            serviceCollection.AddSingleton<IItemResolutionService, ItemResolutionService>();
+            serviceCollection.AddSingleton<IPlaybackIntroService, PlaybackIntroService>();
+            serviceCollection.AddSingleton<IItemMetadataExporter, ItemMetadataExporter>();
+            serviceCollection.AddSingleton<NamedItemIdentity>();
+            serviceCollection.AddSingleton<INamedItemCatalog, NamedItemCatalog>();
+            serviceCollection.AddSingleton<ItemVersionGraphPlanner>();
+            serviceCollection.AddSingleton<FolderChildReconciler>();
+            serviceCollection.AddSingleton<CollectionFolderMembershipResolver>();
+            serviceCollection.AddSingleton<IItemWriteCommands, ItemWriteCommands>();
+            serviceCollection.AddSingleton<IItemPeopleCommands, ItemPeopleCommands>();
             serviceCollection.AddSingleton<IUserViewFactory, UserViewFactory>();
             serviceCollection.AddSingleton<IUserRootFolderProvider, UserRootFolderProvider>();
+            serviceCollection.AddTransient(provider => new Lazy<IUserRootFolderProvider>(provider.GetRequiredService<IUserRootFolderProvider>));
+            serviceCollection.AddSingleton<ILibraryOptionsStore, LibraryOptionsStore>();
             serviceCollection.AddSingleton<ICollectionFolderResolver, CollectionFolderResolver>();
             serviceCollection.AddSingleton<ActiveRecordings>();
             serviceCollection.AddSingleton<ITagVisibilityService, TagVisibilityService>();
@@ -586,6 +613,18 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<ILiveTvPresenceProvider, LiveTvPresenceProvider>();
             serviceCollection.AddSingleton<IVisibleContentProbe, VisibleContentProbe>();
             serviceCollection.AddSingleton<IUserViewCatalog, UserViewCatalog>();
+            serviceCollection.AddSingleton<ILibraryRootFolderProvider, LibraryRootFolderProvider>();
+            serviceCollection.AddTransient(provider => new Lazy<ILibraryRootFolderProvider>(provider.GetRequiredService<ILibraryRootFolderProvider>));
+            serviceCollection.AddSingleton<ILibraryScanTraversal, LibraryScanTraversal>();
+            serviceCollection.AddSingleton<ILibraryRefreshProgress, LibraryRefreshProgress>();
+            serviceCollection.AddSingleton<ILibraryStructureCommands, LibraryStructureCommands>();
+            serviceCollection.AddSingleton<ILibraryStructureReader, LibraryStructureReader>();
+            serviceCollection.AddSingleton<IItemDeletionCommands, ItemDeletionCommands>();
+            serviceCollection.AddSingleton<IItemImageService, ItemImageService>();
+            serviceCollection.AddSingleton<IRemoteImageSource, RemoteImageSource>();
+            serviceCollection.AddSingleton<LibraryScanCoordinator>();
+            serviceCollection.AddSingleton<ILibraryScanCoordinator>(sp => sp.GetRequiredService<LibraryScanCoordinator>());
+            serviceCollection.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => sp.GetRequiredService<LibraryScanCoordinator>());
             serviceCollection.AddSingleton<ILibraryManager, LibraryManager>();
             serviceCollection.AddSingleton<IItemQueryScopeService, ItemQueryScopeService>();
             serviceCollection.AddSingleton<NamingOptions>();
@@ -593,6 +632,7 @@ namespace Tesserafin.Server.Core
 
             serviceCollection.AddSingleton<IMusicManager, MusicManager>();
 
+            serviceCollection.AddSingleton<ILibraryWriteTracker, LibraryWriteTracker>();
             serviceCollection.AddSingleton<ILibraryMonitor, LibraryMonitor>();
             serviceCollection.AddSingleton<DotIgnoreIgnoreRule>();
 
@@ -600,8 +640,6 @@ namespace Tesserafin.Server.Core
 
             serviceCollection.AddSingleton<ISearchManager, SearchManager>();
             serviceCollection.AddSingleton<ISearchProvider, SqlSearchProvider>();
-
-            serviceCollection.AddSingleton<IWebSocketManager, WebSocketManager>();
 
             serviceCollection.AddSingleton<IImageProcessor, ImageProcessor>();
 
@@ -630,6 +668,10 @@ namespace Tesserafin.Server.Core
 
             serviceCollection.AddSingleton<IUserViewManager, UserViewManager>();
             serviceCollection.AddSingleton<IItemQueryService, ItemQueryService>();
+            serviceCollection.AddSingleton<IItemCatalogueQuery, ItemCatalogueQuery>();
+            serviceCollection.AddSingleton<IItemExtrasService, ItemExtrasService>();
+            serviceCollection.TryAddSingleton(TimeProvider.System);
+            serviceCollection.AddSingleton<IItemPlayedStateService, ItemPlayedStateService>();
 
             serviceCollection.AddSingleton<IChapterManager, ChapterManager>();
 
@@ -651,88 +693,35 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IHlsSegmentBindingRegistry>(
                 provider => (TranscodeManager)provider.GetRequiredService<ITranscodeManager>());
 
-            // #153-LTV-R3. The one authority every job-backed HLS resource is authorized through.
-            // Singleton, like the registry it reads: it holds no per-request state — the request
-            // is an argument, never a field.
-            serviceCollection.AddSingleton<IHlsJobOwnershipAuthorizer, HlsJobOwnershipAuthorizer>();
-
-            // PR98 shadow mode: the concrete legacy planner and the v2 engine are both registered so
-            // ShadowPlaybackSessionPlanner (the IPlaybackSessionPlanner actually resolved) can wrap
-            // the legacy planner - which stays the source of truth - and run the v2 engine
-            // alongside it, logging a classified diff without affecting the returned plan.
-            // PR104: ShadowMetrics is now its own singleton, consultable by anything that resolves
-            // it directly (for example a future diagnostics endpoint) instead of being privately
-            // owned/defaulted by the decorator - the decorator receives it by injection like its
-            // other dependencies.
-            serviceCollection.AddSingleton<PlaybackSessionPlanner>();
+            // The v2 engine, and the store retaining each session's authoritative engine plan.
             serviceCollection.AddSingleton<IPlaybackEngine, PlaybackEngine>();
-            serviceCollection.AddSingleton<ShadowMetrics>();
-            // PR113: one IShadowDiagnosticsStore singleton, shared between the shadow planner (which
-            // publishes a record per shadow run, ambient-scoped by PlaybackSessionManager around its
-            // Plan() call) and the manager (which attaches that record to the real session id and
-            // evicts it on removal) - see IShadowDiagnosticsStore's remarks for the full handshake.
-            serviceCollection.AddSingleton<IShadowDiagnosticsStore, InMemoryShadowDiagnosticsStore>();
-            // PR115a: one IV2PlanStore singleton, separate from IShadowDiagnosticsStore - this is the
-            // authority channel (the AUTHORITATIVE v2 plan for a canary/v2 session), not an
-            // observability one, so it must never share lifecycle/eviction semantics with the
-            // diagnostics store above.
             serviceCollection.AddSingleton<IV2PlanStore, InMemoryV2PlanStore>();
-            // PR115c: one IPlaybackLiveWiringDiagnosticsStore singleton - a third channel, separate
-            // from both stores above, retaining the observable outcome of the live streaming path's
-            // serve-v2-or-fallback decision (MediaInfoHelper), evicted by PlaybackSessionManager on
-            // the same removal paths as the other two.
-            serviceCollection.AddSingleton<IPlaybackLiveWiringDiagnosticsStore, InMemoryPlaybackLiveWiringDiagnosticsStore>();
-            // PR115d: one PlaybackOperationalMetrics singleton - the cumulative served-by-v2/
-            // fallback-by-reason/transcode-start counters behind the operational gate - and one
-            // PlaybackStopThresholdGuard singleton consulted by MediaInfoHelper on every live
-            // decision. Concrete singletons, no interface, same shape as ShadowMetrics above: this is
-            // an aggregate-counter type, not a per-session store, so it has no swap-in-tests reason to
-            // be an interface.
-            serviceCollection.AddSingleton<PlaybackOperationalMetrics>();
-            serviceCollection.AddSingleton<PlaybackStopThresholdGuard>(provider => new PlaybackStopThresholdGuard(
-                () => provider.GetRequiredService<IServerConfigurationManager>().Configuration.PlaybackShadow,
-                provider.GetRequiredService<PlaybackOperationalMetrics>(),
-                provider.GetRequiredService<ILogger<PlaybackStopThresholdGuard>>()));
-            serviceCollection.AddSingleton<IPlaybackSessionPlanner>(provider => new ShadowPlaybackSessionPlanner(
-                provider.GetRequiredService<PlaybackSessionPlanner>(),
+            // Consolidation (docs/playback-path-inventory.md §7): the v2 engine decides every
+            // session alone; there is no other planner (tesserafin#129 step 7).
+            serviceCollection.AddSingleton<IPlaybackSessionPlanner>(provider => new LocalMediaPlanner(
                 provider.GetRequiredService<IPlaybackEngine>(),
-                provider.GetRequiredService<ILogger<ShadowPlaybackSessionPlanner>>(),
-                () => provider.GetRequiredService<IServerConfigurationManager>().Configuration.PlaybackShadow,
-                provider.GetRequiredService<ShadowMetrics>(),
-                provider.GetRequiredService<IShadowDiagnosticsStore>(),
-                provider.GetRequiredService<IV2PlanStore>()));
+                provider.GetRequiredService<IV2PlanStore>(),
+                provider.GetRequiredService<ILogger<LocalMediaPlanner>>(),
+                null,
+                // A tone-mapping plan is the session's only where the executor can tone-map: the
+                // software tonemapx filter, or hardware tone mapping the operator enabled.
+                () => provider.GetRequiredService<IMediaEncoder>().SupportsFilter("tonemapx")
+                    || provider.GetRequiredService<IServerConfigurationManager>().GetEncodingOptions() is { EnableTonemapping: true, HardwareAccelerationType: not Tesserafin.Model.Entities.HardwareAccelerationType.none },
+                // A disc image is the session's only where this FFmpeg opens its kind; refused otherwise.
+                isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType)));
+
+            serviceCollection.AddSingleton<PlaybackSessionLiveStreams>();
 
             serviceCollection.AddSingleton<IPlaybackSessionManager>(provider => new PlaybackSessionManager(
                 provider.GetRequiredService<IPlaybackSessionPlanner>(),
                 provider.GetRequiredService<ITranscodeManager>(),
                 provider.GetRequiredService<ISessionManager>(),
-                provider.GetRequiredService<IShadowDiagnosticsStore>(),
                 provider.GetRequiredService<IV2PlanStore>(),
-                provider.GetRequiredService<IPlaybackLiveWiringDiagnosticsStore>(),
-                provider.GetRequiredService<PlaybackOperationalMetrics>(),
-                // Issue #42: optional in the container too — the accessor is registered by
-                // Tesserafin.Server's Startup, which does not exist in every host that builds this
-                // service collection (integration tests build a subset).
-                provider.GetService<IRequestCorrelationAccessor>(),
-                // Issue #71: the removal-side lifecycle log. Required (unlike the accessor above) -
-                // ILoggerFactory is registered by every host that builds this service collection.
-                provider.GetRequiredService<ILogger<PlaybackSessionManager>>()));
+                // Issue #71: the removal-side lifecycle log.
+                provider.GetRequiredService<ILogger<PlaybackSessionManager>>(),
+                null,
+                provider.GetRequiredService<PlaybackSessionLiveStreams>()));
 
-            // PR114a: registered so DI wiring exists ahead of the PR115 canary. PR115a: reads the
-            // authoritative IV2PlanStore singleton (not IShadowDiagnosticsStore, which only ever holds
-            // observability data), so it can resolve a session's v2 PlaybackExecutionPlan whenever an
-            // authoritative record was retained for it. PR115c: no longer dormant - MediaInfoHelper
-            // (the live streaming path) now consumes it.
-            serviceCollection.AddSingleton<IPlaybackExecutionPlanResolver, PlaybackExecutionPlanResolver>();
-            // PR117 (docs/pr116d-url-contract-design.md §3.3): the live-wiring decision extracted
-            // from MediaInfoHelper's own former private method into a shared, injectable component -
-            // one singleton, consumed both by MediaInfoHelper (which still defaults to building its
-            // own instance from the same dependencies when not supplied, for pre-PR117 test/call site
-            // compatibility) and by PlaybackSessionsController's new GET .../Stream endpoint.
-            serviceCollection.AddSingleton<IPlaybackLiveStreamResolver, PlaybackLiveStreamResolver>();
-            serviceCollection.AddScoped<MediaInfoHelper>();
-            serviceCollection.AddScoped<AudioHelper>();
-            serviceCollection.AddScoped<DynamicHlsHelper>();
             serviceCollection.AddScoped<IClientEventLogger, ClientEventLogger>();
             serviceCollection.AddSingleton<IDirectoryService, DirectoryService>();
 
@@ -748,8 +737,6 @@ namespace Tesserafin.Server.Core
         {
             var localizationManager = (LocalizationManager)Resolve<ILocalizationManager>();
             await localizationManager.LoadAll().ConfigureAwait(false);
-
-            SetStaticProperties();
 
             FindParts();
         }
@@ -788,34 +775,6 @@ namespace Tesserafin.Server.Core
         }
 
         /// <summary>
-        /// Dirty hacks.
-        /// </summary>
-        private void SetStaticProperties()
-        {
-            // For now there's no real way to inject these properly
-            BaseItem.ChapterManager = Resolve<IChapterManager>();
-            BaseItem.ChannelManager = Resolve<IChannelManager>();
-            BaseItem.ConfigurationManager = ConfigurationManager;
-            BaseItem.FileSystem = Resolve<IFileSystem>();
-            BaseItem.ItemRepository = Resolve<IItemRepository>();
-            BaseItem.LibraryManager = Resolve<ILibraryManager>();
-            BaseItem.LocalizationManager = Resolve<ILocalizationManager>();
-            BaseItem.Logger = Resolve<ILogger<BaseItem>>();
-            BaseItem.MediaSegmentManager = Resolve<IMediaSegmentManager>();
-            BaseItem.MediaSourceManager = Resolve<IMediaSourceManager>();
-            BaseItem.ProviderManager = Resolve<IProviderManager>();
-            BaseItem.UserDataManager = Resolve<IUserDataManager>();
-            CollectionFolder.XmlSerializer = _xmlSerializer;
-            CollectionFolder.ApplicationHost = this;
-            Folder.UserViewManager = Resolve<IUserViewManager>();
-            Folder.CollectionManager = Resolve<ICollectionManager>();
-            Folder.LimitedConcurrencyLibraryScheduler = Resolve<ILimitedConcurrencyLibraryScheduler>();
-            Episode.MediaEncoder = Resolve<IMediaEncoder>();
-            UserView.TVSeriesManager = Resolve<ITVSeriesManager>();
-            Video.RecordingsManager = Resolve<IRecordingsManager>();
-        }
-
-        /// <summary>
         /// Finds plugin components and register them with the appropriate services.
         /// </summary>
         private void FindParts()
@@ -831,15 +790,16 @@ namespace Tesserafin.Server.Core
             Resolve<ILibraryManager>().AddParts(
                 GetExports<IResolverIgnoreRule>(),
                 GetExports<IItemResolver>(),
-                GetExports<IIntroProvider>(),
-                GetExports<IBaseItemComparer>(),
-                GetExports<ILibraryPostScanTask>());
+                GetExports<IBaseItemComparer>());
+            Resolve<IPlaybackIntroService>().AddParts(GetExports<IIntroProvider>());
+            Resolve<ILibraryScanCoordinator>().SetPostScanTasks(GetExports<ILibraryPostScanTask>());
+
+            Resolve<IItemMetadataExporter>().AddParts(GetExports<IMetadataSaver>());
 
             Resolve<IProviderManager>().AddParts(
                 GetExports<IImageProvider>(),
                 GetExports<IMetadataService>(),
                 GetExports<IMetadataProvider>(),
-                GetExports<IMetadataSaver>(),
                 GetExports<IExternalId>(),
                 GetExports<IExternalUrlProvider>());
 

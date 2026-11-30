@@ -10,12 +10,13 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Entities;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Tasks;
+using Tesserafin.Server.Core.Library.Validators;
 
 namespace Tesserafin.Server.Core.ScheduledTasks.Tasks;
 
@@ -24,7 +25,12 @@ namespace Tesserafin.Server.Core.ScheduledTasks.Tasks;
 /// </summary>
 public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
 {
-    private readonly ILibraryManager _libraryManager;
+    private readonly IItemWriteCommands _writes;
+    private readonly IItemDeletionCommands _deletions;
+    private readonly Lazy<IItemMetadataDispatcher> _providers;
+    private readonly IItemLookupService _lookup;
+    private readonly PeopleValidator _validator;
+    private readonly ILibraryScanCoordinator _scans;
     private readonly ILocalizationManager _localization;
     private readonly IDbContextFactory<TesserafinDbContext> _dbContextFactory;
     private readonly IFileSystem _fileSystem;
@@ -34,21 +40,36 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
     /// <summary>
     /// Initializes a new instance of the <see cref="PeopleValidationTask" /> class.
     /// </summary>
-    /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
+    /// <param name="writes">Explicit item write/resolution ownership.</param>
+    /// <param name="deletions">Item deletion operations.</param>
+    /// <param name="providers">Runs metadata refreshes, resolved on first use.</param>
+    /// <param name="lookup">Item lookup for person image refresh.</param>
+    /// <param name="validator">People validation ownership.</param>
+    /// <param name="scans">Library scan scheduling and state.</param>
     /// <param name="localization">Instance of the <see cref="ILocalizationManager"/> interface.</param>
     /// <param name="dbContextFactory">Instance of the <see cref="IDbContextFactory{TContext}"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     /// <param name="logger">Instance of the <see cref="ILogger{PeopleValidationTask}"/> interface.</param>
     /// <param name="itemTypeLookup">Instance of the <see cref="IItemTypeLookup"/> interface.</param>
     public PeopleValidationTask(
-        ILibraryManager libraryManager,
+        IItemWriteCommands writes,
+        IItemDeletionCommands deletions,
+        Lazy<IItemMetadataDispatcher> providers,
+        IItemLookupService lookup,
+        PeopleValidator validator,
+        ILibraryScanCoordinator scans,
         ILocalizationManager localization,
         IDbContextFactory<TesserafinDbContext> dbContextFactory,
         IFileSystem fileSystem,
         ILogger<PeopleValidationTask> logger,
         IItemTypeLookup itemTypeLookup)
     {
-        _libraryManager = libraryManager;
+        _writes = writes;
+        _deletions = deletions;
+        _providers = providers;
+        _lookup = lookup;
+        _validator = validator;
+        _scans = scans;
         _localization = localization;
         _dbContextFactory = dbContextFactory;
         _fileSystem = fileSystem;
@@ -95,7 +116,7 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
     {
         // People validation performs heavy database writes that contend with an active library scan.
         // Defer it until the scan has finished; the task will run again on its next trigger.
-        if (_libraryManager.IsScanRunning)
+        if (_scans.IsScanRunning)
         {
             _logger.LogInformation("Skipping people validation because a library scan is currently running.");
             return;
@@ -163,7 +184,7 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
         // Phase 2: Validate people (33-66%). Runs after orphaned PeopleBaseItemMap entries are
         // cleaned up above, so dead people are removed in a single pass instead of requiring a second run.
         IProgress<double> validateProgress = new Progress<double>((val) => progress.Report((val / 3) + 33));
-        await _libraryManager.ValidatePeopleAsync(validateProgress, cancellationToken).ConfigureAwait(false);
+        await _validator.ValidatePeople(cancellationToken, validateProgress).ConfigureAwait(false);
 
         // Phase 3: Refresh images for people missing them (66-100%)
         IProgress<double> refreshProgress = new Progress<double>((val) => progress.Report((val / 3) + 66));
@@ -233,7 +254,7 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
     {
         try
         {
-            if (_libraryManager.GetItemById(personId) is not Person item)
+            if (_lookup.GetItemById(personId) is not Person item)
             {
                 return false;
             }
@@ -247,7 +268,7 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
                 MetadataRefreshMode = hasOverview ? MetadataRefreshMode.ValidationOnly : MetadataRefreshMode.Default
             };
 
-            await item.RefreshMetadata(options, cancellationToken).ConfigureAwait(false);
+            await item.RefreshMetadata(_deletions, _writes, _providers.Value, options, cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException)

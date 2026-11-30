@@ -7,7 +7,9 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
+using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
+using Tesserafin.Model.IO;
 
 namespace Tesserafin.Server.Core.Library.Validators;
 
@@ -16,12 +18,17 @@ namespace Tesserafin.Server.Core.Library.Validators;
 /// </summary>
 public class StudiosValidator
 {
+    private readonly IItemWriteCommands _writes;
+    private readonly IItemDeletionCommands _deletions;
+    private readonly IProviderManager _providers;
+
     /// <summary>
     /// The library manager.
     /// </summary>
     private readonly ILibraryManager _libraryManager;
 
     private readonly IItemRepository _itemRepo;
+    private readonly IFileSystem _fileSystem;
 
     /// <summary>
     /// The logger.
@@ -31,14 +38,29 @@ public class StudiosValidator
     /// <summary>
     /// Initializes a new instance of the <see cref="StudiosValidator" /> class.
     /// </summary>
+    /// <param name="writes">Explicit item write/resolution ownership.</param>
+    /// <param name="deletions">Item deletion operations.</param>
+    /// <param name="providers">The provider manager for metadata refreshes.</param>
     /// <param name="libraryManager">The library manager.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="itemRepo">The item repository.</param>
-    public StudiosValidator(ILibraryManager libraryManager, ILogger<StudiosValidator> logger, IItemRepository itemRepo)
+    /// <param name="fileSystem">The filesystem used to read refresh directories.</param>
+    public StudiosValidator(
+        IItemWriteCommands writes,
+        IItemDeletionCommands deletions,
+        IProviderManager providers,
+        ILibraryManager libraryManager,
+        ILogger<StudiosValidator> logger,
+        IItemRepository itemRepo,
+        IFileSystem fileSystem)
     {
+        _writes = writes;
+        _deletions = deletions;
+        _providers = providers;
         _libraryManager = libraryManager;
         _logger = logger;
         _itemRepo = itemRepo;
+        _fileSystem = fileSystem;
     }
 
     /// <summary>
@@ -77,11 +99,11 @@ public class StudiosValidator
                 }
 
                 // Fall back to GetStudio if not found (creates new item if needed)
-                item ??= _libraryManager.GetStudio(name);
+                item ??= _writes.GetOrCreateNamedItem<Studio>(name, cancellationToken);
 
                 if (!existingStudioIds.Contains(item.Id))
                 {
-                    await item.RefreshMetadata(cancellationToken).ConfigureAwait(false);
+                    await item.RefreshMetadata(_deletions, _writes, _providers, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
                     refreshed++;
                 }
             }
@@ -117,7 +139,7 @@ public class StudiosValidator
             _logger.LogInformation("Deleting dead {ItemType} {ItemId} {ItemName}", item.GetType().Name, item.Id.ToString("N", CultureInfo.InvariantCulture), item.Name);
         }
 
-        _libraryManager.DeleteItemsUnsafeFast(deadEntities, deleteSourceFiles: true);
+        await _deletions.DeleteUnreferencedAsync(deadEntities, true, cancellationToken).ConfigureAwait(false);
 
         progress.Report(100);
     }

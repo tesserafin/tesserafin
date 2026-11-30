@@ -5,7 +5,6 @@ using System.IO;
 using System.Threading;
 using AutoFixture;
 using AutoFixture.AutoMoq;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
@@ -15,8 +14,8 @@ using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Resolvers;
 using Tesserafin.Controller.Sorting;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Globalization;
@@ -51,6 +50,7 @@ public class LibraryManagerUserViewFactoryTests
     private readonly Tesserafin.Server.Core.Library.ItemLookupService _itemLookupService;
     private readonly Tesserafin.Server.Core.Library.ItemStore _itemStore;
     private readonly Tesserafin.Server.Core.Library.UserViewFactory _userViewFactory;
+    private readonly IItemWriteCommands _writes;
     private readonly Mock<IItemRepository> _itemRepositoryMock;
     private readonly Mock<IItemPersistenceService> _persistenceServiceMock;
     private readonly Mock<IServerConfigurationManager> _configurationManagerMock;
@@ -87,7 +87,7 @@ public class LibraryManagerUserViewFactoryTests
 
         var itemAccessService = new Tesserafin.Server.Core.Library.ItemAccessService(
             _itemLookupService,
-            new Tesserafin.Server.Core.Library.TagVisibilityService(_itemLookupService, fixture.Freeze<ICollectionFolderResolver>(), fixture.Freeze<IUserRootFolderProvider>(), _itemRepositoryMock.Object, fixture.Freeze<ILocalizationManager>(), fixture.Freeze<IServerConfigurationManager>(), new Tesserafin.Controller.LiveTv.ActiveRecordings()));
+            new Tesserafin.Server.Core.Library.TagVisibilityService(_itemLookupService, fixture.Freeze<ICollectionFolderResolver>(), fixture.Freeze<IUserRootFolderProvider>(), _itemRepositoryMock.Object, fixture.Freeze<ILocalizationManager>(), fixture.Freeze<IServerConfigurationManager>(), new Tesserafin.Controller.LiveTv.ActiveRecordings(), Mock.Of<ILibraryItemOptions>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.TagVisibilityService>.Instance));
         fixture.Register<IItemAccessService>(() => itemAccessService);
 
         // PR106a: one real ItemStore instance backs both the concrete type and IItemStore.
@@ -95,7 +95,7 @@ public class LibraryManagerUserViewFactoryTests
             _persistenceServiceMock.Object,
             _itemLookupService,
             _configurationManagerMock.Object,
-            NullLogger<Tesserafin.Server.Core.Library.ItemStore>.Instance);
+            Mock.Of<IItemChangePublisher>());
         fixture.Register(() => _itemStore);
         fixture.Register<IItemStore>(() => _itemStore);
 
@@ -109,7 +109,9 @@ public class LibraryManagerUserViewFactoryTests
         // itself, with its own explicitly-controlled Lazy<IProviderManager> (distinct from
         // LibraryManager's own, AutoFixture-provided one) so tests can assert on I2 evaluation
         // timing directly against a known mock instance.
+        _writes = Tesserafin.Server.Implementations.Tests.Library.LibraryWriteFixture.Register(fixture);
         _userViewFactory = new Tesserafin.Server.Core.Library.UserViewFactory(
+            _writes,
             _itemLookupService,
             _itemStore,
             _configurationManagerMock.Object,
@@ -121,9 +123,7 @@ public class LibraryManagerUserViewFactoryTests
         _libraryManager = fixture.Build<Tesserafin.Server.Core.Library.LibraryManager>().Do(s => s.AddParts(
                 fixture.Create<IEnumerable<IResolverIgnoreRule>>(),
                 fixture.Create<IEnumerable<IItemResolver>>(),
-                fixture.Create<IEnumerable<IIntroProvider>>(),
-                fixture.Create<IEnumerable<IBaseItemComparer>>(),
-                fixture.Create<IEnumerable<ILibraryPostScanTask>>()))
+                fixture.Create<IEnumerable<IBaseItemComparer>>()))
             .Create();
     }
 
@@ -239,10 +239,6 @@ public class LibraryManagerUserViewFactoryTests
     [Fact]
     public void GetNamedView_NameViewTypeSortNameOverload_NewView_PersistedAndRefreshed()
     {
-        Tesserafin.Controller.Entities.BaseItem.ConfigurationManager = _configurationManagerMock.Object;
-        Tesserafin.Controller.Entities.BaseItem.LibraryManager = _libraryManager;
-        Tesserafin.Controller.Entities.BaseItem.MediaSourceManager = Mock.Of<IMediaSourceManager>();
-
         var view = _libraryManager.GetNamedView("Movies", CollectionType.movies, "SortName");
 
         Assert.Equal("Movies", view.Name);
@@ -279,6 +275,7 @@ public class LibraryManagerUserViewFactoryTests
         var throwingLazy = new Lazy<IProviderManager>(() => throw new InvalidOperationException(
             "Lazy<IProviderManager>.Value evaluated when no refresh was due (RFC I2 violation)."));
         var factoryWithThrowingProvider = new Tesserafin.Server.Core.Library.UserViewFactory(
+            _writes,
             _itemLookupService,
             _itemStore,
             _configurationManagerMock.Object,
@@ -306,7 +303,7 @@ public class LibraryManagerUserViewFactoryTests
             persistenceMock.Object,
             cacheStore,
             _configurationManagerMock.Object,
-            NullLogger<Tesserafin.Server.Core.Library.ItemStore>.Instance);
+            Mock.Of<IItemChangePublisher>());
 
         var lookupServiceMock = new Mock<IItemLookupService>();
         lookupServiceMock.Setup(l => l.GetItemById(It.IsAny<Guid>())).Returns((BaseItem?)null);
@@ -319,6 +316,7 @@ public class LibraryManagerUserViewFactoryTests
         });
 
         var factory = new Tesserafin.Server.Core.Library.UserViewFactory(
+            _writes,
             lookupServiceMock.Object,
             itemStore,
             _configurationManagerMock.Object,

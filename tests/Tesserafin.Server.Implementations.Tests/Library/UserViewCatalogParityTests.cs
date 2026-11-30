@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Collections;
@@ -17,9 +16,8 @@ using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Controller.TV;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Model.Channels;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Globalization;
@@ -341,15 +339,12 @@ public sealed class UserViewCatalogParityTests
             ConfigMock.Setup(c => c.ApplicationPaths.InternalMetadataPath).Returns(internalMetadataPath);
             ConfigMock.Setup(c => c.Configuration).Returns(new ServerConfiguration { EnableFolderView = enableFolderView });
             Config = ConfigMock.Object;
-            Tesserafin.Controller.Entities.BaseItem.ConfigurationManager = Config;
 
             // UserViewFactory.GetNamedView(string, CollectionType, string) - the "Folders" view's
             // overload (RFC PR106b) - calls item.UpdateToRepositoryAsync(...) on its new-item path,
             // which reaches the static BaseItem.LibraryManager fallback (BaseItem.cs:2370):
             // pre-existing behavior, reproduced verbatim by UserViewFactory (see its type-level
             // remarks and LibraryManagerUserViewFactoryTests' identical setup for the same overload).
-            Tesserafin.Controller.Entities.BaseItem.LibraryManager = Mock.Of<ILibraryManager>();
-            Tesserafin.Controller.Entities.BaseItem.MediaSourceManager = Mock.Of<IMediaSourceManager>();
 
             var localizationMock = new Mock<ILocalizationManager>();
             localizationMock.Setup(l => l.GetLocalizedString("Movies")).Returns("Movies");
@@ -359,7 +354,7 @@ public sealed class UserViewCatalogParityTests
 
             CollectionManager = Mock.Of<ICollectionManager>();
             TvSeriesManager = Mock.Of<ITVSeriesManager>();
-            ItemSortService = new Tesserafin.Server.Core.Sorting.ItemSortService(Mock.Of<IUserManager>(), Mock.Of<IUserDataManager>());
+            ItemSortService = new Tesserafin.Server.Core.Sorting.ItemSortService(Mock.Of<IUserDataManager>());
 
             var itemRepositoryMock = new Mock<IItemRepository>();
             itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns<BaseItem>(null);
@@ -370,12 +365,13 @@ public sealed class UserViewCatalogParityTests
                 persistenceServiceMock.Object,
                 itemLookupService,
                 ConfigMock.Object,
-                NullLogger<Tesserafin.Server.Core.Library.ItemStore>.Instance);
+                Mock.Of<IItemChangePublisher>());
 
             var fileSystemMock = new Mock<IFileSystem>();
             fileSystemMock.Setup(f => f.GetValidFilename(It.IsAny<string>())).Returns<string>(s => s);
 
             UserViewFactory = new Tesserafin.Server.Core.Library.UserViewFactory(
+                Mock.Of<IItemWriteCommands>(),
                 itemLookupService,
                 itemStore,
                 ConfigMock.Object,
@@ -445,7 +441,8 @@ public sealed class UserViewCatalogParityTests
                 channelManagerMock.Object,
                 ItemSortService,
                 catalog,
-                UserViewFactory);
+                UserViewFactory,
+                Mock.Of<IStandaloneVisibilityService>());
         }
 
         public UserViewCatalog BuildCatalog(Folder root)
@@ -467,7 +464,7 @@ public sealed class UserViewCatalogParityTests
             var probeMock = new Mock<IVisibleContentProbe>();
             probeMock
                 .Setup(p => p.HasVisibleContent(It.IsAny<Folder>(), It.IsAny<User>()))
-                .Returns((Folder library, User user) => library is ProbeFolder probeFolder && probeFolder.Items.Any(item => item.IsVisible(user)));
+                .Returns((Folder library, User user) => library is ProbeFolder probeFolder && probeFolder.Items.Any(item => item.IsVisible(user, false, Mock.Of<IStandaloneVisibilityService>())));
 
             return new UserViewCatalog(
                 rootProviderMock.Object,
@@ -477,7 +474,8 @@ public sealed class UserViewCatalogParityTests
                 ItemSortService,
                 ConfigMock.Object,
                 Localization,
-                probeMock.Object);
+                probeMock.Object,
+                Mock.Of<IStandaloneVisibilityService>());
         }
     }
 
@@ -521,6 +519,6 @@ public sealed class UserViewCatalogParityTests
     {
         public bool Visible { get; init; }
 
-        public override bool IsVisible(User user, bool skipAllowedTagsCheck, ITagVisibilityService? tagVisibility) => Visible;
+        public override bool IsVisible(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService tagVisibility) => Visible;
     }
 }

@@ -3,24 +3,109 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.MediaSegments;
-using Tesserafin.Database.Implementations.Entities;
+using Tesserafin.Controller.Providers;
+using Tesserafin.Data.Entities;
+using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.IO;
 using Tesserafin.Model.MediaInfo;
 using Xunit;
+using LinkedChildType = Tesserafin.Controller.Entities.LinkedChildType;
 
 namespace Tesserafin.Controller.Tests.Entities;
 
 [Collection(BaseItemStaticStateFixture.Name)]
 public class BaseItemTests
 {
+    [Theory]
+    [InlineData(null, false, LocationType.Virtual)]
+    [InlineData(null, true, LocationType.Remote)]
+    [InlineData("/library/film.mkv", false, LocationType.FileSystem)]
+    [InlineData("file:///library/film.mkv", false, LocationType.FileSystem)]
+    [InlineData("https://example.test/film.mkv", false, LocationType.Remote)]
+    public void LocationType_ClassifiesThePathWithoutUsingTheFileSystem(string? path, bool isChannel, LocationType expected)
+    {
+        var item = new Movie { Path = path!, ChannelId = isChannel ? Guid.NewGuid() : Guid.Empty };
+
+        Assert.Equal(expected, item.LocationType);
+    }
+
+    [Fact]
+    public void RequiresRefresh_ReadsModificationTimeFromSuppliedFileSystem()
+    {
+        var item = new Movie { Path = "/media/film.mkv", DateModified = DateTime.UnixEpoch };
+        var fileSystem = new Mock<IFileSystem>(MockBehavior.Strict);
+        fileSystem.Setup(fs => fs.GetFileSystemInfo(item.Path))
+            .Returns(new FileSystemMetadata { Exists = true, LastWriteTimeUtc = item.DateModified.AddMinutes(1) });
+
+        var services = new MetadataRefreshServices(
+            fileSystem.Object,
+            Mock.Of<IServerApplicationPaths>(),
+            Mock.Of<IItemNamingService>(),
+            NullLogger.Instance);
+        Assert.True(item.RequiresRefresh(services));
+    }
+
+    [Theory]
+    [InlineData("/library/music.flac", true, "/share/music.flac")]
+    [InlineData("/library/music.flac", false, "/library/music.flac")]
+    [InlineData("https://example.test/music.flac", true, "https://example.test/music.flac")]
+    public void GetMediaSources_MapsOnlyLocalPathsWhenRequested(string path, bool substitute, string expected)
+    {
+        var item = new Audio { Id = Guid.NewGuid(), Path = path };
+        var sources = new Mock<IMediaSourceManager>();
+        sources.Setup(manager => manager.MapFilePath("/library/music.flac")).Returns("/share/music.flac");
+
+        var result = item.GetMediaSources(substitute, sources.Object, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>());
+
+        Assert.Equal(expected, Assert.Single(result).Path);
+        sources.Verify(manager => manager.MapFilePath(It.IsAny<string>()), expected == "/share/music.flac" ? Times.Once() : Times.Never());
+    }
+
+    [Fact]
+    public void SortName_UsesTheCatalogueRulesAfterBinding()
+    {
+        var item = new Movie { Name = "The Film" };
+        Assert.Equal("film", item.SortName);
+
+        var defaults = ItemMetadataDefaults.FromConfiguration(new ServerConfiguration { SortRemoveWords = [] });
+        item.ReadServices = Mock.Of<IItemReadServices>(reads => reads.MetadataDefaults == defaults);
+
+        Assert.Equal("the film", item.SortName);
+    }
+
+    [Fact]
+    public async Task RefreshMetadata_UsesSuppliedProviderManager()
+    {
+        var item = new Movie();
+        var options = new MetadataRefreshOptions(Mock.Of<IDirectoryService>());
+        var providers = new Mock<IProviderManager>(MockBehavior.Strict);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        providers.Setup(manager => manager.RefreshSingleItem(item, options, cancellationToken))
+            .ReturnsAsync(ItemUpdateType.MetadataImport);
+
+        var result = await item.RefreshMetadata(
+            Mock.Of<IItemDeletionCommands>(),
+            Mock.Of<IItemWriteCommands>(),
+            providers.Object,
+            options,
+            cancellationToken);
+
+        Assert.Equal(ItemUpdateType.MetadataImport, result);
+        providers.Verify(manager => manager.RefreshSingleItem(item, options, cancellationToken), Times.Once);
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData("1", "0000000001")]
@@ -46,14 +131,9 @@ public class BaseItemTests
             Path = altPath,
         };
 
-        var mediaSourceManager = new Mock<IMediaSourceManager>();
-        mediaSourceManager.Setup(x => x.GetPathProtocol(It.IsAny<string>()))
-                .Returns((string x) => MediaProtocol.File);
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetLocalAlternateVersionIds(It.IsAny<Video>()))
-                .Returns([Guid.Empty]);
-        BaseItem.MediaSourceManager = mediaSourceManager.Object;
-        BaseItem.LibraryManager = libraryManager.Object;
+        var reads = new Mock<IItemReadServices>();
+        reads.Setup(x => x.GetVideoVersionIds(video, LinkedChildType.LocalAlternateVersion)).Returns([Guid.Empty]);
+        video.ReadServices = reads.Object;
 
         Assert.Equal(name, video.GetMediaSourceName(video));
         Assert.Equal(altName, video.GetMediaSourceName(videoAlt));
@@ -114,16 +194,6 @@ public class BaseItemTests
             Path = altPath,
         };
 
-        var mediaSourceManager = new Mock<IMediaSourceManager>();
-        mediaSourceManager.Setup(x => x.GetPathProtocol(It.IsAny<string>()))
-                .Returns((string x) => MediaProtocol.File);
-        var libraryManager = new Mock<ILibraryManager>();
-        // No local alternate versions: these are linked (separate items), so the folder fallback is unavailable.
-        libraryManager.Setup(x => x.GetLocalAlternateVersionIds(It.IsAny<Video>()))
-                .Returns(Array.Empty<Guid>());
-        BaseItem.MediaSourceManager = mediaSourceManager.Object;
-        BaseItem.LibraryManager = libraryManager.Object;
-
         Assert.Equal(expectedPrimary, video.GetMediaSourceName(video, commonPrefix));
         Assert.Equal(expectedAlt, videoAlt.GetMediaSourceName(videoAlt, commonPrefix));
     }
@@ -131,7 +201,7 @@ public class BaseItemTests
     [Fact]
     public void GetAlternateVersion_ReturnsMatchingLocalVersion()
     {
-        var (primary, alt1, alt2) = SetupVersionGroup();
+        var (primary, alt1, alt2, _) = SetupVersionGroup();
 
         Assert.Same(alt1, primary.GetAlternateVersion(alt1.Id));
         Assert.Same(alt2, primary.GetAlternateVersion(alt2.Id));
@@ -142,7 +212,7 @@ public class BaseItemTests
     [Fact]
     public void GetAllVersions_FromAnyVersion_ReturnsEveryVersionOnce()
     {
-        var (primary, alt1, alt2) = SetupVersionGroup();
+        var (primary, alt1, alt2, _) = SetupVersionGroup();
 
         foreach (var source in new[] { primary, alt1, alt2 })
         {
@@ -155,116 +225,7 @@ public class BaseItemTests
         }
     }
 
-    [Fact]
-    public void PropagatePlayedState_MarksAlternateVersions_AndResetsPositionByDefault()
-    {
-        var (primary, alt1, alt2) = SetupVersionGroup();
-
-        var saved = CaptureSaves();
-
-        var user = new User("test", "default", "default");
-        primary.PropagatePlayedState(user, true);
-
-        // Both alternate versions are marked played, the primary (self) is not, and the position is
-        // reset so a watched version does not linger in "Continue Watching".
-        Assert.Equal(2, saved.Count);
-        Assert.DoesNotContain(saved, e => e.ItemId.Equals(primary.Id));
-        Assert.Contains(saved, e => e.ItemId.Equals(alt1.Id));
-        Assert.Contains(saved, e => e.ItemId.Equals(alt2.Id));
-        Assert.All(saved, e =>
-        {
-            Assert.True(e.Dto.Played.GetValueOrDefault());
-            Assert.Equal(0, e.Dto.PlaybackPositionTicks);
-        });
-    }
-
-    [Fact]
-    public void PropagatePlayedState_WithoutReset_LeavesPositionUntouched()
-    {
-        var (primary, _, _) = SetupVersionGroup();
-
-        var saved = CaptureSaves();
-
-        primary.PropagatePlayedState(new User("test", "default", "default"), true, resetPosition: false);
-
-        Assert.Equal(2, saved.Count);
-        Assert.All(saved, e =>
-        {
-            Assert.True(e.Dto.Played.GetValueOrDefault());
-            Assert.Null(e.Dto.PlaybackPositionTicks);
-        });
-    }
-
-    [Fact]
-    public void PropagatePlayedState_Unwatched_ClearsAllWatchedStateOnVersions()
-    {
-        var (primary, alt1, alt2) = SetupVersionGroup();
-
-        // Each alternate starts out watched, with a play count, resume point and last-played date.
-        var existing = new Dictionary<Guid, UserItemData>
-        {
-            [alt1.Id] = new UserItemData { Key = "alt1", Played = true, PlayCount = 3, PlaybackPositionTicks = 1000, LastPlayedDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
-            [alt2.Id] = new UserItemData { Key = "alt2", Played = true, PlayCount = 1, PlaybackPositionTicks = 500, LastPlayedDate = new DateTime(2021, 2, 2, 0, 0, 0, DateTimeKind.Utc) },
-        };
-
-        var saved = new List<UserItemData>();
-        var userDataManager = new Mock<IUserDataManager>();
-        userDataManager.Setup(x => x.GetUserData(It.IsAny<User>(), It.IsAny<BaseItem>()))
-            .Returns((User _, BaseItem item) => existing.GetValueOrDefault(item.Id));
-        userDataManager
-            .Setup(x => x.SaveUserData(It.IsAny<User>(), It.IsAny<BaseItem>(), It.IsAny<UserItemData>(), It.IsAny<UserDataSaveReason>(), It.IsAny<CancellationToken>()))
-            .Callback<User, BaseItem, UserItemData, UserDataSaveReason, CancellationToken>((_, _, data, _, _) => saved.Add(data));
-        BaseItem.UserDataManager = userDataManager.Object;
-
-        primary.PropagatePlayedState(new User("test", "default", "default"), false);
-
-        // Every alternate is fully reset to an unwatched state, mirroring MarkUnplayed: the played flag,
-        // play count, resume point and last-played date are all cleared so no watched state lingers.
-        Assert.Equal(2, saved.Count);
-        Assert.All(saved, d =>
-        {
-            Assert.False(d.Played);
-            Assert.Equal(0, d.PlayCount);
-            Assert.Equal(0, d.PlaybackPositionTicks);
-            Assert.Null(d.LastPlayedDate);
-        });
-    }
-
-    private static List<(Guid ItemId, UpdateUserItemDataDto Dto)> CaptureSaves()
-    {
-        var saved = new List<(Guid ItemId, UpdateUserItemDataDto Dto)>();
-        var userDataManager = new Mock<IUserDataManager>();
-        userDataManager
-            .Setup(x => x.SaveUserData(It.IsAny<User>(), It.IsAny<BaseItem>(), It.IsAny<UpdateUserItemDataDto>(), It.IsAny<UserDataSaveReason>()))
-            .Callback<User, BaseItem, UpdateUserItemDataDto, UserDataSaveReason>((_, item, dto, _) => saved.Add((item.Id, dto)));
-        BaseItem.UserDataManager = userDataManager.Object;
-        return saved;
-    }
-
-    [Fact]
-    public void PropagatePlayedState_SingleVersion_DoesNothing()
-    {
-        var solo = new Video { Id = Guid.NewGuid(), Path = "/Movies/Solo/Solo.mkv" };
-
-        var mediaSourceManager = new Mock<IMediaSourceManager>();
-        mediaSourceManager.Setup(x => x.GetPathProtocol(It.IsAny<string>())).Returns(MediaProtocol.File);
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetLocalAlternateVersionIds(It.IsAny<Video>())).Returns(Array.Empty<Guid>());
-        libraryManager.Setup(x => x.GetLinkedAlternateVersions(It.IsAny<Video>())).Returns(Array.Empty<Video>());
-        BaseItem.MediaSourceManager = mediaSourceManager.Object;
-        BaseItem.LibraryManager = libraryManager.Object;
-
-        var userDataManager = new Mock<IUserDataManager>();
-        BaseItem.UserDataManager = userDataManager.Object;
-
-        solo.PropagatePlayedState(new User("test", "default", "default"), true);
-
-        userDataManager.Verify(
-            x => x.SaveUserData(It.IsAny<User>(), It.IsAny<BaseItem>(), It.IsAny<UpdateUserItemDataDto>(), It.IsAny<UserDataSaveReason>()),
-            Times.Never);
-    }
-
-    private static (Video Primary, Video Alt1, Video Alt2) SetupVersionGroup()
+    private static (Video Primary, Video Alt1, Video Alt2, IMediaSourceManager MediaSources) SetupVersionGroup()
     {
         var primary = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie.mkv" };
         var alt1 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 1080p.mkv", PrimaryVersionId = primary.Id };
@@ -279,46 +240,35 @@ public class BaseItemTests
             .Returns((Guid id) => new List<MediaStream> { new MediaStream { Type = MediaStreamType.Video, Width = widths.GetValueOrDefault(id) } });
         mediaSourceManager.Setup(x => x.GetMediaAttachments(It.IsAny<Guid>())).Returns(new List<MediaAttachment>());
 
-        var segmentManager = new Mock<IMediaSegmentManager>();
-        segmentManager.Setup(x => x.IsTypeSupported(It.IsAny<BaseItem>())).Returns(false);
-        BaseItem.MediaSegmentManager = segmentManager.Object;
+        var reads = new Mock<IItemReadServices>();
+        reads.Setup(x => x.GetVideoVersionIds(primary, LinkedChildType.LocalAlternateVersion)).Returns([alt1.Id, alt2.Id]);
+        reads.Setup(x => x.GetItemById(primary.Id)).Returns(primary);
+        reads.Setup(x => x.GetItemById(alt1.Id)).Returns(alt1);
+        reads.Setup(x => x.GetItemById(alt2.Id)).Returns(alt2);
+        primary.ReadServices = reads.Object;
+        alt1.ReadServices = reads.Object;
+        alt2.ReadServices = reads.Object;
 
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetLinkedAlternateVersions(It.IsAny<Video>())).Returns(Array.Empty<Video>());
-        libraryManager.Setup(x => x.GetLocalAlternateVersionIds(primary)).Returns(new[] { alt1.Id, alt2.Id });
-        libraryManager.Setup(x => x.GetLocalAlternateVersionIds(alt1)).Returns(Array.Empty<Guid>());
-        libraryManager.Setup(x => x.GetLocalAlternateVersionIds(alt2)).Returns(Array.Empty<Guid>());
-        libraryManager.Setup(x => x.GetItemById(alt1.Id)).Returns(alt1);
-        libraryManager.Setup(x => x.GetItemById(alt2.Id)).Returns(alt2);
-        libraryManager.Setup(x => x.GetItemById(primary.Id)).Returns(primary);
-
-        var recordingsManager = new Mock<IRecordingsManager>();
-        recordingsManager.Setup(x => x.GetActiveRecordingInfo(It.IsAny<string>())).Returns((ActiveRecordingInfo?)null);
-        Video.RecordingsManager = recordingsManager.Object;
-
-        BaseItem.MediaSourceManager = mediaSourceManager.Object;
-        BaseItem.LibraryManager = libraryManager.Object;
-
-        return (primary, alt1, alt2);
+        return (primary, alt1, alt2, mediaSourceManager.Object);
     }
 
     [Fact]
     public void GetMediaSources_DefaultsToTheQueriedVersionsOwnSource()
     {
-        var (primary, alt1, _) = SetupVersionGroup();
+        var (primary, alt1, _, mediaSources) = SetupVersionGroup();
 
         // Resuming the 1080p alternate must default to the 1080p source, not the higher-resolution
         // 2160p primary that the width ordering would otherwise place first.
-        Assert.Equal(alt1.Id.ToString("N"), alt1.GetMediaSources(false, BaseItem.MediaSourceManager, BaseItem.MediaSegmentManager, BaseItem.ChannelManager)[0].Id);
+        Assert.Equal(alt1.Id.ToString("N"), alt1.GetMediaSources(false, mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0].Id);
 
         // Opening the primary still defaults to the primary's own (here highest-resolution) source.
-        Assert.Equal(primary.Id.ToString("N"), primary.GetMediaSources(false, BaseItem.MediaSourceManager, BaseItem.MediaSegmentManager, BaseItem.ChannelManager)[0].Id);
+        Assert.Equal(primary.Id.ToString("N"), primary.GetMediaSources(false, mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0].Id);
     }
 
     [Fact]
     public void GetAllItemsForMediaSources_FromAnyVersion_HasNoDuplicates()
     {
-        var (primary, alt1, alt2) = SetupVersionGroup();
+        var (primary, alt1, alt2, _) = SetupVersionGroup();
 
         var method = typeof(Video).GetMethod("GetAllItemsForMediaSources", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(method);
@@ -352,7 +302,6 @@ public class BaseItemTests
         // behind — see BaseItemStaticStateFixture for why leaking statics between tests is fragile.
         var recordingsManager = new Mock<IRecordingsManager>();
         recordingsManager.Setup(x => x.GetActiveRecordingInfo(It.IsAny<string>())).Returns((ActiveRecordingInfo?)null);
-        Video.RecordingsManager = recordingsManager.Object;
 
         Assert.True(movie.GetEnableMediaSourceDisplay(channelManager.Object));
         channelManager.Verify(x => x.EnableMediaSourceDisplay(It.IsAny<BaseItem>()), Times.Never);
@@ -374,7 +323,6 @@ public class BaseItemTests
         // behind — see BaseItemStaticStateFixture for why leaking statics between tests is fragile.
         var recordingsManager = new Mock<IRecordingsManager>();
         recordingsManager.Setup(x => x.GetActiveRecordingInfo(It.IsAny<string>())).Returns((ActiveRecordingInfo?)null);
-        Video.RecordingsManager = recordingsManager.Object;
 
         Assert.Equal(channelManagerResult, channelItem.GetEnableMediaSourceDisplay(channelManager.Object));
     }
@@ -393,7 +341,6 @@ public class BaseItemTests
         var segmentManager = new Mock<IMediaSegmentManager>(MockBehavior.Strict);
 
         // Video.SourceType reads the static Video.RecordingsManager; set it here, as above.
-        Video.RecordingsManager = Mock.Of<IRecordingsManager>();
 
         var result = channelItem.GetMediaSources(false, mediaSourceManager.Object, segmentManager.Object, channelManager.Object);
 
@@ -417,26 +364,6 @@ public class BaseItemTests
 
         var segmentManager = new Mock<IMediaSegmentManager>();
         segmentManager.Setup(x => x.IsTypeSupported(It.IsAny<BaseItem>())).Returns(false);
-
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetLinkedAlternateVersions(It.IsAny<Video>())).Returns(Array.Empty<Video>());
-        libraryManager.Setup(x => x.GetLocalAlternateVersionIds(It.IsAny<Video>())).Returns(Array.Empty<Guid>());
-        BaseItem.LibraryManager = libraryManager.Object;
-
-        // BaseItem.PathProtocol (touched via GetCommonNamePrefix -> IsFileProtocol, on the fallback
-        // path exercised here) reads the static BaseItem.MediaSourceManager rather than the
-        // mediaSourceManager instance passed into GetMediaSources below — so it must be set here too,
-        // for the same static-leak reason as Video.RecordingsManager above.
-        BaseItem.MediaSourceManager = mediaSourceManager.Object;
-
-        // Video.SourceType (touched via BaseItem.GetMediaSources' own-version fallback) calls
-        // Video.IsActiveRecording(), which reads the static Video.RecordingsManager. That static is
-        // only ever assigned in production at startup (see ApplicationHost), so it must be set
-        // explicitly here rather than relying on another test in this collection having left a value
-        // behind — see BaseItemStaticStateFixture for why leaking statics between tests is fragile.
-        var recordingsManager = new Mock<IRecordingsManager>();
-        recordingsManager.Setup(x => x.GetActiveRecordingInfo(It.IsAny<string>())).Returns((ActiveRecordingInfo?)null);
-        Video.RecordingsManager = recordingsManager.Object;
 
         var result = channelItem.GetMediaSources(false, mediaSourceManager.Object, segmentManager.Object, channelManager.Object);
 

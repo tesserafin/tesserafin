@@ -2,6 +2,7 @@ using System;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Common;
+using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Chapters;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Dto;
@@ -20,13 +21,11 @@ namespace Tesserafin.Server.Implementations.Tests.Dto;
 
 public class DtoServiceTests
 {
-    private readonly Mock<ILibraryManager> _libraryManagerMock;
     private readonly Mock<IItemPeopleService> _itemPeopleServiceMock;
     private readonly DtoService _dtoService;
 
     public DtoServiceTests()
     {
-        _libraryManagerMock = new Mock<ILibraryManager>();
         _itemPeopleServiceMock = new Mock<IItemPeopleService>();
 
         var imageProcessor = new Mock<IImageProcessor>();
@@ -39,11 +38,11 @@ public class DtoServiceTests
         appHost.Setup(x => x.SystemId).Returns("test-server");
 
         // Video.SourceType probes the active-recording manager; provide one so it doesn't NRE.
-        Video.RecordingsManager = new Mock<IRecordingsManager>().Object;
 
         _dtoService = new DtoService(
             NullLogger<DtoService>.Instance,
-            _libraryManagerMock.Object,
+            Mock.Of<INamedItemCatalog>(),
+            Mock.Of<ILibraryManager>(),
             _itemPeopleServiceMock.Object,
             new Mock<IUserDataManager>().Object,
             imageProcessor.Object,
@@ -52,12 +51,13 @@ public class DtoServiceTests
             appHost.Object,
             new Mock<IMediaSourceManager>().Object,
             new Lazy<ILiveTvManager>(() => new Mock<ILiveTvManager>().Object),
+            new Lazy<IChannelManager>(Mock.Of<IChannelManager>),
             new Mock<ITrickplayManager>().Object,
             new Mock<IChapterManager>().Object,
-            new Mock<IItemCountService>().Object);
-
-        // Episode.Series / Episode.Season resolve through the static BaseItem.LibraryManager.
-        BaseItem.LibraryManager = _libraryManagerMock.Object;
+            new Mock<IItemCountService>().Object,
+            Mock.Of<IStandaloneVisibilityService>(),
+            Mock.Of<IItemListingServices>(),
+            Mock.Of<IItemExtrasService>());
     }
 
     [Fact]
@@ -128,8 +128,10 @@ public class DtoServiceTests
         };
         episode.SetImage(new ItemImageInfo { Type = ImageType.Primary, Path = "http://test/episode.jpg" }, 0);
 
-        _libraryManagerMock.Setup(x => x.GetItemById(season.Id)).Returns(season);
-        _libraryManagerMock.Setup(x => x.GetItemById(series.Id)).Returns(series);
+        var reads = new Mock<IItemReadServices>();
+        reads.Setup(x => x.GetItemById(season.Id)).Returns(season);
+        reads.Setup(x => x.GetItemById(series.Id)).Returns(series);
+        episode.ReadServices = reads.Object;
 
         return (episode, season, series);
     }

@@ -12,8 +12,8 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.TV;
 using Tesserafin.Data;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
+using Tesserafin.Data.Entities;
+using Tesserafin.Data.Enums;
 using Tesserafin.Model.Querying;
 
 namespace Tesserafin.Controller.Channels
@@ -28,7 +28,7 @@ namespace Tesserafin.Controller.Channels
 
         public override bool SupportsRawQueryItems => false;
 
-        public override bool IsVisible(User user, bool skipAllowedTagsCheck, ITagVisibilityService tagVisibility)
+        public override bool IsVisible(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService tagVisibility)
         {
             var blockedChannelsPreference = user.GetPreferenceValues<Guid>(PreferenceKind.BlockedChannels);
             if (blockedChannelsPreference.Length != 0)
@@ -67,7 +67,7 @@ namespace Tesserafin.Controller.Channels
             }
         }
 
-        protected override string GetInternalMetadataPath(string basePath)
+        public override string GetInternalMetadataPath(string basePath)
         {
             return GetInternalMetadataPath(basePath, Id);
         }
@@ -77,7 +77,7 @@ namespace Tesserafin.Controller.Channels
             return System.IO.Path.Combine(basePath, "channels", id.ToString("N", CultureInfo.InvariantCulture), "metadata");
         }
 
-        public override bool CanDelete()
+        public override bool CanDelete(IChannelManager channels)
         {
             return false;
         }
@@ -87,13 +87,11 @@ namespace Tesserafin.Controller.Channels
         /// </summary>
         /// <param name="channelItem">The channel item, or the channel itself.</param>
         /// <param name="user">The user.</param>
-        /// <param name="tagVisibility">Where the data comes from: an <see cref="IBoxSetVisibilityService"/> also supplies the channel by id; otherwise the channel comes through the static <see cref="BaseItem.ChannelManager"/>.</param>
+        /// <param name="tagVisibility">Supplies the channel by id, and its visibility.</param>
         /// <returns><c>true</c> if the channel is visible to the user.</returns>
-        internal static bool IsChannelVisible(BaseItem channelItem, User user, ITagVisibilityService tagVisibility)
+        internal static bool IsChannelVisible(BaseItem channelItem, User user, IStandaloneVisibilityService tagVisibility)
         {
-            var channel = tagVisibility is IBoxSetVisibilityService lookup
-                ? lookup.GetItemById(channelItem.ChannelId) as Channel
-                : ChannelManager.GetChannel(channelItem.ChannelId.ToString(string.Empty));
+            var channel = tagVisibility.GetItemById(channelItem.ChannelId) as Channel;
 
             return channel.IsVisible(user, false, tagVisibility);
         }

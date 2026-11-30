@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.MediaEncoding;
+using Tesserafin.Model.Entities;
 
 namespace Tesserafin.MediaEncoding.Encoder
 {
@@ -198,11 +199,11 @@ namespace Tesserafin.MediaEncoding.Encoder
 
         private readonly Version _minFFmpegMultiThreadedCli = new Version(7, 0);
 
-        public EncoderValidator(ILogger logger, string encoderPath, IFfmpegProcessRunner? processRunner = null)
+        public EncoderValidator(ILogger logger, string encoderPath, IFfmpegProcessRunner processRunner)
         {
             _logger = logger;
             _encoderPath = encoderPath;
-            _processRunner = processRunner ?? new FfmpegProcessRunner();
+            _processRunner = processRunner;
         }
 
         private enum Codec
@@ -299,9 +300,75 @@ namespace Tesserafin.MediaEncoding.Encoder
 
         public IEnumerable<string> GetEncoders() => GetCodecs(Codec.Encoder);
 
+        /// <summary>
+        /// Tests the configured x265 build, rather than inferring its depth
+        /// from an encoder name or FFmpeg version. The leading plus forbids
+        /// FFmpeg from silently selecting an 8-bit encoder pixel format.
+        /// </summary>
+        /// <returns>Whether a strict Main10 encode completed within the probe timeout.</returns>
+        public bool CheckSoftwareHevcMain10()
+            => GetProcessExitCode(
+                _encoderPath,
+                "-nostdin -hide_banner -loglevel error -f lavfi -i color=size=64x64:rate=1,format=yuv420p10le "
+                + "-frames:v 1 -c:v libx265 -preset ultrafast -profile:v main10 -pix_fmt +yuv420p10le "
+                + "-x265-params pools=1:frame-threads=1:log-level=error -f null -");
+
         public IEnumerable<string> GetHwaccels() => GetHwaccelTypes();
 
         public IEnumerable<string> GetFilters() => GetFFmpegFilters();
+
+        /// <summary>
+        /// Gets the disc image kinds this build opens: a Blu-ray image through the <c>bluray</c>
+        /// input protocol, a DVD image through the <c>dvdvideo</c> demuxer. Both are configure-time
+        /// choices of the build (libbluray, libdvdnav), so they are read off the build itself.
+        /// </summary>
+        /// <returns>The disc image kinds.</returns>
+        public IEnumerable<IsoType> GetDiscImageReaders()
+        {
+            string protocols;
+            string demuxers;
+            try
+            {
+                protocols = GetProcessOutput(_encoderPath, "-hide_banner -protocols", false, null);
+                demuxers = GetProcessOutput(_encoderPath, "-hide_banner -demuxers", false, null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error detecting the disc image readers");
+                return [];
+            }
+
+            var found = GetDiscImageReadersInternal(protocols, demuxers).ToList();
+            _logger.LogInformation("Disc image readers: {DiscImageReaders}", found);
+            return found;
+        }
+
+        /// <summary>
+        /// Reads the disc image kinds off the build's <c>-protocols</c> and <c>-demuxers</c> output.
+        /// </summary>
+        /// <param name="protocols">The <c>-protocols</c> output.</param>
+        /// <param name="demuxers">The <c>-demuxers</c> output.</param>
+        /// <returns>The disc image kinds.</returns>
+        internal static IEnumerable<IsoType> GetDiscImageReadersInternal(string? protocols, string? demuxers)
+        {
+            // The protocol list is "Input:" then "Output:"; only an input protocol reads an image.
+            var input = protocols ?? string.Empty;
+            var output = input.IndexOf("Output:", StringComparison.Ordinal);
+            if (output >= 0)
+            {
+                input = input[..output];
+            }
+
+            if (InputProtocolRegex().Matches(input).Any(match => match.Groups["protocol"].Value == "bluray"))
+            {
+                yield return IsoType.BluRay;
+            }
+
+            if (DemuxerRegex().Matches(demuxers ?? string.Empty).Any(match => match.Groups["demuxer"].Value == "dvdvideo"))
+            {
+                yield return IsoType.Dvd;
+            }
+        }
 
         public IDictionary<FilterOptionType, bool> GetFiltersWithOption() => _filterOptionsDict
             .ToDictionary(item => item.Key, item => CheckFilterWithOption(item.Value.Item1, item.Value.Item2));
@@ -673,5 +740,11 @@ namespace Tesserafin.MediaEncoding.Encoder
 
         [GeneratedRegex("^\\s\\S{2,3}\\s(?<filter>[\\w|-]+)\\s+.+$", RegexOptions.Multiline)]
         private static partial Regex FilterRegex();
+
+        [GeneratedRegex("^\\s+(?<protocol>\\w+)\\s*$", RegexOptions.Multiline)]
+        private static partial Regex InputProtocolRegex();
+
+        [GeneratedRegex("^\\s+D\\S*\\s+(?<demuxer>[\\w,]+)\\s", RegexOptions.Multiline)]
+        private static partial Regex DemuxerRegex();
     }
 }

@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // tesserafin#129 step 7: the legacy route under test is deprecated, and this test goes with it.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -32,7 +33,7 @@ using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Streaming;
 using Tesserafin.Controller.Trickplay;
-using Tesserafin.Database.Implementations.Entities;
+using Tesserafin.Data.Entities;
 using Tesserafin.MediaEncoding.Hls.Playlist;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.MediaEncoding.Transcoding;
@@ -747,7 +748,7 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
         };
         var mediaSourceManager = new Mock<IMediaSourceManager>();
         mediaSourceManager
-            .Setup(m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), It.IsAny<Tesserafin.Database.Implementations.Entities.User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), It.IsAny<Tesserafin.Data.Entities.User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MediaSourceInfo> { mediaSource });
 
         // An encoder that can do everything it is asked about: which pipeline a command uses is
@@ -796,7 +797,8 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
             encodingHelper,
             mediaEncoder.Object,
             mediaSourceManager.Object,
-            Mock.Of<IAttachmentExtractor>())
+            Mock.Of<IAttachmentExtractor>(),
+            new Tesserafin.MediaEncoding.Encoder.FfmpegProcessRunner(Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.MediaEncoding.Encoder.FfmpegProcessRunner>.Instance))
         {
             TimeProvider = _clock
         };
@@ -816,18 +818,6 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
             () => Interlocked.Exchange(ref _stopDecisionGate, null)?.Hit());
         _gated = gated;
 
-        var helper = new DynamicHlsHelper(
-            libraryManager.Object,
-            TestHelpers.AnyUser(),
-            mediaSourceManager.Object,
-            configurationManager.Object,
-            mediaEncoder.Object,
-            gated,
-            Mock.Of<INetworkManager>(),
-            NullLogger<DynamicHlsHelper>.Instance,
-            Mock.Of<IHttpContextAccessor>(),
-            encodingHelper,
-            Mock.Of<ITrickplayManager>());
         var authorizer = new HlsJobOwnershipAuthorizer(manager, _sessionManager.Object);
 
         _newLegacyController = () => new HlsSegmentController(gated, authorizer);
@@ -841,10 +831,8 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
             _fileSystem,
             gated,
             NullLogger<DynamicHlsController>.Instance,
-            helper,
             encodingHelper,
             Mock.Of<IDynamicHlsPlaylistGenerator>(),
-            Mock.Of<IPlaybackSessionManager>(),
             authorizer);
     }
 
@@ -881,61 +869,41 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
         return Task.Run(async () =>
         {
             GatedFileSystem.Actor.Value = actor;
-            var result = await controller.GetHlsVideoSegment(
-                itemId: _item,
-                playlistId: "main",
-                segmentId: segment,
-                container: "mp4",
-                runtimeTicks: Math.Max(segment, 0) * TimeSpan.FromSeconds(3).Ticks,
-                actualSegmentLengthTicks: TimeSpan.FromSeconds(3).Ticks,
-                @static: null,
-                @params: null,
-                tag: null,
-                deviceProfileId: null,
-                playSessionId: playSession,
-                segmentContainer: "mp4",
-                segmentLength: 3,
-                minSegments: 1,
-                mediaSourceId: MediaSourceId,
-                deviceId: namedDevice,
-                audioCodec: "aac",
-                enableAutoStreamCopy: false,
-                allowVideoStreamCopy: false,
-                allowAudioStreamCopy: false,
-                audioSampleRate: null,
-                maxAudioBitDepth: null,
-                audioBitRate: 128000,
-                audioChannels: null,
-                maxAudioChannels: 2,
-                profile: null,
-                level: null,
-                framerate: null,
-                maxFramerate: null,
-                copyTimestamps: null,
-                startTimeTicks: null,
-                width: null,
-                height: null,
-                maxWidth: null,
-                maxHeight: null,
-                videoBitRate: 2_000_000,
-                subtitleStreamIndex: null,
-                subtitleMethod: null,
-                maxRefFrames: null,
-                maxVideoBitDepth: null,
-                requireAvc: null,
-                deInterlace: null,
-                requireNonAnamorphic: null,
-                transcodingMaxAudioChannels: null,
-                cpuCoreLimit: null,
-                liveStreamId: null,
-                enableMpegtsM2TsMode: null,
-                videoCodec: "h264",
-                subtitleCodec: null,
-                transcodeReasons: null,
-                audioStreamIndex: null,
-                videoStreamIndex: null,
-                context: null,
-                streamOptions: new Dictionary<string, string>()).ConfigureAwait(false);
+            var result = await controller.GetDynamicSegment(
+                new Tesserafin.Controller.Streaming.VideoRequestDto
+                {
+                    // The plan the session retained: the source video and audio streams.
+                    VideoStreamIndex = 0,
+                    AudioStreamIndex = 1,
+                    Id = _item,
+                    CurrentRuntimeTicks = Math.Max(segment, 0) * TimeSpan.FromSeconds(3).Ticks,
+                    ActualSegmentLengthTicks = TimeSpan.FromSeconds(3).Ticks,
+                    Container = "mp4",
+                    Static = false,
+                    PlaySessionId = playSession,
+                    SegmentContainer = "mp4",
+                    SegmentLength = 3,
+                    MinSegments = 1,
+                    MediaSourceId = MediaSourceId,
+                    DeviceId = namedDevice,
+                    AudioCodec = "aac",
+                    EnableAutoStreamCopy = false,
+                    AllowAudioStreamCopy = false,
+                    AllowVideoStreamCopy = false,
+                    MaxAudioChannels = 2,
+                    AudioBitRate = 128000,
+                    CopyTimestamps = false,
+                    VideoBitRate = 2_000_000,
+                    SubtitleMethod = Tesserafin.Model.Dlna.SubtitleDeliveryMethod.External,
+                    RequireAvc = false,
+                    DeInterlace = false,
+                    RequireNonAnamorphic = false,
+                    EnableMpegtsM2TsMode = false,
+                    VideoCodec = "h264",
+                    Context = Tesserafin.Model.Dlna.EncodingContext.Streaming,
+                    StreamOptions = new Dictionary<string, string>(),
+                },
+                segment).ConfigureAwait(false);
 
             await result.ExecuteResultAsync(new ActionContext(httpContext, new RouteData(), new ActionDescriptor())).ConfigureAwait(false);
 
@@ -1047,8 +1015,8 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
         public void ReportTranscodingProgress(TranscodingJob job, StreamState state, TimeSpan? transcodingPosition, float? framerate, double? percentComplete, long? bytesTranscoded, int? bitRate)
             => _inner.ReportTranscodingProgress(job, state, transcodingPosition, framerate, percentComplete, bytesTranscoded, bitRate);
 
-        public Task<TranscodingJob> StartFfMpeg(StreamState state, string outputPath, string commandLineArguments, Guid userId, TranscodingJobType transcodingJobType, CancellationTokenSource cancellationTokenSource, string? workingDirectory = null)
-            => _inner.StartFfMpeg(state, outputPath, commandLineArguments, userId, transcodingJobType, cancellationTokenSource, workingDirectory);
+        public Task<TranscodingJob> StartFfMpeg(StreamState state, string outputPath, FfmpegCommand command, Guid userId, TranscodingJobType transcodingJobType, CancellationTokenSource cancellationTokenSource)
+            => _inner.StartFfMpeg(state, outputPath, command, userId, transcodingJobType, cancellationTokenSource);
 
         public TranscodingJob? OnTranscodeBeginRequest(string path, TranscodingJobType type) => _inner.OnTranscodeBeginRequest(path, type);
 

@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // tesserafin#129 step 7: the legacy route under test is deprecated, and this test goes with it.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,7 +24,7 @@ using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Trickplay;
-using Tesserafin.Database.Implementations.Entities;
+using Tesserafin.Data.Entities;
 using Tesserafin.MediaEncoding.Hls.Playlist;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
@@ -145,6 +146,43 @@ public sealed class DynamicHlsOwnershipCallSiteTests : IDisposable
     }
 
     /// <summary>
+    /// tesserafin#129 step 7: every caller of the segment action is a session, so the plan check
+    /// is unconditional. An authorized request whose plan is not what the executor would produce -
+    /// here a copy of the MP3 audio into an AAC segment - is refused with a 422 before anything
+    /// past the gate runs, and the authorizer was still asked first.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
+    [Fact]
+    public async Task AnAuthorizedRequestThatIsNotThePlan_IsRefusedBeforeAnythingRuns()
+    {
+        var authorizer = new RecordingAuthorizer(HlsJobOwnershipOutcome.Authorized);
+        var (controller, _) = Controller(authorizer, out var beyondTheGate);
+
+        var result = await controller.GetDynamicSegment(
+            new Tesserafin.Controller.Streaming.StreamingRequestDto
+            {
+                AudioStreamIndex = 1,
+                Id = _itemA,
+                Container = "aac",
+                Static = false,
+                PlaySessionId = PlaySession,
+                SegmentContainer = "aac",
+                SegmentLength = 6,
+                MinSegments = 1,
+                MediaSourceId = MediaSourceId,
+                DeviceId = OwnerDevice,
+                AudioCodec = "aac",
+                AllowAudioStreamCopy = true,
+                StreamOptions = new Dictionary<string, string>(),
+            },
+            0).ConfigureAwait(true);
+
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+        Assert.False(beyondTheGate.Reached);
+        Assert.Single(authorizer.Questions);
+    }
+
+    /// <summary>
     /// The <c>Videos/{itemId}/live.m3u8</c> action — the OTHER of the two call sites R4 row R5
     /// blinded — asks the authorizer about this request's own <see cref="HttpContext"/>.
     /// </summary>
@@ -190,114 +228,71 @@ public sealed class DynamicHlsOwnershipCallSiteTests : IDisposable
     }
 
     private static Task<ActionResult> InvokeAudioSegment(DynamicHlsController controller)
-        => controller.GetHlsAudioSegment(
-            _itemA,
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            0,
-            "aac",
-            TimeSpan.FromMinutes(1).Ticks,
-            TimeSpan.FromSeconds(6).Ticks,
-            null,
-            null,
-            null,
-            null,
-            PlaySession,
-            "aac",
-            6,
-            1,
-            MediaSourceId,
-            OwnerDevice,
-            "aac",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            new Dictionary<string, string>());
+        => controller.GetDynamicSegment(
+            new Tesserafin.Controller.Streaming.StreamingRequestDto
+            {
+                // The plan the session retained: the source audio stream, encoded to AAC.
+                AudioStreamIndex = 1,
+                Id = _itemA,
+                Container = "aac",
+                CurrentRuntimeTicks = TimeSpan.FromMinutes(1).Ticks,
+                ActualSegmentLengthTicks = TimeSpan.FromSeconds(6).Ticks,
+                Static = false,
+                PlaySessionId = PlaySession,
+                SegmentContainer = "aac",
+                SegmentLength = 6,
+                MinSegments = 1,
+                MediaSourceId = MediaSourceId,
+                DeviceId = OwnerDevice,
+                AudioCodec = "aac",
+                EnableAutoStreamCopy = true,
+                AllowAudioStreamCopy = false,
+                AllowVideoStreamCopy = true,
+                CopyTimestamps = false,
+                SubtitleMethod = Tesserafin.Model.Dlna.SubtitleDeliveryMethod.External,
+                RequireAvc = false,
+                DeInterlace = false,
+                RequireNonAnamorphic = false,
+                EnableMpegtsM2TsMode = false,
+                Context = Tesserafin.Model.Dlna.EncodingContext.Streaming,
+                StreamOptions = new Dictionary<string, string>(),
+                AlwaysBurnInSubtitleWhenTranscoding = false,
+            },
+            0);
 
     private static Task<ActionResult> InvokeLivePlaylist(DynamicHlsController controller)
-        => controller.GetLiveHlsStream(
-            _itemA,
-            "ts",
-            null,
-            null,
-            null,
-            null,
-            PlaySession,
-            "ts",
-            6,
-            1,
-            MediaSourceId,
-            OwnerDevice,
-            "aac",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "live-stream-id",
-            null,
-            "h264",
-            null,
-            null,
-            null,
-            null,
-            null,
-            new Dictionary<string, string>(),
-            null,
-            null,
-            null);
+        => controller.GetLivePlaylistInternal(
+            new Tesserafin.Controller.Streaming.VideoRequestDto
+            {
+                // The plan the session retained: the source video copied, its audio encoded to AAC.
+                VideoStreamIndex = 0,
+                AudioStreamIndex = 1,
+                Id = _itemA,
+                Container = "ts",
+                Static = false,
+                PlaySessionId = PlaySession,
+                SegmentContainer = "ts",
+                SegmentLength = 6,
+                MinSegments = 1,
+                MediaSourceId = MediaSourceId,
+                DeviceId = OwnerDevice,
+                AudioCodec = "aac",
+                EnableAutoStreamCopy = true,
+                AllowAudioStreamCopy = false,
+                AllowVideoStreamCopy = true,
+                CopyTimestamps = false,
+                SubtitleMethod = Tesserafin.Model.Dlna.SubtitleDeliveryMethod.External,
+                RequireAvc = false,
+                DeInterlace = false,
+                RequireNonAnamorphic = false,
+                LiveStreamId = "live-stream-id",
+                EnableMpegtsM2TsMode = false,
+                VideoCodec = "h264",
+                Context = Tesserafin.Model.Dlna.EncodingContext.Streaming,
+                StreamOptions = new Dictionary<string, string>(),
+                EnableSubtitlesInManifest = true,
+            },
+            sessionBinding: null);
 
     private (DynamicHlsController Controller, HttpContext HttpContext) Controller(RecordingAuthorizer authorizer)
         => Controller(authorizer, out _);
@@ -326,12 +321,13 @@ public sealed class DynamicHlsOwnershipCallSiteTests : IDisposable
             RunTimeTicks = TimeSpan.FromMinutes(1).Ticks,
             MediaStreams = new List<MediaStream>
             {
-                new() { Type = MediaStreamType.Audio, Index = 0, Codec = "mp3", Channels = 2, BitRate = 128000 }
+                new() { Type = MediaStreamType.Video, Index = 0, Codec = "h264", Width = 1280, Height = 720, BitRate = 2_000_000, RealFrameRate = 25, AverageFrameRate = 25 },
+                new() { Type = MediaStreamType.Audio, Index = 1, Codec = "mp3", Channels = 2, BitRate = 128000 }
             }
         };
         var mediaSourceManager = new Mock<IMediaSourceManager>();
         mediaSourceManager
-            .Setup(m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), It.IsAny<Tesserafin.Database.Implementations.Entities.User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), It.IsAny<Tesserafin.Data.Entities.User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MediaSourceInfo> { mediaSource });
 
         // `Videos/{itemId}/live.m3u8` names a live stream, which is resolved through this member
@@ -370,19 +366,6 @@ public sealed class DynamicHlsOwnershipCallSiteTests : IDisposable
             RequestServices = _services
         };
 
-        var helper = new DynamicHlsHelper(
-            libraryManager.Object,
-            TestHelpers.AnyUser(),
-            mediaSourceManager.Object,
-            configurationManager.Object,
-            mediaEncoder.Object,
-            transcodeManager.Object,
-            Mock.Of<INetworkManager>(),
-            NullLogger<DynamicHlsHelper>.Instance,
-            Mock.Of<IHttpContextAccessor>(),
-            encodingHelper,
-            Mock.Of<ITrickplayManager>());
-
         var controller = new DynamicHlsController(
             libraryManager.Object,
             TestHelpers.AnyUser(),
@@ -392,10 +375,8 @@ public sealed class DynamicHlsOwnershipCallSiteTests : IDisposable
             Mock.Of<IFileSystem>(),
             transcodeManager.Object,
             NullLogger<DynamicHlsController>.Instance,
-            helper,
             encodingHelper,
             Mock.Of<IDynamicHlsPlaylistGenerator>(),
-            Mock.Of<IPlaybackSessionManager>(),
             authorizer)
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext }
@@ -449,9 +430,6 @@ public sealed class DynamicHlsOwnershipCallSiteTests : IDisposable
         public List<(HttpContext Context, string OutputPath)> Questions { get; } = new();
 
         public HlsJobOwnershipDecision AuthorizeByPlaylistId(HttpContext context, string playlistId)
-            => HlsJobOwnershipDecision.NoSuchJob();
-
-        public HlsJobOwnershipDecision AuthorizeBySegmentName(HttpContext context, string segmentName)
             => HlsJobOwnershipDecision.NoSuchJob();
 
         public HlsJobOwnershipDecision AuthorizeProgressiveByOutputPath(HttpContext context, string outputPath)

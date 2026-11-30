@@ -166,6 +166,43 @@ runtime does not change here; the linux bytes are identified by
 `ci/package/f0-accepted-digests.txt` and `F0_ACCEPTED_CI_TREE`. win-x64 has no
 Vulkan or libplacebo yet.
 
+### Disc images (linux, #305)
+
+`--enable-libbluray`, `--enable-libdvdnav` and `--enable-libdvdread` are in the
+linux-x64 and linux-arm64 flag files, so the runtime has the `bluray` protocol
+(Blu-ray ISO images, through libbluray 1.3.4 and libudfread 1.1.2) and the
+`dvdvideo` demuxer (DVD ISO images, through libdvdnav 6.1.1 and libdvdread
+6.1.3). Sessions need both to play an ISO image without the legacy chain; the
+owner decision of 2026-11-25 is that ISO images must play.
+`ci/ffmpeg/verify-runtime.sh` fails a runtime that lacks either.
+
+* libudfread is its own pin, not libbluray's embedded `contrib/` copy, so the
+  licence record and the corresponding source name the code that ships.
+  libudfread 1.1.2 and libdvdread 6.1.3 are the last autotools releases; their
+  successors need a meson above the builder's 0.56.
+* libbluray is built without BD-J (no JDK at build time, no JVM at run time),
+  libxml2, freetype or fontconfig: FFmpeg reads titles and streams, never menus.
+  AACS and BD+ are neither linked nor bundled. libbluray `dlopen()`s
+  `libaacs`/`libbdplus` by soname only when the host installed them, which adds
+  no `DT_NEEDED` entry.
+* libdvdread is built without libdvdcss: encrypted discs are not a supported
+  source.
+* Built static, the four libraries export their internals under generic names
+  (libbluray's `dec_init`, `str_dup`, `file_open`; libdvdnav's `get_PGCN`).
+  `dec_init` collides with fftools' own and fails the link, and a collision
+  the linker does not report would bind one library's call to the other's
+  code. Each archive is therefore merged into one relocatable object and every
+  symbol outside its public API (`bd_*`, `udfread_*`, `dvdnav_*`, and
+  libdvdread's `DVD*`, `ifo*`, `navRead_*`, `navPrint_*`, `UDF*`, `dvdread_*`)
+  is made local.
+* libbluray 1.3.4's `--with-external-libudfread` reads a misspelt variable, so
+  passing it selects the embedded copy. The build relies on the default
+  (external) and fails if libbluray still defines `udfread_init`.
+
+All four are LGPL-2.1-or-later (libbluray, libudfread) or GPL-2.0-or-later
+(libdvdread, libdvdnav), already in the permitted set. win-x64 has no disc-image
+reader yet; its MSYS2 component set does not change here.
+
 Rockchip (`rkmpp`, `rkrga`) is outside the declared `linux-x64`/`linux-arm64`
 matrix. macOS paths (`aac_at`, `*_videotoolbox`, `scale_vt`) do not apply.
 
@@ -220,6 +257,24 @@ build asserts after patching that `libfdk_aac` is still in the nonfree list.
 
 The exclusion set lives in `ci/ffmpeg/excluded-patches.txt` and must equal the
 `unsafe` class exactly; the gate fails if the two disagree.
+
+### Upstream backports
+
+After the fork's series, both Linux builds apply the patches named in
+`ci/ffmpeg/backports/series`, in order, at zero fuzz. win-x64 does not take them
+yet: one change does not own the Linux and Windows runtimes together
+(`verify-linux-identity.sh`), so the Windows backport follows in its own change
+and, until then, a remux after a seek on Windows keeps the defect below. A backport is a commit
+already merged into FFmpeg's own master, kept verbatim as `git format-patch`
+output named `<upstream sha>-<subject>.patch`, for a defect a Tesserafin journey
+hits on the 7.1 baseline. It is dropped when the runtime moves to an FFmpeg that
+contains it (the 9.1.x fork, #340). `SOURCE.json` lists each applied backport
+with its upstream commit, and the corresponding-source archive carries the patch
+files with the rest of `ci/ffmpeg/`.
+
+| Upstream commit | Defect | Proof |
+| --- | --- | --- |
+| `a327bc0561` (2026-05-13) | `hlsenc` measured segments against a start time taken in the first packet's time base. After an input seek in an MPEG-TS source the first packet is audio, so a video-copy remux into HLS split on every keyframe and a session's segment numbers stopped matching the time they hold (#305: a Blu-ray image served 90–100 s for 126 s). FFmpeg 6.1 did not have it; 7.1.4 and 8.1.2 do. | The build asserts the fix is in `libavformat/hlsenc.c`; `verify-runtime.sh` remuxes a seeked MPEG-TS into 6 s HLS segments and fails on a short one. |
 
 ---
 

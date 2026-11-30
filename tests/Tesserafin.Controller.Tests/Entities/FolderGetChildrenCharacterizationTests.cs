@@ -13,10 +13,10 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Playlists;
 using Tesserafin.Controller.Sorting;
+using Tesserafin.Controller.Tests.TestSupport;
 using Tesserafin.Controller.TV;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Querying;
 using Xunit;
@@ -32,14 +32,6 @@ public class FolderGetChildrenCharacterizationTests
     private static Movie CreateMovie(string name)
         => new() { Id = Guid.NewGuid(), Name = name };
 
-    private static void SetStatics(ILibraryManager libraryManager)
-    {
-        BaseItem.LibraryManager = libraryManager;
-        BaseItem.UserDataManager = Mock.Of<IUserDataManager>();
-        BaseItem.ConfigurationManager = Mock.Of<IServerConfigurationManager>(x => x.Configuration == new ServerConfiguration());
-        BaseItem.Logger = NullLogger<BaseItem>.Instance;
-    }
-
     private static (Mock<IChannelManager> ChannelManager, Mock<ICollectionManager> CollectionManager, Mock<IUserViewManager> UserViewManager, Mock<ITVSeriesManager> TvSeriesManager) StrictManagers()
         => (new Mock<IChannelManager>(MockBehavior.Strict),
             new Mock<ICollectionManager>(MockBehavior.Strict),
@@ -53,9 +45,8 @@ public class FolderGetChildrenCharacterizationTests
         var movie = CreateMovie("Movie");
         var childFolder = new Folder { Id = Guid.NewGuid(), Name = "Folder" };
         var folder = new Folder { Id = Guid.NewGuid(), Children = new BaseItem[] { movie, childFolder } };
-        SetStatics(new Mock<ILibraryManager>().Object);
 
-        var result = folder.GetChildren(user, true, new InternalItemsQuery { IsFolder = false });
+        var result = folder.GetChildren(user, true, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, IsFolder = false });
 
         Assert.Equal(new BaseItem[] { movie }, result);
     }
@@ -67,9 +58,8 @@ public class FolderGetChildrenCharacterizationTests
         var first = CreateMovie("A");
         var second = CreateMovie("B");
         var folder = new Folder { Id = Guid.NewGuid(), Children = new BaseItem[] { first, second } };
-        SetStatics(new Mock<ILibraryManager>().Object);
 
-        var result = folder.GetChildren(user, true, out var totalItemCount, new InternalItemsQuery { Limit = 1 });
+        var result = folder.GetChildren(user, true, out var totalItemCount, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, Limit = 1 });
 
         Assert.Equal(2, totalItemCount);
         Assert.Equal(new BaseItem[] { first }, result);
@@ -82,9 +72,8 @@ public class FolderGetChildrenCharacterizationTests
         var grandchild = CreateMovie("Grandchild");
         var childFolder = new Folder { Id = Guid.NewGuid(), Name = "Child", Children = new BaseItem[] { grandchild } };
         var root = new Folder { Id = Guid.NewGuid(), Children = new BaseItem[] { childFolder } };
-        SetStatics(new Mock<ILibraryManager>().Object);
 
-        var result = root.GetRecursiveChildren(user, new InternalItemsQuery(user), out var totalCount);
+        var result = root.GetRecursiveChildren(user, new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope }, out var totalCount);
 
         Assert.Equal(2, totalCount);
         Assert.Equal(new BaseItem[] { childFolder, grandchild }, result);
@@ -110,17 +99,18 @@ public class FolderGetChildrenCharacterizationTests
         var parent = new Folder { Id = Guid.NewGuid(), Children = new BaseItem[] { child } };
         var userView = new UserView { Id = Guid.NewGuid(), DisplayParentId = parent.Id };
 
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetItemById(parent.Id)).Returns(parent);
-        SetStatics(libraryManager.Object);
+        var reads = new Mock<IItemReadServices>();
+        reads.Setup(x => x.GetItemById(parent.Id)).Returns(parent);
+        userView.ReadServices = reads.Object;
 
         var (channelManager, collectionManager, userViewManager, tvSeriesManager) = StrictManagers();
-        BaseItem.ChannelManager = channelManager.Object;
-        Folder.CollectionManager = collectionManager.Object;
-        Folder.UserViewManager = userViewManager.Object;
-        UserView.TVSeriesManager = tvSeriesManager.Object;
+        var listing = Mock.Of<IItemListingServices>(l =>
+            l.Channels == channelManager.Object
+            && l.Collections == collectionManager.Object
+            && l.UserViews == userViewManager.Object
+            && l.TVSeries == tvSeriesManager.Object);
 
-        var result = userView.GetChildren(user, true, null);
+        var result = userView.GetChildren(user, true, new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope, Listing = listing });
 
         Assert.Equal(new BaseItem[] { child }, result);
         channelManager.VerifyNoOtherCalls();
@@ -133,20 +123,25 @@ public class FolderGetChildrenCharacterizationTests
     public void SeasonGetChildren_ReturnsSeriesEpisodesForSeason()
     {
         var user = CreateUser();
-        var series = new Series { Id = Guid.NewGuid(), Name = "Series", PresentationUniqueKey = "series-key" };
+        var series = new Series
+        {
+            Id = Guid.NewGuid(),
+            Name = "Series",
+            PresentationUniqueKey = "series-key",
+            ReadServices = Mock.Of<IItemReadServices>(reads => reads.DisplaySpecialsWithinSeasons)
+        };
         var season = new Season { Id = Guid.NewGuid(), Name = "Season 1", IndexNumber = 1, SeriesId = series.Id };
         var episode = new Episode { Id = Guid.NewGuid(), Name = "Episode", ParentIndexNumber = 1, IndexNumber = 1 };
 
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetItemById(series.Id)).Returns(series);
-        libraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new List<BaseItem> { episode });
-        libraryManager
+        var queries = new Mock<IItemQueryService>();
+        var sorter = new Mock<IItemSortService>();
+        season.ReadServices = Mock.Of<IItemReadServices>(reads => reads.GetItemById(series.Id) == series);
+        queries.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new List<BaseItem> { episode });
+        sorter
             .Setup(x => x.Sort(It.IsAny<IEnumerable<BaseItem>>(), user, It.IsAny<IEnumerable<ItemSortBy>>(), SortOrder.Ascending))
             .Returns((IEnumerable<BaseItem> items, User _, IEnumerable<ItemSortBy> _, SortOrder _) => items);
-        SetStatics(libraryManager.Object);
-        BaseItem.ConfigurationManager = Mock.Of<IServerConfigurationManager>(x => x.Configuration == new ServerConfiguration { DisplaySpecialsWithinSeasons = true });
 
-        var result = season.GetChildren(user, true, null);
+        var result = season.GetChildren(user, true, new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope, Listing = Mock.Of<IItemListingServices>(l => l.Queries == queries.Object && l.Sort == sorter.Object) });
 
         Assert.Equal(new BaseItem[] { episode }, result);
     }
@@ -155,14 +150,19 @@ public class FolderGetChildrenCharacterizationTests
     public void SeriesGetChildren_ReturnsSeasonsFromLibraryQuery()
     {
         var user = CreateUser();
-        var series = new Series { Id = Guid.NewGuid(), Name = "Series", PresentationUniqueKey = "series-key" };
+        var series = new Series
+        {
+            Id = Guid.NewGuid(),
+            Name = "Series",
+            PresentationUniqueKey = "series-key",
+            ReadServices = Mock.Of<IItemReadServices>(reads => reads.DisplaySpecialsWithinSeasons)
+        };
         var season = new Season { Id = Guid.NewGuid(), Name = "Season 1", IndexNumber = 1 };
 
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new List<BaseItem> { season });
-        SetStatics(libraryManager.Object);
+        var queries = new Mock<IItemQueryService>();
+        queries.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new List<BaseItem> { season });
 
-        var result = series.GetChildren(user, true, null);
+        var result = series.GetChildren(user, true, new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope, Listing = Mock.Of<IItemListingServices>(l => l.Queries == queries.Object) });
 
         Assert.Equal(new BaseItem[] { season }, result);
     }
@@ -174,9 +174,8 @@ public class FolderGetChildrenCharacterizationTests
         var movie = CreateMovie("Movie");
         var childFolder = new Folder { Id = Guid.NewGuid(), Name = "Folder" };
         var playlist = new Playlist { Id = Guid.NewGuid(), Children = new BaseItem[] { movie, childFolder } };
-        SetStatics(new Mock<ILibraryManager>().Object);
 
-        var result = playlist.GetChildren(user, true, null);
+        var result = playlist.GetChildren(user, true, PermissiveVisibility.Query(user));
 
         Assert.Equal(new BaseItem[] { movie }, result);
     }
@@ -188,10 +187,11 @@ public class FolderGetChildrenCharacterizationTests
         var alpha = CreateMovie("Alpha");
         var zulu = CreateMovie("Zulu");
         var boxSet = new BoxSet { Id = Guid.NewGuid(), DisplayOrder = nameof(ItemSortBy.SortName), Children = new BaseItem[] { zulu, alpha } };
-        SetStatics(CreateSortingLibraryManager().Object);
+        var sorter = CreateSorter();
+        boxSet.ReadServices = Mock.Of<IItemReadServices>(r => r.Listing == Mock.Of<IItemListingServices>(l => l.Sort == sorter.Object));
 
-        var threeArgResult = boxSet.GetChildren(user, true, null);
-        var fourArgResult = boxSet.GetChildren(user, true, out _);
+        var threeArgResult = boxSet.GetChildren(user, true, PermissiveVisibility.Query(user));
+        var fourArgResult = boxSet.GetChildren(user, true, out _, PermissiveVisibility.Query(user));
 
         Assert.Equal(new BaseItem[] { alpha, zulu }, threeArgResult);
         Assert.Equal(threeArgResult, fourArgResult);
@@ -204,12 +204,12 @@ public class FolderGetChildrenCharacterizationTests
         var alpha = CreateMovie("Alpha");
         var zulu = CreateMovie("Zulu");
         var boxSet = new BoxSet { Id = Guid.NewGuid(), DisplayOrder = nameof(ItemSortBy.SortName), Children = new BaseItem[] { zulu, alpha } };
-        var libraryManager = CreateSortingLibraryManager();
-        SetStatics(libraryManager.Object);
+        var sorter = CreateSorter();
+        boxSet.ReadServices = Mock.Of<IItemReadServices>(r => r.Listing == Mock.Of<IItemListingServices>(l => l.Sort == sorter.Object));
 
-        _ = boxSet.GetChildren(user, true, null);
+        _ = boxSet.GetChildren(user, true, PermissiveVisibility.Query(user));
 
-        libraryManager.Verify(
+        sorter.Verify(
             x => x.Sort(It.IsAny<IEnumerable<BaseItem>>(), user, It.Is<IEnumerable<ItemSortBy>>(s => s.SequenceEqual(new[] { ItemSortBy.SortName })), SortOrder.Ascending),
             Times.Exactly(2));
     }
@@ -221,14 +221,14 @@ public class FolderGetChildrenCharacterizationTests
         var alpha = CreateMovie("Alpha");
         var zulu = CreateMovie("Zulu");
         var boxSet = new BoxSet { Id = Guid.NewGuid(), DisplayOrder = nameof(ItemSortBy.SortName), Children = new BaseItem[] { zulu, alpha } };
-        var libraryManager = CreateSortingLibraryManager();
-        SetStatics(libraryManager.Object);
+        var sorter = CreateSorter();
+        boxSet.ReadServices = Mock.Of<IItemReadServices>(r => r.Listing == Mock.Of<IItemListingServices>(l => l.Sort == sorter.Object));
 
-        var result = boxSet.GetRecursiveChildren(user, new InternalItemsQuery(user), out var totalCount);
+        var result = boxSet.GetRecursiveChildren(user, new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope }, out var totalCount);
 
         Assert.Equal(2, totalCount);
         Assert.Equal(new BaseItem[] { alpha, zulu }, result);
-        libraryManager.Verify(
+        sorter.Verify(
             x => x.Sort(It.IsAny<IEnumerable<BaseItem>>(), user, It.Is<IEnumerable<ItemSortBy>>(s => s.SequenceEqual(new[] { ItemSortBy.SortName })), SortOrder.Ascending),
             Times.Once);
     }
@@ -240,39 +240,42 @@ public class FolderGetChildrenCharacterizationTests
         var alpha = CreateMovie("Alpha");
         var zulu = CreateMovie("Zulu");
         var boxSet = new BoxSet { Id = Guid.NewGuid(), DisplayOrder = nameof(ItemSortBy.SortName), Children = new BaseItem[] { zulu, alpha } };
-        var libraryManager = new Mock<ILibraryManager>(MockBehavior.Strict);
-        SetStatics(libraryManager.Object);
         var sortService = new RecordingItemSortService();
 
-        var result = boxSet.GetChildren(user, true, null, sortService);
+        var result = boxSet.GetChildren(user, true, PermissiveVisibility.Query(user), sortService);
 
         Assert.Equal(new BaseItem[] { alpha, zulu }, result);
         Assert.Single(sortService.Calls);
-        libraryManager.VerifyNoOtherCalls();
     }
 
     [Fact]
     public void SeasonGetChildren_ServiceAwarePathPassesSortServiceToGetEpisodes()
     {
         var user = CreateUser();
-        var series = new Series { Id = Guid.NewGuid(), Name = "Series", PresentationUniqueKey = "series-key" };
+        var series = new Series
+        {
+            Id = Guid.NewGuid(),
+            Name = "Series",
+            PresentationUniqueKey = "series-key",
+            ReadServices = Mock.Of<IItemReadServices>(reads => reads.DisplaySpecialsWithinSeasons)
+        };
         var season = new Season { Id = Guid.NewGuid(), Name = "Season 1", IndexNumber = 1, SeriesId = series.Id };
         var episode = new Episode { Id = Guid.NewGuid(), Name = "Episode", ParentIndexNumber = 1, IndexNumber = 1 };
 
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetItemById(series.Id)).Returns(series);
-        libraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new List<BaseItem> { episode });
-        SetStatics(libraryManager.Object);
-        BaseItem.ConfigurationManager = Mock.Of<IServerConfigurationManager>(x => x.Configuration == new ServerConfiguration { DisplaySpecialsWithinSeasons = true });
+        var queries = new Mock<IItemQueryService>();
+        season.ReadServices = Mock.Of<IItemReadServices>(reads => reads.GetItemById(series.Id) == series);
+        queries.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new List<BaseItem> { episode });
         var sortService = new RecordingItemSortService();
 
-        var result = season.GetChildren(user, true, null, sortService);
+        var query = new InternalItemsQuery(user)
+        {
+            Visibility = PermissiveVisibility.Scope,
+            Listing = Mock.Of<IItemListingServices>(l => l.Sort == sortService && l.Queries == queries.Object)
+        };
+        var result = season.GetChildren(user, true, query, sortService);
 
         Assert.Equal(new BaseItem[] { episode }, result);
         Assert.Single(sortService.Calls);
-        libraryManager.Verify(
-            x => x.Sort(It.IsAny<IEnumerable<BaseItem>>(), It.IsAny<User>(), It.IsAny<IEnumerable<ItemSortBy>>(), It.IsAny<SortOrder>()),
-            Times.Never);
     }
 
     [Fact]
@@ -283,27 +286,27 @@ public class FolderGetChildrenCharacterizationTests
         var parent = new Folder { Id = Guid.NewGuid(), Children = new BaseItem[] { child } };
         var userView = new UserView { Id = Guid.NewGuid(), DisplayParentId = parent.Id };
 
-        var libraryManager = new Mock<ILibraryManager>(MockBehavior.Strict);
-        libraryManager.Setup(x => x.GetItemById(parent.Id)).Returns(parent);
-        SetStatics(libraryManager.Object);
+        var reads = new Mock<IItemReadServices>();
+        reads.Setup(x => x.GetItemById(parent.Id)).Returns(parent);
+        userView.ReadServices = reads.Object;
 
         var (channelManager, collectionManager, userViewManager, tvSeriesManager) = StrictManagers();
-        BaseItem.ChannelManager = channelManager.Object;
-        Folder.CollectionManager = collectionManager.Object;
-        Folder.UserViewManager = userViewManager.Object;
-        UserView.TVSeriesManager = tvSeriesManager.Object;
+        var listing = Mock.Of<IItemListingServices>(l =>
+            l.Channels == channelManager.Object
+            && l.Collections == collectionManager.Object
+            && l.UserViews == userViewManager.Object
+            && l.TVSeries == tvSeriesManager.Object);
         var sortService = new RecordingItemSortService();
 
         var result = userView.GetChildren(
             user,
             true,
-            new InternalItemsQuery(user) { OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)] },
+            new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope, Listing = listing, OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)] },
             sortService);
 
         Assert.Equal(new BaseItem[] { child }, result);
         Assert.Single(sortService.Calls);
-        libraryManager.Verify(x => x.GetItemById(parent.Id), Times.Once);
-        libraryManager.VerifyNoOtherCalls();
+        reads.Verify(x => x.GetItemById(parent.Id), Times.Once);
     }
 
     [Fact]
@@ -314,41 +317,41 @@ public class FolderGetChildrenCharacterizationTests
         var root = new Folder { Id = Guid.NewGuid(), Children = new BaseItem[] { child } };
         var userView = new UserView { Id = Guid.NewGuid(), ViewType = CollectionType.folders };
 
-        var libraryManager = new Mock<ILibraryManager>(MockBehavior.Strict);
-        libraryManager.Setup(x => x.GetUserRootFolder()).Returns(root);
-        SetStatics(libraryManager.Object);
+        var rootProvider = new Mock<IUserRootFolderProvider>(MockBehavior.Strict);
+        rootProvider.Setup(x => x.GetUserRootFolder()).Returns(root);
 
         var (channelManager, collectionManager, userViewManager, tvSeriesManager) = StrictManagers();
-        BaseItem.ChannelManager = channelManager.Object;
-        Folder.CollectionManager = collectionManager.Object;
-        Folder.UserViewManager = userViewManager.Object;
-        UserView.TVSeriesManager = tvSeriesManager.Object;
+        var listing = Mock.Of<IItemListingServices>(l =>
+            l.UserRoot == rootProvider.Object
+            && l.Channels == channelManager.Object
+            && l.Collections == collectionManager.Object
+            && l.UserViews == userViewManager.Object
+            && l.TVSeries == tvSeriesManager.Object);
         var sortService = new RecordingItemSortService();
 
         var result = userView.GetRecursiveChildren(
             user,
-            new InternalItemsQuery(user) { OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)] },
+            new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope, Listing = listing, OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)] },
             out var totalCount,
             sortService);
 
         Assert.Equal(1, totalCount);
         Assert.Equal(new BaseItem[] { child }, result);
         Assert.Single(sortService.Calls);
-        libraryManager.Verify(x => x.GetUserRootFolder(), Times.Once);
-        libraryManager.VerifyNoOtherCalls();
+        rootProvider.Verify(x => x.GetUserRootFolder(), Times.Once);
     }
 
-    private static Mock<ILibraryManager> CreateSortingLibraryManager()
+    private static Mock<IItemSortService> CreateSorter()
     {
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager
+        var sorter = new Mock<IItemSortService>();
+        sorter
             .Setup(x => x.Sort(It.IsAny<IEnumerable<BaseItem>>(), It.IsAny<User>(), It.IsAny<IEnumerable<ItemSortBy>>(), It.IsAny<SortOrder>()))
             .Returns((IEnumerable<BaseItem> items, User _, IEnumerable<ItemSortBy> sortBy, SortOrder sortOrder) =>
                 sortOrder == SortOrder.Descending
                     ? items.OrderByDescending(i => i.SortName, StringComparer.OrdinalIgnoreCase)
                     : items.OrderBy(i => i.SortName, StringComparer.OrdinalIgnoreCase));
 
-        return libraryManager;
+        return sorter;
     }
 
     [Fact]
@@ -363,29 +366,36 @@ public class FolderGetChildrenCharacterizationTests
         var cachedLast = new CollectionFolder { Id = last.Id, Name = "Last" };
         var root = new UserRootFolder { Id = Guid.NewGuid() };
 
-        var repository = new Mock<IItemRepository>();
-        repository.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new BaseItem[] { first, missing, last });
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetItemById(first.Id)).Returns(cachedFirst);
-        libraryManager.Setup(x => x.GetItemById(last.Id)).Returns(cachedLast);
-        SetStatics(libraryManager.Object);
-        var previousRepository = BaseItem.ItemRepository;
-        BaseItem.ItemRepository = repository.Object;
-        try
-        {
-            Assert.Equal(new BaseItem[] { first, missing, last }, root.Children);
-            Assert.Equal(new BaseItem[] { cachedFirst, cachedLast }, root.Children);
+        var reads = new Mock<IItemReadServices>();
+        reads.Setup(x => x.GetChildren(root)).Returns(new BaseItem[] { first, missing, last });
+        root.ReadServices = reads.Object;
+        reads.Setup(x => x.GetItemById(first.Id)).Returns(cachedFirst);
+        reads.Setup(x => x.GetItemById(last.Id)).Returns(cachedLast);
+        Assert.Equal(new BaseItem[] { first, missing, last }, root.Children);
+        Assert.Equal(new BaseItem[] { cachedFirst, cachedLast }, root.Children);
 
-            var replaced = new CollectionFolder { Id = last.Id, Name = "Last" };
-            libraryManager.Setup(x => x.GetItemById(last.Id)).Returns(replaced);
-            Assert.Equal(new BaseItem[] { cachedFirst, replaced }, root.Children);
+        var replaced = new CollectionFolder { Id = last.Id, Name = "Last" };
+        reads.Setup(x => x.GetItemById(last.Id)).Returns(replaced);
+        Assert.Equal(new BaseItem[] { cachedFirst, replaced }, root.Children);
 
-            repository.Verify(x => x.GetItemList(It.IsAny<InternalItemsQuery>()), Times.Once);
-        }
-        finally
-        {
-            BaseItem.ItemRepository = previousRepository;
-        }
+        reads.Verify(x => x.GetChildren(root), Times.Once);
+    }
+
+    [Fact]
+    public void AggregateFolderChildren_RehydrateCachedIdentitiesThroughTheAttachedCatalogue()
+    {
+        var saved = new Folder { Id = Guid.NewGuid() };
+        var cached = new Folder { Id = saved.Id };
+        var root = new AggregateFolder();
+        var reads = new Mock<IItemReadServices>();
+        reads.Setup(x => x.GetChildren(root)).Returns([saved]);
+        reads.Setup(x => x.GetItemById(saved.Id)).Returns(cached);
+        root.ReadServices = reads.Object;
+
+        Assert.Same(saved, Assert.Single(root.Children));
+        root.Children = null;
+        Assert.Same(cached, Assert.Single(root.Children!));
+        reads.Verify(x => x.GetChildren(root), Times.Once);
     }
 
     private sealed class RecordingItemSortService : IItemSortService

@@ -7,8 +7,9 @@ using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Library;
+using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Entities;
 using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Configuration;
@@ -55,7 +56,8 @@ public sealed class BaseItemRepositoryGroupingTests : IDisposable
             new Mock<IServerApplicationHost>().Object,
             itemTypeLookup,
             serverConfigurationManager.Object,
-            NullLogger<BaseItemRepository>.Instance);
+            NullLogger<BaseItemRepository>.Instance,
+            Mock.Of<IItemReadServices>());
     }
 
     public void Dispose()
@@ -106,11 +108,26 @@ public sealed class BaseItemRepositoryGroupingTests : IDisposable
         Assert.Equal(firstId, item.Id);
     }
 
+    [Fact]
+    public void GetItemList_AttachesTheCatalogueReadsToEveryLoadedItem()
+    {
+        var id = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        using (var ctx = CreateDbContext())
+        {
+            ctx.BaseItems.Add(CreateMovieEntity(id, "Movie", id.ToString("N"), null));
+            ctx.SaveChanges();
+        }
+
+        var item = Assert.Single(_repository.GetItemList(CreateQuery()));
+
+        Assert.NotNull(item.ReadServices);
+    }
+
     private static InternalItemsQuery CreateQuery()
     {
         // IncludeOwnedItems keeps the alternate version rows in the query so the
         // grouping collapse is what picks the group representative.
-        return new InternalItemsQuery(new Database.Implementations.Entities.User("test", "auth", "reset"))
+        return new InternalItemsQuery(new global::Tesserafin.Data.Entities.User("test", "auth", "reset"))
         {
             IncludeItemTypes = [BaseItemKind.Movie],
             IncludeOwnedItems = true

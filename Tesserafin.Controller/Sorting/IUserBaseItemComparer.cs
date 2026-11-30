@@ -1,7 +1,7 @@
 #nullable disable
 
 using Tesserafin.Controller.Library;
-using Tesserafin.Database.Implementations.Entities;
+using Tesserafin.Data.Entities;
 
 namespace Tesserafin.Controller.Sorting
 {
@@ -15,12 +15,6 @@ namespace Tesserafin.Controller.Sorting
         /// </summary>
         /// <value>The user.</value>
         User User { get; set; }
-
-        /// <summary>
-        /// Gets or sets the user manager.
-        /// </summary>
-        /// <value>The user manager.</value>
-        IUserManager UserManager { get; set; }
 
         /// <summary>
         /// Gets or sets the user data repository.

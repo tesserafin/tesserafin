@@ -10,7 +10,7 @@ using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using DbLinkedChildType = Tesserafin.Database.Implementations.Entities.LinkedChildType;
+using DbLinkedChildType = Tesserafin.Data.Entities.LinkedChildType;
 using LinkedChildType = Tesserafin.Controller.Entities.LinkedChildType;
 
 namespace Tesserafin.Server.Implementations.Item;
@@ -38,6 +38,21 @@ public class LinkedChildrenService : ILinkedChildrenService
         _dbProvider = dbProvider;
         _itemTypeLookup = itemTypeLookup;
         _queryHelpers = queryHelpers;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<Tesserafin.Controller.Entities.LinkedChild> GetLinkedChildren(Guid parentId)
+    {
+        using var context = _dbProvider.CreateDbContext();
+        return context.LinkedChildren.AsNoTracking()
+            .Where(link => link.ParentId == parentId)
+            .OrderBy(link => link.SortOrder)
+            .Select(link => new Tesserafin.Controller.Entities.LinkedChild
+            {
+                ItemId = link.ChildId,
+                Type = (LinkedChildType)link.ChildType
+            })
+            .ToArray();
     }
 
     /// <inheritdoc/>
@@ -116,6 +131,7 @@ public class LinkedChildrenService : ILinkedChildrenService
     public IReadOnlyList<Guid> RerouteLinkedChildren(Guid fromChildId, Guid toChildId)
     {
         using var context = _dbProvider.CreateDbContext();
+        using var transaction = context.Database.BeginTransaction();
 
         var affectedParentIds = context.LinkedChildren
             .Where(lc => lc.ChildId == fromChildId && lc.ChildType == DbLinkedChildType.Manual)
@@ -145,6 +161,8 @@ public class LinkedChildrenService : ILinkedChildrenService
                 && parentsWithTarget.Contains(lc.ParentId))
             .ExecuteDelete();
 
+        transaction.Commit();
+
         return affectedParentIds;
     }
 
@@ -159,7 +177,7 @@ public class LinkedChildrenService : ILinkedChildrenService
 
         if (existingLink is null)
         {
-            context.LinkedChildren.Add(new Tesserafin.Database.Implementations.Entities.LinkedChildEntity
+            context.LinkedChildren.Add(new Tesserafin.Data.Entities.LinkedChildEntity
             {
                 ParentId = parentId,
                 ChildId = childId,

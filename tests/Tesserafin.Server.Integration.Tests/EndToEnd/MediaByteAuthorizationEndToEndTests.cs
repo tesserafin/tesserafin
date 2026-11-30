@@ -9,18 +9,20 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
+using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Trickplay;
-using Tesserafin.Database.Implementations.Entities;
+using Tesserafin.Data.Entities;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
@@ -47,7 +49,6 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     private const string WithheldTag = "smr1-withheld";
     private const string Player = "smr1-player/1.0";
     private const string SubtitleText = "PR119 end-to-end external subtitle fixture";
-    private const string Transcode = "static=false&videoCodec=h264&audioCodec=aac&videoBitRate=1500000&audioBitRate=128000";
     private const int Seconds = 20;
     private const int AttachmentIndex = 3;
 
@@ -79,22 +80,6 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
 
     public static TheoryData<string, string, string> ItemRoutes => new()
     {
-        { "GET", "Videos/{item}/stream?static=true&mediaSourceId={ms}", string.Empty },
-        { "HEAD", "Videos/{item}/stream?static=true&mediaSourceId={ms}", string.Empty },
-        { "GET", "Videos/{item}/stream?static=true&mediaSourceId={ms}", "bytes=0-15" },
-        { "GET", "Videos/{item}/stream.mp4?static=true&mediaSourceId={ms}", string.Empty },
-        { "GET", "Audio/{item}/stream?static=true&mediaSourceId={ms}", string.Empty },
-        { "GET", "Videos/{item}/stream.ts?" + Transcode + "&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "HEAD", "Videos/{item}/stream.ts?" + Transcode + "&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "GET", "Audio/{item}/stream.mp3?static=false&audioCodec=mp3&audioBitRate=128000&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "GET", "Audio/{item}/universal?container=mp3&audioCodec=mp3&transcodingContainer=mp3&transcodingProtocol=http&mediaSourceId={ms}&deviceId={id}", string.Empty },
-        { "GET", "Videos/{item}/master.m3u8?" + Transcode + "&segmentContainer=ts&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "HEAD", "Videos/{item}/master.m3u8?" + Transcode + "&segmentContainer=ts&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "GET", "Videos/{item}/main.m3u8?" + Transcode + "&segmentContainer=ts&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "GET", "Videos/{item}/hls1/main/0.ts?" + Transcode + "&segmentContainer=ts&runtimeTicks=0&actualSegmentLengthTicks=30000000&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "GET", "Videos/{item}/live.m3u8?container=ts&" + Transcode + "&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "GET", "Audio/{item}/main.m3u8?static=false&audioCodec=aac&audioBitRate=128000&segmentContainer=ts&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
-        { "GET", "Audio/{item}/hls1/main/0.ts?static=false&audioCodec=aac&audioBitRate=128000&segmentContainer=ts&runtimeTicks=0&actualSegmentLengthTicks=30000000&mediaSourceId={ms}&deviceId={id}&playSessionId={id}", string.Empty },
         { "GET", "Videos/{item}/{ms}/Subtitles/2/Stream.vtt", string.Empty },
         { "GET", "Videos/{item}/{ms}/Subtitles/2/Stream.srt", string.Empty },
         { "GET", "Videos/{item}/{ms}/Subtitles/2/0/Stream.vtt", string.Empty },
@@ -110,18 +95,19 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         _admin.DefaultRequestHeaders.AddAuthHeader(adminToken);
 
         _suffix = Guid.NewGuid().ToString("N")[..8];
-        (_allowed, _allowedId) = await SignInAsync("smr1-allowed-" + _suffix, withheld: false);
-        (_second, _secondId) = await SignInAsync("smr1-second-" + _suffix, withheld: false);
-        (_withheld, _withheldId) = await SignInAsync("smr1-withheld-" + _suffix, withheld: true);
+        (_allowed, _allowedId) = await SignInAsync("smr1-allowed-" + _suffix, withheld: false, cancellationToken: TestContext.Current.CancellationToken);
+        (_second, _secondId) = await SignInAsync("smr1-second-" + _suffix, withheld: false, cancellationToken: TestContext.Current.CancellationToken);
+        (_withheld, _withheldId) = await SignInAsync("smr1-withheld-" + _suffix, withheld: true, cancellationToken: TestContext.Current.CancellationToken);
 
         _workDir = Directory.CreateTempSubdirectory("tesserafin-smr1-e2e-").FullName;
         var libraryManager = _factory.Services.GetRequiredService<ILibraryManager>();
+        var libraryManagerWrites = _factory.Services.GetRequiredService<IItemWriteCommands>();
         var streams = _factory.Services.GetRequiredService<IMediaStreamRepository>();
 
         var withheldFile = await EndToEndMediaFixtures.CreateH264AacMp4Async(_workDir, "withheld.mp4", Seconds);
         _itemBytes = await File.ReadAllBytesAsync(withheldFile);
         _item = LibraryItemSeeder.SeedVideo(
-            libraryManager,
+            libraryManagerWrites,
             streams,
             withheldFile,
             "mp4",
@@ -133,7 +119,7 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         // An item of its own for the withheld user: shorter, so its bytes are not the other's.
         var ownFile = await EndToEndMediaFixtures.CreateH264AacMp4Async(_workDir, "own.mp4", 3);
         _ownBytes = await File.ReadAllBytesAsync(ownFile);
-        _own = LibraryItemSeeder.SeedVideo(libraryManager, streams, ownFile, "mp4", Streams(), "SECURITY-MEDIA-R1 own " + _suffix, 3 * TimeSpan.TicksPerSecond);
+        _own = LibraryItemSeeder.SeedVideo(libraryManagerWrites, streams, ownFile, "mp4", Streams(), "SECURITY-MEDIA-R1 own " + _suffix, 3 * TimeSpan.TicksPerSecond);
         Assert.False(_ownBytes.AsSpan().SequenceEqual(_itemBytes));
 
         _transcodes = _factory.Services.GetRequiredService<IServerConfigurationManager>().GetTranscodePath();
@@ -180,11 +166,11 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         }
 
         // The route serves the item at all: without this a refusal below shows nothing.
-        var served = await SendAsync(_allowed, method, Fill(template, _item), range);
+        var served = await SendAsync(_allowed, method, Fill(template, _item), range, TestContext.Current.CancellationToken);
         Assert.True((int)served.Status is >= 200 and < 300, FormattableString.Invariant($"the allowed user was answered {(int)served.Status}: this route does not serve the fixture"));
 
-        var refused = await SendAsync(_withheld, method, Fill(template, _item), range);
-        var unknown = await SendAsync(_withheld, method, Fill(template, Guid.NewGuid()), range);
+        var refused = await SendAsync(_withheld, method, Fill(template, _item), range, TestContext.Current.CancellationToken);
+        var unknown = await SendAsync(_withheld, method, Fill(template, Guid.NewGuid()), range, TestContext.Current.CancellationToken);
 
         Assert.False(
             (int)refused.Status is >= 200 and < 300,
@@ -197,144 +183,6 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     }
 
     /// <summary>
-    /// The allowed user's progressive transcode is registered; the withheld user replays its url.
-    /// Then the transcode is released, its file stays, and the replay is sent again.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact(Timeout = 120_000)]
-    public async Task ProgressiveUrlOfAnAllowedUser_ReplayedByTheWithheldUser_IsNotAnswered_ActiveOrResidual()
-    {
-        var playSession = "smr1-replay-" + Guid.NewGuid().ToString("N");
-        var url = FormattableString.Invariant($"Videos/{_item}/stream.ts?{Transcode}&mediaSourceId={_item:N}&deviceId={playSession}&playSessionId={playSession}");
-
-        TranscodingJob job;
-        int requests;
-        using (var request = Request("GET", url))
-        using (var playing = await _allowed.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.OK, playing.StatusCode);
-            job = Assert.Single(_started, j => j.PlaySessionId == playSession);
-            Assert.Same(job, _transcodeManager.GetTranscodingJob(job.Path!, TranscodingJobType.Progressive));
-            requests = job.ActiveRequestCount;
-
-            // Active: the owner is still connected.
-            var active = await SendAsync(_withheld, "GET", url, string.Empty);
-            Assert.Equal(HttpStatusCode.NotFound, active.Status);
-            Assert.Equal(requests, job.ActiveRequestCount);
-        }
-
-        // Released by its owner; the removal of its file fails, so the file stays with no job on it.
-        _fileSystem.FailDeferredRemovalsUnder = _transcodes;
-        using (var stopped = await _allowed.DeleteAsync(FormattableString.Invariant($"Videos/ActiveEncodings?deviceId={playSession}&playSessionId={playSession}"), TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, stopped.StatusCode);
-        }
-
-        await EventuallyAsync(() => _transcodeManager.GetTranscodingJob(job.Path!, TranscodingJobType.Progressive) is null, "the released transcode never left the registry");
-        await File.WriteAllBytesAsync(job.Path!, _mark, TestContext.Current.CancellationToken);
-
-        var residual = await SendAsync(_withheld, "GET", url, string.Empty);
-
-        Assert.True(File.Exists(job.Path), "the released transcode's file is not on disk: this run shows nothing");
-        Assert.Equal(HttpStatusCode.NotFound, residual.Status);
-        Assert.False(Carries(residual.Body, _mark));
-        Assert.DoesNotContain(_started, j => j.UserId.Equals(_withheldId));
-    }
-
-    /// <summary>
-    /// The withheld user asks for an item of its own, naming the play session of somebody's
-    /// transcode of the item it may not see.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact(Timeout = 120_000)]
-    public async Task PlaySessionOfAnotherItemsTranscode_NamedOnOnesOwnItem_DoesNotChangeWhatIsServed()
-    {
-        var playSession = "smr1-borrowed-" + Guid.NewGuid().ToString("N");
-        var theirs = FormattableString.Invariant($"Videos/{_item}/stream.ts?{Transcode}&mediaSourceId={_item:N}&deviceId={playSession}&playSessionId={playSession}");
-        using var request = Request("GET", theirs);
-        using var playing = await _allowed.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, playing.StatusCode);
-        Assert.NotNull(_transcodeManager.GetTranscodingJob(playSession));
-
-        var mine = await SendAsync(_withheld, "GET", FormattableString.Invariant($"Videos/{_own}/stream?static=true&mediaSourceId={_own:N}&playSessionId={playSession}"), string.Empty);
-
-        Assert.False(mine.Body.AsSpan().SequenceEqual(_itemBytes), "the withheld user was served the withheld item's file under its own item's id");
-        Assert.Equal(HttpStatusCode.OK, mine.Status);
-        Assert.True(mine.Body.AsSpan().SequenceEqual(_ownBytes));
-    }
-
-    /// <summary>
-    /// The withheld item is merged, as another version, with an item the withheld user may see.
-    /// A media source is then another item's file, named on the visible item's routes.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact(Timeout = 120_000)]
-    public async Task WithheldItemMergedAsAVersionOfAVisibleOne_IsNotServedThroughTheVisibleOne()
-    {
-        using (var merged = await _admin.PostAsync(FormattableString.Invariant($"Videos/MergeVersions?ids={_own},{_item}"), null, TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
-        }
-
-        string[] templates =
-        [
-            "Videos/{0}/stream?static=true&mediaSourceId={1}",
-            "Videos/{0}/stream.ts?" + Transcode + "&mediaSourceId={1}&deviceId={2}&playSessionId={2}",
-            "Videos/{0}/master.m3u8?" + Transcode + "&segmentContainer=ts&mediaSourceId={1}&deviceId={2}&playSessionId={2}",
-            "Videos/{0}/hls1/main/0.ts?" + Transcode + "&segmentContainer=ts&runtimeTicks=0&actualSegmentLengthTicks=30000000&mediaSourceId={1}&deviceId={2}&playSessionId={2}",
-            "Videos/{0}/{1}/Subtitles/2/Stream.vtt",
-            "Videos/{0}/{1}/Subtitles/2/subtitles.m3u8?segmentLength=30",
-        ];
-        foreach (var template in templates)
-        {
-            string Url(Guid source) => string.Format(CultureInfo.InvariantCulture, template, _own, source.ToString("N", CultureInfo.InvariantCulture), "smr1-" + Guid.NewGuid().ToString("N"));
-
-            // The version is reached through the visible item at all: by a user who may see both.
-            var served = await SendAsync(_allowed, "GET", Url(_item), string.Empty);
-            Assert.True((int)served.Status is >= 200 and < 300, FormattableString.Invariant($"{template}: the allowed user was answered {(int)served.Status}"));
-
-            var refused = await SendAsync(_withheld, "GET", Url(_item), string.Empty);
-            var unknown = await SendAsync(_withheld, "GET", Url(Guid.NewGuid()), string.Empty);
-
-            Assert.False((int)refused.Status is >= 200 and < 300, FormattableString.Invariant($"{template}: the withheld user was answered {(int)refused.Status} with {refused.Body.Length} bytes"));
-            Assert.Equal(unknown.Status, refused.Status);
-            Assert.Equal(unknown.Body.Length, refused.Body.Length);
-        }
-
-        Assert.DoesNotContain(_started, j => j.UserId.Equals(_withheldId));
-
-        // Its own version is still its own.
-        var mine = await SendAsync(_withheld, "GET", FormattableString.Invariant($"Videos/{_own}/stream?static=true&mediaSourceId={_own:N}"), string.Empty);
-        Assert.True(mine.Body.AsSpan().SequenceEqual(_ownBytes));
-    }
-
-    /// <summary>
-    /// A capability is validated against the media source the query names; the legacy
-    /// <c>params</c> blob names another one afterwards.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact(Timeout = 120_000)]
-    public async Task CapabilityForOneMediaSource_WithAParamsBlobNamingAnother_IsRefused()
-    {
-        using (var merged = await _admin.PostAsync(FormattableString.Invariant($"Videos/MergeVersions?ids={_own},{_item}"), null, TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
-        }
-
-        var playSession = "smr1-params-" + Guid.NewGuid().ToString("N");
-        var capability = await MediaBoundaryFixture.MintWithAsync(_allowed, [PlaybackCapabilityScope.Media], _own, _own.ToString("N", CultureInfo.InvariantCulture), playSession);
-        var bound = FormattableString.Invariant($"Videos/{_own}/stream?static=true&mediaSourceId={_own:N}&playSessionId={playSession}&playbackCapability={Uri.EscapeDataString(capability.Value)}");
-        using var anonymous = _factory.CreateClient();
-
-        Assert.True((await SendAsync(anonymous, "GET", bound, string.Empty)).Body.AsSpan().SequenceEqual(_ownBytes));
-
-        var rewritten = await SendAsync(anonymous, "GET", bound + FormattableString.Invariant($"&params=;;{_item:N}"), string.Empty);
-
-        Assert.False(rewritten.Body.AsSpan().SequenceEqual(_itemBytes), "the capability was served a media source it was not minted for");
-        Assert.Equal(HttpStatusCode.Unauthorized, rewritten.Status);
-    }
-
-    /// <summary>
     /// #301: a capability beside another user's token is a contradiction, whoever that user is. Beside
     /// its own user's token, or alone, it is served.
     /// </summary>
@@ -343,14 +191,13 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     public async Task CapabilityBesideADurableToken_IsServedOnlyForItsOwnUser()
     {
         var playSession = "pc301-" + Guid.NewGuid().ToString("N");
-        var capability = await MediaBoundaryFixture.MintWithAsync(_allowed, [PlaybackCapabilityScope.Media], _item, _item.ToString("N", CultureInfo.InvariantCulture), playSession);
-        var url = FormattableString.Invariant($"Videos/{_item}/stream?static=true&mediaSourceId={_item:N}&playSessionId={playSession}&playbackCapability={Uri.EscapeDataString(capability.Value)}");
+        var url = await CapabilityUrlAsync(_allowed, _allowedId, playSession);
         using var anonymous = _factory.CreateClient();
 
-        Assert.True((await SendAsync(anonymous, "GET", url, string.Empty)).Body.AsSpan().SequenceEqual(_itemBytes));
-        Assert.True((await SendAsync(_allowed, "GET", url, string.Empty)).Body.AsSpan().SequenceEqual(_itemBytes));
+        Assert.True((await SendAsync(anonymous, "GET", url, string.Empty, TestContext.Current.CancellationToken)).Body.AsSpan().SequenceEqual(_itemBytes));
+        Assert.True((await SendAsync(_allowed, "GET", url, string.Empty, TestContext.Current.CancellationToken)).Body.AsSpan().SequenceEqual(_itemBytes));
 
-        var contradicted = await SendAsync(_admin, "GET", url, string.Empty);
+        var contradicted = await SendAsync(_admin, "GET", url, string.Empty, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, contradicted.Status);
         Assert.False(contradicted.Body.AsSpan().SequenceEqual(_itemBytes));
@@ -373,10 +220,10 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         using var keys = JsonDocument.Parse(await _admin.GetStringAsync("Auth/Keys", TestContext.Current.CancellationToken));
         var key = keys.RootElement.GetProperty("Items").EnumerateArray().Single(k => k.GetProperty("AppName").GetString() == app).GetProperty("AccessToken").GetString();
         var playSession = "pc301-key-" + Guid.NewGuid().ToString("N");
-        var url = await CapabilityUrlAsync(_allowed, playSession);
+        var url = await CapabilityUrlAsync(_allowed, _allowedId, playSession);
         using var anonymous = _factory.CreateClient();
 
-        var contradicted = await SendAsync(anonymous, "GET", url + "&ApiKey=" + key, string.Empty);
+        var contradicted = await SendAsync(anonymous, "GET", url + "&ApiKey=" + key, string.Empty, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, contradicted.Status);
     }
@@ -393,21 +240,21 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     public async Task TwoUsersOnOnePlaySessionId_EndingOneLeavesTheOthersCapabilityServing(bool byStopReport)
     {
         var playSession = "pc301-shared-" + Guid.NewGuid().ToString("N");
-        var aliceSession = await CreatePlaybackSessionAsync(_allowed, _allowedId, playSession);
-        var bobSession = await CreatePlaybackSessionAsync(_second, _secondId, playSession);
+        var aliceSession = await CreatePlaybackSessionAsync(_allowed, _allowedId, playSession, TestContext.Current.CancellationToken);
+        var bobSession = await CreatePlaybackSessionAsync(_second, _secondId, playSession, TestContext.Current.CancellationToken);
         Assert.NotEqual(aliceSession, bobSession);
 
-        var aliceUrl = await CapabilityUrlAsync(_allowed, playSession);
-        var bobUrl = await CapabilityUrlAsync(_second, playSession);
+        var aliceUrl = await CapabilityUrlAsync(_allowed, _allowedId, playSession);
+        var bobUrl = await CapabilityUrlAsync(_second, _secondId, playSession);
         using var anonymous = _factory.CreateClient();
-        Assert.True((await SendAsync(anonymous, "GET", aliceUrl, string.Empty)).Body.AsSpan().SequenceEqual(_itemBytes));
-        Assert.True((await SendAsync(anonymous, "GET", bobUrl, string.Empty)).Body.AsSpan().SequenceEqual(_itemBytes));
+        Assert.True((await SendAsync(anonymous, "GET", aliceUrl, string.Empty, TestContext.Current.CancellationToken)).Body.AsSpan().SequenceEqual(_itemBytes));
+        Assert.True((await SendAsync(anonymous, "GET", bobUrl, string.Empty, TestContext.Current.CancellationToken)).Body.AsSpan().SequenceEqual(_itemBytes));
 
-        await EndAsync(_allowed, aliceSession, playSession, byStopReport);
+        await EndAsync(_allowed, aliceSession, playSession, byStopReport, TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anonymous, "GET", aliceUrl, string.Empty)).Status);
-        Assert.True((await SendAsync(anonymous, "GET", bobUrl, string.Empty)).Body.AsSpan().SequenceEqual(_itemBytes));
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_second, "GET", FormattableString.Invariant($"Playback/Sessions/{bobSession}/Stream"), string.Empty)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anonymous, "GET", aliceUrl, string.Empty, TestContext.Current.CancellationToken)).Status);
+        Assert.True((await SendAsync(anonymous, "GET", bobUrl, string.Empty, TestContext.Current.CancellationToken)).Body.AsSpan().SequenceEqual(_itemBytes));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_second, "GET", FormattableString.Invariant($"Playback/Sessions/{bobSession}/Stream"), string.Empty, TestContext.Current.CancellationToken)).Status);
     }
 
     /// <summary>
@@ -419,45 +266,22 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     public async Task TwoDevicesOfOneUser_OnePlaySessionId_StopReportEndsOnlyItsDevice_DeleteEndsBoth()
     {
         var playSession = "pc301-devices-" + Guid.NewGuid().ToString("N");
-        using var otherDevice = await SignInAgainAsync("smr1-allowed-" + _suffix, "pc301-other-device");
-        var firstUrl = await CapabilityUrlAsync(_allowed, playSession);
-        var otherUrl = await CapabilityUrlAsync(otherDevice, playSession);
+        using var otherDevice = await SignInAgainAsync("smr1-allowed-" + _suffix, "pc301-other-device", TestContext.Current.CancellationToken);
+        var firstUrl = await CapabilityUrlAsync(_allowed, _allowedId, playSession);
+        var otherUrl = await CapabilityUrlAsync(otherDevice, _allowedId, playSession);
         using var anonymous = _factory.CreateClient();
 
-        await EndAsync(otherDevice, Guid.Empty, playSession, byStopReport: true);
+        await EndAsync(otherDevice, Guid.Empty, playSession, byStopReport: true, cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anonymous, "GET", otherUrl, string.Empty)).Status);
-        Assert.True((await SendAsync(anonymous, "GET", firstUrl, string.Empty)).Body.AsSpan().SequenceEqual(_itemBytes));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anonymous, "GET", otherUrl, string.Empty, TestContext.Current.CancellationToken)).Status);
+        Assert.True((await SendAsync(anonymous, "GET", firstUrl, string.Empty, TestContext.Current.CancellationToken)).Body.AsSpan().SequenceEqual(_itemBytes));
 
-        var otherAgain = await CapabilityUrlAsync(otherDevice, playSession);
-        var session = await CreatePlaybackSessionAsync(_allowed, _allowedId, playSession);
-        await EndAsync(_allowed, session, playSession, byStopReport: false);
+        var otherAgain = await CapabilityUrlAsync(otherDevice, _allowedId, playSession);
+        var session = await CreatePlaybackSessionAsync(_allowed, _allowedId, playSession, TestContext.Current.CancellationToken);
+        await EndAsync(_allowed, session, playSession, byStopReport: false, cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anonymous, "GET", firstUrl, string.Empty)).Status);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anonymous, "GET", otherAgain, string.Empty)).Status);
-    }
-
-    /// <summary>
-    /// #301: the owner stamped on a job started under a capability is the capability's user and the
-    /// device of its session, even beside a token of the same user on another device.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact(Timeout = 120_000)]
-    public async Task JobStartedUnderACapabilityBesideAnotherDevicesToken_IsStampedWithTheCapabilitysDevice()
-    {
-        var name = "smr1-allowed-" + _suffix;
-        var playSession = "pc301-stamp-" + Guid.NewGuid().ToString("N");
-        using var otherDevice = await SignInAgainAsync(name, "pc301-stamp-device");
-        var capability = await MediaBoundaryFixture.MintWithAsync(_allowed, [PlaybackCapabilityScope.Media], _item, _item.ToString("N", CultureInfo.InvariantCulture), playSession);
-        var url = FormattableString.Invariant($"Videos/{_item}/stream.ts?{Transcode}&mediaSourceId={_item:N}&deviceId={playSession}&playSessionId={playSession}&playbackCapability={Uri.EscapeDataString(capability.Value)}");
-
-        using var request = Request("GET", url);
-        using var playing = await otherDevice.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, playing.StatusCode);
-        var job = Assert.Single(_started, j => j.PlaySessionId == playSession);
-        Assert.Equal(_allowedId, job.UserId);
-        Assert.Equal(name + "-device", job.OwnerDeviceId);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anonymous, "GET", firstUrl, string.Empty, TestContext.Current.CancellationToken)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anonymous, "GET", otherAgain, string.Empty, TestContext.Current.CancellationToken)).Status);
     }
 
     /// <summary>
@@ -478,12 +302,12 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
 
         // What the capability was minted for is asked for, and answered, by the route's own values.
         var own = string.Format(CultureInfo.InvariantCulture, template, _own);
-        var bound = await SendAsync(anonymous, "GET", string.Format(CultureInfo.InvariantCulture, template, _item) + "?" + credential, string.Empty);
+        var bound = await SendAsync(anonymous, "GET", string.Format(CultureInfo.InvariantCulture, template, _item) + "?" + credential, string.Empty, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, bound.Status);
 
         foreach (var rewrite in new[] { FormattableString.Invariant($"itemId={_item}&mediaSourceId={_item:N}"), FormattableString.Invariant($"itemId={_item}"), FormattableString.Invariant($"mediaSourceId={_item:N}") })
         {
-            var rewritten = await SendAsync(anonymous, "GET", own + "?" + rewrite + "&" + credential, string.Empty);
+            var rewritten = await SendAsync(anonymous, "GET", own + "?" + rewrite + "&" + credential, string.Empty, TestContext.Current.CancellationToken);
 
             Assert.False(Carries(rewritten.Body, Encoding.UTF8.GetBytes(SubtitleText)), rewrite + ": the capability was served the subtitles of an item it was not minted for");
             Assert.Equal(HttpStatusCode.Unauthorized, rewritten.Status);
@@ -493,8 +317,8 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         var same = FormattableString.Invariant($"itemId={_item}&mediaSourceId={_item:N}");
         var item = string.Format(CultureInfo.InvariantCulture, template, _item);
         var itemCapability = await MediaBoundaryFixture.MintWithAsync(_allowed, [PlaybackCapabilityScope.Subtitles], _item, _item.ToString("N", CultureInfo.InvariantCulture), playSession);
-        Assert.True(Carries((await SendAsync(anonymous, "GET", item + "?" + same + "&playbackCapability=" + Uri.EscapeDataString(itemCapability.Value), string.Empty)).Body, Encoding.UTF8.GetBytes(SubtitleText)));
-        Assert.True(Carries((await SendAsync(_allowed, "GET", own + "?" + same, string.Empty)).Body, Encoding.UTF8.GetBytes(SubtitleText)));
+        Assert.True(Carries((await SendAsync(anonymous, "GET", item + "?" + same + "&playbackCapability=" + Uri.EscapeDataString(itemCapability.Value), string.Empty, TestContext.Current.CancellationToken)).Body, Encoding.UTF8.GetBytes(SubtitleText)));
+        Assert.True(Carries((await SendAsync(_allowed, "GET", own + "?" + same, string.Empty, TestContext.Current.CancellationToken)).Body, Encoding.UTF8.GetBytes(SubtitleText)));
     }
 
     /// <summary>
@@ -505,150 +329,75 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     public async Task RightWithdrawnBetweenTwoRequests_TheSecondIsRefused_ForATokenACapabilityAndARunningTranscode()
     {
         var playSession = "smr1-withdrawn-" + Guid.NewGuid().ToString("N");
-        var direct = FormattableString.Invariant($"Videos/{_item}/stream?static=true&mediaSourceId={_item:N}&playSessionId={playSession}");
-        var progressive = FormattableString.Invariant($"Videos/{_item}/stream.ts?{Transcode}&mediaSourceId={_item:N}&deviceId={playSession}&playSessionId={playSession}");
-        var capability = await MediaBoundaryFixture.MintWithAsync(_second, [PlaybackCapabilityScope.Media], _item, _item.ToString("N", CultureInfo.InvariantCulture), playSession);
-        var byCapability = direct + "&playbackCapability=" + Uri.EscapeDataString(capability.Value);
+        var byCapability = await CapabilityUrlAsync(_second, _secondId, playSession);
+        var direct = byCapability[..byCapability.IndexOf("&playbackCapability=", StringComparison.Ordinal)];
+        var progressiveSession = playSession + "-progressive";
+        var progressive = await ProgressiveUrlAsync(_second, _secondId, progressiveSession);
         using var anonymous = _factory.CreateClient();
 
-        var before = await SendAsync(_second, "GET", direct, string.Empty);
+        var before = await SendAsync(_second, "GET", direct, string.Empty, TestContext.Current.CancellationToken);
         Assert.True(before.Body.AsSpan().SequenceEqual(_itemBytes));
-        Assert.True((await SendAsync(anonymous, "GET", byCapability, string.Empty)).Body.AsSpan().SequenceEqual(_itemBytes));
+        Assert.True((await SendAsync(anonymous, "GET", byCapability, string.Empty, TestContext.Current.CancellationToken)).Body.AsSpan().SequenceEqual(_itemBytes));
 
         using var request = Request("GET", progressive);
         using var playing = await _second.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, playing.StatusCode);
-        var job = Assert.Single(_started, j => j.PlaySessionId == playSession);
+        var job = Assert.Single(_started, j => j.PlaySessionId == progressiveSession);
         var requests = job.ActiveRequestCount;
 
-        // A transcode behind the legacy segment route, which resolves a job and never the item.
-        var live = FormattableString.Invariant($"Videos/{_item}/live.m3u8?container=ts&{Transcode}&mediaSourceId={_item:N}&deviceId={playSession}-live&playSessionId={playSession}-live");
-        var playlist = await SendAsync(_second, "GET", live, string.Empty);
-        Assert.Equal(HttpStatusCode.OK, playlist.Status);
-        var segment = Encoding.UTF8.GetString(playlist.Body).Split('\n').Select(l => l.Trim()).First(l => l.Length > 0 && !l.StartsWith('#'));
-        segment = segment.StartsWith('/') ? segment[1..] : FormattableString.Invariant($"Videos/{_item}/{segment}");
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_second, "GET", segment, string.Empty)).Status);
+        await WithholdAsync(_secondId, cancellationToken: TestContext.Current.CancellationToken);
 
-        await WithholdAsync(_secondId);
-
-        var legacy = await SendAsync(_second, "GET", segment, string.Empty);
-        Assert.False((int)legacy.Status is >= 200 and < 300, FormattableString.Invariant($"legacy segment route answered {(int)legacy.Status} with {legacy.Body.Length} bytes to {segment}"));
-        Assert.Equal(HttpStatusCode.NotFound, legacy.Status);
-        Assert.NotNull(_transcodeManager.GetTranscodingJob(playSession + "-live"));
-
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_second, "GET", direct, string.Empty)).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_second, "HEAD", direct, string.Empty)).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_second, "GET", direct, "bytes=0-15")).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(anonymous, "GET", byCapability, string.Empty)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_second, "GET", direct, string.Empty, TestContext.Current.CancellationToken)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_second, "HEAD", direct, string.Empty, TestContext.Current.CancellationToken)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_second, "GET", direct, "bytes=0-15", TestContext.Current.CancellationToken)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(anonymous, "GET", byCapability, string.Empty, TestContext.Current.CancellationToken)).Status);
 
         // Its own transcode, still registered, on an output that is still there.
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_second, "GET", progressive, string.Empty)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_second, "GET", progressive, string.Empty, TestContext.Current.CancellationToken)).Status);
         Assert.Equal(requests, job.ActiveRequestCount);
-        Assert.Equal(2, _started.Count(j => j.UserId.Equals(_secondId)));
+        Assert.Equal(1, _started.Count(j => j.UserId.Equals(_secondId)));
     }
 
     /// <summary>
-    /// The three routes the fix changed that a bare film does not reach: an attachment, the
-    /// trickplay playlist and the legacy audio segment. Each is served to a user who may see the
+    /// The two routes the fix changed that a bare film does not reach: an attachment and the
+    /// trickplay playlist. Each is served to a user who may see the
     /// item, refused to one who may not as an item that does not exist, and refused to the first
     /// once its right is withdrawn.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact(Timeout = 120_000)]
-    public async Task AttachmentTrickplayPlaylistAndLegacyAudioSegment_AreServedToWhoMaySeeTheItem_AndToNobodyElse()
+    public async Task AttachmentAndTrickplayPlaylist_AreServedToWhoMaySeeTheItem_AndToNobodyElse()
     {
-        await SeedAttachmentAndTrickplayAsync();
-
-        // A transcode of the allowed user's, and a file under one of its segments' names with the
-        // extension the audio route asks for: that route selects a job by the segment's name.
-        var playSession = "smr1-audio-" + Guid.NewGuid().ToString("N");
-        var live = FormattableString.Invariant($"Videos/{_item}/live.m3u8?container=ts&{Transcode}&mediaSourceId={_item:N}&deviceId={playSession}&playSessionId={playSession}");
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_second, "GET", live, string.Empty)).Status);
-        var job = Assert.Single(_started, j => j.PlaySessionId == playSession);
-        var segment = Path.GetFileNameWithoutExtension(job.Path!) + "0";
-        await File.WriteAllBytesAsync(Path.Combine(Path.GetDirectoryName(job.Path!)!, segment + ".aac"), _mark, TestContext.Current.CancellationToken);
+        await SeedAttachmentAndTrickplayAsync(TestContext.Current.CancellationToken);
 
         (string Template, byte[] Content)[] routes =
         [
             ("Videos/{0}/{0:N}/Attachments/" + AttachmentIndex, _mark),
             ("Videos/{0}/Trickplay/" + EndToEndMediaFixtures.Width + "/tiles.m3u8", Encoding.ASCII.GetBytes("#EXT-X-TILES")),
-            ("Audio/{0}/hls/" + segment + "/stream.aac", _mark),
         ];
         string Url(string template, Guid item) => string.Format(CultureInfo.InvariantCulture, template, item);
 
         foreach (var (template, content) in routes)
         {
-            var served = await SendAsync(_second, "GET", Url(template, _item), string.Empty);
+            var served = await SendAsync(_second, "GET", Url(template, _item), string.Empty, TestContext.Current.CancellationToken);
             Assert.True(served.Status == HttpStatusCode.OK && Carries(served.Body, content), FormattableString.Invariant($"{template}: the allowed user was answered {(int)served.Status}"));
 
-            var refused = await SendAsync(_withheld, "GET", Url(template, _item), string.Empty);
-            var unknown = await SendAsync(_withheld, "GET", Url(template, Guid.NewGuid()), string.Empty);
+            var refused = await SendAsync(_withheld, "GET", Url(template, _item), string.Empty, TestContext.Current.CancellationToken);
+            var unknown = await SendAsync(_withheld, "GET", Url(template, Guid.NewGuid()), string.Empty, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NotFound, refused.Status);
             Assert.Equal(unknown.Status, refused.Status);
             Assert.Equal(unknown.Body.Length, refused.Body.Length);
             Assert.False(Carries(refused.Body, content));
         }
 
-        await WithholdAsync(_secondId);
+        await WithholdAsync(_secondId, cancellationToken: TestContext.Current.CancellationToken);
 
         foreach (var (template, content) in routes)
         {
-            var withdrawn = await SendAsync(_second, "GET", Url(template, _item), string.Empty);
+            var withdrawn = await SendAsync(_second, "GET", Url(template, _item), string.Empty, TestContext.Current.CancellationToken);
             Assert.True(withdrawn.Status == HttpStatusCode.NotFound, FormattableString.Invariant($"{template}: answered {(int)withdrawn.Status} after the right was withdrawn"));
             Assert.False(Carries(withdrawn.Body, content));
         }
-
-        Assert.NotNull(_transcodeManager.GetTranscodingJob(playSession));
-    }
-
-    /// <summary>
-    /// SECURITY-MEDIA-R3. The legacy audio segment route alone, and the withdrawal alone: one
-    /// user, one url, one transcode that stays registered and one file that stays on disk. Served
-    /// before the right is withdrawn, refused after as for an item that does not exist, and served
-    /// again once the right is given back - so that the right is the only thing the refusal can
-    /// be an answer to.
-    /// </summary>
-    /// <param name="extension">The extension the route is asked with.</param>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Theory(Timeout = 120_000)]
-    [InlineData("aac")]
-    [InlineData("mp3")]
-    public async Task LegacyAudioSegment_IsRefusedWhileTheRightIsWithdrawn_AndOnlyThen(string extension)
-    {
-        var playSession = "smr3-audio-" + Guid.NewGuid().ToString("N");
-        var live = FormattableString.Invariant($"Videos/{_item}/live.m3u8?container=ts&{Transcode}&mediaSourceId={_item:N}&deviceId={playSession}&playSessionId={playSession}");
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_second, "GET", live, string.Empty)).Status);
-        var job = Assert.Single(_started, j => j.PlaySessionId == playSession);
-
-        // The route selects a job by the segment's name and serves the file of that name.
-        var segment = Path.GetFileNameWithoutExtension(job.Path!) + "0";
-        var file = Path.Combine(Path.GetDirectoryName(job.Path!)!, segment + "." + extension);
-        await File.WriteAllBytesAsync(file, _mark, TestContext.Current.CancellationToken);
-        var url = FormattableString.Invariant($"Audio/{_item}/hls/{segment}/stream.{extension}");
-        var unknownUrl = FormattableString.Invariant($"Audio/{Guid.NewGuid()}/hls/{segment}/stream.{extension}");
-
-        var before = await SendAsync(_second, "GET", url, string.Empty);
-        Assert.Equal(HttpStatusCode.OK, before.Status);
-        Assert.True(Carries(before.Body, _mark));
-
-        await WithholdAsync(_secondId);
-
-        var withdrawn = await SendAsync(_second, "GET", url, string.Empty);
-        var unknown = await SendAsync(_second, "GET", unknownUrl, string.Empty);
-        Assert.Equal(HttpStatusCode.NotFound, withdrawn.Status);
-        Assert.False(Carries(withdrawn.Body, _mark));
-        Assert.Equal(unknown.Status, withdrawn.Status);
-        Assert.Equal(unknown.Body, withdrawn.Body);
-
-        // Nothing else changed: the transcode is the same registered job, its file is still there.
-        Assert.Same(job, _transcodeManager.GetTranscodingJob(playSession));
-        Assert.True(File.Exists(file));
-
-        await WithholdAsync(_secondId, withheld: false);
-
-        var restored = await SendAsync(_second, "GET", url, string.Empty);
-        Assert.Equal(HttpStatusCode.OK, restored.Status);
-        Assert.True(Carries(restored.Body, _mark));
     }
 
     /// <summary>
@@ -660,11 +409,20 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     [Fact(Timeout = 120_000)]
     public async Task AttachmentAndTrickplayOfAWithheldVersion_AreAnsweredAsAVersionThatDoesNotExist()
     {
-        await SeedAttachmentAndTrickplayAsync();
-        using (var merged = await _admin.PostAsync(FormattableString.Invariant($"Videos/MergeVersions?ids={_own},{_item}"), null, TestContext.Current.CancellationToken))
+        var token = TestContext.Current.CancellationToken;
+        await SeedAttachmentAndTrickplayAsync(token);
+        var trickplay = _factory.Services.GetRequiredService<ITrickplayManager>();
+        await SaveTrickplayResolutionAsync(trickplay, _own);
+
+        using (var merged = await _admin.PostAsync(FormattableString.Invariant($"Videos/MergeVersions?ids={_own},{_item}"), null, token))
         {
             Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
         }
+
+        var video = Assert.IsAssignableFrom<Video>(_factory.Services.GetRequiredService<IItemLookupService>().GetItemById(_own));
+        var manifest = await trickplay.GetTrickplayManifest(video);
+        Assert.Equal(_own, Assert.Single(manifest[_own.ToString("N", CultureInfo.InvariantCulture)]).Value.ItemId);
+        Assert.Equal(_item, Assert.Single(manifest[_item.ToString("N", CultureInfo.InvariantCulture)]).Value.ItemId);
 
         string[] templates =
         [
@@ -675,12 +433,12 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         {
             string Url(Guid source) => string.Format(CultureInfo.InvariantCulture, template, _own, source);
 
-            var served = await SendAsync(_allowed, "GET", Url(_item), string.Empty);
+            var served = await SendAsync(_allowed, "GET", Url(_item), string.Empty, TestContext.Current.CancellationToken);
             Assert.True(served.Status == HttpStatusCode.OK, FormattableString.Invariant($"{template}: the allowed user was answered {(int)served.Status}"));
 
             var asked = Guid.NewGuid();
-            var refused = await SendAsync(_withheld, "GET", Url(_item), string.Empty);
-            var unknown = await SendAsync(_withheld, "GET", Url(asked), string.Empty);
+            var refused = await SendAsync(_withheld, "GET", Url(_item), string.Empty, TestContext.Current.CancellationToken);
+            var unknown = await SendAsync(_withheld, "GET", Url(asked), string.Empty, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.NotFound, refused.Status);
             Assert.Equal(unknown.Status, refused.Status);
@@ -699,15 +457,16 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     {
         foreach (var (client, userId) in new[] { (_allowed, _allowedId), (_second, _secondId) })
         {
-            var playSession = "smr1-both-" + Guid.NewGuid().ToString("N");
-            var direct = await SendAsync(client, "GET", FormattableString.Invariant($"Videos/{_item}/stream?static=true&mediaSourceId={_item:N}"), string.Empty);
+            var (_, file) = await SessionFileRoute.OpenAsync(client, userId, _item, SessionFileRoute.NewPlaySession(), TestContext.Current.CancellationToken);
+            var direct = await SendAsync(client, "GET", file!, string.Empty, TestContext.Current.CancellationToken);
             Assert.True(direct.Body.AsSpan().SequenceEqual(_itemBytes));
 
-            var ranged = await SendAsync(client, "GET", FormattableString.Invariant($"Videos/{_item}/stream?static=true&mediaSourceId={_item:N}"), "bytes=16-31");
+            var ranged = await SendAsync(client, "GET", file!, "bytes=16-31", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.PartialContent, ranged.Status);
             Assert.True(ranged.Body.AsSpan().SequenceEqual(_itemBytes.AsSpan(16, 16)));
 
-            var transcoded = await SendAsync(client, "GET", FormattableString.Invariant($"Videos/{_item}/stream.ts?{Transcode}&mediaSourceId={_item:N}&deviceId={playSession}&playSessionId={playSession}"), string.Empty);
+            var playSession = "smr1-both-" + Guid.NewGuid().ToString("N");
+            var transcoded = await SendAsync(client, "GET", await ProgressiveUrlAsync(client, userId, playSession), string.Empty, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, transcoded.Status);
             Assert.Equal(0x47, transcoded.Body[0]);
             Assert.Equal(userId, Assert.Single(_started, j => j.PlaySessionId == playSession).UserId);
@@ -731,8 +490,9 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         using var keys = JsonDocument.Parse(await _admin.GetStringAsync("Auth/Keys", TestContext.Current.CancellationToken));
         var key = keys.RootElement.GetProperty("Items").EnumerateArray().Single(k => k.GetProperty("AppName").GetString() == app).GetProperty("AccessToken").GetString();
         using var anonymous = _factory.CreateClient();
+        var (_, file) = await SessionFileRoute.OpenAsync(_allowed, _allowedId, _item, SessionFileRoute.NewPlaySession(), TestContext.Current.CancellationToken);
 
-        var served = await SendAsync(anonymous, "GET", FormattableString.Invariant($"Videos/{_item}/stream?static=true&mediaSourceId={_item:N}&ApiKey={key}"), string.Empty);
+        var served = await SendAsync(anonymous, "GET", file + "&ApiKey=" + key, string.Empty, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, served.Status);
         Assert.True(served.Body.AsSpan().SequenceEqual(_itemBytes));
@@ -783,7 +543,7 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         return request;
     }
 
-    private static async Task<(HttpStatusCode Status, byte[] Body)> SendAsync(HttpClient client, string method, string url, string range)
+    private static async Task<(HttpStatusCode Status, byte[] Body)> SendAsync(HttpClient client, string method, string url, string range, CancellationToken cancellationToken)
     {
         using var request = Request(method, url);
         if (range.Length > 0)
@@ -791,17 +551,17 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
             request.Headers.Range = RangeHeaderValue.Parse(range);
         }
 
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        return (response.StatusCode, await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+        using var response = await client.SendAsync(request, cancellationToken);
+        return (response.StatusCode, await response.Content.ReadAsByteArrayAsync(cancellationToken));
     }
 
-    private static async Task EventuallyAsync(Func<bool> condition, string otherwise)
+    private static async Task EventuallyAsync(Func<bool> condition, string otherwise, CancellationToken cancellationToken)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (!condition())
         {
             Assert.True(DateTime.UtcNow < deadline, otherwise);
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await Task.Delay(100, cancellationToken);
         }
     }
 
@@ -810,20 +570,25 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     /// <summary>
     /// Gives the withheld item an attachment, already extracted, and a trickplay resolution.
     /// </summary>
-    private async Task SeedAttachmentAndTrickplayAsync()
+    private async Task SeedAttachmentAndTrickplayAsync(CancellationToken cancellationToken)
     {
         const string FileName = "smr1.ttf";
         _factory.Services.GetRequiredService<IMediaAttachmentRepository>().SaveMediaAttachments(
             _item,
             [new MediaAttachment { Index = AttachmentIndex, Codec = "ttf", FileName = FileName, MimeType = "font/ttf" }],
-            TestContext.Current.CancellationToken);
-        var extracted = _factory.Services.GetRequiredService<IPathManager>().GetAttachmentPath(_item.ToString("N", CultureInfo.InvariantCulture), FileName)!;
+            cancellationToken);
+        var cacheName = AttachmentIndex.ToString(CultureInfo.InvariantCulture) + "-" + FileName;
+        var extracted = _factory.Services.GetRequiredService<IPathManager>().GetAttachmentPath(_item.ToString("N", CultureInfo.InvariantCulture), cacheName)!;
         Directory.CreateDirectory(Path.GetDirectoryName(extracted)!);
-        await File.WriteAllBytesAsync(extracted, _mark, TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(extracted, _mark, cancellationToken);
 
-        await _factory.Services.GetRequiredService<ITrickplayManager>().SaveTrickplayInfo(new TrickplayInfo
+        await SaveTrickplayResolutionAsync(_factory.Services.GetRequiredService<ITrickplayManager>(), _item);
+    }
+
+    private static Task SaveTrickplayResolutionAsync(ITrickplayManager trickplay, Guid itemId)
+        => trickplay.SaveTrickplayInfo(new TrickplayInfo
         {
-            ItemId = _item,
+            ItemId = itemId,
             Width = EndToEndMediaFixtures.Width,
             Height = EndToEndMediaFixtures.Height,
             TileWidth = 1,
@@ -832,52 +597,78 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
             Interval = 1000,
             Bandwidth = 1,
         });
-    }
 
     /// <summary>
     /// Blocks the withheld tag for a user, or stops blocking it: its policy as it is, with that
     /// one field changed.
     /// </summary>
-    private async Task WithholdAsync(Guid userId, bool withheld = true)
+    private async Task WithholdAsync(Guid userId, bool withheld = true, CancellationToken cancellationToken = default)
     {
-        var user = (await _admin.GetFromJsonAsync<UserDto>(FormattableString.Invariant($"Users/{userId}"), JsonDefaults.Options, TestContext.Current.CancellationToken))!;
+        var user = (await _admin.GetFromJsonAsync<UserDto>(FormattableString.Invariant($"Users/{userId}"), JsonDefaults.Options, cancellationToken))!;
         user.Policy!.BlockedTags = withheld ? [WithheldTag] : [];
-        using var applied = await _admin.PostAsJsonAsync(FormattableString.Invariant($"Users/{userId}/Policy"), user.Policy, JsonDefaults.Options, TestContext.Current.CancellationToken);
+        using var applied = await _admin.PostAsJsonAsync(FormattableString.Invariant($"Users/{userId}/Policy"), user.Policy, JsonDefaults.Options, cancellationToken);
         applied.EnsureSuccessStatusCode();
     }
 
-    private async Task<string> CapabilityUrlAsync(HttpClient client, string playSession)
+    /// <summary>
+    /// Opens a direct-play session for the caller under <paramref name="playSession"/> and names
+    /// its <c>File</c> route with a capability minted for that play session.
+    /// </summary>
+    private async Task<string> CapabilityUrlAsync(HttpClient client, Guid userId, string playSession)
     {
+        var (created, url) = await SessionFileRoute.OpenAsync(client, userId, _item, playSession, TestContext.Current.CancellationToken);
+        Assert.True(url is not null, FormattableString.Invariant($"POST Playback/Sessions answered {(int)created}"));
         var capability = await MediaBoundaryFixture.MintWithAsync(client, [PlaybackCapabilityScope.Media], _item, _item.ToString("N", CultureInfo.InvariantCulture), playSession);
-        return FormattableString.Invariant($"Videos/{_item}/stream?static=true&mediaSourceId={_item:N}&playSessionId={playSession}&playbackCapability={Uri.EscapeDataString(capability.Value)}");
+        return url + "&playbackCapability=" + Uri.EscapeDataString(capability.Value);
     }
 
-    private async Task<Guid> CreatePlaybackSessionAsync(HttpClient client, Guid userId, string playSession)
+    /// <summary>
+    /// Opens a session for the caller whose plan is one progressive MPEG-TS stream, and names it.
+    /// </summary>
+    private async Task<string> ProgressiveUrlAsync(HttpClient client, Guid userId, string playSession)
+    {
+        var (capabilities, constraints) = EndToEndCapabilityPresets.RemuxMatroskaToMpegTs();
+        capabilities = capabilities with { Decode = capabilities.Decode with { SubtitleDelivery = [new Tesserafin.Playback.Decision.SubtitleCapability("srt", Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External)] } };
+        var body = new CreatePlaybackSessionRequest(_item, userId, capabilities, constraints with { AllowDirectPlay = false }, MediaSourceId: null, PlaySessionId: playSession);
+        using var response = await client.PostAsJsonAsync("Playback/Sessions", body, JsonDefaults.Options, TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode, $"POST Playback/Sessions answered {(int)response.StatusCode}");
+        var session = (await response.Content.ReadFromJsonAsync<PlaybackSessionResponse>(JsonDefaults.Options, TestContext.Current.CancellationToken))!;
+        var descriptor = await client.GetFromJsonAsync<PlaybackSessionStreamDescriptor>(FormattableString.Invariant($"Playback/Sessions/{session.Id}/Stream"), JsonDefaults.Options, TestContext.Current.CancellationToken);
+        return descriptor!.Url.TrimStart('/');
+    }
+
+    private async Task<Guid> CreatePlaybackSessionAsync(HttpClient client, Guid userId, string playSession, CancellationToken cancellationToken)
     {
         var (capabilities, constraints) = EndToEndCapabilityPresets.Remux();
+
+        // The item carries an external SRT track: the client says it renders it beside the stream.
+        // Nothing here may be transcoded, so a subtitle only burnt in would leave no playable output.
+        capabilities = capabilities with { Decode = capabilities.Decode with { SubtitleDelivery = [new Tesserafin.Playback.Decision.SubtitleCapability("srt", Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External)] } };
         var body = new CreatePlaybackSessionRequest(_item, userId, capabilities, constraints, MediaSourceId: null, PlaySessionId: playSession);
-        using var response = await client.PostAsJsonAsync("Playback/Sessions", body, JsonDefaults.Options, TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<PlaybackSessionResponse>(JsonDefaults.Options, TestContext.Current.CancellationToken))!.Id;
+        using var response = await client.PostAsJsonAsync("Playback/Sessions", body, JsonDefaults.Options, cancellationToken);
+        Assert.True(
+            response.IsSuccessStatusCode,
+            $"POST Playback/Sessions answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(cancellationToken)}");
+        return (await response.Content.ReadFromJsonAsync<PlaybackSessionResponse>(JsonDefaults.Options, cancellationToken))!.Id;
     }
 
-    private async Task EndAsync(HttpClient client, Guid session, string playSession, bool byStopReport)
+    private async Task EndAsync(HttpClient client, Guid session, string playSession, bool byStopReport, CancellationToken cancellationToken)
     {
         using var response = byStopReport
-            ? await client.PostAsJsonAsync("Sessions/Playing/Stopped", new { ItemId = _item, PlaySessionId = playSession, PositionTicks = 0L }, JsonDefaults.Options, TestContext.Current.CancellationToken)
-            : await client.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{session}"), TestContext.Current.CancellationToken);
+            ? await client.PostAsJsonAsync("Sessions/Playing/Stopped", new { ItemId = _item, PlaySessionId = playSession, PositionTicks = 0L }, JsonDefaults.Options, cancellationToken)
+            : await client.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{session}"), cancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
-    private async Task<HttpClient> SignInAgainAsync(string name, string device)
+    private async Task<HttpClient> SignInAgainAsync(string name, string device, CancellationToken cancellationToken)
     {
         using var anonymous = _factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
         request.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, MediaBoundaryFixture.AuthorizationHeader(device, null));
         request.Content = JsonContent.Create(new { Username = name, Pw = "smr1-password" }, options: JsonDefaults.Options);
-        using var authenticated = await anonymous.SendAsync(request, TestContext.Current.CancellationToken);
+        using var authenticated = await anonymous.SendAsync(request, cancellationToken);
         authenticated.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await authenticated.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var document = JsonDocument.Parse(await authenticated.Content.ReadAsStringAsync(cancellationToken));
 
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.TryAddWithoutValidation(
@@ -886,28 +677,28 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         return client;
     }
 
-    private async Task<(HttpClient Client, Guid UserId)> SignInAsync(string name, bool withheld)
+    private async Task<(HttpClient Client, Guid UserId)> SignInAsync(string name, bool withheld, CancellationToken cancellationToken)
     {
         const string Password = "smr1-password";
         UserDto created;
-        using (var response = await _admin.PostAsJsonAsync("/Users/New", new { Name = name, Password }, JsonDefaults.Options, TestContext.Current.CancellationToken))
+        using (var response = await _admin.PostAsJsonAsync("/Users/New", new { Name = name, Password }, JsonDefaults.Options, cancellationToken))
         {
             response.EnsureSuccessStatusCode();
-            created = (await response.Content.ReadFromJsonAsync<UserDto>(JsonDefaults.Options, TestContext.Current.CancellationToken))!;
+            created = (await response.Content.ReadFromJsonAsync<UserDto>(JsonDefaults.Options, cancellationToken))!;
         }
 
         if (withheld)
         {
-            await WithholdAsync(created.Id);
+            await WithholdAsync(created.Id, cancellationToken: cancellationToken);
         }
 
         using var anonymous = _factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
         request.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, MediaBoundaryFixture.AuthorizationHeader(name + "-device", null));
         request.Content = JsonContent.Create(new { Username = name, Pw = Password }, options: JsonDefaults.Options);
-        using var authenticated = await anonymous.SendAsync(request, TestContext.Current.CancellationToken);
+        using var authenticated = await anonymous.SendAsync(request, cancellationToken);
         authenticated.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await authenticated.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var document = JsonDocument.Parse(await authenticated.Content.ReadAsStringAsync(cancellationToken));
 
         var client = _factory.CreateClient();
         client.Timeout = TimeSpan.FromSeconds(90);

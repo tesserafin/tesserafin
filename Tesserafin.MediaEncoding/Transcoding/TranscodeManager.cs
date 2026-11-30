@@ -21,7 +21,7 @@ using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Streaming;
 using Tesserafin.Data;
-using Tesserafin.Database.Implementations.Enums;
+using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dlna;
@@ -33,7 +33,7 @@ using Tesserafin.Model.Session;
 namespace Tesserafin.MediaEncoding.Transcoding;
 
 /// <inheritdoc cref="ITranscodeManager"/>
-public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegistry, IProgressiveJobBindingRegistry, IHardwareTranscodeFallback, ITranscodeOutputStop, ITranscodeOwnedStop, IDisposable
+public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegistry, IProgressiveJobBindingRegistry, IHardwareTranscodeFallback, ITranscodeOutputStop, ITranscodeOwnedStop, ITranscodeOwnedPing, IDisposable
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<TranscodeManager> _logger;
@@ -44,6 +44,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
     private readonly ISessionManager _sessionManager;
     private readonly EncodingHelper _encodingHelper;
     private readonly IMediaEncoder _mediaEncoder;
+    private readonly IFfmpegProcessRunner _processRunner;
     private readonly IMediaSourceManager _mediaSourceManager;
     private readonly IAttachmentExtractor _attachmentExtractor;
     private readonly IRequestCorrelationAccessor _requestCorrelation;
@@ -89,12 +90,12 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
     /// <param name="mediaEncoder">The <see cref="IMediaEncoder"/>.</param>
     /// <param name="mediaSourceManager">The <see cref="IMediaSourceManager"/>.</param>
     /// <param name="attachmentExtractor">The <see cref="IAttachmentExtractor"/>.</param>
+    /// <param name="processRunner">The shared FFmpeg process factory and launcher.</param>
     /// <param name="requestCorrelation">
     /// Issue #42: supplies the correlation id of the HTTP request currently in flight, so the
     /// ping/kill log lines below carry it alongside the session-scoped <c>PlaySessionId</c> they
     /// already had. Defaults to <see cref="NullRequestCorrelationAccessor"/> when not supplied, so
-    /// every existing call site — test constructors above all — keeps compiling and simply logs no
-    /// request id. Reads <c>null</c> on purpose for the timer-driven kill path, which is caused by
+    /// callers that omit correlation log no request id. Reads <c>null</c> on purpose for the timer-driven kill path, which is caused by
     /// no request at all.
     /// </param>
     public TranscodeManager(
@@ -108,6 +109,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
         IMediaEncoder mediaEncoder,
         IMediaSourceManager mediaSourceManager,
         IAttachmentExtractor attachmentExtractor,
+        IFfmpegProcessRunner processRunner,
         IRequestCorrelationAccessor? requestCorrelation = null)
     {
         _requestCorrelation = requestCorrelation ?? NullRequestCorrelationAccessor.Instance;
@@ -119,6 +121,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
         _sessionManager = sessionManager;
         _encodingHelper = encodingHelper;
         _mediaEncoder = mediaEncoder;
+        _processRunner = processRunner;
         _mediaSourceManager = mediaSourceManager;
         _attachmentExtractor = attachmentExtractor;
 
@@ -172,27 +175,6 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
         // server-side fact, not a guess about what the caller meant.
         return Project(SelectHlsJob(j =>
             string.Equals(Path.GetFileNameWithoutExtension(j.Path), playlistId, StringComparison.Ordinal)));
-    }
-
-    /// <inheritdoc />
-    public HlsSegmentBinding? ResolveBySegmentName(string segmentName)
-    {
-        if (string.IsNullOrEmpty(segmentName))
-        {
-            return null;
-        }
-
-        // #153-LTV-R3. The audio sibling route names no playlist, so the segment name is all there
-        // is to select a job with — and selecting is ALL it is used for. ffmpeg writes a job's
-        // segments as "{playlistId}%d.{ext}", so the owner is the job whose playlist identifier
-        // prefixes the name. The file itself is then built from that job's own canonical root by
-        // the caller of this method, never from the transcode folder plus this string.
-        return Project(SelectHlsJob(j =>
-        {
-            var jobPlaylistId = Path.GetFileNameWithoutExtension(j.Path);
-            return !string.IsNullOrEmpty(jobPlaylistId)
-                   && segmentName.StartsWith(jobPlaylistId, StringComparison.Ordinal);
-        }));
     }
 
     /// <inheritdoc />
@@ -266,8 +248,13 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
 
     /// <inheritdoc />
     public void PingTranscodingJob(string playSessionId, bool? isUserPaused)
+        => PingTranscodingJobs(playSessionId, isUserPaused, static _ => true);
+
+    /// <inheritdoc />
+    public void PingTranscodingJobs(string playSessionId, bool? isUserPaused, Func<TranscodingJob, bool> isCallers)
     {
         ArgumentException.ThrowIfNullOrEmpty(playSessionId);
+        ArgumentNullException.ThrowIfNull(isCallers);
 
         // Issue #42: named placeholders, so RequestId/PlaySessionId land as structured properties
         // rather than being baked into the message text. RequestId is the id of the HTTP ping that
@@ -287,8 +274,15 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             jobs = _activeTranscodingJobs.Where(j => string.Equals(playSessionId, j.PlaySessionId, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
+        // Asked outside the registry's lock, and of each job: a play session id is the client's to
+        // send, so two users' jobs can carry the same one.
         foreach (var job in jobs)
         {
+            if (!isCallers(job))
+            {
+                continue;
+            }
+
             if (isUserPaused.HasValue)
             {
                 _logger.LogDebug("Setting job.IsUserPaused to {0}. jobId: {1}", isUserPaused, job.Id);
@@ -709,11 +703,10 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
     public async Task<TranscodingJob> StartFfMpeg(
         StreamState state,
         string outputPath,
-        string commandLineArguments,
+        FfmpegCommand command,
         Guid userId,
         TranscodingJobType transcodingJobType,
-        CancellationTokenSource cancellationTokenSource,
-        string? workingDirectory = null)
+        CancellationTokenSource cancellationTokenSource)
     {
         var directory = Path.GetDirectoryName(outputPath) ?? throw new ArgumentException($"Provided path ({outputPath}) is not valid.", nameof(outputPath));
         Directory.CreateDirectory(directory);
@@ -737,7 +730,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             }
         }
 
-        ArgumentException.ThrowIfNullOrEmpty(_mediaEncoder.EncoderPath);
+        ArgumentNullException.ThrowIfNull(command);
 
         // If subtitles get burned in fonts may need to be extracted from the media file
         if (state.SubtitleStream is not null && (state.SubtitleDeliveryMethod == SubtitleDeliveryMethod.Encode || state.BaseRequest.AlwaysBurnInSubtitleWhenTranscoding))
@@ -758,25 +751,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             }
         }
 
-        var process = new Process
-        {
-            StartInfo = new ProcessStartInfo
-            {
-                WindowStyle = ProcessWindowStyle.Hidden,
-                CreateNoWindow = true,
-                UseShellExecute = false,
-
-                // Must consume both stdout and stderr or deadlocks may occur
-                // RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                RedirectStandardInput = true,
-                FileName = _mediaEncoder.EncoderPath,
-                Arguments = commandLineArguments,
-                WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? string.Empty : workingDirectory,
-                ErrorDialog = false
-            },
-            EnableRaisingEvents = true
-        };
+        var process = _processRunner.CreateTranscodeProcess(command);
 
         var transcodingJob = OnTranscodeBeginning(
             outputPath,
@@ -790,51 +765,52 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             state,
             cancellationTokenSource);
 
-        DescribeAttempt(transcodingJob.CurrentAttempt!, state, commandLineArguments);
-
-        _logger.LogInformation("{Filename} {Arguments}", process.StartInfo.FileName, process.StartInfo.Arguments);
-
-        var logFilePrefix = "FFmpeg.Transcode-";
-        if (state.VideoRequest is not null
-            && EncodingHelper.IsCopyCodec(state.OutputVideoCodec))
-        {
-            logFilePrefix = EncodingHelper.IsCopyCodec(state.OutputAudioCodec)
-                ? "FFmpeg.Remux-"
-                : "FFmpeg.DirectStream-";
-        }
-
-        if (state.VideoRequest is null && EncodingHelper.IsCopyCodec(state.OutputAudioCodec))
-        {
-            logFilePrefix = "FFmpeg.Remux-";
-        }
-
-        var logFilePath = Path.Combine(
-            _serverConfigurationManager.ApplicationPaths.LogDirectoryPath,
-            $"{logFilePrefix}{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{state.Request.MediaSourceId}_{Guid.NewGuid().ToString()[..8]}.log");
-
-        // FFmpeg writes debug/error info to stderr. This is useful when debugging so let's put it in the log directory.
-        Stream logStream = new FileStream(
-            logFilePath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.Read,
-            IODefaults.FileStreamBufferSize,
-            FileOptions.Asynchronous);
-
-        await JsonSerializer.SerializeAsync(logStream, state.MediaSource, cancellationToken: cancellationTokenSource.Token).ConfigureAwait(false);
-        var commandLineLogMessageBytes = Encoding.UTF8.GetBytes(
-            Environment.NewLine
-            + Environment.NewLine
-            + process.StartInfo.FileName + " " + process.StartInfo.Arguments
-            + Environment.NewLine
-            + Environment.NewLine);
-
-        await logStream.WriteAsync(commandLineLogMessageBytes, cancellationTokenSource.Token).ConfigureAwait(false);
-
-        process.Exited += (_, _) => OnFfMpegProcessExited(process, transcodingJob, state);
-
+        Stream? logStream = null;
         try
         {
+            DescribeAttempt(transcodingJob.CurrentAttempt!, state, command.ArgumentLine);
+
+            _logger.LogInformation("{Filename} {Arguments}", process.StartInfo.FileName, process.StartInfo.Arguments);
+
+            var logFilePrefix = "FFmpeg.Transcode-";
+            if (state.VideoRequest is not null
+                && EncodingHelper.IsCopyCodec(state.OutputVideoCodec))
+            {
+                logFilePrefix = EncodingHelper.IsCopyCodec(state.OutputAudioCodec)
+                    ? "FFmpeg.Remux-"
+                    : "FFmpeg.DirectStream-";
+            }
+
+            if (state.VideoRequest is null && EncodingHelper.IsCopyCodec(state.OutputAudioCodec))
+            {
+                logFilePrefix = "FFmpeg.Remux-";
+            }
+
+            var logFilePath = Path.Combine(
+                _serverConfigurationManager.ApplicationPaths.LogDirectoryPath,
+                $"{logFilePrefix}{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{state.Request.MediaSourceId}_{Guid.NewGuid().ToString()[..8]}.log");
+
+            // FFmpeg writes debug/error info to stderr. This is useful when debugging so let's put it in the log directory.
+            logStream = new FileStream(
+                logFilePath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.Read,
+                IODefaults.FileStreamBufferSize,
+                FileOptions.Asynchronous);
+
+            await JsonSerializer.SerializeAsync(logStream, state.MediaSource, cancellationToken: cancellationTokenSource.Token).ConfigureAwait(false);
+            var commandLineLogMessageBytes = Encoding.UTF8.GetBytes(
+                Environment.NewLine
+                + Environment.NewLine
+                + process.StartInfo.FileName + " " + process.StartInfo.Arguments
+                + Environment.NewLine
+                + Environment.NewLine);
+
+            await logStream.WriteAsync(commandLineLogMessageBytes, cancellationTokenSource.Token).ConfigureAwait(false);
+
+            process.Exited += (_, _) => OnFfMpegProcessExited(process, transcodingJob, state);
+
             // A job is registered before its process is started, and can be stopped in between.
             // There is no process to stop then, so the job leaves the registry - and a process
             // started after that would write to an output nobody owns. Decided under the lock a
@@ -846,13 +822,31 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
                     throw new OperationCanceledException("The transcoding job was stopped before its process was started.");
                 }
 
-                process.Start();
+                _processRunner.StartTranscode(process, cancellationTokenSource.Token);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            _logger.LogError(ex, "Error starting FFmpeg");
-            OnTranscodeFailedToStart(transcodingJob, state);
+            if (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Error preparing or starting FFmpeg");
+            }
+
+            bool registered;
+            lock (_activeTranscodingJobs)
+            {
+                registered = _activeTranscodingJobs.Contains(transcodingJob);
+            }
+
+            if (registered)
+            {
+                OnTranscodeFailedToStart(transcodingJob, state);
+            }
+
+            if (logStream is not null)
+            {
+                await logStream.DisposeAsync().ConfigureAwait(false);
+            }
 
             throw;
         }
@@ -902,7 +896,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
         // It is kept, though: what it recognised in stderr is the evidence a failure is judged on.
         var jobLogger = new JobLogger(_logger);
         transcodingJob.CurrentAttempt!.Diagnostics = jobLogger;
-        transcodingJob.CurrentAttempt.DiagnosticsCompleted = jobLogger.StartStreamingLog(state, process.StandardError, logStream);
+        transcodingJob.CurrentAttempt.DiagnosticsCompleted = jobLogger.StartStreamingLog(state, process.StandardError, logStream!);
 
         // Wait for the file to exist before proceeding
         var ffmpegTargetFile = state.WaitForPath ?? outputPath;
@@ -1396,7 +1390,10 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
     {
         if (!string.IsNullOrWhiteSpace(e.PlaySessionId))
         {
-            PingTranscodingJob(e.PlaySessionId, e.IsPaused);
+            // The report's session is the reporter's own (the playstate routes overwrite whatever
+            // session id the body named), so only that user's jobs are kept alive or paused by it.
+            var reporter = e.Session?.UserId ?? Guid.Empty;
+            PingTranscodingJobs(e.PlaySessionId, e.IsPaused, job => !reporter.IsEmpty() && reporter.Equals(job.UserId));
         }
     }
 

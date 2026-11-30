@@ -20,12 +20,11 @@ using Tesserafin.Controller.Events;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Data.Events;
 using Tesserafin.Data.Events.Users;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
@@ -253,7 +252,7 @@ namespace Tesserafin.Server.Implementations.Users
                     }
                     else if (dbUser.ProfileImage is null)
                     {
-                        dbUser.ProfileImage = new Tesserafin.Database.Implementations.Entities.ImageInfo(user.ProfileImage.Path)
+                        dbUser.ProfileImage = new Tesserafin.Data.Entities.ImageInfo(user.ProfileImage.Path)
                         {
                             LastModified = user.ProfileImage.LastModified
                         };
@@ -406,7 +405,6 @@ namespace Tesserafin.Server.Implementations.Users
         /// <inheritdoc/>
         public UserDto GetUserDto(User user, string? remoteEndPoint = null)
         {
-            var castReceiverApplications = _serverConfigurationManager.Configuration.CastReceiverApplications;
             return new UserDto
             {
                 Name = user.Username,
@@ -433,10 +431,6 @@ namespace Tesserafin.Server.Implementations.Users
                     GroupedFolders = user.GetPreferenceValues<Guid>(PreferenceKind.GroupedFolders),
                     MyMediaExcludes = user.GetPreferenceValues<Guid>(PreferenceKind.MyMediaExcludes),
                     LatestItemsExcludes = user.GetPreferenceValues<Guid>(PreferenceKind.LatestItemExcludes),
-                    CastReceiverId = string.IsNullOrEmpty(user.CastReceiverId)
-                        ? castReceiverApplications.FirstOrDefault()?.Id
-                        : castReceiverApplications.FirstOrDefault(c => string.Equals(c.Id, user.CastReceiverId, StringComparison.Ordinal))?.Id
-                          ?? castReceiverApplications.FirstOrDefault()?.Id,
                     ContentPackBrowsingPreference = user.ContentPackBrowsingPreference
                 },
                 Policy = new UserPolicy
@@ -776,13 +770,6 @@ namespace Tesserafin.Server.Implementations.Users
                     user.RememberSubtitleSelections = config.RememberSubtitleSelections;
                     user.SubtitleLanguagePreference = config.SubtitleLanguagePreference;
                     user.ContentPackBrowsingPreference = config.ContentPackBrowsingPreference;
-
-                    // Only set cast receiver id if it is passed in and it exists in the server config.
-                    if (!string.IsNullOrEmpty(config.CastReceiverId)
-                        && _serverConfigurationManager.Configuration.CastReceiverApplications.Any(c => string.Equals(c.Id, config.CastReceiverId, StringComparison.Ordinal)))
-                    {
-                        user.CastReceiverId = config.CastReceiverId;
-                    }
 
                     user.SetPreference(PreferenceKind.OrderedViews, config.OrderedViews);
                     user.SetPreference(PreferenceKind.GroupedFolders, config.GroupedFolders);

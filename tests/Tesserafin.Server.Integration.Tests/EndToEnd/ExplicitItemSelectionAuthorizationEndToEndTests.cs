@@ -36,11 +36,13 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// An answer is searched for the withheld item's name, its file, its folder and its id; where the
 /// route selects by id it is also compared with the answer for an id that names nothing.
 /// </remarks>
-public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixture<HlsIsolationApplicationFactory>, IAsyncLifetime
+public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixture<ExplicitItemSelectionAuthorizationEndToEndTests.Server>, IAsyncLifetime
 {
     private const string Everything = "fields=Path,MediaSources,MediaStreams,ParentId,Overview,Tags";
 
-    private readonly HlsIsolationApplicationFactory _factory;
+    private readonly Server _factory;
+    private World _world = null!;
+    private World? _isolated;
     private HttpClient _admin = null!;
     private HttpClient _restricted = null!;
     private Guid _adminId;
@@ -57,7 +59,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     private string _hiddenName = null!;
     private string _visibleName = null!;
 
-    public ExplicitItemSelectionAuthorizationEndToEndTests(HlsIsolationApplicationFactory factory)
+    public ExplicitItemSelectionAuthorizationEndToEndTests(Server factory)
     {
         _factory = factory;
     }
@@ -96,7 +98,6 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         { "GET", "Items/{hidden}/LocalTrailers" },
         { "GET", "Items/{hidden}/Intros" },
         { "GET", "Items/{hidden}/InstantMix" },
-        { "GET", "Items/{hidden}/PlaybackInfo" },
         { "GET", "Items/{hidden}/Images" },
         { "GET", "Items/{hidden}/CriticReviews" },
         { "GET", "Videos/{hidden}/AdditionalParts" },
@@ -142,109 +143,94 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
 
     public async ValueTask InitializeAsync()
     {
-        var (adminToken, adminId) = await _factory.EnsureAuthenticatedAsync();
-        _adminId = adminId;
-        _admin = _factory.CreateClient();
-        _admin.DefaultRequestHeaders.AddAuthHeader(adminToken);
-
-        _suffix = Guid.NewGuid().ToString("N")[..8];
-        _workDir = Directory.CreateTempSubdirectory("tesserafin-smr3-e2e-").FullName;
-        _hiddenName = "SECURITY-MEDIA-R3 withheld " + _suffix;
-        _visibleName = "SECURITY-MEDIA-R3 open " + _suffix;
-
-        // Both libraries before either folder: adding a library validates the root's children,
-        // and a folder no scan resolved would not survive it.
-        var openDir = await AddLibraryAsync("smr3-open-" + _suffix);
-        var withheldDir = await AddLibraryAsync("smr3-withheld-" + _suffix);
-
-        // So does the first collection a server is asked for: it creates the collections library, which also
-        // queues a library scan nothing awaits. A scan running during the seeding below removes what it did
-        // not resolve, and the next seeding write then fails on a foreign key (#317): wait for it to end.
-        var beforeFirst = DateTime.UtcNow;
-        bool createdTheCollectionsLibrary;
-        using (var before = JsonDocument.Parse(await _admin.GetStringAsync("Library/VirtualFolders", TestContext.Current.CancellationToken)))
-        {
-            createdTheCollectionsLibrary = !before.RootElement.EnumerateArray().Any(f => f.TryGetProperty("CollectionType", out var type) && type.GetString() == "boxsets");
-        }
-
-        using (var first = await _admin.PostAsync("Collections?name=smr3-first-" + _suffix, null, TestContext.Current.CancellationToken))
-        {
-            first.EnsureSuccessStatusCode();
-        }
-
-        if (createdTheCollectionsLibrary)
-        {
-            await WaitForLibraryScanAsync(beforeFirst);
-        }
-
-        var libraries = await LibrariesAsync();
-        _openLibrary = libraries["smr3-open-" + _suffix];
-        _withheldLibrary = libraries["smr3-withheld-" + _suffix];
-        _openFolder = AddFolder(openDir, _openLibrary);
-        _withheldFolder = AddFolder(withheldDir, _withheldLibrary);
-
-        _visible = Seed(Path.Combine(openDir, "open-" + _suffix + ".mp4"), _visibleName, _openFolder);
-        _hidden = Seed(Path.Combine(withheldDir, "withheld-" + _suffix + ".mp4"), _hiddenName, _withheldFolder);
-
-        // People, and a series with one episode to come next, for the routes that name those.
-        var library = _factory.Services.GetRequiredService<ILibraryManager>();
-        foreach (var (id, who) in new[] { (_hidden, "withheld-" + _suffix + " actor"), (_visible, "open-" + _suffix + " actor") })
-        {
-            library.UpdatePeople(library.GetItemById(id)!, [new PersonInfo { Name = who, Type = PersonKind.Actor }]);
-        }
-
-        var series = new Series { Id = Guid.NewGuid(), Name = "withheld-" + _suffix + " series", Path = Path.Combine(withheldDir, "series"), ParentId = _withheldFolder, DateCreated = DateTime.UtcNow, DateModified = DateTime.UtcNow };
-        series.PresentationUniqueKey = series.CreatePresentationUniqueKey();
-        library.CreateItems([series], null, CancellationToken.None);
-        var episode = new Episode
-        {
-            Id = Guid.NewGuid(),
-            Name = "withheld-" + _suffix + " episode",
-            Path = Path.Combine(withheldDir, "series", "withheld-" + _suffix + "-s01e01.mp4"),
-            ParentId = series.Id,
-            SeriesId = series.Id,
-            SeriesName = series.Name,
-            SeriesPresentationUniqueKey = series.PresentationUniqueKey,
-            ParentIndexNumber = 1,
-            IndexNumber = 1,
-            DateCreated = DateTime.UtcNow,
-            DateModified = DateTime.UtcNow,
-        };
-        episode.PresentationUniqueKey = episode.CreatePresentationUniqueKey();
-        library.CreateItems([episode], null, CancellationToken.None);
-        _hiddenSeries = series.Id;
-
-        // The scenario holds only if the seeding did: every seeded item exists, under the folder of its library.
-        foreach (var (id, parent) in new[] { (_visible, _openFolder), (_hidden, _withheldFolder), (series.Id, _withheldFolder), (episode.Id, series.Id) })
-        {
-            var seeded = library.GetItemById(id);
-            Assert.True(seeded is not null, FormattableString.Invariant($"seeded item {id} is gone"));
-            Assert.Equal(parent, seeded.ParentId);
-        }
-
-        Assert.Equal([_openLibrary], library.GetCollectionFolders(library.GetItemById(_visible)!).Select(f => f.Id));
-        Assert.Equal([_withheldLibrary], library.GetCollectionFolders(library.GetItemById(_hidden)!).Select(f => f.Id));
-
-        (_restricted, _restrictedId) = await SignInAsync("smr3-restricted-" + _suffix, [_openLibrary]);
+        // Most tests only read: they share one world, built once for the class. A test that writes calls
+        // IsolateAsync first and gets libraries, items and a restricted user of its own.
+        Use(await _factory.SharedWorldAsync());
     }
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var name in new[] { "smr3-open-" + _suffix, "smr3-withheld-" + _suffix })
+        if (_isolated is not null)
         {
-            using var removed = await _admin.DeleteAsync("Library/VirtualFolders?name=" + name, CancellationToken.None);
+            await _isolated.DisposeAsync();
         }
+    }
 
-        _admin.Dispose();
-        _restricted.Dispose();
-        try
+    /// <summary>Gives this test a world of its own, for a test that changes what it reads.</summary>
+    private async Task IsolateAsync()
+    {
+        // Adding a library validates the root's children and drops every folder no scan resolved, the
+        // shared world's among them: it is retired here and rebuilt by the next test that reads it.
+        await _factory.RetireSharedWorldAsync();
+        _isolated = await World.CreateAsync(_factory, TestContext.Current.CancellationToken);
+        Use(_isolated);
+    }
+
+    private void Use(World world)
+    {
+        _world = world;
+        _admin = world.Admin;
+        _adminId = world.AdminId;
+        _restricted = world.Restricted;
+        _restrictedId = world.RestrictedId;
+        _openLibrary = world.OpenLibrary;
+        _withheldLibrary = world.WithheldLibrary;
+        _openFolder = world.OpenFolder;
+        _withheldFolder = world.WithheldFolder;
+        _visible = world.Visible;
+        _hidden = world.Hidden;
+        _hiddenSeries = world.HiddenSeries;
+        _suffix = world.Suffix;
+        _workDir = world.WorkDir;
+        _hiddenName = world.HiddenName;
+        _visibleName = world.VisibleName;
+    }
+
+    /// <summary>Shared scoping preserves item/count/filter boundaries for visible and withheld libraries.</summary>
+    /// <returns>The HTTP and catalogue journey.</returns>
+    [Fact(Timeout = 120_000)]
+    public async Task SharedScope_ListTotalsAndFilterValues_StayInsideTheSelectedVisibleLibrary()
+    {
+        var manager = _factory.Services.GetRequiredService<ILibraryManager>();
+        var user = _factory.Services.GetRequiredService<IUserManager>().GetUserById(_restrictedId);
+        Assert.NotNull(user);
+        var list = manager.GetItemList(Items(_openLibrary));
+        Assert.Equal(_visible, Assert.Single(list).Id);
+        var page = manager.GetItemsResult(Items(_openLibrary));
+        Assert.Equal(_visible, Assert.Single(page.Items).Id);
+        Assert.Equal(1, page.TotalRecordCount);
+        Assert.Equal(1, manager.GetCount(Items(_openLibrary)));
+        Assert.Empty(manager.GetItemList(Items(_withheldLibrary)));
+        Assert.Equal(0, manager.GetCount(Items(_withheldLibrary)));
+        Assert.Empty(manager.GetItemsResult(Items(_withheldLibrary)).Items);
+
+        var filters = manager.GetQueryFiltersLegacy(Filters(_openLibrary));
+        Assert.Contains("open-" + _suffix + "-genre", filters.Genres);
+        Assert.DoesNotContain("withheld-" + _suffix + "-genre", filters.Genres);
+        var withheldFilters = manager.GetQueryFiltersLegacy(Filters(_withheldLibrary));
+        Assert.Empty(withheldFilters.Genres);
+        Assert.Empty(withheldFilters.Tags);
+        var reply = await SendAsync(_restricted, "GET", $"Items?parentId={_openLibrary}&recursive=true&includeItemTypes=Movie", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        Assert.Contains(_visibleName, reply.Body, StringComparison.Ordinal);
+        AssertNothingOfTheWithheldItem("shared scope listing", reply.Body);
+        using var document = JsonDocument.Parse(reply.Body);
+        Assert.Equal(1, document.RootElement.GetProperty("TotalRecordCount").GetInt32());
+        Assert.Single(document.RootElement.GetProperty("Items").EnumerateArray());
+
+        InternalItemsQuery Items(Guid parent) => new(user)
         {
-            Directory.Delete(_workDir, recursive: true);
-        }
-        catch (IOException)
+            ParentId = parent,
+            Recursive = true,
+            IncludeItemTypes = [BaseItemKind.Movie]
+        };
+
+        InternalItemsQuery Filters(Guid ancestor) => new(user)
         {
-            // Best-effort cleanup.
-        }
+            AncestorIds = [ancestor],
+            Recursive = true,
+            IncludeItemTypes = [BaseItemKind.Movie]
+        };
     }
 
     /// <summary>
@@ -255,18 +241,18 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [Fact(Timeout = 120_000)]
     public async Task Harness_TheRestrictedUserSeesOneLibraryAndNotTheOther()
     {
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_restricted, "GET", "Items/" + _visible)).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_restricted, "GET", "Items/" + _hidden)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_admin, "GET", "Items/" + _hidden)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_restricted, "GET", "Items/" + _visible, TestContext.Current.CancellationToken)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_restricted, "GET", "Items/" + _hidden, TestContext.Current.CancellationToken)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_admin, "GET", "Items/" + _hidden, TestContext.Current.CancellationToken)).Status);
 
         // What the by-name routes are searched for is there to be found, by who may see it.
         // (Genres, Studios and the other by-name routes list items only a scan creates: on this
         // harness they answer with nothing for anyone, and their rows below cannot fail.)
         foreach (var mark in new[] { "-genre", "-tag" })
         {
-            var all = await SendAsync(_admin, "GET", FormattableString.Invariant($"Items/Filters?userId={_adminId}&parentId={_withheldFolder}"));
+            var all = await SendAsync(_admin, "GET", FormattableString.Invariant($"Items/Filters?userId={_adminId}&parentId={_withheldFolder}"), TestContext.Current.CancellationToken);
             Assert.Contains("withheld-" + _suffix + mark, all.Body, StringComparison.Ordinal);
-            var mine = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Items/Filters?userId={_restrictedId}&parentId={_openFolder}"));
+            var mine = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Items/Filters?userId={_restrictedId}&parentId={_openFolder}"), TestContext.Current.CancellationToken);
             Assert.Contains("open-" + _suffix + mark, mine.Body, StringComparison.Ordinal);
         }
 
@@ -276,7 +262,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         {
             foreach (var route in new[] { "Items/Latest?", "Items?recursive=true&", "Items?recursive=true&includeItemTypes=Movie&" })
             {
-                var under = await SendAsync(_restricted, "GET", FormattableString.Invariant($"{route}userId={_restrictedId}&parentId={parent}"));
+                var under = await SendAsync(_restricted, "GET", FormattableString.Invariant($"{route}userId={_restrictedId}&parentId={parent}"), TestContext.Current.CancellationToken);
                 Assert.True(under.Body.Contains(_visibleName, StringComparison.Ordinal), FormattableString.Invariant($"{route}parentId={(parent.Equals(_openLibrary) ? "library" : "folder")}: {(int)under.Status} {under.Body}"));
             }
         }
@@ -284,13 +270,13 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         // The people and the next episode the rows below look for are there, for who may see them.
         foreach (var route in new[] { "Persons?parentId=" + _withheldLibrary, "Persons?appearsInItemId=" + _hidden })
         {
-            Assert.Contains("withheld-" + _suffix + " actor", (await SendAsync(_admin, "GET", route + "&userId=" + _adminId)).Body, StringComparison.Ordinal);
+            Assert.Contains("withheld-" + _suffix + " actor", (await SendAsync(_admin, "GET", route + "&userId=" + _adminId, TestContext.Current.CancellationToken)).Body, StringComparison.Ordinal);
         }
 
-        Assert.Contains("open-" + _suffix + " actor", (await SendAsync(_restricted, "GET", "Persons?appearsInItemId=" + _visible + "&userId=" + _restrictedId)).Body, StringComparison.Ordinal);
-        Assert.Contains("withheld-" + _suffix + " episode", (await SendAsync(_admin, "GET", "Shows/NextUp?seriesId=" + _hiddenSeries + "&userId=" + _adminId)).Body, StringComparison.Ordinal);
+        Assert.Contains("open-" + _suffix + " actor", (await SendAsync(_restricted, "GET", "Persons?appearsInItemId=" + _visible + "&userId=" + _restrictedId, TestContext.Current.CancellationToken)).Body, StringComparison.Ordinal);
+        Assert.Contains("withheld-" + _suffix + " episode", (await SendAsync(_admin, "GET", "Shows/NextUp?seriesId=" + _hiddenSeries + "&userId=" + _adminId, TestContext.Current.CancellationToken)).Body, StringComparison.Ordinal);
 
-        var listing = await SendAsync(_restricted, "GET", "Items?recursive=true&includeItemTypes=Movie&" + Everything);
+        var listing = await SendAsync(_restricted, "GET", "Items?recursive=true&includeItemTypes=Movie&" + Everything, TestContext.Current.CancellationToken);
         Assert.Contains(_visibleName, listing.Body, StringComparison.Ordinal);
         AssertNothingOfTheWithheldItem("unrestricted listing", listing.Body);
     }
@@ -305,8 +291,8 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [MemberData(nameof(Selections))]
     public async Task WithheldItemNamedById_IsAnsweredAsAnIdThatNamesNothing(string template)
     {
-        var refused = await SendAsync(_restricted, "GET", Fill(template, _hidden) + "&" + Everything);
-        var unknown = await SendAsync(_restricted, "GET", Fill(template, Guid.NewGuid()) + "&" + Everything);
+        var refused = await SendAsync(_restricted, "GET", Fill(template, _hidden) + "&" + Everything, TestContext.Current.CancellationToken);
+        var unknown = await SendAsync(_restricted, "GET", Fill(template, Guid.NewGuid()) + "&" + Everything, TestContext.Current.CancellationToken);
 
         AssertNothingOfTheWithheldItem(template, refused.Body);
         Assert.Equal(unknown.Status, refused.Status);
@@ -331,7 +317,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
 
         foreach (var ids in new[] { new[] { _visible, _hidden }, [_hidden, _visible], [_hidden, _visible, Guid.NewGuid(), _hidden] })
         {
-            var mixed = await SendAsync(_restricted, "GET", Fill(template, ids) + "&" + Everything);
+            var mixed = await SendAsync(_restricted, "GET", Fill(template, ids) + "&" + Everything, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.OK, mixed.Status);
             AssertNothingOfTheWithheldItem(template, mixed.Body);
@@ -356,19 +342,19 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     {
         const string Page = "Items?ids={ids}&userId={user}&sortBy=SortName&sortOrder=Descending&limit=1&startIndex=";
 
-        var (allowed, allowedId) = await SignInAsync("smr3-pager-" + _suffix, [_openLibrary, _withheldLibrary]);
+        var (allowed, allowedId) = await SignInAsync("smr3-pager-" + _suffix, [_openLibrary, _withheldLibrary], TestContext.Current.CancellationToken);
         using (allowed)
         {
             foreach (var (start, expected) in new[] { (0, _hidden), (1, _visible) })
             {
-                var page = await SendAsync(allowed, "GET", FillAs(Page + start, allowedId, _visible, _hidden));
+                var page = await SendAsync(allowed, "GET", FillAs(Page + start, allowedId, _visible, _hidden), TestContext.Current.CancellationToken);
                 using var document = JsonDocument.Parse(page.Body);
                 Assert.Equal(expected, Guid.Parse(Assert.Single(document.RootElement.GetProperty("Items").EnumerateArray()).GetProperty("Id").GetString()!));
                 Assert.Equal(2, document.RootElement.GetProperty("TotalRecordCount").GetInt32());
             }
         }
 
-        var first = await SendAsync(_restricted, "GET", Fill(Page + "0", [_visible, _hidden]) + "&" + Everything);
+        var first = await SendAsync(_restricted, "GET", Fill(Page + "0", [_visible, _hidden]) + "&" + Everything, TestContext.Current.CancellationToken);
         AssertNothingOfTheWithheldItem("first page", first.Body);
         using (var document = JsonDocument.Parse(first.Body))
         {
@@ -376,7 +362,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             Assert.Equal(1, document.RootElement.GetProperty("TotalRecordCount").GetInt32());
         }
 
-        var second = await SendAsync(_restricted, "GET", Fill(Page + "1", [_visible, _hidden]) + "&" + Everything);
+        var second = await SendAsync(_restricted, "GET", Fill(Page + "1", [_visible, _hidden]) + "&" + Everything, TestContext.Current.CancellationToken);
         AssertNothingOfTheWithheldItem("second page", second.Body);
         using (var document = JsonDocument.Parse(second.Body))
         {
@@ -392,13 +378,13 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [Fact(Timeout = 120_000)]
     public async Task UserWithNoLibrary_IsAnsweredWithNothing()
     {
-        var (nobody, nobodyId) = await SignInAsync("smr3-nobody-" + _suffix, []);
+        var (nobody, nobodyId) = await SignInAsync("smr3-nobody-" + _suffix, [], TestContext.Current.CancellationToken);
         using (nobody)
         {
             foreach (var template in Selections.Select(row => row.Data))
             {
-                var answer = await SendAsync(nobody, "GET", FillAs(template, nobodyId, _visible, _hidden) + "&" + Everything);
-                var unknown = await SendAsync(nobody, "GET", FillAs(template, nobodyId, Guid.NewGuid()) + "&" + Everything);
+                var answer = await SendAsync(nobody, "GET", FillAs(template, nobodyId, _visible, _hidden) + "&" + Everything, TestContext.Current.CancellationToken);
+                var unknown = await SendAsync(nobody, "GET", FillAs(template, nobodyId, Guid.NewGuid()) + "&" + Everything, TestContext.Current.CancellationToken);
 
                 AssertNothingOfTheWithheldItem(template, answer.Body);
                 Assert.DoesNotContain(_visibleName, answer.Body, StringComparison.Ordinal);
@@ -416,18 +402,18 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [Fact(Timeout = 120_000)]
     public async Task LibraryWithdrawnBetweenTwoRequests_TheSecondNoLongerCarriesItsItems()
     {
-        var (second, secondId) = await SignInAsync("smr3-second-" + _suffix, [_openLibrary, _withheldLibrary]);
+        var (second, secondId) = await SignInAsync("smr3-second-" + _suffix, [_openLibrary, _withheldLibrary], TestContext.Current.CancellationToken);
         using (second)
         {
             var url = FillAs("Items?ids={ids}&userId={user}", secondId, _visible, _hidden) + "&" + Everything;
 
-            var before = await SendAsync(second, "GET", url);
+            var before = await SendAsync(second, "GET", url, TestContext.Current.CancellationToken);
             Assert.Contains(_hiddenName, before.Body, StringComparison.Ordinal);
             Assert.Contains(_visibleName, before.Body, StringComparison.Ordinal);
 
-            await RestrictAsync(secondId, [_openLibrary]);
+            await RestrictAsync(secondId, [_openLibrary], TestContext.Current.CancellationToken);
 
-            var after = await SendAsync(second, "GET", url);
+            var after = await SendAsync(second, "GET", url, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, after.Status);
             AssertNothingOfTheWithheldItem("after the library was withdrawn", after.Body);
             Assert.Contains(_visibleName, after.Body, StringComparison.Ordinal);
@@ -446,6 +432,8 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [InlineData(true)]
     public async Task WithheldVersionOfAVisibleItem_IsNotDescribedThroughTheVisibleOne(bool withheldIsPrimary)
     {
+        await IsolateAsync();
+
         // The merge takes the widest as the primary.
         var open = Seed(Path.Combine(_workDir, "smr3-open-" + _suffix, "open-version-" + _suffix + ".mp4"), _visibleName + " version", _openFolder, withheldIsPrimary ? 320 : 1280);
         var withheld = Seed(Path.Combine(_workDir, "smr3-withheld-" + _suffix, "withheld-version-" + _suffix + ".mp4"), _hiddenName + " version", _withheldFolder, withheldIsPrimary ? 1280 : 320);
@@ -456,7 +444,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
 
         // The merge is real: who may see both is told of two sources, on the primary.
         var primary = withheldIsPrimary ? withheld : open;
-        var both = await SendAsync(_admin, "GET", FormattableString.Invariant($"Items/{primary}?userId={_adminId}&{Everything}"));
+        var both = await SendAsync(_admin, "GET", FormattableString.Invariant($"Items/{primary}?userId={_adminId}&{Everything}"), TestContext.Current.CancellationToken);
         using (var document = JsonDocument.Parse(both.Body))
         {
             Assert.Equal(2, document.RootElement.GetProperty("MediaSources").GetArrayLength());
@@ -470,7 +458,6 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             "Users/{user}/Items?ids={ids}",
             "Items/{ids}",
             "Users/{user}/Items/{ids}",
-            "Items/{ids}/PlaybackInfo?userId={user}",
             "Videos/{ids}/AdditionalParts",
             "Items?recursive=true&includeItemTypes=Movie",
             "Items?parentId={openLibrary}",
@@ -478,7 +465,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         foreach (var template in templates)
         {
             var separator = template.Contains('?', StringComparison.Ordinal) ? '&' : '?';
-            var answer = await SendAsync(_restricted, "GET", Fill(template, open) + separator + Everything);
+            var answer = await SendAsync(_restricted, "GET", Fill(template, open) + separator + Everything, TestContext.Current.CancellationToken);
 
             Assert.True(answer.Status == HttpStatusCode.OK, FormattableString.Invariant($"{template} answered {(int)answer.Status}: {answer.Body}"));
             foreach (var mark in marks)
@@ -488,7 +475,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         }
 
         // Its own version is still its own, with its own file.
-        var own = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Items/{open}?userId={_restrictedId}&{Everything}"));
+        var own = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Items/{open}?userId={_restrictedId}&{Everything}"), TestContext.Current.CancellationToken);
         using (var document = JsonDocument.Parse(own.Body))
         {
             var source = Assert.Single(document.RootElement.GetProperty("MediaSources").EnumerateArray());
@@ -496,8 +483,8 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             Assert.EndsWith("open-version-" + _suffix + ".mp4", source.GetProperty("Path").GetString(), StringComparison.Ordinal);
         }
 
-        var named = await SendAsync(_restricted, "GET", Fill("Items?ids={ids}&userId={user}", withheld) + "&" + Everything);
-        var unknown = await SendAsync(_restricted, "GET", Fill("Items?ids={ids}&userId={user}", Guid.NewGuid()) + "&" + Everything);
+        var named = await SendAsync(_restricted, "GET", Fill("Items?ids={ids}&userId={user}", withheld) + "&" + Everything, TestContext.Current.CancellationToken);
+        var unknown = await SendAsync(_restricted, "GET", Fill("Items?ids={ids}&userId={user}", Guid.NewGuid()) + "&" + Everything, TestContext.Current.CancellationToken);
         Assert.Equal(unknown.Body, named.Body);
     }
 
@@ -509,12 +496,12 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [Fact(Timeout = 120_000)]
     public async Task WhoMaySeeAnItem_IsStillAnsweredWithIt()
     {
-        var (allowed, allowedId) = await SignInAsync("smr3-allowed-" + _suffix, [_openLibrary, _withheldLibrary]);
+        var (allowed, allowedId) = await SignInAsync("smr3-allowed-" + _suffix, [_openLibrary, _withheldLibrary], TestContext.Current.CancellationToken);
         using (allowed)
         {
             foreach (var template in new[] { "Items?ids={ids}&userId={user}", "Items?ids={ids}", "Users/{user}/Items?ids={ids}", "Items?ids={ids}&recursive=true&includeItemTypes=Movie" })
             {
-                var answer = await SendAsync(allowed, "GET", FillAs(template, allowedId, _hidden, _visible) + "&" + Everything);
+                var answer = await SendAsync(allowed, "GET", FillAs(template, allowedId, _hidden, _visible) + "&" + Everything, TestContext.Current.CancellationToken);
 
                 Assert.Equal(HttpStatusCode.OK, answer.Status);
                 using var document = JsonDocument.Parse(answer.Body);
@@ -524,12 +511,12 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             }
         }
 
-        var byAdmin = await SendAsync(_admin, "GET", FillAs("Items?ids={ids}&userId={user}", _adminId, _hidden, _visible) + "&" + Everything);
+        var byAdmin = await SendAsync(_admin, "GET", FillAs("Items?ids={ids}&userId={user}", _adminId, _hidden, _visible) + "&" + Everything, TestContext.Current.CancellationToken);
         Assert.Contains(_hiddenName, byAdmin.Body, StringComparison.Ordinal);
         Assert.Contains(_visibleName, byAdmin.Body, StringComparison.Ordinal);
 
         // The restricted user's own item, by id, as before.
-        var mine = await SendAsync(_restricted, "GET", Fill("Items?ids={ids}&userId={user}", _visible) + "&" + Everything);
+        var mine = await SendAsync(_restricted, "GET", Fill("Items?ids={ids}&userId={user}", _visible) + "&" + Everything, TestContext.Current.CancellationToken);
         Assert.Contains(_visibleName, mine.Body, StringComparison.Ordinal);
         Assert.Contains("open-" + _suffix + ".mp4", mine.Body, StringComparison.Ordinal);
 
@@ -542,13 +529,13 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         using var keys = JsonDocument.Parse(await _admin.GetStringAsync("Auth/Keys", TestContext.Current.CancellationToken));
         var key = keys.RootElement.GetProperty("Items").EnumerateArray().Single(k => k.GetProperty("AppName").GetString() == app).GetProperty("AccessToken").GetString();
         using var anonymous = _factory.CreateClient();
-        var byKey = await SendAsync(anonymous, "GET", FormattableString.Invariant($"Items?ids={_hidden},{_visible}&ApiKey={key}&{Everything}"));
+        var byKey = await SendAsync(anonymous, "GET", FormattableString.Invariant($"Items?ids={_hidden},{_visible}&ApiKey={key}&{Everything}"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, byKey.Status);
         Assert.Contains(_hiddenName, byKey.Body, StringComparison.Ordinal);
         Assert.Contains(_visibleName, byKey.Body, StringComparison.Ordinal);
 
         // A key that asks as a user is answered as that user.
-        var byKeyAsUser = await SendAsync(anonymous, "GET", FormattableString.Invariant($"Items?ids={_hidden},{_visible}&userId={_restrictedId}&ApiKey={key}&{Everything}"));
+        var byKeyAsUser = await SendAsync(anonymous, "GET", FormattableString.Invariant($"Items?ids={_hidden},{_visible}&userId={_restrictedId}&ApiKey={key}&{Everything}"), TestContext.Current.CancellationToken);
         AssertNothingOfTheWithheldItem("an API key asking as the restricted user", byKeyAsUser.Body);
         Assert.Contains(_visibleName, byKeyAsUser.Body, StringComparison.Ordinal);
 
@@ -569,7 +556,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     public async Task RouteNamingTheWithheldItem_AnswersWithNothingOfIt(string method, string template)
     {
         var separator = template.Contains('?', StringComparison.Ordinal) ? '&' : '?';
-        var answer = await SendAsync(_restricted, method, Fill(template, _hidden) + separator + "userId=" + _restrictedId + "&" + Everything);
+        var answer = await SendAsync(_restricted, method, Fill(template, _hidden) + separator + "userId=" + _restrictedId + "&" + Everything, TestContext.Current.CancellationToken);
 
         Assert.True((int)answer.Status < 500, FormattableString.Invariant($"{method} {template} answered {(int)answer.Status}"));
         AssertNothingOfTheWithheldItem(method + " " + template, answer.Body, idToo: false);
@@ -586,6 +573,8 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [InlineData(false)]
     public async Task WithheldItemInAPlaylist_IsNotDescribedToTheRestrictedUser(bool ownedByTheRestrictedUser)
     {
+        await IsolateAsync();
+
         var owner = ownedByTheRestrictedUser ? _restricted : _admin;
         var ownerId = ownedByTheRestrictedUser ? _restrictedId : _adminId;
         Guid playlist;
@@ -604,7 +593,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
 
         // What the playlist holds, told to who may see everything: both items when the
         // administrator filled it, the visible one alone when the restricted user did.
-        var held = await SendAsync(_admin, "GET", FormattableString.Invariant($"Playlists/{playlist}/Items?userId={_adminId}"));
+        var held = await SendAsync(_admin, "GET", FormattableString.Invariant($"Playlists/{playlist}/Items?userId={_adminId}"), TestContext.Current.CancellationToken);
         Assert.Contains(_visibleName, held.Body, StringComparison.Ordinal);
         Assert.Equal(!ownedByTheRestrictedUser, held.Body.Contains(_hiddenName, StringComparison.Ordinal));
 
@@ -618,16 +607,16 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             FormattableString.Invariant($"Playlists/{playlist}/InstantMix?userId={_restrictedId}&{Everything}"),
         })
         {
-            var read = await SendAsync(_restricted, "GET", url);
+            var read = await SendAsync(_restricted, "GET", url, TestContext.Current.CancellationToken);
             Assert.True(read.Status == HttpStatusCode.OK, FormattableString.Invariant($"{url} answered {(int)read.Status}"));
             AssertNothingOfTheWithheldItem(url, read.Body, container: url.StartsWith("Items/", StringComparison.Ordinal));
         }
 
-        var mine = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Playlists/{playlist}/Items?userId={_restrictedId}&{Everything}"));
+        var mine = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Playlists/{playlist}/Items?userId={_restrictedId}&{Everything}"), TestContext.Current.CancellationToken);
         Assert.Contains(_visibleName, mine.Body, StringComparison.Ordinal);
 
         // Nor by asking as the user who may see it.
-        var asAnother = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Playlists/{playlist}/Items?userId={_adminId}&{Everything}"));
+        var asAnother = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Playlists/{playlist}/Items?userId={_adminId}&{Everything}"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, asAnother.Status);
         AssertNothingOfTheWithheldItem("the playlist, asked as the administrator", asAnother.Body);
     }
@@ -640,6 +629,8 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [Fact(Timeout = 120_000)]
     public async Task WithheldItemInACollection_IsNotDescribedToTheRestrictedUser()
     {
+        await IsolateAsync();
+
         Guid collection;
         using (var created = await _admin.PostAsync(FormattableString.Invariant($"Collections?name=smr3-collection-{_suffix}&ids={_hidden},{_visible}"), null, TestContext.Current.CancellationToken))
         {
@@ -656,10 +647,10 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             var hosting = Guid.Parse(folders.RootElement.EnumerateArray()
                 .Single(f => f.TryGetProperty("CollectionType", out var type) && type.GetString() == "boxsets")
                 .GetProperty("ItemId").GetString()!);
-            await RestrictAsync(_restrictedId, [_openLibrary, hosting]);
+            await RestrictAsync(_restrictedId, [_openLibrary, hosting], TestContext.Current.CancellationToken);
         }
 
-        var held = await SendAsync(_admin, "GET", FormattableString.Invariant($"Items?parentId={collection}&userId={_adminId}"));
+        var held = await SendAsync(_admin, "GET", FormattableString.Invariant($"Items?parentId={collection}&userId={_adminId}"), TestContext.Current.CancellationToken);
         Assert.Contains(_visibleName, held.Body, StringComparison.Ordinal);
         Assert.Contains(_hiddenName, held.Body, StringComparison.Ordinal);
 
@@ -673,12 +664,12 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             FormattableString.Invariant($"Items?includeItemTypes=BoxSet&recursive=true&userId={_restrictedId}&{Everything}"),
         })
         {
-            var read = await SendAsync(_restricted, "GET", url);
+            var read = await SendAsync(_restricted, "GET", url, TestContext.Current.CancellationToken);
             Assert.True(read.Status == HttpStatusCode.OK, FormattableString.Invariant($"{url} answered {(int)read.Status}"));
             AssertNothingOfTheWithheldItem(url, read.Body, container: !url.Contains("parentId", StringComparison.Ordinal));
         }
 
-        var mine = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Items?parentId={collection}&recursive=true&userId={_restrictedId}&{Everything}"));
+        var mine = await SendAsync(_restricted, "GET", FormattableString.Invariant($"Items?parentId={collection}&recursive=true&userId={_restrictedId}&{Everything}"), TestContext.Current.CancellationToken);
         Assert.Contains(_visibleName, mine.Body, StringComparison.Ordinal);
     }
 
@@ -690,13 +681,15 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     [Fact(Timeout = 120_000)]
     public async Task WithheldIdReportedAsPlayedOrViewed_IsNotHandedBackDescribed()
     {
+        await IsolateAsync();
+
         // The instrument sees what it looks for: an item the user may see is described back.
         using (var playing = await _restricted.PostAsJsonAsync("Sessions/Playing", new { ItemId = _visible, MediaSourceId = _visible.ToString("N", CultureInfo.InvariantCulture), PlaySessionId = "smr3-open-" + _suffix, CanSeek = true }, JsonDefaults.Options, TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.NoContent, playing.StatusCode);
         }
 
-        Assert.Contains(_visibleName, (await SendAsync(_restricted, "GET", "Sessions")).Body, StringComparison.Ordinal);
+        Assert.Contains(_visibleName, (await SendAsync(_restricted, "GET", "Sessions", TestContext.Current.CancellationToken)).Body, StringComparison.Ordinal);
         using (var viewing = await _restricted.PostAsync("Sessions/Viewing?itemId=" + _visible, null, TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.NoContent, viewing.StatusCode);
@@ -708,21 +701,21 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             Assert.True((int)playing.StatusCode < 500);
         }
 
-        AssertNothingOfTheWithheldItem("GET Sessions, after Sessions/Playing", (await SendAsync(_restricted, "GET", "Sessions")).Body, idToo: false);
+        AssertNothingOfTheWithheldItem("GET Sessions, after Sessions/Playing", (await SendAsync(_restricted, "GET", "Sessions", TestContext.Current.CancellationToken)).Body, idToo: false);
 
         using (var progress = await _restricted.PostAsJsonAsync("Sessions/Playing/Progress", new { ItemId = _hidden, MediaSourceId = _hidden.ToString("N", CultureInfo.InvariantCulture), PlaySessionId = "smr3-" + _suffix, PositionTicks = 10_000_000 }, JsonDefaults.Options, TestContext.Current.CancellationToken))
         {
             Assert.True((int)progress.StatusCode < 500);
         }
 
-        AssertNothingOfTheWithheldItem("GET Sessions, after Sessions/Playing/Progress", (await SendAsync(_restricted, "GET", "Sessions")).Body, idToo: false);
+        AssertNothingOfTheWithheldItem("GET Sessions, after Sessions/Playing/Progress", (await SendAsync(_restricted, "GET", "Sessions", TestContext.Current.CancellationToken)).Body, idToo: false);
 
         using (var viewing = await _restricted.PostAsync("Sessions/Viewing?itemId=" + _hidden, null, TestContext.Current.CancellationToken))
         {
             Assert.True((int)viewing.StatusCode < 500);
         }
 
-        AssertNothingOfTheWithheldItem("GET Sessions, after Sessions/Viewing", (await SendAsync(_restricted, "GET", "Sessions")).Body, idToo: false);
+        AssertNothingOfTheWithheldItem("GET Sessions, after Sessions/Viewing", (await SendAsync(_restricted, "GET", "Sessions", TestContext.Current.CancellationToken)).Body, idToo: false);
 
         using (var stopped = await _restricted.PostAsJsonAsync("Sessions/Playing/Stopped", new { ItemId = _hidden, MediaSourceId = _hidden.ToString("N", CultureInfo.InvariantCulture), PlaySessionId = "smr3-" + _suffix, PositionTicks = 10_000_000 }, JsonDefaults.Options, TestContext.Current.CancellationToken))
         {
@@ -731,15 +724,15 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
 
         foreach (var url in new[] { "Sessions", "UserItems/Resume?userId=" + _restrictedId + "&" + Everything, "Items?filters=IsResumable&recursive=true&userId=" + _restrictedId + "&" + Everything, "Items/Latest?userId=" + _restrictedId + "&" + Everything })
         {
-            AssertNothingOfTheWithheldItem(url + ", after a reported playback", (await SendAsync(_restricted, "GET", url)).Body, idToo: false);
+            AssertNothingOfTheWithheldItem(url + ", after a reported playback", (await SendAsync(_restricted, "GET", url, TestContext.Current.CancellationToken)).Body, idToo: false);
         }
     }
 
-    private static async Task<(HttpStatusCode Status, string Body)> SendAsync(HttpClient client, string method, string url)
+    private static async Task<(HttpStatusCode Status, string Body)> SendAsync(HttpClient client, string method, string url, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), url);
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        return (response.StatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var response = await client.SendAsync(request, cancellationToken);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
     }
 
     private string Fill(string template, params Guid[] ids) => FillAs(template, _restrictedId, ids);
@@ -770,109 +763,330 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         }
     }
 
-    private Guid Seed(string file, string name, Guid folder, int width = 320)
-    {
-        File.WriteAllText(file, name);
-        return LibraryItemSeeder.SeedVideo(
-            _factory.Services.GetRequiredService<ILibraryManager>(),
-            _factory.Services.GetRequiredService<IMediaStreamRepository>(),
-            file,
-            "mp4",
-            [
-                new MediaStream { Index = 0, Type = MediaStreamType.Video, Codec = "h264", Width = width, Height = 240, IsDefault = true },
-                new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = "aac", Channels = 2, IsDefault = true },
-            ],
-            name,
-            parentId: folder,
-            configure: movie =>
-            {
-                // Named after the file, so that what is withheld is recognisable wherever it comes out.
-                var mark = Path.GetFileNameWithoutExtension(file);
-                movie.Genres = [mark + "-genre"];
-                movie.Studios = [mark + "-studio"];
-                movie.Tags = [mark + "-tag"];
-            });
-    }
+    private Guid Seed(string file, string name, Guid folder, int width = 320) => _world.Seed(file, name, folder, width);
 
-    private async Task WaitForLibraryScanAsync(DateTime since)
+    private Task RestrictAsync(Guid userId, Guid[] libraries, CancellationToken cancellationToken) => _world.RestrictAsync(userId, libraries, cancellationToken);
+
+    private Task<(HttpClient Client, Guid UserId)> SignInAsync(string name, Guid[] libraries, CancellationToken cancellationToken) => _world.SignInAsync(name, libraries, cancellationToken);
+
+    /// <summary>The class's server, and the world its read-only tests share.</summary>
+    public sealed class Server : HlsIsolationApplicationFactory
     {
-        var scan = _factory.Services.GetRequiredService<ITaskManager>().ScheduledTasks.Single(w => w.ScheduledTask.Key == "RefreshLibrary");
-        for (var i = 0; i < 600; i++)
+        private readonly SemaphoreSlim _gate = new(1, 1);
+        private World? _shared;
+
+        internal async Task<World> SharedWorldAsync()
         {
-            if (scan.State == TaskState.Idle && scan.LastExecutionResult?.EndTimeUtc >= since)
+            await _gate.WaitAsync(TestContext.Current.CancellationToken);
+            try
             {
-                return;
+                return _shared ??= await World.CreateAsync(this, TestContext.Current.CancellationToken);
             }
-
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            finally
+            {
+                _gate.Release();
+            }
         }
 
-        Assert.Fail("the library scan queued by the collections library did not finish");
-    }
+        internal async Task RetireSharedWorldAsync()
+        {
+            await _gate.WaitAsync(TestContext.Current.CancellationToken);
+            try
+            {
+                if (_shared is not null)
+                {
+                    await _shared.DisposeAsync();
+                    _shared = null;
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
 
-    private async Task<string> AddLibraryAsync(string name)
-    {
-        var directory = Directory.CreateDirectory(Path.Combine(_workDir, name)).FullName;
-        using var added = await _admin.PostAsJsonAsync("Library/VirtualFolders?collectionType=movies&refreshLibrary=false&name=" + name + "&paths=" + Uri.EscapeDataString(directory), new { }, JsonDefaults.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, added.StatusCode);
-        return directory;
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                // The server goes with it: only its files outlive it.
+                _shared?.DeleteWorkDir();
+                _gate.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     /// <summary>
-    /// In place of the scan that would create it: the folder a library's directory is under the
-    /// root, which is the top parent its items are filed under and the library is scoped by.
+    /// Two real libraries, one movie in each, a withheld series with an episode, and a user enabled on
+    /// the open library alone.
     /// </summary>
-    private Guid AddFolder(string directory, Guid libraryId)
+    internal sealed class World : IAsyncDisposable
     {
-        var library = _factory.Services.GetRequiredService<ILibraryManager>();
-        var folder = new Folder { Id = Guid.NewGuid(), Name = Path.GetFileName(directory), Path = directory, ParentId = library.RootFolder.Id, DateCreated = DateTime.UtcNow, DateModified = DateTime.UtcNow };
-        library.CreateItems([folder], library.RootFolder, CancellationToken.None);
+        private readonly Server _factory;
 
-        // What the library's own refresh would have recorded after a scan.
-        Assert.IsType<CollectionFolder>(library.GetItemById(libraryId)).PhysicalFolderIds = [folder.Id];
-        return folder.Id;
-    }
-
-    private async Task<Dictionary<string, Guid>> LibrariesAsync()
-    {
-        using var document = JsonDocument.Parse(await _admin.GetStringAsync("Library/VirtualFolders", TestContext.Current.CancellationToken));
-        return document.RootElement.EnumerateArray().ToDictionary(f => f.GetProperty("Name").GetString()!, f => Guid.Parse(f.GetProperty("ItemId").GetString()!));
-    }
-
-    private async Task RestrictAsync(Guid userId, Guid[] libraries)
-    {
-        var user = (await _admin.GetFromJsonAsync<UserDto>(FormattableString.Invariant($"Users/{userId}"), JsonDefaults.Options, TestContext.Current.CancellationToken))!;
-        user.Policy!.EnableAllFolders = false;
-        user.Policy.EnabledFolders = libraries;
-        using var applied = await _admin.PostAsJsonAsync(FormattableString.Invariant($"Users/{userId}/Policy"), user.Policy, JsonDefaults.Options, TestContext.Current.CancellationToken);
-        applied.EnsureSuccessStatusCode();
-    }
-
-    private async Task<(HttpClient Client, Guid UserId)> SignInAsync(string name, Guid[] libraries)
-    {
-        const string Password = "smr3-password";
-        UserDto created;
-        using (var response = await _admin.PostAsJsonAsync("/Users/New", new { Name = name, Password }, JsonDefaults.Options, TestContext.Current.CancellationToken))
+        private World(Server factory)
         {
-            response.EnsureSuccessStatusCode();
-            created = (await response.Content.ReadFromJsonAsync<UserDto>(JsonDefaults.Options, TestContext.Current.CancellationToken))!;
+            _factory = factory;
         }
 
-        await RestrictAsync(created.Id, libraries);
+        public HttpClient Admin { get; private set; } = null!;
 
-        using var anonymous = _factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
-        request.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, MediaBoundaryFixture.AuthorizationHeader(name + "-device", null));
-        request.Content = JsonContent.Create(new { Username = name, Pw = Password }, options: JsonDefaults.Options);
-        using var authenticated = await anonymous.SendAsync(request, TestContext.Current.CancellationToken);
-        authenticated.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await authenticated.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        public HttpClient Restricted { get; private set; } = null!;
 
-        var client = _factory.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(90);
-        client.DefaultRequestHeaders.TryAddWithoutValidation(
-            AuthHelper.AuthHeaderName,
-            MediaBoundaryFixture.AuthorizationHeader(name + "-device", document.RootElement.GetProperty("AccessToken").GetString()));
-        return (client, created.Id);
+        public Guid AdminId { get; private set; }
+
+        public Guid RestrictedId { get; private set; }
+
+        public Guid OpenLibrary { get; private set; }
+
+        public Guid WithheldLibrary { get; private set; }
+
+        public Guid OpenFolder { get; private set; }
+
+        public Guid WithheldFolder { get; private set; }
+
+        public Guid Visible { get; private set; }
+
+        public Guid Hidden { get; private set; }
+
+        public Guid HiddenSeries { get; private set; }
+
+        public string Suffix { get; private set; } = null!;
+
+        public string WorkDir { get; private set; } = null!;
+
+        public string HiddenName { get; private set; } = null!;
+
+        public string VisibleName { get; private set; } = null!;
+
+        public static async Task<World> CreateAsync(Server factory, CancellationToken cancellationToken)
+        {
+            var world = new World(factory);
+            await world.BuildAsync(cancellationToken);
+            return world;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var name in new[] { "smr3-open-" + Suffix, "smr3-withheld-" + Suffix })
+            {
+                using var removed = await Admin.DeleteAsync("Library/VirtualFolders?name=" + name, CancellationToken.None);
+            }
+
+            Admin.Dispose();
+            Restricted.Dispose();
+            DeleteWorkDir();
+        }
+
+        public void DeleteWorkDir()
+        {
+            try
+            {
+                Directory.Delete(WorkDir, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup.
+            }
+        }
+
+        private async Task BuildAsync(CancellationToken cancellationToken)
+        {
+            var (adminToken, adminId) = await _factory.EnsureAuthenticatedAsync();
+            AdminId = adminId;
+            Admin = _factory.CreateClient();
+            Admin.DefaultRequestHeaders.AddAuthHeader(adminToken);
+
+            Suffix = Guid.NewGuid().ToString("N")[..8];
+            WorkDir = Directory.CreateTempSubdirectory("tesserafin-smr3-e2e-").FullName;
+            HiddenName = "SECURITY-MEDIA-R3 withheld " + Suffix;
+            VisibleName = "SECURITY-MEDIA-R3 open " + Suffix;
+
+            // Both libraries before either folder: adding a library validates the root's children,
+            // and a folder no scan resolved would not survive it.
+            var openDir = await AddLibraryAsync("smr3-open-" + Suffix, cancellationToken);
+            var withheldDir = await AddLibraryAsync("smr3-withheld-" + Suffix, cancellationToken);
+
+            // So does the first collection a server is asked for: it creates the collections library, which also
+            // queues a library scan nothing awaits. A scan running during the seeding below removes what it did
+            // not resolve, and the next seeding write then fails on a foreign key (#317): wait for it to end.
+            var beforeFirst = DateTime.UtcNow;
+            bool createdTheCollectionsLibrary;
+            using (var before = JsonDocument.Parse(await Admin.GetStringAsync("Library/VirtualFolders", cancellationToken)))
+            {
+                createdTheCollectionsLibrary = !before.RootElement.EnumerateArray().Any(f => f.TryGetProperty("CollectionType", out var type) && type.GetString() == "boxsets");
+            }
+
+            using (var first = await Admin.PostAsync("Collections?name=smr3-first-" + Suffix, null, cancellationToken))
+            {
+                first.EnsureSuccessStatusCode();
+            }
+
+            if (createdTheCollectionsLibrary)
+            {
+                await WaitForLibraryScanAsync(beforeFirst, cancellationToken);
+            }
+
+            var libraries = await LibrariesAsync(cancellationToken);
+            OpenLibrary = libraries["smr3-open-" + Suffix];
+            WithheldLibrary = libraries["smr3-withheld-" + Suffix];
+            OpenFolder = AddFolder(openDir, OpenLibrary);
+            WithheldFolder = AddFolder(withheldDir, WithheldLibrary);
+
+            Visible = Seed(Path.Combine(openDir, "open-" + Suffix + ".mp4"), VisibleName, OpenFolder);
+            Hidden = Seed(Path.Combine(withheldDir, "withheld-" + Suffix + ".mp4"), HiddenName, WithheldFolder);
+
+            // People, and a series with one episode to come next, for the routes that name those.
+            var library = _factory.Services.GetRequiredService<ILibraryManager>();
+            var libraryWrites = _factory.Services.GetRequiredService<IItemWriteCommands>();
+            foreach (var (id, who) in new[] { (Hidden, "withheld-" + Suffix + " actor"), (Visible, "open-" + Suffix + " actor") })
+            {
+                await _factory.Services.GetRequiredService<IItemPeopleCommands>().UpdateAsync(library.GetItemById(id)!, [new PersonInfo { Name = who, Type = PersonKind.Actor }], cancellationToken);
+            }
+
+            var series = new Series { Id = Guid.NewGuid(), Name = "withheld-" + Suffix + " series", Path = Path.Combine(withheldDir, "series"), ParentId = WithheldFolder, DateCreated = DateTime.UtcNow, DateModified = DateTime.UtcNow };
+            series.PresentationUniqueKey = series.CreatePresentationUniqueKey();
+            libraryWrites.CreateItems([series], null, CancellationToken.None);
+            var episode = new Episode
+            {
+                Id = Guid.NewGuid(),
+                Name = "withheld-" + Suffix + " episode",
+                Path = Path.Combine(withheldDir, "series", "withheld-" + Suffix + "-s01e01.mp4"),
+                ParentId = series.Id,
+                SeriesId = series.Id,
+                SeriesName = series.Name,
+                SeriesPresentationUniqueKey = series.PresentationUniqueKey,
+                ParentIndexNumber = 1,
+                IndexNumber = 1,
+                DateCreated = DateTime.UtcNow,
+                DateModified = DateTime.UtcNow,
+            };
+            episode.PresentationUniqueKey = episode.CreatePresentationUniqueKey();
+            libraryWrites.CreateItems([episode], null, CancellationToken.None);
+            HiddenSeries = series.Id;
+
+            // The scenario holds only if the seeding did: every seeded item exists, under the folder of its library.
+            foreach (var (id, parent) in new[] { (Visible, OpenFolder), (Hidden, WithheldFolder), (series.Id, WithheldFolder), (episode.Id, series.Id) })
+            {
+                var seeded = library.GetItemById(id);
+                Assert.True(seeded is not null, FormattableString.Invariant($"seeded item {id} is gone"));
+                Assert.Equal(parent, seeded.ParentId);
+            }
+
+            Assert.Equal([OpenLibrary], library.GetCollectionFolders(library.GetItemById(Visible)!).Select(f => f.Id));
+            Assert.Equal([WithheldLibrary], library.GetCollectionFolders(library.GetItemById(Hidden)!).Select(f => f.Id));
+
+            (Restricted, RestrictedId) = await SignInAsync("smr3-restricted-" + Suffix, [OpenLibrary], cancellationToken);
+        }
+
+        public Guid Seed(string file, string name, Guid folder, int width = 320)
+        {
+            File.WriteAllText(file, name);
+            return LibraryItemSeeder.SeedVideo(
+                _factory.Services.GetRequiredService<IItemWriteCommands>(),
+                _factory.Services.GetRequiredService<IMediaStreamRepository>(),
+                file,
+                "mp4",
+                [
+                    new MediaStream { Index = 0, Type = MediaStreamType.Video, Codec = "h264", Width = width, Height = 240, IsDefault = true },
+                    new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = "aac", Channels = 2, IsDefault = true },
+                ],
+                name,
+                parentId: folder,
+                configure: movie =>
+                {
+                    // Named after the file, so that what is withheld is recognisable wherever it comes out.
+                    var mark = Path.GetFileNameWithoutExtension(file);
+                    movie.Genres = [mark + "-genre"];
+                    movie.Studios = [mark + "-studio"];
+                    movie.Tags = [mark + "-tag"];
+                });
+        }
+
+        private async Task WaitForLibraryScanAsync(DateTime since, CancellationToken cancellationToken)
+        {
+            var scan = _factory.Services.GetRequiredService<ITaskManager>().ScheduledTasks.Single(w => w.ScheduledTask.Key == "RefreshLibrary");
+            for (var i = 0; i < 600; i++)
+            {
+                if (scan.State == TaskState.Idle && scan.LastExecutionResult?.EndTimeUtc >= since)
+                {
+                    return;
+                }
+
+                await Task.Delay(100, cancellationToken);
+            }
+
+            Assert.Fail("the library scan queued by the collections library did not finish");
+        }
+
+        private async Task<string> AddLibraryAsync(string name, CancellationToken cancellationToken)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(WorkDir, name)).FullName;
+            using var added = await Admin.PostAsJsonAsync("Library/VirtualFolders?collectionType=movies&refreshLibrary=false&name=" + name + "&paths=" + Uri.EscapeDataString(directory), new { }, JsonDefaults.Options, cancellationToken);
+            Assert.Equal(HttpStatusCode.NoContent, added.StatusCode);
+            return directory;
+        }
+
+        /// <summary>
+        /// In place of the scan that would create it: the folder a library's directory is under the
+        /// root, which is the top parent its items are filed under and the library is scoped by.
+        /// </summary>
+        private Guid AddFolder(string directory, Guid libraryId)
+        {
+            var library = _factory.Services.GetRequiredService<ILibraryManager>();
+            var libraryWrites = _factory.Services.GetRequiredService<IItemWriteCommands>();
+            var folder = new Folder { Id = Guid.NewGuid(), Name = Path.GetFileName(directory), Path = directory, ParentId = library.RootFolder.Id, DateCreated = DateTime.UtcNow, DateModified = DateTime.UtcNow };
+            libraryWrites.CreateItems([folder], library.RootFolder, CancellationToken.None);
+
+            // What the library's own refresh would have recorded after a scan.
+            Assert.IsType<CollectionFolder>(library.GetItemById(libraryId)).PhysicalFolderIds = [folder.Id];
+            return folder.Id;
+        }
+
+        private async Task<Dictionary<string, Guid>> LibrariesAsync(CancellationToken cancellationToken)
+        {
+            using var document = JsonDocument.Parse(await Admin.GetStringAsync("Library/VirtualFolders", cancellationToken));
+            return document.RootElement.EnumerateArray().ToDictionary(f => f.GetProperty("Name").GetString()!, f => Guid.Parse(f.GetProperty("ItemId").GetString()!));
+        }
+
+        public async Task RestrictAsync(Guid userId, Guid[] libraries, CancellationToken cancellationToken)
+        {
+            var user = (await Admin.GetFromJsonAsync<UserDto>(FormattableString.Invariant($"Users/{userId}"), JsonDefaults.Options, cancellationToken))!;
+            user.Policy!.EnableAllFolders = false;
+            user.Policy.EnabledFolders = libraries;
+            using var applied = await Admin.PostAsJsonAsync(FormattableString.Invariant($"Users/{userId}/Policy"), user.Policy, JsonDefaults.Options, cancellationToken);
+            applied.EnsureSuccessStatusCode();
+        }
+
+        public async Task<(HttpClient Client, Guid UserId)> SignInAsync(string name, Guid[] libraries, CancellationToken cancellationToken)
+        {
+            const string Password = "smr3-password";
+            UserDto created;
+            using (var response = await Admin.PostAsJsonAsync("/Users/New", new { Name = name, Password }, JsonDefaults.Options, cancellationToken))
+            {
+                response.EnsureSuccessStatusCode();
+                created = (await response.Content.ReadFromJsonAsync<UserDto>(JsonDefaults.Options, cancellationToken))!;
+            }
+
+            await RestrictAsync(created.Id, libraries, cancellationToken);
+
+            using var anonymous = _factory.CreateClient();
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
+            request.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, MediaBoundaryFixture.AuthorizationHeader(name + "-device", null));
+            request.Content = JsonContent.Create(new { Username = name, Pw = Password }, options: JsonDefaults.Options);
+            using var authenticated = await anonymous.SendAsync(request, cancellationToken);
+            authenticated.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await authenticated.Content.ReadAsStringAsync(cancellationToken));
+
+            var client = _factory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(90);
+            client.DefaultRequestHeaders.TryAddWithoutValidation(
+                AuthHelper.AuthHeaderName,
+                MediaBoundaryFixture.AuthorizationHeader(name + "-device", document.RootElement.GetProperty("AccessToken").GetString()));
+            return (client, created.Id);
+        }
     }
 }

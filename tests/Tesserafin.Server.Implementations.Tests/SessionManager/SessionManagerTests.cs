@@ -13,7 +13,7 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Sorting;
-using Tesserafin.Database.Implementations.Entities;
+using Tesserafin.Data.Entities;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.SessionManager;
@@ -41,7 +41,10 @@ public class SessionManagerTests
             Mock.Of<IHostApplicationLifetime>(),
             Mock.Of<IItemQueryService>(),
             Mock.Of<IItemSortService>(),
-            Mock.Of<IPlaybackCredentialService>());
+            Mock.Of<IPlaybackCredentialService>(),
+            Mock.Of<IItemPlayedStateService>(),
+            Mock.Of<IStandaloneVisibilityService>(),
+            Mock.Of<IItemListingServices>());
 
         await Assert.ThrowsAsync(exceptionType, () => sessionManager.GetAuthorizationToken(
             new User("test", "default", "default"),
@@ -71,7 +74,10 @@ public class SessionManagerTests
             Mock.Of<IHostApplicationLifetime>(),
             Mock.Of<IItemQueryService>(),
             Mock.Of<IItemSortService>(),
-            Mock.Of<IPlaybackCredentialService>());
+            Mock.Of<IPlaybackCredentialService>(),
+            Mock.Of<IItemPlayedStateService>(),
+            Mock.Of<IStandaloneVisibilityService>(),
+            Mock.Of<IItemListingServices>());
 
         await Assert.ThrowsAsync(exceptionType, () => sessionManager.AuthenticateNewSessionInternal(authenticationRequest, false));
     }

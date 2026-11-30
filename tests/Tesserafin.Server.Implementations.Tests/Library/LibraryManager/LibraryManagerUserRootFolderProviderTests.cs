@@ -64,15 +64,8 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
         _configurationManagerMock.Setup(c => c.Configuration).Returns(new ServerConfiguration());
         _configurationManagerMock.Setup(c => c.GetConfiguration("metadata")).Returns(new MetadataConfiguration());
 
-        // ResolverHelper (called from LibraryManager's own resolver pipeline) reads
-        // BaseItem.ConfigurationManager.GetMetadataConfiguration() - the static, not the injected
-        // instance (RFC §3/§8.3's static-fallback trap, out of scope to eliminate here). Point it at
-        // the same mock so the oracle and the provider agree on UseFileCreationTimeForDateAdded.
-        BaseItem.ConfigurationManager = _configurationManagerMock.Object;
-
         // Same DeepCopy-reflection hazard as UserRootFolderProviderTests: Children/SortName getters
         // touched by DeepCopy<Folder, UserRootFolder>() read these process-wide statics.
-        BaseItem.ItemRepository = Mock.Of<IItemRepository>(r => r.GetItemList(It.IsAny<InternalItemsQuery>()) == Array.Empty<BaseItem>());
 
         _itemRepositoryMock = fixture.Freeze<Mock<IItemRepository>>();
         _itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns<BaseItem>(null);
@@ -83,17 +76,12 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
         fixture.Register(() => new Lazy<IExternalDataManager>(() => externalDataManagerMock.Object));
 
         // Real ManagedFileSystem, not a mock - the resolve-fallback path does real disk I/O
-        // (Directory.CreateDirectory + directory enumeration via FileData.GetFilteredFileSystemEntries)
+        // (Directory.CreateDirectory + directory enumeration via the resolver)
         // against a real, empty temp directory, exactly like the historical code path in production.
         var applicationPathsMock = new Mock<IApplicationPaths>();
         applicationPathsMock.Setup(p => p.TempDirectory).Returns(Path.GetTempPath());
         _fileSystem = new ManagedFileSystem(NullLogger<ManagedFileSystem>.Instance, applicationPathsMock.Object, Array.Empty<IShortcutHandler>());
         fixture.Inject<IFileSystem>(_fileSystem);
-
-        // ItemResolveArgs.IsPhysicalRoot reads the static BaseItem.FileSystem (AreEqual against
-        // IServerApplicationPaths.RootFolderPath) - unrelated to DefaultUserViewsPath, but still
-        // needs a non-null static to avoid an NRE while resolving.
-        BaseItem.FileSystem = _fileSystem;
 
         // Same single-instance double-singleton wiring as LibraryManagerItemStoreTests (PR106a).
         _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object, _configurationManagerMock.Object);
@@ -103,14 +91,14 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
 
         var itemAccessService = new Tesserafin.Server.Core.Library.ItemAccessService(
             _itemLookupService,
-            new Tesserafin.Server.Core.Library.TagVisibilityService(_itemLookupService, fixture.Freeze<ICollectionFolderResolver>(), fixture.Freeze<IUserRootFolderProvider>(), _itemRepositoryMock.Object, fixture.Freeze<ILocalizationManager>(), fixture.Freeze<IServerConfigurationManager>(), new Tesserafin.Controller.LiveTv.ActiveRecordings()));
+            new Tesserafin.Server.Core.Library.TagVisibilityService(_itemLookupService, fixture.Freeze<ICollectionFolderResolver>(), fixture.Freeze<IUserRootFolderProvider>(), _itemRepositoryMock.Object, fixture.Freeze<ILocalizationManager>(), fixture.Freeze<IServerConfigurationManager>(), new Tesserafin.Controller.LiveTv.ActiveRecordings(), Mock.Of<ILibraryItemOptions>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.TagVisibilityService>.Instance));
         fixture.Register<IItemAccessService>(() => itemAccessService);
 
         _itemStore = new Tesserafin.Server.Core.Library.ItemStore(
             fixture.Create<Mock<IItemPersistenceService>>().Object,
             _itemLookupService,
             _configurationManagerMock.Object,
-            NullLogger<Tesserafin.Server.Core.Library.ItemStore>.Instance);
+            Mock.Of<IItemChangePublisher>());
         fixture.Register(() => _itemStore);
         fixture.Register<IItemStore>(() => _itemStore);
 
@@ -119,7 +107,8 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
             _fileSystem,
             _itemStore,
             _itemLookupService,
-            NullLogger<Tesserafin.Server.Core.Library.UserRootFolderProvider>.Instance);
+            NullLogger<Tesserafin.Server.Core.Library.UserRootFolderProvider>.Instance,
+            Mock.Of<IItemReadServices>(r => r.GetChildren(It.IsAny<Folder>()) == Array.Empty<BaseItem>()));
         fixture.Register(() => _provider);
         fixture.Register<IUserRootFolderProvider>(() => _provider);
 
@@ -128,12 +117,12 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
         // remarks: every higher-priority media resolver only claims media-shaped paths, never
         // exercised here since none are registered - matches the real production set's behavior for
         // this specific path, not merely "no resolvers at all").
+        Tesserafin.Server.Implementations.Tests.Library.LibraryWriteFixture.Register(fixture);
+
         _libraryManager = fixture.Build<Tesserafin.Server.Core.Library.LibraryManager>().Do(s => s.AddParts(
                 Array.Empty<IResolverIgnoreRule>(),
                 new IItemResolver[] { new FolderResolver() },
-                Array.Empty<IIntroProvider>(),
-                fixture.Create<IEnumerable<IBaseItemComparer>>(),
-                Array.Empty<ILibraryPostScanTask>()))
+                fixture.Create<IEnumerable<IBaseItemComparer>>()))
             .Create();
 
         Directory.CreateDirectory(_userRootPath);
@@ -164,6 +153,7 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
     {
         var resolved = _libraryManager.ResolvePath(_fileSystem.GetDirectoryInfo(_userRootPath)) as Folder;
         Assert.NotNull(resolved);
+        resolved!.ReadServices = Mock.Of<IItemReadServices>(r => r.GetChildren(It.IsAny<Folder>()) == Array.Empty<BaseItem>());
         return resolved.DeepCopy<Folder, UserRootFolder>();
     }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Moq;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
@@ -6,7 +7,7 @@ using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Playlists;
 using Tesserafin.Controller.Sorting;
-using Tesserafin.Database.Implementations.Entities;
+using Tesserafin.Data.Entities;
 using Tesserafin.Model.Library;
 using Tesserafin.Model.Querying;
 using Tesserafin.Server.Core.Library;
@@ -43,7 +44,95 @@ public class ItemQueryScopeServiceTests
             _itemAccessServiceMock.Object,
             _userViewCatalogMock.Object,
             _itemSortServiceMock.Object,
-            _rootFolderProviderMock.Object);
+            _rootFolderProviderMock.Object,
+            Mock.Of<IStandaloneVisibilityService>());
+    }
+
+    [Fact]
+    public void NamedAncestors_VisibleLibrariesAndLinkedViews_ResolvePhysicalFolders()
+    {
+        var physical = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        var library = new CollectionFolder { Id = Guid.NewGuid(), PhysicalFolderIds = physical };
+        var view = new UserView { Id = Guid.NewGuid(), DisplayParentId = library.Id };
+        var user = new User("test-user", "provider", "provider");
+        _itemLookupServiceMock.Setup(l => l.GetItemById(library.Id)).Returns(library);
+        _itemLookupServiceMock.Setup(l => l.GetItemById(view.Id)).Returns(view);
+        _itemAccessServiceMock.Setup(a => a.GetVisibleItemById<BaseItem>(view.Id, user)).Returns(view);
+        var query = new InternalItemsQuery(user) { AncestorIds = [view.Id] };
+
+        _scopeService.SetTopParentOrAncestorIds(query);
+
+        Assert.Equal(physical, query.TopParentIds);
+        Assert.Empty(query.AncestorIds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NamedAncestors_HiddenLibraryOrAggregateRoot_CannotBroadenAUserQuery(bool aggregate)
+    {
+        BaseItem parent = aggregate ? new AggregateFolder { Id = Guid.NewGuid() } : new CollectionFolder { Id = Guid.NewGuid(), PhysicalFolderIds = [Guid.NewGuid()] };
+        _itemLookupServiceMock.Setup(l => l.GetItemById(parent.Id)).Returns(parent);
+        var query = new InternalItemsQuery(new User("test-user", "provider", "provider")) { AncestorIds = [parent.Id] };
+
+        _scopeService.SetTopParentOrAncestorIds(query);
+
+        Assert.Empty(query.AncestorIds);
+        var sentinel = Assert.Single(query.TopParentIds);
+        Assert.NotEqual(Guid.Empty, sentinel);
+        Assert.NotEqual(parent.Id, sentinel);
+    }
+
+    [Fact]
+    public void NamedAncestors_MixedLibraryAndOrdinaryAncestor_PreservesTheOriginalFilter()
+    {
+        var library = new CollectionFolder { Id = Guid.NewGuid(), PhysicalFolderIds = [Guid.NewGuid()] };
+        var folder = new Folder { Id = Guid.NewGuid() };
+        _itemLookupServiceMock.Setup(l => l.GetItemById(library.Id)).Returns(library);
+        _itemLookupServiceMock.Setup(l => l.GetItemById(folder.Id)).Returns(folder);
+        var original = new[] { library.Id, folder.Id };
+        var query = new InternalItemsQuery { AncestorIds = original };
+
+        _scopeService.SetTopParentOrAncestorIds(query);
+
+        Assert.Same(original, query.AncestorIds);
+        Assert.Empty(query.TopParentIds);
+    }
+
+    [Fact]
+    public void NamedAncestors_UnknownId_IsRejectedRatherThanIgnored()
+    {
+        var query = new InternalItemsQuery { AncestorIds = [Guid.NewGuid()] };
+
+        Assert.Throws<ArgumentException>(() => _scopeService.SetTopParentOrAncestorIds(query));
+
+        Assert.Empty(query.TopParentIds);
+        Assert.Single(query.AncestorIds);
+    }
+
+    [Fact]
+    public void NamedAncestors_EmptyLibrary_UsesANonemptySentinel()
+    {
+        var library = new CollectionFolder { Id = Guid.NewGuid() };
+        _itemLookupServiceMock.Setup(l => l.GetItemById(library.Id)).Returns(library);
+        var query = new InternalItemsQuery { AncestorIds = [library.Id] };
+
+        _scopeService.SetTopParentOrAncestorIds(query);
+
+        Assert.Empty(query.AncestorIds);
+        Assert.NotEqual(Guid.Empty, Assert.Single(query.TopParentIds));
+    }
+
+    [Fact]
+    public void Ownership_ManagerUsesTheSharedScope_AndHasNoPrivateParentScopeCopies()
+    {
+        var manager = typeof(Tesserafin.Server.Core.Library.LibraryManager);
+        var dependencies = manager.GetConstructors().Single().GetParameters().Select(p => p.ParameterType).ToArray();
+        Assert.Contains(typeof(IItemQueryScopeService), dependencies);
+        Assert.DoesNotContain(typeof(IUserViewCatalog), dependencies);
+        var removed = new[] { "SetTopParentIdsOrAncestors", "SetTopParentOrAncestorIds", "SetTopParentIdsToUserViews", "GetTopParentIdsForQuery" };
+        Assert.DoesNotContain(manager.GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic), m => removed.Contains(m.Name));
+        Assert.DoesNotContain(typeof(ItemQueryScopeService).GetConstructors().Single().GetParameters(), p => p.ParameterType == typeof(ILibraryManager));
     }
 
     // ---------------------------------------------------------------
@@ -224,33 +313,24 @@ public class ItemQueryScopeServiceTests
     public void AddUserToQuery_PlainViewResolvesTopParent_StaysOffStaticLibraryManager()
     {
         // Strict: any call to the static BaseItem.LibraryManager throws, failing the test.
-        var previous = BaseItem.LibraryManager;
-        BaseItem.LibraryManager = new Mock<ILibraryManager>(MockBehavior.Strict).Object;
-        try
-        {
-            var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user", "provider", "provider");
 
-            // Aggregate root: makes its direct child a top parent (IsTopParentVia -> GetParent(lookup) is AggregateFolder).
-            var aggregate = new AggregateFolder { Id = Guid.NewGuid(), Name = "Root" };
-            var topFolder = new Folder { Id = Guid.NewGuid(), Name = "Top", ParentId = aggregate.Id };
-            // Leaf returned by GetUserViews: plain Folder, not top, parent is topFolder.
-            var leaf = new Folder { Id = Guid.NewGuid(), Name = "Leaf", ParentId = topFolder.Id };
+        // Aggregate root: makes its direct child a top parent (IsTopParentVia -> GetParent(lookup) is AggregateFolder).
+        var aggregate = new AggregateFolder { Id = Guid.NewGuid(), Name = "Root" };
+        var topFolder = new Folder { Id = Guid.NewGuid(), Name = "Top", ParentId = aggregate.Id };
+        // Leaf returned by GetUserViews: plain Folder, not top, parent is topFolder.
+        var leaf = new Folder { Id = Guid.NewGuid(), Name = "Leaf", ParentId = topFolder.Id };
 
-            _itemLookupServiceMock.Setup(m => m.GetItemById(topFolder.Id)).Returns(topFolder);
-            _itemLookupServiceMock.Setup(m => m.GetItemById(aggregate.Id)).Returns(aggregate);
-            _userViewCatalogMock.Setup(m => m.GetUserViews(It.IsAny<UserViewQuery>())).Returns(new[] { leaf });
+        _itemLookupServiceMock.Setup(m => m.GetItemById(topFolder.Id)).Returns(topFolder);
+        _itemLookupServiceMock.Setup(m => m.GetItemById(aggregate.Id)).Returns(aggregate);
+        _userViewCatalogMock.Setup(m => m.GetUserViews(It.IsAny<UserViewQuery>())).Returns(new[] { leaf });
 
-            var query = new InternalItemsQuery(user);
+        var query = new InternalItemsQuery(user);
 
-            _scopeService.AddUserToQuery(query, user);
+        _scopeService.AddUserToQuery(query, user);
 
-            // Resolved purely through the lookup mock: leaf -> topFolder (top parent).
-            Assert.Equal(new[] { topFolder.Id }, query.TopParentIds);
-        }
-        finally
-        {
-            BaseItem.LibraryManager = previous;
-        }
+        // Resolved purely through the lookup mock: leaf -> topFolder (top parent).
+        Assert.Equal(new[] { topFolder.Id }, query.TopParentIds);
     }
 
     // ---------------------------------------------------------------

@@ -7,11 +7,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using AsyncKeyedLock;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common;
@@ -24,9 +22,6 @@ using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Streaming;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
-using Tesserafin.Extensions.Json;
-using Tesserafin.Extensions.Json.Converters;
-using Tesserafin.MediaEncoding.Probing;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Drawing;
@@ -41,7 +36,7 @@ namespace Tesserafin.MediaEncoding.Encoder
     /// <summary>
     /// Class MediaEncoder.
     /// </summary>
-    public partial class MediaEncoder : IMediaEncoder, IDisposable
+    public partial class MediaEncoder : IMediaEncoder, ISoftwareVideoEncoderCapabilities, IDisposable
     {
         /// <summary>
         /// The default SDR image extraction timeout in milliseconds.
@@ -56,19 +51,16 @@ namespace Tesserafin.MediaEncoding.Encoder
         private readonly ILogger<MediaEncoder> _logger;
         private readonly IServerConfigurationManager _configurationManager;
         private readonly IFileSystem _fileSystem;
-        private readonly ILocalizationManager _localization;
         private readonly IBlurayExaminer _blurayExaminer;
         private readonly IConfiguration _config;
         private readonly IServerConfigurationManager _serverConfig;
         private readonly string _startupOptionFFmpegPath;
 
-        private readonly AsyncNonKeyedLocker _thumbnailResourcePool;
+        private readonly FfmpegImageScheduler _images;
 
-        private readonly Lock _runningProcessesLock = new();
-        private readonly List<ProcessWrapper> _runningProcesses = new List<ProcessWrapper>();
+        private readonly MediaProbeService _probes;
 
-        // MediaEncoder is registered as a Singleton
-        private readonly JsonSerializerOptions _jsonSerializerOptions;
+        private readonly IFfmpegProcessRunner _processRunner;
 
         private HardwareCapabilitySnapshot _capabilities = HardwareCapabilitySnapshot.Empty;
 
@@ -80,8 +72,6 @@ namespace Tesserafin.MediaEncoding.Encoder
         private bool _isPkeyPauseSupported = false;
         private bool _isLowPriorityHwDecodeSupported = false;
         private bool _proberSupportsFirstVideoFrame = false;
-
-        private bool _canSetProcessPriority = true;
 
         private bool _isVideoToolboxAv1DecodeAvailable = false;
 
@@ -110,19 +100,19 @@ namespace Tesserafin.MediaEncoding.Encoder
             IBlurayExaminer blurayExaminer,
             ILocalizationManager localization,
             IConfiguration config,
-            IServerConfigurationManager serverConfig)
+            IServerConfigurationManager serverConfig,
+            IFfmpegProcessRunner processRunner)
         {
             _logger = logger;
             _configurationManager = configurationManager;
             _fileSystem = fileSystem;
             _blurayExaminer = blurayExaminer;
-            _localization = localization;
             _config = config;
             _serverConfig = serverConfig;
+            _processRunner = processRunner;
             _startupOptionFFmpegPath = config.GetValue<string>(Tesserafin.Controller.Extensions.ConfigurationExtensions.FfmpegPathKey) ?? string.Empty;
 
-            _jsonSerializerOptions = new JsonSerializerOptions(JsonDefaults.Options);
-            _jsonSerializerOptions.Converters.Add(new JsonBoolStringConverter());
+            _probes = new MediaProbeService(processRunner, logger, localization);
 
             // Although the type is not nullable, this might still be null during unit tests
             var semaphoreCount = serverConfig.Configuration?.ParallelImageEncodingLimit ?? 0;
@@ -131,7 +121,7 @@ namespace Tesserafin.MediaEncoding.Encoder
                 semaphoreCount = Environment.ProcessorCount;
             }
 
-            _thumbnailResourcePool = new(semaphoreCount);
+            _images = new FfmpegImageScheduler(processRunner, fileSystem, logger, semaphoreCount);
         }
 
         /// <inheritdoc />
@@ -142,6 +132,9 @@ namespace Tesserafin.MediaEncoding.Encoder
 
         /// <inheritdoc />
         public Version EncoderVersion => _ffmpegVersion;
+
+        /// <inheritdoc />
+        public bool SupportsHevcMain10 { get; private set; }
 
         /// <inheritdoc />
         public bool IsPkeyPauseSupported => _isPkeyPauseSupported;
@@ -180,6 +173,7 @@ namespace Tesserafin.MediaEncoding.Encoder
         /// <returns>bool indicates whether a valid ffmpeg is found.</returns>
         public bool SetFFmpegPath()
         {
+            SupportsHevcMain10 = false;
             var skipValidation = _config.GetFFmpegSkipValidation();
             if (skipValidation)
             {
@@ -222,7 +216,7 @@ namespace Tesserafin.MediaEncoding.Encoder
                 _ffprobePath = FfprobePathRegex().Replace(_ffmpegPath, "ffprobe$1");
 
                 // Interrogate to understand what coders are supported
-                var validator = new EncoderValidator(_logger, _ffmpegPath);
+                var validator = new EncoderValidator(_logger, _ffmpegPath, _processRunner);
 
                 SetAvailableDecoders(validator.GetDecoders());
                 SetAvailableEncoders(validator.GetEncoders());
@@ -230,7 +224,11 @@ namespace Tesserafin.MediaEncoding.Encoder
                 SetAvailableFiltersWithOption(validator.GetFiltersWithOption());
                 SetAvailableBitStreamFiltersWithOption(validator.GetBitStreamFiltersWithOption());
                 SetAvailableHwaccels(validator.GetHwaccels());
+                SetAvailableDiscImageReaders(validator.GetDiscImageReaders());
                 SetMediaEncoderVersion(validator);
+
+                SupportsHevcMain10 = SupportsEncoder("libx265") && validator.CheckSoftwareHevcMain10();
+                _logger.LogInformation("Software HEVC Main10 probe: {Supported}", SupportsHevcMain10);
 
                 _threads = EncodingHelper.GetNumberOfThreads(null, options, null);
 
@@ -327,7 +325,7 @@ namespace Tesserafin.MediaEncoding.Encoder
         /// <param name="options">The current encoding options. Mutated to carry the effective backend.</param>
         private void SelectHardwareAcceleration(EncodingOptions options)
         {
-            var probe = new HardwareBackendProbe(new FfmpegProcessRunner(), _logger);
+            var probe = new HardwareBackendProbe(_processRunner, _logger);
 
             var decision = HardwareSelectionPlanner.Decide(
                 HardwareBackendCatalog.CandidatesInPriorityOrder,
@@ -383,7 +381,7 @@ namespace Tesserafin.MediaEncoding.Encoder
                 return false;
             }
 
-            bool rc = new EncoderValidator(_logger, path).ValidateVersion();
+            bool rc = new EncoderValidator(_logger, path, _processRunner).ValidateVersion();
             if (!rc)
             {
                 _logger.LogError("FFmpeg: Failed version check: {Path}", path);
@@ -440,6 +438,11 @@ namespace Tesserafin.MediaEncoding.Encoder
             _capabilities = _capabilities.WithFfmpeg(_capabilities.Ffmpeg.WithBitStreamFiltersWithOption(dict));
         }
 
+        public void SetAvailableDiscImageReaders(IEnumerable<IsoType> list)
+        {
+            _capabilities = _capabilities.WithFfmpeg(_capabilities.Ffmpeg.WithDiscImageReaders(list));
+        }
+
         public void SetMediaEncoderVersion(EncoderValidator validator)
         {
             _ffmpegVersion = validator.GetFFmpegVersion();
@@ -467,6 +470,12 @@ namespace Tesserafin.MediaEncoding.Encoder
         public bool SupportsFilter(string filter)
         {
             return _capabilities.Ffmpeg.SupportsFilter(filter);
+        }
+
+        /// <inheritdoc />
+        public bool SupportsDiscImage(IsoType isoType)
+        {
+            return _capabilities.Ffmpeg.SupportsDiscImage(isoType);
         }
 
         /// <inheritdoc />
@@ -503,42 +512,25 @@ namespace Tesserafin.MediaEncoding.Encoder
         /// <inheritdoc />
         public Task<MediaInfo> GetMediaInfo(MediaInfoRequest request, CancellationToken cancellationToken)
         {
-            var extractChapters = request.ExtractChapters;
-            var extraArgs = GetExtraArguments(request);
-
-            // #153-LTV-R1. A request that carries a reader over the media is probed from that
-            // reader, over stdin. The alternative is what LTV-R0 measured on two rig runs: ffprobe
-            // opening MediaSourceInfo.Path, which for a live tuner source is the server's own
-            // [Authorize]d /LiveTv/LiveStreamFiles/** route, with no credential — one GET, one 401,
-            // and a media source published with Codec null / Index -1 on every stream.
-            //
-            // Same ownership and cancellation model as the transcode handoff (#153-LTV-S0): the
-            // pump is started before the output is consumed, is stopped when the process exits or
-            // the token is cancelled, and its fault is observed rather than left unhandled.
             var reader = request.DirectStreamReader;
-            if (reader is not null)
+            var input = reader is null ? GetInputArgument(request.MediaSource.Path, request.MediaSource) : "pipe:0";
+            var args = request.ExtractChapters
+                ? "{0} {3} -i {1} -threads {2} -v warning -print_format json -show_streams -show_chapters -show_format"
+                : "{0} {3} -i {1} -threads {2} -v warning -print_format json -show_streams -show_format";
+            var audio = request.MediaType == DlnaProfileType.Audio;
+            if (request.MediaSource.Protocol == MediaProtocol.File && !audio && _proberSupportsFirstVideoFrame)
             {
-                return GetMediaInfoInternal(
-                    "pipe:0",
-                    request.MediaSource.Path,
-                    request.MediaSource.Protocol,
-                    extractChapters,
-                    extraArgs,
-                    request.MediaType == DlnaProfileType.Audio,
-                    request.MediaSource.VideoType,
-                    reader,
-                    cancellationToken);
+                args += " -show_frames -only_first_vframe";
             }
 
-            return GetMediaInfoInternal(
-                GetInputArgument(request.MediaSource.Path, request.MediaSource),
+            args = string.Format(CultureInfo.InvariantCulture, args, GetExtraArguments(request), input, _threads, reader is null ? GetInputFormatArgument(request.MediaSource) : string.Empty).Trim();
+            return _probes.ProbeAsync(
+                FfmpegCommand.FromArgumentLine(_ffprobePath, args),
                 request.MediaSource.Path,
                 request.MediaSource.Protocol,
-                extractChapters,
-                extraArgs,
-                request.MediaType == DlnaProfileType.Audio,
+                audio,
                 request.MediaSource.VideoType,
-                null,
+                reader is null ? null : () => new ProgressiveFileStream(reader.GetStream()),
                 cancellationToken);
         }
 
@@ -598,14 +590,22 @@ namespace Tesserafin.MediaEncoding.Encoder
         /// <inheritdoc />
         public string GetInputArgument(string inputFile, MediaSourceInfo mediaSource)
         {
-            var prefix = "file";
-            if (mediaSource.IsoType == IsoType.BluRay)
+            if (IsDvdImage(mediaSource))
             {
-                prefix = "bluray";
+                // The dvdvideo demuxer hands its url to libdvdread as a path: no protocol prefix.
+                return string.Format(CultureInfo.InvariantCulture, "\"{0}\"", EncodingUtils.NormalizePath(inputFile));
             }
 
+            var prefix = mediaSource.IsoType == IsoType.BluRay && mediaSource.Protocol == MediaProtocol.File ? "bluray" : "file";
             return EncodingUtils.GetInputArgument(prefix, new[] { inputFile }, mediaSource.Protocol);
         }
+
+        /// <inheritdoc />
+        public string GetInputFormatArgument(MediaSourceInfo mediaSource)
+            => IsDvdImage(mediaSource) ? "-f dvdvideo" : string.Empty;
+
+        private static bool IsDvdImage(MediaSourceInfo mediaSource)
+            => mediaSource.IsoType == IsoType.Dvd && mediaSource.Protocol == MediaProtocol.File;
 
         /// <inheritdoc />
         public string GetExternalSubtitleInputArgument(string inputFile)
@@ -613,149 +613,6 @@ namespace Tesserafin.MediaEncoding.Encoder
             const string Prefix = "file";
 
             return EncodingUtils.GetInputArgument(Prefix, new[] { inputFile }, MediaProtocol.File);
-        }
-
-        /// <summary>
-        /// Gets the media info internal.
-        /// </summary>
-        /// <returns>Task{MediaInfoResult}.</returns>
-        private async Task<MediaInfo> GetMediaInfoInternal(
-            string inputPath,
-            string primaryPath,
-            MediaProtocol protocol,
-            bool extractChapters,
-            string probeSizeArgument,
-            bool isAudio,
-            VideoType? videoType,
-            IDirectStreamProvider directStreamReader,
-            CancellationToken cancellationToken)
-        {
-            var args = extractChapters
-                ? "{0} -i {1} -threads {2} -v warning -print_format json -show_streams -show_chapters -show_format"
-                : "{0} -i {1} -threads {2} -v warning -print_format json -show_streams -show_format";
-
-            if (protocol == MediaProtocol.File && !isAudio && _proberSupportsFirstVideoFrame)
-            {
-                args += " -show_frames -only_first_vframe";
-            }
-
-            args = string.Format(CultureInfo.InvariantCulture, args, probeSizeArgument, inputPath, _threads).Trim();
-
-            var process = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-
-                    // Must consume both or ffmpeg may hang due to deadlocks.
-                    RedirectStandardOutput = true,
-
-                    // #153-LTV-R1. Only for a piped probe. Redirecting stdin unconditionally would
-                    // change every other probe's process shape for nothing.
-                    RedirectStandardInput = directStreamReader is not null,
-
-                    FileName = _ffprobePath,
-                    Arguments = args,
-
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    ErrorDialog = false,
-                },
-                EnableRaisingEvents = true
-            };
-
-            _logger.LogDebug("Starting {ProcessFileName} with args {ProcessArgs}", _ffprobePath, args);
-
-            var memoryStream = new MemoryStream();
-            await using (memoryStream.ConfigureAwait(false))
-            using (var processWrapper = new ProcessWrapper(process, this))
-            {
-                StartProcess(processWrapper);
-
-                // #153-LTV-R1. A reader of its OWN: LiveStream.GetStream() constructs a new
-                // FileStream over the tuner's temp file on every call, so the probe never shares a
-                // Stream with the transcode and opening it does not open the tuner a second time.
-                // The pump is bounded by `probeCancellation`, which is cancelled in the finally
-                // below whatever happens, so ffprobe exiting on its own -- which it does, having
-                // read `-analyzeduration` worth of bytes -- never leaves the pump running.
-                DirectStreamPump pump = null;
-                CancellationTokenSource probeCancellation = null;
-                if (directStreamReader is not null)
-                {
-                    probeCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    pump = DirectStreamPump.Start(
-                        new ProgressiveFileStream(directStreamReader.GetStream()),
-                        process.StandardInput.BaseStream,
-                        _logger,
-                        probeCancellation.Token);
-                }
-
-                try
-                {
-                    using var reader = process.StandardOutput;
-                    await reader.BaseStream.CopyToAsync(memoryStream, cancellationToken).ConfigureAwait(false);
-                }
-                finally
-                {
-                    if (pump is not null)
-                    {
-                        // Bounded, and in this order: cancel first so a blocked read on a live
-                        // tuner file cannot hold the wait open, then observe the pump's completion
-                        // and its fault so neither is left unobserved, and only then dispose.
-                        await probeCancellation.CancelAsync().ConfigureAwait(false);
-                        await pump.StopAsync().ConfigureAwait(false);
-
-                        var fault = pump.Fault;
-                        if (fault is not null)
-                        {
-                            _logger.LogDebug(fault, "The live stream feeding ffprobe ended early");
-                        }
-
-                        await pump.DisposeAsync().ConfigureAwait(false);
-                        probeCancellation.Dispose();
-                    }
-                }
-
-                memoryStream.Seek(0, SeekOrigin.Begin);
-                InternalMediaInfoResult result;
-                try
-                {
-                    result = await JsonSerializer.DeserializeAsync<InternalMediaInfoResult>(
-                                        memoryStream,
-                                        _jsonSerializerOptions,
-                                        cancellationToken).ConfigureAwait(false);
-                }
-                catch
-                {
-                    StopProcess(processWrapper, 100);
-
-                    throw;
-                }
-
-                if (result is null || (result.Streams is null && result.Format is null))
-                {
-                    throw new FfmpegException("ffprobe failed - streams and format are both null.");
-                }
-
-                if (result.Streams is not null)
-                {
-                    // Normalize aspect ratio if invalid
-                    foreach (var stream in result.Streams)
-                    {
-                        if (string.Equals(stream.DisplayAspectRatio, "0:1", StringComparison.OrdinalIgnoreCase))
-                        {
-                            stream.DisplayAspectRatio = string.Empty;
-                        }
-
-                        if (string.Equals(stream.SampleAspectRatio, "0:1", StringComparison.OrdinalIgnoreCase))
-                        {
-                            stream.SampleAspectRatio = string.Empty;
-                        }
-                    }
-                }
-
-                return new ProbeResultNormalizer(_logger, _localization).GetMediaInfo(result, videoType, isAudio, primaryPath, protocol);
-            }
         }
 
         /// <inheritdoc />
@@ -802,6 +659,14 @@ namespace Tesserafin.MediaEncoding.Encoder
                     return await ExtractImageInternal(inputArgument, container, videoStream, imageStreamIndex, threedFormat, offset, true, targetFormat, false, cancellationToken).ConfigureAwait(false);
                 }
                 catch (ArgumentException)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (ObjectDisposedException)
                 {
                     throw;
                 }
@@ -856,7 +721,6 @@ namespace Tesserafin.MediaEncoding.Encoder
             var outputExtension = targetFormat?.GetExtension() ?? ".jpg";
 
             var tempExtractPath = Path.Combine(_configurationManager.ApplicationPaths.TempDirectory, Guid.NewGuid() + outputExtension);
-            Directory.CreateDirectory(Path.GetDirectoryName(tempExtractPath));
 
             // deint -> scale -> thumbnail -> tonemap.
             // put the SW tonemap right after the thumbnail to do it only once to reduce cpu usage.
@@ -946,54 +810,17 @@ namespace Tesserafin.MediaEncoding.Encoder
                 }
             }
 
-            var process = new Process
+            var timeoutMs = _configurationManager.Configuration.ImageExtractionTimeoutMs;
+            if (timeoutMs <= 0)
             {
-                StartInfo = new ProcessStartInfo
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    FileName = _ffmpegPath,
-                    Arguments = args,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    ErrorDialog = false,
-                },
-                EnableRaisingEvents = true
-            };
-
-            _logger.LogDebug("{ProcessFileName} {ProcessArguments}", process.StartInfo.FileName, process.StartInfo.Arguments);
-
-            using (var processWrapper = new ProcessWrapper(process, this))
-            {
-                using (await _thumbnailResourcePool.LockAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    StartProcess(processWrapper);
-
-                    var timeoutMs = _configurationManager.Configuration.ImageExtractionTimeoutMs;
-                    if (timeoutMs <= 0)
-                    {
-                        timeoutMs = enableHdrExtraction ? DefaultHdrImageExtractionTimeout : DefaultSdrImageExtractionTimeout;
-                    }
-
-                    try
-                    {
-                        await process.WaitForExitAsync(TimeSpan.FromMilliseconds(timeoutMs)).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException ex)
-                    {
-                        process.Kill(true);
-                        throw new FfmpegException(string.Format(CultureInfo.InvariantCulture, "ffmpeg image extraction timed out for {0} after {1}ms", inputPath, timeoutMs), ex);
-                    }
-                }
-
-                var file = _fileSystem.GetFileInfo(tempExtractPath);
-
-                if (processWrapper.ExitCode > 0 || !file.Exists || file.Length == 0)
-                {
-                    throw new FfmpegException(string.Format(CultureInfo.InvariantCulture, "ffmpeg image extraction failed for {0}", inputPath));
-                }
-
-                return tempExtractPath;
+                timeoutMs = enableHdrExtraction ? DefaultHdrImageExtractionTimeout : DefaultSdrImageExtractionTimeout;
             }
+
+            return await _images.ExtractImageAsync(
+                FfmpegCommand.FromArgumentLine(_ffmpegPath, "-nostdin -y " + args),
+                tempExtractPath,
+                TimeSpan.FromMilliseconds(timeoutMs),
+                cancellationToken).ConfigureAwait(false);
         }
 
         /// <inheritdoc />
@@ -1072,7 +899,8 @@ namespace Tesserafin.MediaEncoding.Encoder
             var vidEncoder = enableHwEncoding ? encodingHelper.GetVideoEncoder(jobState, options) : jobState.OutputVideoCodec;
 
             // Get input and filter arguments
-            var inputArg = encodingHelper.GetInputArgument(jobState, options, container).Trim();
+            var input = encodingHelper.GetInputArgument(jobState, options, container);
+            var inputArg = input.ArgumentLine.Trim();
             if (string.IsNullOrWhiteSpace(inputArg))
             {
                 throw new InvalidOperationException("EncodingHelper returned empty input arguments.");
@@ -1098,7 +926,7 @@ namespace Tesserafin.MediaEncoding.Encoder
             try
             {
                 return await ExtractVideoImagesOnIntervalInternal(
-                    (enableKeyFrameOnlyExtraction ? "-skip_frame nokey " : string.Empty) + inputArg,
+                    input with { ArgumentLine = (enableKeyFrameOnlyExtraction ? "-skip_frame nokey " : string.Empty) + inputArg },
                     filterParam,
                     vidEncoder,
                     threads,
@@ -1116,11 +944,11 @@ namespace Tesserafin.MediaEncoding.Encoder
                 _logger.LogWarning(ex, "I-frame trickplay extraction failed, will attempt standard way. Input: {InputFile}", inputFile);
             }
 
-            return await ExtractVideoImagesOnIntervalInternal(inputArg, filterParam, vidEncoder, threads, qualityScale, priority, cancellationToken).ConfigureAwait(false);
+            return await ExtractVideoImagesOnIntervalInternal(input with { ArgumentLine = inputArg }, filterParam, vidEncoder, threads, qualityScale, priority, cancellationToken).ConfigureAwait(false);
         }
 
         private async Task<string> ExtractVideoImagesOnIntervalInternal(
-            string inputArg,
+            FfmpegArguments input,
             string filterParam,
             string vidEncoder,
             int? outputThreads,
@@ -1128,6 +956,7 @@ namespace Tesserafin.MediaEncoding.Encoder
             ProcessPriorityClass? priority,
             CancellationToken cancellationToken)
         {
+            var inputArg = input.ArgumentLine;
             if (string.IsNullOrWhiteSpace(inputArg))
             {
                 throw new InvalidOperationException("Empty or invalid input argument.");
@@ -1161,7 +990,6 @@ namespace Tesserafin.MediaEncoding.Encoder
 
             // Output arguments
             var targetDirectory = Path.Combine(_configurationManager.ApplicationPaths.TempDirectory, Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(targetDirectory);
             var outputPath = Path.Combine(targetDirectory, "%08d.jpg");
 
             // Final command arguments
@@ -1178,104 +1006,14 @@ namespace Tesserafin.MediaEncoding.Encoder
                 "image2",
                 outputPath);
 
-            // Start ffmpeg process
-            var process = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    FileName = _ffmpegPath,
-                    Arguments = args,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    ErrorDialog = false,
-                },
-                EnableRaisingEvents = true
-            };
-
-            var processDescription = string.Format(CultureInfo.InvariantCulture, "{0} {1}", process.StartInfo.FileName, process.StartInfo.Arguments);
-            _logger.LogInformation("Trickplay generation: {ProcessDescription}", processDescription);
-
-            using (var processWrapper = new ProcessWrapper(process, this))
-            {
-                bool ranToCompletion = false;
-
-                using (await _thumbnailResourcePool.LockAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    StartProcess(processWrapper);
-
-                    // Set process priority
-                    if (priority.HasValue)
-                    {
-                        try
-                        {
-                            processWrapper.Process.PriorityClass = priority.Value;
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogDebug(ex, "Unable to set process priority to {Priority} for {Description}", priority.Value, processDescription);
-                        }
-                    }
-
-                    // Need to give ffmpeg enough time to make all the thumbnails, which could be a while,
-                    // but we still need to detect if the process hangs.
-                    // Making the assumption that as long as new jpegs are showing up, everything is good.
-
-                    bool isResponsive = true;
-                    int lastCount = 0;
-                    var timeoutMs = _configurationManager.Configuration.ImageExtractionTimeoutMs;
-                    timeoutMs = timeoutMs <= 0 ? DefaultHdrImageExtractionTimeout : timeoutMs;
-
-                    while (isResponsive && !cancellationToken.IsCancellationRequested)
-                    {
-                        try
-                        {
-                            await process.WaitForExitAsync(TimeSpan.FromMilliseconds(timeoutMs)).ConfigureAwait(false);
-
-                            ranToCompletion = true;
-                            break;
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            // We don't actually expect the process to be finished in one timeout span, just that one image has been generated.
-                        }
-
-                        var jpegCount = _fileSystem.GetFilePaths(targetDirectory).Count();
-
-                        isResponsive = jpegCount > lastCount;
-                        lastCount = jpegCount;
-                    }
-
-                    if (!ranToCompletion)
-                    {
-                        if (!isResponsive)
-                        {
-                            _logger.LogInformation("Trickplay process unresponsive.");
-                        }
-
-                        _logger.LogInformation("Stopping trickplay extraction.");
-                        StopProcess(processWrapper, 1000);
-                    }
-                }
-
-                if (!ranToCompletion || processWrapper.ExitCode != 0)
-                {
-                    // Cleanup temp folder here, because the targetDirectory is not returned and the cleanup for failed ffmpeg process is not possible for caller.
-                    // Ideally the ffmpeg should not write any files if it fails, but it seems like it is not guaranteed.
-                    try
-                    {
-                        Directory.Delete(targetDirectory, true);
-                    }
-                    catch (Exception e)
-                    {
-                        _logger.LogError(e, "Failed to delete ffmpeg temp directory {TargetDirectory}", targetDirectory);
-                    }
-
-                    throw new FfmpegException(string.Format(CultureInfo.InvariantCulture, "ffmpeg image extraction failed for {0}", processDescription));
-                }
-
-                return targetDirectory;
-            }
+            var timeoutMs = _configurationManager.Configuration.ImageExtractionTimeoutMs;
+            timeoutMs = timeoutMs <= 0 ? DefaultHdrImageExtractionTimeout : timeoutMs;
+            return await _images.ExtractIntervalAsync(
+                FfmpegCommand.FromArgumentLine(_ffmpegPath, "-nostdin -y " + args, input.EnvironmentVariables),
+                targetDirectory,
+                TimeSpan.FromMilliseconds(timeoutMs),
+                priority,
+                cancellationToken).ConfigureAwait(false);
         }
 
         public string GetTimeParameter(long ticks)
@@ -1288,71 +1026,6 @@ namespace Tesserafin.MediaEncoding.Encoder
         public string GetTimeParameter(TimeSpan time)
         {
             return time.ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture);
-        }
-
-        private void StartProcess(ProcessWrapper process)
-        {
-            process.Process.Start();
-
-            if (_canSetProcessPriority)
-            {
-                try
-                {
-                    process.Process.PriorityClass = ProcessPriorityClass.BelowNormal;
-                }
-                catch (Exception ex)
-                {
-                    _canSetProcessPriority = false;
-                    _logger.LogWarning(ex, "Unable to set process priority to BelowNormal for {ProcessFileName}. Further attempts will be skipped.", process.Process.StartInfo.FileName);
-                }
-            }
-
-            lock (_runningProcessesLock)
-            {
-                _runningProcesses.Add(process);
-            }
-        }
-
-        private void StopProcess(ProcessWrapper process, int waitTimeMs)
-        {
-            try
-            {
-                if (process.Process.WaitForExit(waitTimeMs))
-                {
-                    return;
-                }
-
-                _logger.LogInformation("Killing ffmpeg process");
-
-                process.Process.Kill();
-            }
-            catch (InvalidOperationException)
-            {
-                // The process has already exited or
-                // there is no process associated with this Process object.
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error killing process");
-            }
-        }
-
-        private void StopProcesses()
-        {
-            List<ProcessWrapper> processes;
-            lock (_runningProcessesLock)
-            {
-                processes = _runningProcesses.ToList();
-                _runningProcesses.Clear();
-            }
-
-            foreach (var process in processes)
-            {
-                if (!process.HasExited)
-                {
-                    StopProcess(process, 500);
-                }
-            }
         }
 
         public string EscapeSubtitleFilterPath(string path)
@@ -1382,8 +1055,9 @@ namespace Tesserafin.MediaEncoding.Encoder
         {
             if (dispose)
             {
-                StopProcesses();
-                _thumbnailResourcePool.Dispose();
+                Task.WhenAll(_images.StopAsync(), _probes.StopAsync()).GetAwaiter().GetResult();
+                _images.Dispose();
+                _probes.Dispose();
             }
         }
 
@@ -1507,67 +1181,6 @@ namespace Tesserafin.MediaEncoding.Encoder
         public bool CanExtractSubtitles(string codec)
         {
             return _configurationManager.GetEncodingOptions().EnableSubtitleExtraction;
-        }
-
-        private sealed class ProcessWrapper : IDisposable
-        {
-            private readonly MediaEncoder _mediaEncoder;
-
-            private bool _disposed = false;
-
-            public ProcessWrapper(Process process, MediaEncoder mediaEncoder)
-            {
-                Process = process;
-                _mediaEncoder = mediaEncoder;
-                Process.Exited += OnProcessExited;
-            }
-
-            public Process Process { get; }
-
-            public bool HasExited { get; private set; }
-
-            public int? ExitCode { get; private set; }
-
-            private void OnProcessExited(object sender, EventArgs e)
-            {
-                var process = (Process)sender;
-
-                HasExited = true;
-
-                try
-                {
-                    ExitCode = process.ExitCode;
-                }
-                catch
-                {
-                }
-
-                DisposeProcess(process);
-            }
-
-            private void DisposeProcess(Process process)
-            {
-                lock (_mediaEncoder._runningProcessesLock)
-                {
-                    _mediaEncoder._runningProcesses.Remove(this);
-                }
-
-                process.Dispose();
-            }
-
-            public void Dispose()
-            {
-                if (!_disposed)
-                {
-                    if (Process is not null)
-                    {
-                        Process.Exited -= OnProcessExited;
-                        DisposeProcess(Process);
-                    }
-                }
-
-                _disposed = true;
-            }
         }
     }
 }

@@ -27,6 +27,7 @@ namespace Tesserafin.Api.Controllers;
 [Route("")]
 public class RemoteImageController : BaseTesserafinApiController
 {
+    private readonly IItemWriteCommands _writes;
     private readonly IProviderManager _providerManager;
     private readonly IServerApplicationPaths _applicationPaths;
     private readonly ILibraryManager _libraryManager;
@@ -34,14 +35,17 @@ public class RemoteImageController : BaseTesserafinApiController
     /// <summary>
     /// Initializes a new instance of the <see cref="RemoteImageController"/> class.
     /// </summary>
+    /// <param name="writes">Explicit item write/resolution ownership.</param>
     /// <param name="providerManager">Instance of the <see cref="IProviderManager"/> interface.</param>
     /// <param name="applicationPaths">Instance of the <see cref="IServerApplicationPaths"/> interface.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     public RemoteImageController(
+        IItemWriteCommands writes,
         IProviderManager providerManager,
         IServerApplicationPaths applicationPaths,
         ILibraryManager libraryManager)
     {
+        _writes = writes;
         _providerManager = providerManager;
         _applicationPaths = applicationPaths;
         _libraryManager = libraryManager;
@@ -166,7 +170,7 @@ public class RemoteImageController : BaseTesserafinApiController
         await _providerManager.SaveImage(item, imageUrl, type, null, CancellationToken.None)
             .ConfigureAwait(false);
 
-        await item.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
+        await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
         return NoContent();
     }
 

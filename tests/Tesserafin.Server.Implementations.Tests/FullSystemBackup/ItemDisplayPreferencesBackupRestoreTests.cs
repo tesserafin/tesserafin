@@ -11,9 +11,9 @@ using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.SystemBackupService;
+using Tesserafin.Data.Entities;
+using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Server.Implementations.FullSystemBackup;
@@ -75,7 +75,7 @@ public sealed class ItemDisplayPreferencesBackupRestoreTests : IDisposable
             paths.Object,
             databaseProvider,
             new Mock<IHostApplicationLifetime>().Object,
-            new Mock<ILibraryManager>().Object);
+            new Mock<ILibraryScanCoordinator>().Object);
     }
 
     public void Dispose()

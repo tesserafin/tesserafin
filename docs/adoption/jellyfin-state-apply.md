@@ -5,7 +5,7 @@ under [#144](https://github.com/tesserafin/tesserafin/issues/144).
 It applies reviewed state to **existing, explicitly mapped accounts and existing,
 unambiguous media**. It creates no account and transfers no password, permission,
 media file or library configuration. The selected adapters remain Jellyfin
-10.10.7 and the current-contract Tesserafin server reporting application 1.0.0.
+10.10.7 and the current-contract Tesserafin server reporting application 0.3.0 (1.0.0 before the pre-launch renumbering, c206867206).
 
 ## Selected rules
 
@@ -113,10 +113,13 @@ journals and refusal to follow credential-bearing redirects. Negative controls
 must distinguish the two users and detect lost state; an in-memory fake API is
 not evidence of the actual server's DTO semantics.
 
+The [operator guide](jellyfin-to-tesserafin.md) walks the whole path, and
+`rehearse_player_resume.py` replays it up to a real Resume in the Web player.
+
 Actual source-image → target-image rehearsal is a separate acceptance gate.
 Record exact image IDs/digests, candidate source and selected source version,
 and prove before/apply/restart/rollback preservation before promoting this tool
 for household use. A same-image backup recovery and a historical forward schema
 migration are different proofs. Neither this document nor loopback tests claim
-cross-version account migration, real playback resume, every media format or
+cross-version account migration, every media format or
 complete Jellyfin preservation.

@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.Persistence;
-using Tesserafin.Database.Implementations.Entities;
+using Tesserafin.Data.Entities;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
@@ -126,6 +126,20 @@ namespace Tesserafin.Controller.Library
         Task<IReadOnlyList<MediaSourceInfo>> GetRecordingStreamMediaSources(ActiveRecordingInfo info, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Opens a recording still being written as a live stream the caller holds until it closes
+        /// it with <see cref="CloseLiveStream"/>: probed and read through its provider, from the
+        /// start of the file, as it grows. Closing it does not stop the recording.
+        /// </summary>
+        /// <param name="info">The <see cref="ActiveRecordingInfo"/>.</param>
+        /// <param name="mediaSourceId">
+        /// The id the opened source takes: the media source the recording's item lists for its file, so
+        /// that a client finds the source a session names among the item's own.
+        /// </param>
+        /// <param name="cancellationToken">The <see cref="CancellationToken"/>.</param>
+        /// <returns>The opened stream's media source; its <see cref="MediaSourceInfo.LiveStreamId"/> names the stream.</returns>
+        Task<MediaSourceInfo> OpenRecordingStream(ActiveRecordingInfo info, string mediaSourceId, CancellationToken cancellationToken);
+
+        /// <summary>
         /// Closes the media source.
         /// </summary>
         /// <param name="id">The live stream identifier.</param>
@@ -137,6 +151,11 @@ namespace Tesserafin.Controller.Library
         bool SupportsDirectStream(string path, MediaProtocol protocol);
 
         MediaProtocol GetPathProtocol(string path);
+
+        /// <summary>Applies the configured network substitution to a file path.</summary>
+        /// <param name="path">The local media path.</param>
+        /// <returns>The path to report to the client.</returns>
+        string MapFilePath(string path);
 
         void SetDefaultAudioAndSubtitleStreamIndices(BaseItem item, MediaSourceInfo source, User user);
 

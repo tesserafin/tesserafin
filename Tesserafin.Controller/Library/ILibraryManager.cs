@@ -7,18 +7,17 @@ using System.Threading.Tasks;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
+using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Resolvers;
 using Tesserafin.Controller.Sorting;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Querying;
-using Episode = Tesserafin.Controller.Entities.TV.Episode;
 using Genre = Tesserafin.Controller.Entities.Genre;
 using LinkedChildType = Tesserafin.Controller.Entities.LinkedChildType;
 using Person = Tesserafin.Controller.Entities.Person;
@@ -28,30 +27,10 @@ namespace Tesserafin.Controller.Library
     /// <summary>
     /// Interface ILibraryManager.
     /// </summary>
-    public interface ILibraryManager
+    public interface ILibraryManager : IItemResolutionPolicy
     {
-        /// <summary>
-        /// Occurs when [item added].
-        /// </summary>
-        event EventHandler<ItemChangeEventArgs>? ItemAdded;
-
-        /// <summary>
-        /// Occurs when [item updated].
-        /// </summary>
-        event EventHandler<ItemChangeEventArgs>? ItemUpdated;
-
-        /// <summary>
-        /// Occurs when [item removed].
-        /// </summary>
-        event EventHandler<ItemChangeEventArgs>? ItemRemoved;
-
-        /// <summary>
-        /// Gets the root folder.
-        /// </summary>
-        /// <value>The root folder.</value>
+        /// <summary>Gets the shared application root.</summary>
         AggregateFolder RootFolder { get; }
-
-        bool IsScanRunning { get; }
 
         /// <summary>
         /// Resolves the path.
@@ -84,134 +63,6 @@ namespace Tesserafin.Controller.Library
             CollectionType? collectionType);
 
         /// <summary>
-        /// Resolves a set of files into a list of BaseItem.
-        /// </summary>
-        /// <param name="files">The list of tiles.</param>
-        /// <param name="directoryService">Instance of the <see cref="IDirectoryService"/> interface.</param>
-        /// <param name="parent">The parent folder.</param>
-        /// <param name="libraryOptions">The library options.</param>
-        /// <param name="collectionType">The collection type.</param>
-        /// <returns>The items resolved from the paths.</returns>
-        IEnumerable<BaseItem> ResolvePaths(
-            IEnumerable<FileSystemMetadata> files,
-            IDirectoryService directoryService,
-            Folder parent,
-            LibraryOptions libraryOptions,
-            CollectionType? collectionType = null);
-
-        /// <summary>
-        /// Gets a Person.
-        /// </summary>
-        /// <param name="name">The name of the person.</param>
-        /// <returns>Task{Person}.</returns>
-        Person? GetPerson(string name);
-
-        /// <summary>
-        /// Finds the by path.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <param name="isFolder"><c>true</c> is the path is a directory; otherwise <c>false</c>.</param>
-        /// <returns>BaseItem.</returns>
-        BaseItem? FindByPath(string path, bool? isFolder);
-
-        /// <summary>
-        /// Gets the artist.
-        /// </summary>
-        /// <param name="name">The name of the artist.</param>
-        /// <returns>Task{Artist}.</returns>
-        MusicArtist GetArtist(string name);
-
-        MusicArtist GetArtist(string name, DtoOptions options);
-
-        /// <summary>
-        /// Gets a Studio.
-        /// </summary>
-        /// <param name="name">The name of the studio.</param>
-        /// <returns>Task{Studio}.</returns>
-        Studio GetStudio(string name);
-
-        /// <summary>
-        /// Gets a Genre.
-        /// </summary>
-        /// <param name="name">The name of the genre.</param>
-        /// <returns>Task{Genre}.</returns>
-        Genre GetGenre(string name);
-
-        /// <summary>
-        /// Gets the genre.
-        /// </summary>
-        /// <param name="name">The name of the music genre.</param>
-        /// <returns>Task{MusicGenre}.</returns>
-        MusicGenre GetMusicGenre(string name);
-
-        /// <summary>
-        /// Gets a Year.
-        /// </summary>
-        /// <param name="value">The value.</param>
-        /// <returns>Task{Year}.</returns>
-        /// <exception cref="ArgumentOutOfRangeException">Throws if year is invalid.</exception>
-        Year GetYear(int value);
-
-        /// <summary>
-        /// Validate and refresh the People sub-set of the IBN.
-        /// The items are stored in the db but not loaded into memory until actually requested by an operation.
-        /// </summary>
-        /// <param name="progress">The progress.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>Task.</returns>
-        Task ValidatePeopleAsync(IProgress<double> progress, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Reloads the root media folder.
-        /// </summary>
-        /// <param name="progress">The progress.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>Task.</returns>
-        Task ValidateMediaLibrary(IProgress<double> progress, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Reloads the root media folder.
-        /// </summary>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <param name="removeRoot">Is remove the library itself allowed.</param>
-        /// <returns>Task.</returns>
-        Task ValidateTopLibraryFolders(CancellationToken cancellationToken, bool removeRoot = false);
-
-        /// <summary>
-        /// Clears the cached ignore rule directory lookups.
-        /// Call this before triggering a library scan or item refresh to ensure
-        /// any changes to .ignore files are picked up.
-        /// </summary>
-        void ClearIgnoreRuleCache();
-
-        Task UpdateImagesAsync(BaseItem item, bool forceUpdate = false);
-
-        /// <summary>
-        /// Gets the default view.
-        /// </summary>
-        /// <returns>IEnumerable{VirtualFolderInfo}.</returns>
-        List<VirtualFolderInfo> GetVirtualFolders();
-
-        List<VirtualFolderInfo> GetVirtualFolders(bool includeRefreshState);
-
-        /// <summary>
-        /// Gets the item by id.
-        /// </summary>
-        /// <param name="id">The id.</param>
-        /// <returns>BaseItem.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="id"/> is <c>null</c>.</exception>
-        BaseItem? GetItemById(Guid id);
-
-        /// <summary>
-        /// Gets the item by id, as T.
-        /// </summary>
-        /// <param name="id">The item id.</param>
-        /// <typeparam name="T">The type of item.</typeparam>
-        /// <returns>The item.</returns>
-        T? GetItemById<T>(Guid id)
-            where T : BaseItem;
-
-        /// <summary>
         /// Gets the item by id, as T, and validates user access.
         /// </summary>
         /// <param name="id">The item id.</param>
@@ -232,14 +83,6 @@ namespace Tesserafin.Controller.Library
             where T : BaseItem;
 
         /// <summary>
-        /// Gets the intros.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="user">The user.</param>
-        /// <returns>IEnumerable{System.String}.</returns>
-        Task<IEnumerable<Video>> GetIntros(BaseItem item, User user);
-
-        /// <summary>
         /// Gets the IDs of local alternate versions for a video.
         /// Local alternate versions are alternate quality versions at different file paths.
         /// </summary>
@@ -256,27 +99,15 @@ namespace Tesserafin.Controller.Library
         IEnumerable<Video> GetLinkedAlternateVersions(Video video);
 
         /// <summary>
-        /// Creates or updates a LinkedChild entry linking a parent to a child item.
-        /// </summary>
-        /// <param name="parentId">The parent item ID.</param>
-        /// <param name="childId">The child item ID.</param>
-        /// <param name="childType">The type of linked child relationship.</param>
-        void UpsertLinkedChild(Guid parentId, Guid childId, LinkedChildType childType);
-
-        /// <summary>
         /// Adds the parts.
         /// </summary>
         /// <param name="rules">The rules.</param>
         /// <param name="resolvers">The resolvers.</param>
-        /// <param name="introProviders">The intro providers.</param>
         /// <param name="itemComparers">The item comparers.</param>
-        /// <param name="postScanTasks">The post scan tasks.</param>
         void AddParts(
             IEnumerable<IResolverIgnoreRule> rules,
             IEnumerable<IItemResolver> resolvers,
-            IEnumerable<IIntroProvider> introProviders,
-            IEnumerable<IBaseItemComparer> itemComparers,
-            IEnumerable<ILibraryPostScanTask> postScanTasks);
+            IEnumerable<IBaseItemComparer> itemComparers);
 
         /// <summary>
         /// Sorts the specified items.
@@ -297,49 +128,6 @@ namespace Tesserafin.Controller.Library
         /// </summary>
         /// <returns>UserRootFolder.</returns>
         Folder GetUserRootFolder();
-
-        /// <summary>
-        /// Creates the item.
-        /// </summary>
-        /// <param name="item">Item to create.</param>
-        /// <param name="parent">Parent of new item.</param>
-        void CreateItem(BaseItem item, BaseItem? parent);
-
-        /// <summary>
-        /// Creates the items.
-        /// </summary>
-        /// <param name="items">Items to create.</param>
-        /// <param name="parent">Parent of new items.</param>
-        /// <param name="cancellationToken">CancellationToken to use for operation.</param>
-        void CreateItems(IReadOnlyList<BaseItem> items, BaseItem? parent, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Updates the item.
-        /// </summary>
-        /// <param name="items">Items to update.</param>
-        /// <param name="parent">Parent of updated items.</param>
-        /// <param name="updateReason">Reason for update.</param>
-        /// <param name="cancellationToken">CancellationToken to use for operation.</param>
-        /// <returns>Returns a Task that can be awaited.</returns>
-        Task UpdateItemsAsync(IReadOnlyList<BaseItem> items, BaseItem parent, ItemUpdateType updateReason, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Updates the item.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="parent">The parent item.</param>
-        /// <param name="updateReason">The update reason.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>Returns a Task that can be awaited.</returns>
-        Task UpdateItemAsync(BaseItem item, BaseItem parent, ItemUpdateType updateReason, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Reattaches the user data to the item.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>A task that represents the asynchronous reattachment operation.</returns>
-        Task ReattachUserDataAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
         /// Retrieves the item.
@@ -368,58 +156,6 @@ namespace Tesserafin.Controller.Library
         /// <param name="item">The item.</param>
         /// <returns>System.String.</returns>
         CollectionType? GetConfiguredContentType(BaseItem item);
-
-        /// <summary>
-        /// Gets the type of the configured content.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <returns>System.String.</returns>
-        CollectionType? GetConfiguredContentType(string path);
-
-        /// <summary>
-        /// Normalizes the root path list.
-        /// </summary>
-        /// <param name="paths">The paths.</param>
-        /// <returns>IEnumerable{System.String}.</returns>
-        List<FileSystemMetadata> NormalizeRootPathList(IEnumerable<FileSystemMetadata> paths);
-
-        /// <summary>
-        /// Registers the item.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        void RegisterItem(BaseItem item);
-
-        /// <summary>
-        /// Deletes the item.
-        /// </summary>
-        /// <param name="item">Item to delete.</param>
-        /// <param name="options">Options to use for deletion.</param>
-        void DeleteItem(BaseItem item, DeleteOptions options);
-
-        /// <summary>
-        /// Deletes items that are not having any children like Actors.
-        /// </summary>
-        /// <param name="items">Items to delete.</param>
-        /// <param name="deleteSourceFiles">Whether to delete source media files on disk. Defaults to false.</param>
-        /// <remarks>In comparison to <see cref="DeleteItem(BaseItem, DeleteOptions, BaseItem, bool)"/> this method skips a lot of steps assuming there are no children to recusively delete nor does it define the special handling for channels and alike.</remarks>
-        public void DeleteItemsUnsafeFast(IReadOnlyCollection<BaseItem> items, bool deleteSourceFiles = false);
-
-        /// <summary>
-        /// Deletes the item.
-        /// </summary>
-        /// <param name="item">Item to delete.</param>
-        /// <param name="options">Options to use for deletion.</param>
-        /// <param name="notifyParentItem">Notify parent of deletion.</param>
-        void DeleteItem(BaseItem item, DeleteOptions options, bool notifyParentItem);
-
-        /// <summary>
-        /// Deletes the item.
-        /// </summary>
-        /// <param name="item">Item to delete.</param>
-        /// <param name="options">Options to use for deletion.</param>
-        /// <param name="parent">Parent of item.</param>
-        /// <param name="notifyParentItem">Notify parent of deletion.</param>
-        void DeleteItem(BaseItem item, DeleteOptions options, BaseItem parent, bool notifyParentItem);
 
         /// <summary>
         /// Gets the named view.
@@ -492,46 +228,6 @@ namespace Tesserafin.Controller.Library
             string sortName);
 
         /// <summary>
-        /// Gets the season number from path.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <param name="parentId">The parent id.</param>
-        /// <returns>System.Nullable&lt;System.Int32&gt;.</returns>
-        int? GetSeasonNumberFromPath(string path, Guid? parentId);
-
-        /// <summary>
-        /// Fills the missing episode numbers from path.
-        /// </summary>
-        /// <param name="episode">Episode to use.</param>
-        /// <param name="forceRefresh">Option to force refresh of episode numbers.</param>
-        /// <returns>True if successful.</returns>
-        bool FillMissingEpisodeNumbersFromPath(Episode episode, bool forceRefresh);
-
-        /// <summary>
-        /// Parses the name.
-        /// </summary>
-        /// <param name="name">The name.</param>
-        /// <returns>ItemInfo.</returns>
-        ItemLookupInfo ParseName(string name);
-
-        /// <summary>
-        /// Gets the new item identifier.
-        /// </summary>
-        /// <param name="key">The key.</param>
-        /// <param name="type">The type.</param>
-        /// <returns>Guid.</returns>
-        Guid GetNewItemId(string key, Type type);
-
-        /// <summary>
-        /// Finds the extras.
-        /// </summary>
-        /// <param name="owner">The owner.</param>
-        /// <param name="fileSystemChildren">The file system children.</param>
-        /// <param name="directoryService">An instance of <see cref="IDirectoryService"/>.</param>
-        /// <returns>IEnumerable&lt;BaseItem&gt;.</returns>
-        IEnumerable<BaseItem> FindExtras(BaseItem owner, IReadOnlyList<FileSystemMetadata> fileSystemChildren, IDirectoryService directoryService);
-
-        /// <summary>
         /// Gets the collection folders.
         /// </summary>
         /// <param name="item">The item.</param>
@@ -546,8 +242,6 @@ namespace Tesserafin.Controller.Library
         /// <returns>The folders that contain the item.</returns>
         List<Folder> GetCollectionFolders(BaseItem item, IEnumerable<Folder> allUserRootChildren);
 
-        LibraryOptions GetLibraryOptions(BaseItem item);
-
         /// <summary>
         /// Gets the people.
         /// </summary>
@@ -561,29 +255,6 @@ namespace Tesserafin.Controller.Library
         /// <param name="query">The query.</param>
         /// <returns>List&lt;PersonInfo&gt;.</returns>
         IReadOnlyList<PersonInfo> GetPeople(InternalPeopleQuery query);
-
-        /// <summary>
-        /// Gets the people items.
-        /// </summary>
-        /// <param name="query">The query.</param>
-        /// <returns>List&lt;Person&gt;.</returns>
-        QueryResult<BaseItem> GetPeopleItems(InternalPeopleQuery query);
-
-        /// <summary>
-        /// Updates the people.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="people">The people.</param>
-        void UpdatePeople(BaseItem item, List<PersonInfo> people);
-
-        /// <summary>
-        /// Asynchronously updates the people.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="people">The people.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>The async task.</returns>
-        Task UpdatePeopleAsync(BaseItem item, IReadOnlyList<PersonInfo> people, CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the item ids.
@@ -615,16 +286,6 @@ namespace Tesserafin.Controller.Library
         QueryResult<BaseItem> QueryItems(InternalItemsQuery query);
 
         string GetPathAfterNetworkSubstitution(string path, BaseItem? ownerItem = null);
-
-        /// <summary>
-        /// Converts the image to local.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="image">The image.</param>
-        /// <param name="imageIndex">Index of the image.</param>
-        /// <param name="removeOnFailure">Whether to remove the image from the item on failure.</param>
-        /// <returns>Task.</returns>
-        Task<ItemImageInfo> ConvertImageToLocal(BaseItem item, ItemImageInfo image, int imageIndex, bool removeOnFailure = true);
 
         /// <summary>
         /// Gets the items.
@@ -682,30 +343,6 @@ namespace Tesserafin.Controller.Library
         /// <returns>QueryResult&lt;BaseItem&gt;.</returns>
         QueryResult<BaseItem> GetItemsResult(InternalItemsQuery query);
 
-        /// <summary>
-        /// Checks if the file is ignored.
-        /// </summary>
-        /// <param name="file">The file.</param>
-        /// <param name="parent">The parent.</param>
-        /// <returns><c>true</c> if ignored, <c>false</c> otherwise.</returns>
-        bool IgnoreFile(FileSystemMetadata file, BaseItem parent);
-
-        Guid GetStudioId(string name);
-
-        Guid GetGenreId(string name);
-
-        Guid GetMusicGenreId(string name);
-
-        Task AddVirtualFolder(string name, CollectionTypeOptions? collectionType, LibraryOptions options, bool refreshLibrary);
-
-        Task RemoveVirtualFolder(string name, bool refreshLibrary);
-
-        void AddMediaPath(string virtualFolderName, MediaPathInfo mediaPath);
-
-        void UpdateMediaPath(string virtualFolderName, MediaPathInfo mediaPath);
-
-        void RemoveMediaPath(string virtualFolderName, string mediaPath);
-
         QueryResult<(BaseItem Item, ItemCounts ItemCounts)> GetGenres(InternalItemsQuery query);
 
         QueryResult<(BaseItem Item, ItemCounts ItemCounts)> GetMusicGenres(InternalItemsQuery query);
@@ -760,33 +397,7 @@ namespace Tesserafin.Controller.Library
         /// <param name="user">The user to configure access for.</param>
         void ConfigureUserAccess(InternalItemsQuery query, User user);
 
-        Task RunMetadataSavers(BaseItem item, ItemUpdateType updateReason);
-
         BaseItem GetParentItem(Guid? parentId, Guid? userId);
-
-        /// <summary>
-        /// Queue a library scan.
-        /// </summary>
-        /// <remarks>
-        /// This exists so plugins can trigger a library scan.
-        /// </remarks>
-        void QueueLibraryScan();
-
-        /// <summary>
-        /// Add mblink file for a media path.
-        /// </summary>
-        /// <param name="virtualFolderPath">The path to the virtualfolder.</param>
-        /// <param name="pathInfo">The new virtualfolder.</param>
-        public void CreateShortcut(string virtualFolderPath, MediaPathInfo pathInfo);
-
-        /// <summary>
-        /// Re-routes LinkedChildren references from one child to another.
-        /// Used when video versions change to maintain playlist/BoxSet integrity.
-        /// </summary>
-        /// <param name="fromChildId">The child ID to re-route from.</param>
-        /// <param name="toChildId">The child ID to re-route to.</param>
-        /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        Task RerouteLinkedChildReferencesAsync(Guid fromChildId, Guid toChildId);
 
         /// <summary>
         /// Gets legacy query filters for filtering UI.

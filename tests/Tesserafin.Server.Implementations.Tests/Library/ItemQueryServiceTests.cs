@@ -12,18 +12,20 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Controller.TV;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Querying;
 using Tesserafin.Server.Core.Library;
+using Tesserafin.Server.Implementations.Tests.TestSupport;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.Library;
 
 public class ItemQueryServiceTests
 {
+    private static IItemListingServices Listing { get; } = Mock.Of<IItemListingServices>();
+
     private static ItemQueryService CreateService(
         out Mock<IChannelManager> channelManager,
         out Mock<ICollectionManager> collectionManager,
@@ -34,7 +36,8 @@ public class ItemQueryServiceTests
         out Mock<IItemQueryScopeService> scopeService,
         ILibraryManager? libraryManager = null,
         IServerConfigurationManager? configurationManager = null,
-        IItemSortService? itemSortService = null)
+        IItemSortService? itemSortService = null,
+        IItemAccessService? access = null)
     {
         channelManager = new Mock<IChannelManager>();
         collectionManager = new Mock<ICollectionManager>();
@@ -47,11 +50,36 @@ public class ItemQueryServiceTests
         libraryManager ??= new Mock<ILibraryManager>().Object;
         configurationManager ??= Mock.Of<IServerConfigurationManager>(x => x.Configuration == new ServerConfiguration());
 
-        BaseItem.LibraryManager = libraryManager;
-        BaseItem.ConfigurationManager = configurationManager;
-        BaseItem.UserDataManager = new Mock<IUserDataManager>().Object;
+        var catalogue = new ItemCatalogueQuery(itemLookupService.Object, itemRepository.Object, scopeService.Object, access ?? Mock.Of<IItemAccessService>(), Mock.Of<IItemCountService>());
+        return new ItemQueryService(
+            channelManager.Object,
+            collectionManager.Object,
+            userViewManager.Object,
+            tvSeriesManager.Object,
+            configurationManager,
+            itemSortService ?? new PassthroughItemSortService(),
+            PermissiveVisibility.Scope,
+            Listing,
+            catalogue);
+    }
 
-        return new ItemQueryService(channelManager.Object, collectionManager.Object, userViewManager.Object, tvSeriesManager.Object, configurationManager, itemSortService ?? new PassthroughItemSortService(), itemLookupService.Object, itemRepository.Object, scopeService.Object);
+    [Fact]
+    public void EveryEntryPoint_HandsItsScopeAndListingServicesToTheEntity()
+    {
+        var service = CreateService(out _, out _, out _, out _, out _, out _, out _);
+        var folder = new Folder { Id = Guid.NewGuid(), Children = [] };
+        var queries = new[] { new InternalItemsQuery(), new InternalItemsQuery(), new InternalItemsQuery(), new InternalItemsQuery() };
+
+        service.GetItems(folder, queries[0]);
+        service.GetItemList(folder, queries[1]);
+        service.GetItems(queries[2]);
+        service.GetItemList(queries[3]);
+
+        Assert.All(queries, query =>
+        {
+            Assert.Same(PermissiveVisibility.Scope, query.Visibility);
+            Assert.Same(Listing, query.Listing);
+        });
     }
 
     [Fact]
@@ -63,7 +91,7 @@ public class ItemQueryServiceTests
         var child = new Movie { Id = Guid.NewGuid() };
         folder.Children = new BaseItem[] { child };
 
-        var result = service.GetItems(folder, new InternalItemsQuery());
+        var result = service.GetItems(folder, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope });
 
         Assert.Single(result.Items);
         Assert.Equal(child, result.Items[0]);
@@ -87,7 +115,7 @@ public class ItemQueryServiceTests
         var child = new Movie { Id = Guid.NewGuid() };
         folder.Children = new BaseItem[] { child };
 
-        var result = service.GetItemList(folder, new InternalItemsQuery());
+        var result = service.GetItemList(folder, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope });
 
         Assert.Single(result);
         Assert.Equal(child, result[0]);
@@ -116,9 +144,9 @@ public class ItemQueryServiceTests
         // Parity test deliberately compares against the obsolete 5-parameter overload — see
         // docs/major-rewrite-plan-v13.md § PR28/N.
 #pragma warning disable CS0618
-        var expected = folder.GetItems(new InternalItemsQuery(), channelManager.Object, collectionManager.Object, userViewManager.Object, tvSeriesManager.Object);
+        var expected = folder.GetItems(new InternalItemsQuery { Visibility = PermissiveVisibility.Scope }, channelManager.Object, collectionManager.Object, userViewManager.Object, tvSeriesManager.Object);
 #pragma warning restore CS0618
-        var actual = service.PostFilterAndSort(folder, folder.Children, new InternalItemsQuery());
+        var actual = service.PostFilterAndSort(folder, folder.Children, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope });
 
         Assert.Equal(expected.Items, actual.Items);
         Assert.Equal(expected.TotalRecordCount, actual.TotalRecordCount);
@@ -134,7 +162,7 @@ public class ItemQueryServiceTests
         folder.Children = new BaseItem[] { child };
         var user = new User("test-user", "provider", "provider");
 
-        InternalItemsQuery MakeQuery() => new() { User = user, CollapseBoxSetItems = false };
+        InternalItemsQuery MakeQuery() => new() { Visibility = PermissiveVisibility.Scope, User = user, CollapseBoxSetItems = false };
 
         // Parity test deliberately compares against the obsolete 5-parameter overload — see
         // docs/major-rewrite-plan-v13.md § PR28/N.
@@ -166,7 +194,8 @@ public class ItemQueryServiceTests
             .Setup(x => x.CollapseItemsWithinBoxSets(It.IsAny<IEnumerable<BaseItem>>(), user))
             .Returns((IEnumerable<BaseItem> items, User _) => items);
 
-        InternalItemsQuery MakeQuery() => new() { User = user, CollapseBoxSetItems = true };
+        var visibility = PermissiveVisibility.Create((true, true));
+        InternalItemsQuery MakeQuery() => new() { Visibility = visibility, User = user, CollapseBoxSetItems = true };
 
         // Parity test deliberately compares against the obsolete 5-parameter overload — see
         // docs/major-rewrite-plan-v13.md § PR28/N.
@@ -206,6 +235,7 @@ public class ItemQueryServiceTests
 
         InternalItemsQuery MakeQuery() => new()
         {
+            Visibility = PermissiveVisibility.Scope,
             User = user,
             CollapseBoxSetItems = true,
             NameStartsWith = nameStartsWith,
@@ -237,17 +267,17 @@ public class ItemQueryServiceTests
     public void GetItems_RecursiveQuery_FallsBackInsteadOfRawQueryItems()
     {
         var sentinel = new Movie { Id = Guid.NewGuid() };
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager
-            .Setup(x => x.GetItemsResult(It.IsAny<InternalItemsQuery>()))
+        var queries = new Mock<IItemQueryService>();
+        queries
+            .Setup(x => x.GetItems(It.IsAny<InternalItemsQuery>()))
             .Returns(new QueryResult<BaseItem>(0, 1, new BaseItem[] { sentinel }));
-        var service = CreateService(out var channelManager, out var collectionManager, out var userViewManager, out var tvSeriesManager, out _, out _, out _, libraryManager: libraryManager.Object);
+        var service = CreateService(out var channelManager, out var collectionManager, out var userViewManager, out var tvSeriesManager, out _, out _, out _);
 
         var folder = new Folder { Id = Guid.NewGuid() };
         // Present in Children so a wrongly-taken fast path would return this instead of the sentinel below.
         folder.Children = new BaseItem[] { new Movie { Id = Guid.NewGuid() } };
 
-        var result = service.GetItems(folder, new InternalItemsQuery { Recursive = true });
+        var result = service.GetItems(folder, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, Listing = Mock.Of<IItemListingServices>(l => l.Queries == queries.Object), Recursive = true });
 
         Assert.Single(result.Items);
         Assert.Equal(sentinel, result.Items[0]);
@@ -257,16 +287,16 @@ public class ItemQueryServiceTests
     public void GetItems_ItemIdsQuery_FallsBackInsteadOfRawQueryItems()
     {
         var sentinel = new Movie { Id = Guid.NewGuid() };
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager
-            .Setup(x => x.GetItemsResult(It.IsAny<InternalItemsQuery>()))
+        var queries = new Mock<IItemQueryService>();
+        queries
+            .Setup(x => x.GetItems(It.IsAny<InternalItemsQuery>()))
             .Returns(new QueryResult<BaseItem>(0, 1, new BaseItem[] { sentinel }));
-        var service = CreateService(out var channelManager, out var collectionManager, out var userViewManager, out var tvSeriesManager, out _, out _, out _, libraryManager: libraryManager.Object);
+        var service = CreateService(out var channelManager, out var collectionManager, out var userViewManager, out var tvSeriesManager, out _, out _, out _);
 
         var folder = new Folder { Id = Guid.NewGuid() };
         folder.Children = new BaseItem[] { new Movie { Id = Guid.NewGuid() } };
 
-        var result = service.GetItems(folder, new InternalItemsQuery { ItemIds = new[] { sentinel.Id } });
+        var result = service.GetItems(folder, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, Listing = Mock.Of<IItemListingServices>(l => l.Queries == queries.Object), ItemIds = new[] { sentinel.Id } });
 
         Assert.Single(result.Items);
         Assert.Equal(sentinel, result.Items[0]);
@@ -285,7 +315,7 @@ public class ItemQueryServiceTests
             .Setup(x => x.GetChannelItemsInternal(It.IsAny<InternalItemsQuery>(), It.IsAny<IProgress<double>>(), It.IsAny<System.Threading.CancellationToken>()))
             .ReturnsAsync(new QueryResult<BaseItem>(0, 1, new BaseItem[] { channelItem }));
 
-        var result = service.GetItems(folder, new InternalItemsQuery());
+        var result = service.GetItems(folder, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope });
 
         Assert.Single(result.Items);
         Assert.Equal(channelItem, result.Items[0]);
@@ -302,16 +332,14 @@ public class ItemQueryServiceTests
         var userView = new UserView { Id = Guid.NewGuid(), DisplayParentId = displayParent.Id };
         var channelItem = new Movie { Id = Guid.NewGuid() };
 
-        var libraryManager = new Mock<ILibraryManager>();
-        libraryManager.Setup(x => x.GetItemById(displayParent.Id)).Returns(displayParent);
-        var service = CreateService(out var channelManager, out var collectionManager, out var userViewManager, out var tvSeriesManager, out _, out _, out _, libraryManager: libraryManager.Object);
-        BaseItem.Logger = NullLogger<BaseItem>.Instance;
+        userView.ReadServices = Mock.Of<IItemReadServices>(r => r.GetItemById(displayParent.Id) == displayParent);
+        var service = CreateService(out var channelManager, out var collectionManager, out var userViewManager, out var tvSeriesManager, out _, out _, out _);
 
         channelManager
             .Setup(x => x.GetChannelItemsInternal(It.IsAny<InternalItemsQuery>(), It.IsAny<IProgress<double>>(), It.IsAny<System.Threading.CancellationToken>()))
             .ReturnsAsync(new QueryResult<BaseItem>(0, 1, new BaseItem[] { channelItem }));
 
-        var result = service.GetItems(userView, new InternalItemsQuery());
+        var result = service.GetItems(userView, new InternalItemsQuery { Visibility = PermissiveVisibility.Scope });
 
         Assert.Single(result.Items);
         Assert.Equal(channelItem, result.Items[0]);
@@ -326,7 +354,7 @@ public class ItemQueryServiceTests
         var child = new Movie { Id = Guid.NewGuid() };
         folder.Children = new BaseItem[] { child };
 
-        var query = new InternalItemsQuery { EnableTotalRecordCount = true };
+        var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, EnableTotalRecordCount = true };
 
         var result = service.GetItemList(folder, query);
 
@@ -355,7 +383,7 @@ public class ItemQueryServiceTests
             libraryManager: libraryManager.Object,
             itemSortService: sortService);
 
-        var result = service.GetItems(boxSet, new InternalItemsQuery(user));
+        var result = service.GetItems(boxSet, new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope, });
 
         Assert.Equal(new BaseItem[] { alpha, zulu }, result.Items);
         Assert.Single(sortService.Calls);
@@ -382,7 +410,7 @@ public class ItemQueryServiceTests
             libraryManager: libraryManager.Object,
             itemSortService: sortService);
 
-        var result = service.GetItemList(boxSet, new InternalItemsQuery(user));
+        var result = service.GetItemList(boxSet, new InternalItemsQuery(user) { Visibility = PermissiveVisibility.Scope, });
 
         Assert.Equal(new BaseItem[] { alpha, zulu }, result);
         Assert.Single(sortService.Calls);
@@ -400,7 +428,7 @@ public class ItemQueryServiceTests
         var service = CreateService(out _, out _, out _, out _, out var itemLookupService, out var itemRepository, out var scopeService);
 
         var parent = new Folder { Id = Guid.NewGuid() };
-        var query = new InternalItemsQuery { Recursive = true, ParentId = parent.Id };
+        var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, Recursive = true, ParentId = parent.Id };
         var expected = new BaseItem[] { new Movie { Id = Guid.NewGuid() } };
 
         itemLookupService.Setup(x => x.GetItemById(parent.Id)).Returns(parent);
@@ -418,7 +446,7 @@ public class ItemQueryServiceTests
         var service = CreateService(out _, out _, out _, out _, out var itemLookupService, out var itemRepository, out var scopeService);
 
         var missingParentId = Guid.NewGuid();
-        var query = new InternalItemsQuery { Recursive = true, ParentId = missingParentId };
+        var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, Recursive = true, ParentId = missingParentId };
         var expected = new BaseItem[] { new Movie { Id = Guid.NewGuid() } };
 
         itemLookupService.Setup(x => x.GetItemById(missingParentId)).Returns((BaseItem?)null);
@@ -436,7 +464,7 @@ public class ItemQueryServiceTests
         var service = CreateService(out _, out _, out _, out _, out var itemLookupService, out var itemRepository, out var scopeService);
 
         var user = new User("test-user", "provider", "provider");
-        var query = new InternalItemsQuery { User = user };
+        var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, User = user, IncludeItemTypes = [BaseItemKind.Movie] };
         var expected = new BaseItem[] { new Movie { Id = Guid.NewGuid() } };
 
         itemRepository.Setup(x => x.GetItemList(query)).Returns(expected);
@@ -449,11 +477,30 @@ public class ItemQueryServiceTests
     }
 
     [Fact]
+    public void GetItems_ExcludesRefusedCollectionsBeforeComputingThePage()
+    {
+        var user = new User("test-user", "provider", "provider");
+        var refused = new BoxSet { Id = Guid.NewGuid() };
+        var allowed = new BoxSet { Id = Guid.NewGuid() };
+        var access = Mock.Of<IItemAccessService>(a => a.IsVisibleStandalone(allowed, user));
+        var service = CreateService(out _, out _, out _, out _, out _, out var repository, out _, access: access);
+        var query = new InternalItemsQuery(user) { IncludeItemTypes = [BaseItemKind.BoxSet], EnableTotalRecordCount = true };
+        repository.Setup(r => r.GetItemList(It.Is<InternalItemsQuery>(q => q.User == null))).Returns([refused, allowed]);
+        repository.Setup(r => r.GetItems(It.Is<InternalItemsQuery>(q => q.ExcludeItemIds.Contains(refused.Id) && !q.ExcludeItemIds.Contains(allowed.Id))))
+            .Returns(new QueryResult<BaseItem>(0, 1, [allowed]));
+
+        var page = service.GetItems(query);
+
+        Assert.Equal(allowed, Assert.Single(page.Items));
+        Assert.Equal(1, page.TotalRecordCount);
+    }
+
+    [Fact]
     public void GetItems_EnableTotalRecordCountTrue_ReturnsRepositoryGetItems()
     {
         var service = CreateService(out _, out _, out _, out _, out _, out var itemRepository, out _);
 
-        var query = new InternalItemsQuery { EnableTotalRecordCount = true };
+        var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, EnableTotalRecordCount = true };
         var expected = new QueryResult<BaseItem>(0, 1, new BaseItem[] { new Movie { Id = Guid.NewGuid() } });
 
         itemRepository.Setup(x => x.GetItems(query)).Returns(expected);
@@ -469,7 +516,7 @@ public class ItemQueryServiceTests
     {
         var service = CreateService(out _, out _, out _, out _, out _, out var itemRepository, out _);
 
-        var query = new InternalItemsQuery { EnableTotalRecordCount = false, StartIndex = 5 };
+        var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, EnableTotalRecordCount = false, StartIndex = 5 };
         var items = new BaseItem[] { new Movie { Id = Guid.NewGuid() } };
 
         itemRepository.Setup(x => x.GetItemList(query)).Returns(items);
@@ -490,7 +537,7 @@ public class ItemQueryServiceTests
         var service = CreateService(out _, out _, out _, out _, out var itemLookupService, out var itemRepository, out var scopeService);
 
         var parent = new Folder { Id = Guid.NewGuid() };
-        var query = new InternalItemsQuery { Recursive = true, ParentId = parent.Id, EnableTotalRecordCount = false };
+        var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, Recursive = true, ParentId = parent.Id, EnableTotalRecordCount = false };
         var items = new BaseItem[] { new Movie { Id = Guid.NewGuid() } };
 
         itemLookupService.Setup(x => x.GetItemById(parent.Id)).Returns(parent);
@@ -508,7 +555,7 @@ public class ItemQueryServiceTests
         var service = CreateService(out _, out _, out _, out _, out _, out var itemRepository, out var scopeService);
 
         var user = new User("test-user", "provider", "provider");
-        var query = new InternalItemsQuery { User = user, EnableTotalRecordCount = true };
+        var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, User = user, EnableTotalRecordCount = true, IncludeItemTypes = [BaseItemKind.Movie] };
         var expected = new QueryResult<BaseItem>(0, 0, Array.Empty<BaseItem>());
 
         itemRepository.Setup(x => x.GetItems(query)).Returns(expected);

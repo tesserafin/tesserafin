@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // tesserafin#129 step 7: the legacy route under test is deprecated, and this test goes with it.
 using System;
 using System.IO;
 using System.Security.Claims;
@@ -160,7 +161,7 @@ public sealed class HlsRefusalOpensNothingTests : IDisposable
             ControllerContext = new ControllerContext { HttpContext = httpContext }
         };
 
-        return (controller.GetHlsVideoSegmentLegacy(_itemA.ToString("N"), JobA, JobA + "0", "ts"), httpContext);
+        return (controller.ServeOwnedVideoSegment(_itemA.ToString("N"), JobA, JobA + "0", requiredPlaySessionId: null), httpContext);
     }
 
     public void Dispose()

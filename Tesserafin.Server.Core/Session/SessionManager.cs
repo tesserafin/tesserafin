@@ -28,12 +28,11 @@ using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
+using Tesserafin.Data.Entities.Security;
 using Tesserafin.Data.Enums;
 using Tesserafin.Data.Events;
 using Tesserafin.Data.Queries;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Entities.Security;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
@@ -48,8 +47,10 @@ namespace Tesserafin.Server.Core.Session
     /// <summary>
     /// Class SessionManager.
     /// </summary>
-    public sealed class SessionManager : ISessionManager, IAsyncDisposable
+    public sealed class SessionManager : ISessionManager, IDeviceLoggedOutSource, IAsyncDisposable
     {
+        private readonly IItemListingServices _listing;
+        private readonly IStandaloneVisibilityService _visibility;
         private readonly IUserDataManager _userDataManager;
         private readonly IServerConfigurationManager _config;
         private readonly ILogger<SessionManager> _logger;
@@ -66,6 +67,7 @@ namespace Tesserafin.Server.Core.Session
         private readonly IItemSortService _itemSortService;
         private readonly CancellationTokenRegistration _shutdownCallback;
         private readonly IPlaybackCredentialService _credentialService;
+        private readonly IItemPlayedStateService _playedStateService;
 
         private readonly ConcurrentDictionary<string, SessionInfo> _activeConnections
             = new(StringComparer.OrdinalIgnoreCase);
@@ -98,6 +100,9 @@ namespace Tesserafin.Server.Core.Session
         /// <param name="itemQueryService">Instance of <see cref="IItemQueryService"/> interface.</param>
         /// <param name="itemSortService">Instance of <see cref="IItemSortService"/> interface.</param>
         /// <param name="credentialService">Instance of the <see cref="IPlaybackCredentialService"/> interface.</param>
+        /// <param name="playedStateService">Marks the other versions of a video played to completion.</param>
+        /// <param name="visibility">Decides item visibility through the services, never the entity statics.</param>
+        /// <param name="listing">Sort and channel services for episode listing.</param>
         public SessionManager(
             ILogger<SessionManager> logger,
             IEventManager eventManager,
@@ -114,8 +119,13 @@ namespace Tesserafin.Server.Core.Session
             IHostApplicationLifetime hostApplicationLifetime,
             IItemQueryService itemQueryService,
             IItemSortService itemSortService,
-            IPlaybackCredentialService credentialService)
+            IPlaybackCredentialService credentialService,
+            IItemPlayedStateService playedStateService,
+            IStandaloneVisibilityService visibility,
+            IItemListingServices listing)
         {
+            _listing = listing;
+            _visibility = visibility;
             _logger = logger;
             _eventManager = eventManager;
             _userDataManager = userDataManager;
@@ -132,6 +142,7 @@ namespace Tesserafin.Server.Core.Session
             _itemQueryService = itemQueryService;
             _itemSortService = itemSortService;
             _credentialService = credentialService;
+            _playedStateService = playedStateService;
 
             _deviceManager.DeviceOptionsUpdated += OnDeviceManagerDeviceOptionsUpdated;
         }
@@ -159,6 +170,9 @@ namespace Tesserafin.Server.Core.Session
 
         /// <inheritdoc />
         public event EventHandler<SessionEventArgs> SessionEnded;
+
+        /// <inheritdoc />
+        public event EventHandler<DeviceLoggedOutEventArgs> DeviceLoggedOut;
 
         /// <inheritdoc />
         public event EventHandler<SessionEventArgs> SessionActivity;
@@ -765,7 +779,7 @@ namespace Tesserafin.Server.Core.Session
             }
 
             var user = _userManager.GetUserById(session.UserId);
-            return user is not null && (item is UserRootFolder || item.IsVisibleStandalone(user)) ? item : null;
+            return user is not null && (item is UserRootFolder || item.IsVisibleStandalone(user, _visibility)) ? item : null;
         }
 
         /// <summary>
@@ -1028,7 +1042,7 @@ namespace Tesserafin.Server.Core.Session
                 // only persist while nothing has been completed yet.)
                 if (data.Played == true && item is Video playedVideo)
                 {
-                    playedVideo.PropagatePlayedState(user, true);
+                    _playedStateService.MarkOtherVersionsPlayed(user, playedVideo);
                 }
             }
 
@@ -1238,7 +1252,7 @@ namespace Tesserafin.Server.Core.Session
             // only persist while nothing has been completed yet.)
             if (data.Played == true && item is Video playedVideo)
             {
-                playedVideo.PropagatePlayedState(user, true);
+                _playedStateService.MarkOtherVersionsPlayed(user, playedVideo);
             }
 
             return playedToCompletion;
@@ -1444,7 +1458,7 @@ namespace Tesserafin.Server.Core.Session
                                 EnableImages = false
                             },
                             user.DisplayMissingEpisodes,
-                            _itemSortService)
+                            _listing)
                         .Where(i => !i.IsVirtualItem)
                         .SkipWhile(i => !i.Id.Equals(episode.Id))
                         .ToList();
@@ -1497,7 +1511,7 @@ namespace Tesserafin.Server.Core.Session
 
             if (item is IItemByName byName)
             {
-                return byName.GetTaggedItems(new InternalItemsQuery(user)
+                var query = new InternalItemsQuery(user)
                 {
                     IsFolder = false,
                     Recursive = true,
@@ -1511,7 +1525,9 @@ namespace Tesserafin.Server.Core.Session
                     },
                     IsVirtualItem = false,
                     OrderBy = new[] { (ItemSortBy.SortName, SortOrder.Ascending) }
-                });
+                };
+
+                return byName.TryApplyTaggedItemsFilter(query) ? _itemQueryService.GetItemList(query) : [];
             }
 
             if (item.IsFolder)
@@ -1820,6 +1836,17 @@ namespace Tesserafin.Server.Core.Session
             _credentialService.RevokeDevice(device.DeviceId);
 
             await _deviceManager.DeleteDevice(device).ConfigureAwait(false);
+
+            // #413: what the device holds open on the playback side (its Playback/Sessions sessions,
+            // their jobs and output) ends with its token, not at the session TTL hours later.
+            try
+            {
+                DeviceLoggedOut?.Invoke(this, new DeviceLoggedOutEventArgs(device.DeviceId, device.UserId));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error ending what a revoked device held open");
+            }
 
             var sessions = Sessions
                 .Where(i => string.Equals(i.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase))

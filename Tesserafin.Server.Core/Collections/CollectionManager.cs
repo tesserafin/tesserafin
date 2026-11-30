@@ -14,8 +14,8 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Sorting;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
@@ -29,12 +29,16 @@ namespace Tesserafin.Server.Core.Collections
     /// </summary>
     public class CollectionManager : ICollectionManager
     {
+        private readonly IItemWriteCommands _writes;
+        private readonly IStandaloneVisibilityService _visibility;
         private readonly ILibraryManager _libraryManager;
+        private readonly ILibraryStructureCommands _structure;
         private readonly IFileSystem _fileSystem;
         private readonly ILibraryMonitor _iLibraryMonitor;
         private readonly ILogger<CollectionManager> _logger;
         private readonly IProviderManager _providerManager;
         private readonly ILinkedChildrenService _linkedChildrenService;
+        private readonly LinkedChildResolver _linkedChildResolver;
         private readonly ILocalizationManager _localizationManager;
         private readonly IApplicationPaths _appPaths;
         private readonly IItemSortService _itemSortService;
@@ -42,6 +46,8 @@ namespace Tesserafin.Server.Core.Collections
         /// <summary>
         /// Initializes a new instance of the <see cref="CollectionManager"/> class.
         /// </summary>
+        /// <param name="writes">Explicit item write/resolution ownership.</param>
+        /// <param name="structure">Library structure commands.</param>
         /// <param name="libraryManager">The library manager.</param>
         /// <param name="appPaths">The application paths.</param>
         /// <param name="localizationManager">The localization manager.</param>
@@ -51,8 +57,12 @@ namespace Tesserafin.Server.Core.Collections
         /// <param name="providerManager">The provider manager.</param>
         /// <param name="linkedChildrenService">The linked children service.</param>
         /// <param name="itemSortService">The item sort service.</param>
+        /// <param name="visibility">Decides item visibility through the services, never the entity statics.</param>
+        /// <param name="linkedChildResolver">The resolver for saved collection links.</param>
         public CollectionManager(
+            IItemWriteCommands writes,
             ILibraryManager libraryManager,
+            ILibraryStructureCommands structure,
             IApplicationPaths appPaths,
             ILocalizationManager localizationManager,
             IFileSystem fileSystem,
@@ -60,14 +70,20 @@ namespace Tesserafin.Server.Core.Collections
             ILoggerFactory loggerFactory,
             IProviderManager providerManager,
             ILinkedChildrenService linkedChildrenService,
-            IItemSortService itemSortService)
+            IItemSortService itemSortService,
+            IStandaloneVisibilityService visibility,
+            LinkedChildResolver linkedChildResolver)
         {
+            _writes = writes;
+            _visibility = visibility;
             _libraryManager = libraryManager;
+            _structure = structure;
             _fileSystem = fileSystem;
             _iLibraryMonitor = iLibraryMonitor;
             _logger = loggerFactory.CreateLogger<CollectionManager>();
             _providerManager = providerManager;
             _linkedChildrenService = linkedChildrenService;
+            _linkedChildResolver = linkedChildResolver;
             _localizationManager = localizationManager;
             _appPaths = appPaths;
             _itemSortService = itemSortService;
@@ -115,7 +131,7 @@ namespace Tesserafin.Server.Core.Collections
 
             var name = _localizationManager.GetLocalizedString("Collections");
 
-            await _libraryManager.AddVirtualFolder(name, CollectionTypeOptions.boxsets, libraryOptions, true).ConfigureAwait(false);
+            await _structure.AddVirtualFolderAsync(name, CollectionTypeOptions.boxsets, libraryOptions, true, CancellationToken.None).ConfigureAwait(false);
 
             _libraryManager.RootFolder.Children = null;
 
@@ -155,7 +171,7 @@ namespace Tesserafin.Server.Core.Collections
 
             return folder is null
                 ? Enumerable.Empty<BoxSet>()
-                : folder.GetChildren(user, true, null, _itemSortService).OfType<BoxSet>();
+                : folder.GetChildren(user, true, new InternalItemsQuery(user) { Visibility = _visibility }, _itemSortService).OfType<BoxSet>();
         }
 
         /// <inheritdoc />
@@ -192,7 +208,7 @@ namespace Tesserafin.Server.Core.Collections
                     DateModified = info.LastWriteTimeUtc
                 };
 
-                parentFolder.AddChild(collection);
+                _writes.CreateChild(parentFolder, collection);
 
                 if (options.ItemIdList.Count > 0)
                 {
@@ -240,7 +256,7 @@ namespace Tesserafin.Server.Core.Collections
 
             List<BaseItem>? itemList = null;
 
-            var linkedChildrenList = collection.GetLinkedChildren();
+            var linkedChildrenList = _linkedChildResolver.Resolve(collection).Select(entry => entry.Item).ToList();
             var currentLinkedChildrenIds = linkedChildrenList.Select(i => i.Id).ToList();
 
             foreach (var id in ids)
@@ -272,9 +288,9 @@ namespace Tesserafin.Server.Core.Collections
                 }
 
                 collection.LinkedChildren = newChildren;
-                collection.UpdateRatingToItems(linkedChildrenList);
+                collection.UpdateRatingToItems(linkedChildrenList, _localizationManager);
 
-                await collection.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await collection.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
                 refreshOptions.ForceSave = true;
                 _providerManager.QueueRefresh(collection.Id, refreshOptions, RefreshPriority.High);
@@ -322,7 +338,7 @@ namespace Tesserafin.Server.Core.Collections
                 collection.LinkedChildren = collection.LinkedChildren.Except(list).ToArray();
             }
 
-            await collection.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+            await collection.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             _providerManager.QueueRefresh(
                 collection.Id,
                 new MetadataRefreshOptions(new DirectoryService(_fileSystem))
@@ -350,7 +366,7 @@ namespace Tesserafin.Server.Core.Collections
                     var itemIsInBoxSet = false;
                     foreach (var boxSet in allBoxSets)
                     {
-                        if (!boxSet.ContainsLinkedChildByItemId(itemId))
+                        if (!_linkedChildResolver.Contains(boxSet, itemId))
                         {
                             continue;
                         }

@@ -85,7 +85,7 @@ class RecoveryEvidenceTests(unittest.TestCase):
         self.assertFalse(evidence.summarize(deb, 0, "native-rpm")["accepted"])
         self.assertIn(markers[-1], (ROOT / "ci/native-recovery-deb.sh").read_text())
 
-    def test_native_deb_disk_loss_phases_require_their_own_markers(self):
+    def test_native_disk_loss_phases_require_their_own_markers(self):
         seed = "  PASS  distinct users, saved position, favourite, policies, configuration, pack and tokens seeded"
         source = (seed, "NATIVE-SOURCE: snapshot handed off")
         recover = ("  PASS  recovery host never held a Tesserafin installation",
@@ -105,6 +105,20 @@ class RecoveryEvidenceTests(unittest.TestCase):
         self.assertFalse(evidence.summarize("\n".join(recover), 0, "native-deb")["accepted"])
         self.assertFalse(evidence.summarize("\n".join(recover), 0, "recover")["accepted"])
         self.assertFalse(evidence.summarize("\n".join(source), 0, "source")["accepted"])
+
+        for phase, markers, rpm_marker in (
+            ("source", source, "NATIVE-SOURCE: rpm snapshot handed off"),
+            ("recover", recover, "NATIVE-RECOVER: rpm snapshot restored on a fresh host and verified"),
+        ):
+            deb_log = "\n".join(markers)
+            rpm_log = "\n".join((*markers[:-1], rpm_marker))
+            with self.subTest(phase=phase):
+                self.assertIn(rpm_marker, script)
+                self.assertTrue(evidence.summarize(rpm_log, 0, f"native-rpm-{phase}")["accepted"])
+                self.assertFalse(evidence.summarize(deb_log, 0, f"native-rpm-{phase}")["accepted"])
+                self.assertFalse(evidence.summarize(rpm_log, 0, f"native-deb-{phase}")["accepted"])
+                for marker in markers[:-1]:
+                    self.assertFalse(evidence.summarize(rpm_log.replace(marker, ""), 0, f"native-rpm-{phase}")["accepted"])
 
     def test_systemd_states_are_retained_as_diagnostics(self):
         data = evidence.summarize("DIAG restored-ready restart_count=0 status=active exit_code=0"

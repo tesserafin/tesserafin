@@ -24,10 +24,10 @@ using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Lyrics;
 using Tesserafin.Controller.MediaSegments;
+using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Subtitles;
 using Tesserafin.Data.Enums;
-using Tesserafin.Data.Events;
 using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Configuration;
@@ -51,28 +51,31 @@ namespace Tesserafin.Providers.Manager
     /// </summary>
     public class ProviderManager : IProviderManager, IDisposable
     {
+        private readonly IFolderValidationServices _validation;
+        private readonly IItemWriteCommands _writes;
+        private readonly IItemMetadataExporter _metadataExporter;
+        private readonly IItemImageService _images;
+        private readonly IRemoteImageSource _remoteImages;
+        private readonly IItemDeletionCommands _deletions;
+        private readonly ILibraryOptionsStore _libraryOptions;
         private readonly Lock _refreshQueueLock = new();
         private readonly ILogger<ProviderManager> _logger;
-        private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILibraryMonitor _libraryMonitor;
         private readonly IFileSystem _fileSystem;
         private readonly IServerApplicationPaths _appPaths;
-        private readonly ILibraryManager _libraryManager;
+        private readonly ILibraryItemOptions _itemOptions;
+        private readonly IItemRepository _itemRepository;
+        private readonly IItemReadServices _itemReads;
+        private readonly IItemLookupService _itemLookup;
+        private readonly ILibraryScanCoordinator _scans;
         private readonly ISubtitleManager _subtitleManager;
         private readonly ILyricManager _lyricManager;
         private readonly IServerConfigurationManager _configurationManager;
         private readonly IBaseItemManager _baseItemManager;
-        private readonly ConcurrentDictionary<Guid, double> _activeRefreshes = new();
         private readonly CancellationTokenSource _disposeCancellationTokenSource = new();
         private readonly PriorityQueue<(Guid ItemId, MetadataRefreshOptions RefreshOptions), RefreshPriority> _refreshQueue = new();
-        private readonly IMemoryCache _memoryCache;
         private readonly IMediaSegmentManager _mediaSegmentManager;
         private readonly ISimilarItemsManager _similarItemsManager;
-        private readonly AsyncKeyedLocker<string> _imageSaveLock = new(o =>
-        {
-            o.PoolSize = 20;
-            o.PoolInitialFill = 1;
-        });
 
         /// <summary>
         /// Cache for ordered metadata providers per library/item type combination.
@@ -84,7 +87,6 @@ namespace Tesserafin.Providers.Manager
         private IImageProvider[] _imageProviders = [];
         private IMetadataService[] _metadataServices = [];
         private IMetadataProvider[] _metadataProviders = [];
-        private IMetadataSaver[] _savers = [];
         private IExternalId[] _externalIds = [];
         private IExternalUrlProvider[] _externalUrlProviders = [];
         private bool _isProcessingRefreshQueue;
@@ -93,6 +95,12 @@ namespace Tesserafin.Providers.Manager
         /// <summary>
         /// Initializes a new instance of the <see cref="ProviderManager"/> class.
         /// </summary>
+        /// <param name="writes">Explicit item write/resolution ownership.</param>
+        /// <param name="metadataExporter">Metadata saver selection and execution.</param>
+        /// <param name="images">Explicit image preparation and commit lifecycle.</param>
+        /// <param name="deletions">Item deletion operations.</param>
+        /// <param name="validation">The services folder validation runs with.</param>
+        /// <param name="libraryOptions">The persisted library options, whose updates invalidate cached provider choices.</param>
         /// <param name="httpClientFactory">The Http client factory.</param>
         /// <param name="subtitleManager">The subtitle manager.</param>
         /// <param name="configurationManager">The configuration manager.</param>
@@ -100,13 +108,23 @@ namespace Tesserafin.Providers.Manager
         /// <param name="logger">The logger.</param>
         /// <param name="fileSystem">The filesystem.</param>
         /// <param name="appPaths">The server application paths.</param>
-        /// <param name="libraryManager">The library manager.</param>
+        /// <param name="scans">Library scan scheduling and state.</param>
+        /// <param name="itemOptions">Effective library options for provider selection.</param>
+        /// <param name="itemRepository">Catalogue reads for album refresh.</param>
+        /// <param name="itemLookup">Catalogue identity and hierarchy lookup.</param>
         /// <param name="baseItemManager">The BaseItem manager.</param>
         /// <param name="lyricManager">The lyric manager.</param>
-        /// <param name="memoryCache">The memory cache.</param>
+        /// <param name="remoteImages">The image-only HTTP source.</param>
         /// <param name="mediaSegmentManager">The media segment manager.</param>
         /// <param name="similarItemsManager">The similar items manager.</param>
+        /// <param name="itemReads">The catalogue context for an item entering metadata refresh.</param>
         public ProviderManager(
+            IItemWriteCommands writes,
+            IItemMetadataExporter metadataExporter,
+            IItemImageService images,
+            IItemDeletionCommands deletions,
+            IFolderValidationServices validation,
+            ILibraryOptionsStore libraryOptions,
             IHttpClientFactory httpClientFactory,
             ISubtitleManager subtitleManager,
             IServerConfigurationManager configurationManager,
@@ -114,45 +132,48 @@ namespace Tesserafin.Providers.Manager
             ILogger<ProviderManager> logger,
             IFileSystem fileSystem,
             IServerApplicationPaths appPaths,
-            ILibraryManager libraryManager,
+            ILibraryItemOptions itemOptions,
+            IItemRepository itemRepository,
+            IItemLookupService itemLookup,
+            ILibraryScanCoordinator scans,
             IBaseItemManager baseItemManager,
             ILyricManager lyricManager,
-            IMemoryCache memoryCache,
+            IRemoteImageSource remoteImages,
             IMediaSegmentManager mediaSegmentManager,
-            ISimilarItemsManager similarItemsManager)
+            ISimilarItemsManager similarItemsManager,
+            IItemReadServices itemReads)
         {
+            _validation = validation;
+            _writes = writes;
+            _metadataExporter = metadataExporter;
+            _images = images;
+            _deletions = deletions;
+            _libraryOptions = libraryOptions;
             _logger = logger;
-            _httpClientFactory = httpClientFactory;
             _configurationManager = configurationManager;
             _libraryMonitor = libraryMonitor;
             _fileSystem = fileSystem;
             _appPaths = appPaths;
-            _libraryManager = libraryManager;
+            _itemOptions = itemOptions;
+            _itemRepository = itemRepository;
+            _itemReads = itemReads;
+            _itemLookup = itemLookup;
+            _scans = scans;
             _subtitleManager = subtitleManager;
             _baseItemManager = baseItemManager;
             _lyricManager = lyricManager;
-            _memoryCache = memoryCache;
+            _remoteImages = remoteImages;
             _mediaSegmentManager = mediaSegmentManager;
             _similarItemsManager = similarItemsManager;
 
-            CollectionFolder.LibraryOptionsUpdated += OnLibraryOptionsUpdated;
+            _libraryOptions.Updated += OnLibraryOptionsUpdated;
         }
-
-        /// <inheritdoc/>
-        public event EventHandler<GenericEventArgs<BaseItem>>? RefreshStarted;
-
-        /// <inheritdoc/>
-        public event EventHandler<GenericEventArgs<BaseItem>>? RefreshCompleted;
-
-        /// <inheritdoc/>
-        public event EventHandler<GenericEventArgs<Tuple<BaseItem, double>>>? RefreshProgress;
 
         /// <inheritdoc/>
         public void AddParts(
             IEnumerable<IImageProvider> imageProviders,
             IEnumerable<IMetadataService> metadataServices,
             IEnumerable<IMetadataProvider> metadataProviders,
-            IEnumerable<IMetadataSaver> metadataSavers,
             IEnumerable<IExternalId> externalIds,
             IEnumerable<IExternalUrlProvider> externalUrlProviders)
         {
@@ -161,13 +182,26 @@ namespace Tesserafin.Providers.Manager
             _metadataProviders = metadataProviders.ToArray();
             _externalIds = externalIds.OrderBy(i => i.ProviderName).ToArray();
             _externalUrlProviders = externalUrlProviders.OrderBy(i => i.Name).ToArray();
-
-            _savers = metadataSavers.ToArray();
         }
 
         /// <inheritdoc/>
-        public Task<ItemUpdateType> RefreshSingleItem(BaseItem item, MetadataRefreshOptions options, CancellationToken cancellationToken)
+        public void ReportOwnedItemRefreshFailure(BaseItem item, Exception exception)
+            => _logger.LogError(exception, "Error refreshing owned items for {Path}", item.Path ?? item.Name);
+
+        /// <inheritdoc />
+        public async Task<ItemUpdateType> RefreshSingleItem(BaseItem item, MetadataRefreshOptions options, CancellationToken cancellationToken)
         {
+            item.ReadServices ??= _itemReads;
+
+            if (item.ImageInfos.Length > 0)
+            {
+                var images = await _images.PrepareRefreshAsync(item, false, true, cancellationToken).ConfigureAwait(false);
+                await using (images.ConfigureAwait(false))
+                {
+                    await images.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             var type = item.GetType();
 
             var service = _metadataServices.FirstOrDefault(current => current.CanRefreshPrimary(type))
@@ -176,80 +210,18 @@ namespace Tesserafin.Providers.Manager
             if (service is null)
             {
                 _logger.LogError("Unable to find a metadata service for item of type {TypeName}", type.Name);
-                return Task.FromResult(ItemUpdateType.None);
+                return ItemUpdateType.None;
             }
 
-            return service.RefreshMetadata(item, options, cancellationToken);
+            return await service.RefreshMetadata(item, options, cancellationToken).ConfigureAwait(false);
         }
 
         /// <inheritdoc/>
         public async Task SaveImage(BaseItem item, string url, ImageType type, int? imageIndex, CancellationToken cancellationToken)
         {
-            using (await _imageSaveLock.LockAsync(url, cancellationToken).ConfigureAwait(false))
-            {
-                if (_memoryCache.TryGetValue(url, out (string ContentType, byte[] ImageContents)? cachedValue)
-                    && cachedValue is not null)
-                {
-                    var imageContents = cachedValue.Value.ImageContents;
-                    var cacheStream = new MemoryStream(imageContents, 0, imageContents.Length, false);
-                    await using (cacheStream.ConfigureAwait(false))
-                    {
-                        await SaveImage(
-                            item,
-                            cacheStream,
-                            cachedValue.Value.ContentType,
-                            type,
-                            imageIndex,
-                            cancellationToken).ConfigureAwait(false);
-                        return;
-                    }
-                }
-
-                var httpClient = _httpClientFactory.CreateClient(NamedClient.Default);
-                using var response = await httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
-
-                response.EnsureSuccessStatusCode();
-
-                var contentType = response.Content.Headers.ContentType?.MediaType;
-
-                // Workaround for tvheadend channel icons
-                // TODO: Isolate this hack into the tvh plugin
-                if (string.IsNullOrEmpty(contentType))
-                {
-                    // Special case for imagecache
-                    if (url.Contains("/imagecache/", StringComparison.OrdinalIgnoreCase))
-                    {
-                        contentType = MediaTypeNames.Image.Png;
-                    }
-                }
-
-                // some providers don't correctly report media type, extract from url if no extension found
-                if (contentType is null || contentType.Equals(MediaTypeNames.Application.Octet, StringComparison.OrdinalIgnoreCase))
-                {
-                    // Strip query parameters from url to get actual path.
-                    contentType = MimeTypes.GetMimeType(new Uri(url).GetLeftPart(UriPartial.Path));
-                }
-
-                if (!contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new HttpRequestException($"Request returned '{contentType}' instead of an image type", null, HttpStatusCode.NotFound);
-                }
-
-                var responseBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-                var stream = new MemoryStream(responseBytes, 0, responseBytes.Length, false);
-                await using (stream.ConfigureAwait(false))
-                {
-                    _memoryCache.Set(url, (contentType, responseBytes), TimeSpan.FromSeconds(10));
-
-                    await SaveImage(
-                        item,
-                        stream,
-                        contentType,
-                        type,
-                        imageIndex,
-                        cancellationToken).ConfigureAwait(false);
-                }
-            }
+            var image = await _remoteImages.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            using var stream = new MemoryStream(image.Bytes.ToArray(), false);
+            await SaveImage(item, stream, image.ContentType, type, imageIndex, cancellationToken).ConfigureAwait(false);
         }
 
         /// <inheritdoc/>
@@ -380,7 +352,7 @@ namespace Tesserafin.Providers.Manager
         private IEnumerable<IRemoteImageProvider> GetRemoteImageProviders(BaseItem item, bool includeDisabled)
         {
             var options = GetMetadataOptions(item);
-            var libraryOptions = _libraryManager.GetLibraryOptions(item);
+            var libraryOptions = _itemOptions.GetLibraryOptions(item);
 
             return GetImageProvidersInternal(
                 item,
@@ -393,7 +365,7 @@ namespace Tesserafin.Providers.Manager
         /// <inheritdoc/>
         public IEnumerable<IImageProvider> GetImageProviders(BaseItem item, ImageRefreshOptions refreshOptions)
         {
-            return GetImageProvidersInternal(item, _libraryManager.GetLibraryOptions(item), GetMetadataOptions(item), refreshOptions, false);
+            return GetImageProvidersInternal(item, _itemOptions.GetLibraryOptions(item), GetMetadataOptions(item), refreshOptions, false);
         }
 
         private IEnumerable<IImageProvider> GetImageProvidersInternal(BaseItem item, LibraryOptions libraryOptions, MetadataOptions options, ImageRefreshOptions refreshOptions, bool includeDisabled)
@@ -466,21 +438,23 @@ namespace Tesserafin.Providers.Manager
             return GetMetadataProvidersInternal<T>(item, libraryOptions, globalMetadataOptions, includeDisabled, false, libraryPath);
         }
 
-        private static string GetLibraryPathForItem(BaseItem item)
+        private string GetLibraryPathForItem(BaseItem item)
         {
             if (item is CollectionFolder collectionFolder)
             {
                 return collectionFolder.Path ?? string.Empty;
             }
 
-            var topParent = item.GetTopParent();
+            var topParent = item.IsTopParentVia(_itemLookup)
+                ? item
+                : item.GetParents(_itemLookup).FirstOrDefault(parent => parent.IsTopParentVia(_itemLookup));
             return topParent?.Path ?? string.Empty;
         }
 
         /// <inheritdoc />
         public IEnumerable<IMetadataSaver> GetMetadataSavers(BaseItem item, LibraryOptions libraryOptions)
         {
-            return _savers.Where(i => IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataEdit, false));
+            return _metadataExporter.GetSavers(item, libraryOptions, ItemUpdateType.MetadataEdit, false);
         }
 
         private IEnumerable<IMetadataProvider<T>> GetMetadataProvidersInternal<T>(BaseItem item, LibraryOptions libraryOptions, MetadataOptions globalMetadataOptions, bool includeDisabled, bool forceEnableInternetMetadata, string libraryPath)
@@ -737,7 +711,7 @@ namespace Tesserafin.Providers.Manager
             }));
 
             // Savers
-            list.AddRange(_savers.Where(i => IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataEdit, true)).OrderBy(i => i.Name).Select(i => new MetadataPlugin
+            list.AddRange(_metadataExporter.GetSavers(item, libraryOptions, ItemUpdateType.MetadataEdit, true).OrderBy(i => i.Name).Select(i => new MetadataPlugin
             {
                 Name = i.Name,
                 Type = MetadataPluginType.MetadataSaver
@@ -766,137 +740,6 @@ namespace Tesserafin.Providers.Manager
             => _configurationManager.GetMetadataOptionsForType(item.GetType().Name) ?? new MetadataOptions();
 
         /// <inheritdoc/>
-        public Task SaveMetadataAsync(BaseItem item, ItemUpdateType updateType)
-            => SaveMetadataAsync(item, updateType, _savers);
-
-        /// <inheritdoc/>
-        public Task SaveMetadataAsync(BaseItem item, ItemUpdateType updateType, IEnumerable<string> savers)
-            => SaveMetadataAsync(item, updateType, _savers.Where(i => savers.Contains(i.Name, StringComparison.OrdinalIgnoreCase)));
-
-        /// <summary>
-        /// Saves the metadata.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="updateType">Type of the update.</param>
-        /// <param name="savers">The savers.</param>
-        private async Task SaveMetadataAsync(BaseItem item, ItemUpdateType updateType, IEnumerable<IMetadataSaver> savers)
-        {
-            var libraryOptions = _libraryManager.GetLibraryOptions(item);
-            var applicableSavers = savers.Where(i => IsSaverEnabledForItem(i, item, libraryOptions, updateType, false)).ToList();
-            if (applicableSavers.Count == 0)
-            {
-                return;
-            }
-
-            foreach (var saver in applicableSavers)
-            {
-                _logger.LogDebug("Saving {Item} to {Saver}", (item.Path ?? item.Name).ToSingleLogLine(), saver.Name);
-
-                if (saver is IMetadataFileSaver fileSaver)
-                {
-                    string path;
-
-                    try
-                    {
-                        path = fileSaver.GetSavePath(item);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error in {Saver} GetSavePath", saver.Name);
-                        continue;
-                    }
-
-                    try
-                    {
-                        _libraryMonitor.ReportFileSystemChangeBeginning(path);
-                        await saver.SaveAsync(item, CancellationToken.None).ConfigureAwait(false);
-                        item.DateLastSaved = DateTime.UtcNow;
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error in metadata saver");
-                    }
-                    finally
-                    {
-                        _libraryMonitor.ReportFileSystemChangeComplete(path, false);
-                    }
-                }
-                else
-                {
-                    try
-                    {
-                        await saver.SaveAsync(item, CancellationToken.None).ConfigureAwait(false);
-                        item.DateLastSaved = DateTime.UtcNow;
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error in metadata saver");
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// Determines whether [is saver enabled for item] [the specified saver].
-        /// </summary>
-        private bool IsSaverEnabledForItem(IMetadataSaver saver, BaseItem item, LibraryOptions libraryOptions, ItemUpdateType updateType, bool includeDisabled)
-        {
-            var options = GetMetadataOptions(item);
-
-            try
-            {
-                if (!saver.IsEnabledFor(item, updateType))
-                {
-                    return false;
-                }
-
-                if (!includeDisabled)
-                {
-                    if (libraryOptions.MetadataSavers is null)
-                    {
-                        if (options.DisabledMetadataSavers.Contains(saver.Name, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return false;
-                        }
-
-                        if (!item.IsSaveLocalMetadataEnabled())
-                        {
-                            if (updateType >= ItemUpdateType.MetadataEdit)
-                            {
-                                // Manual edit occurred
-                                // Even if save local is off, save locally anyway if the metadata file already exists
-                                if (saver is not IMetadataFileSaver fileSaver || !File.Exists(fileSaver.GetSavePath(item)))
-                                {
-                                    return false;
-                                }
-                            }
-                            else
-                            {
-                                // Manual edit did not occur
-                                // Since local metadata saving is disabled, consider it disabled
-                                return false;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        if (!libraryOptions.MetadataSavers.Contains(saver.Name, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return false;
-                        }
-                    }
-                }
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in {Saver}.IsEnabledFor", saver.Name);
-                return false;
-            }
-        }
-
-        /// <inheritdoc/>
         public Task<IEnumerable<RemoteSearchResult>> GetRemoteSearchResults<TItemType, TLookupType>(RemoteSearchQuery<TLookupType> searchInfo, CancellationToken cancellationToken)
             where TItemType : BaseItem, new()
             where TLookupType : ItemLookupInfo
@@ -905,7 +748,7 @@ namespace Tesserafin.Providers.Manager
 
             if (!searchInfo.ItemId.IsEmpty())
             {
-                referenceItem = _libraryManager.GetItemById(searchInfo.ItemId);
+                referenceItem = _itemLookup.GetItemById(searchInfo.ItemId);
             }
 
             return GetRemoteSearchResults<TItemType, TLookupType>(searchInfo, referenceItem, cancellationToken);
@@ -933,7 +776,7 @@ namespace Tesserafin.Providers.Manager
             }
             else
             {
-                libraryOptions = _libraryManager.GetLibraryOptions(referenceItem);
+                libraryOptions = _itemOptions.GetLibraryOptions(referenceItem);
             }
 
             var options = GetMetadataOptions(referenceItem);
@@ -1044,75 +887,6 @@ namespace Tesserafin.Providers.Manager
         }
 
         /// <inheritdoc/>
-        public void OnRefreshStart(BaseItem item)
-        {
-            _logger.LogDebug("OnRefreshStart {Item:N}", item.Id);
-            _activeRefreshes[item.Id] = 0;
-            try
-            {
-                RefreshStarted?.Invoke(this, new GenericEventArgs<BaseItem>(item));
-            }
-            catch (Exception ex)
-            {
-                // EventHandlers should never propagate exceptions, but we have little control over plugins...
-                _logger.LogError(ex, "Invoking {RefreshEvent} event handlers failed", nameof(RefreshStarted));
-            }
-        }
-
-        /// <inheritdoc/>
-        public void OnRefreshComplete(BaseItem item)
-        {
-            _logger.LogDebug("OnRefreshComplete {Item:N}", item.Id);
-            _activeRefreshes.TryRemove(item.Id, out _);
-
-            try
-            {
-                RefreshCompleted?.Invoke(this, new GenericEventArgs<BaseItem>(item));
-            }
-            catch (Exception ex)
-            {
-                // EventHandlers should never propagate exceptions, but we have little control over plugins...
-                _logger.LogError(ex, "Invoking {RefreshEvent} event handlers failed", nameof(RefreshCompleted));
-            }
-        }
-
-        /// <inheritdoc/>
-        public double? GetRefreshProgress(Guid id)
-        {
-            if (_activeRefreshes.TryGetValue(id, out double value))
-            {
-                return value;
-            }
-
-            return null;
-        }
-
-        /// <inheritdoc/>
-        public void OnRefreshProgress(BaseItem item, double progress)
-        {
-            var id = item.Id;
-            _logger.LogDebug("OnRefreshProgress {Id:N} {Progress}", id, progress);
-
-            if (!_activeRefreshes.TryGetValue(id, out var current)
-                || progress <= current
-                || !_activeRefreshes.TryUpdate(id, progress, current))
-            {
-                // Item isn't currently refreshing, or update was received out-of-order, so don't trigger event.
-                return;
-            }
-
-            try
-            {
-                RefreshProgress?.Invoke(this, new GenericEventArgs<Tuple<BaseItem, double>>(new Tuple<BaseItem, double>(item, progress)));
-            }
-            catch (Exception ex)
-            {
-                // EventHandlers should never propagate exceptions, but we have little control over plugins...
-                _logger.LogError(ex, "Invoking {RefreshEvent} event handlers failed", nameof(RefreshProgress));
-            }
-        }
-
-        /// <inheritdoc/>
         public void QueueRefresh(Guid itemId, MetadataRefreshOptions options, RefreshPriority priority)
         {
             if (itemId.IsEmpty())
@@ -1139,8 +913,6 @@ namespace Tesserafin.Providers.Manager
 
         private async Task StartProcessingRefreshQueue()
         {
-            var libraryManager = _libraryManager;
-
             if (_disposed)
             {
                 return;
@@ -1148,7 +920,7 @@ namespace Tesserafin.Providers.Manager
 
             var cancellationToken = _disposeCancellationTokenSource.Token;
 
-            libraryManager.ClearIgnoreRuleCache();
+            _scans.ClearIgnoreRuleCache();
             while (_refreshQueue.TryDequeue(out var refreshItem, out _))
             {
                 if (_disposed)
@@ -1158,7 +930,7 @@ namespace Tesserafin.Providers.Manager
 
                 try
                 {
-                    var item = libraryManager.GetItemById(refreshItem.ItemId);
+                    var item = _itemLookup.GetItemById(refreshItem.ItemId);
                     if (item is null)
                     {
                         continue;
@@ -1183,13 +955,13 @@ namespace Tesserafin.Providers.Manager
             lock (_refreshQueueLock)
             {
                 _isProcessingRefreshQueue = false;
-                libraryManager.ClearIgnoreRuleCache();
+                _scans.ClearIgnoreRuleCache();
             }
         }
 
         private async Task RefreshItem(BaseItem item, MetadataRefreshOptions options, CancellationToken cancellationToken)
         {
-            await item.RefreshMetadata(options, cancellationToken).ConfigureAwait(false);
+            await item.RefreshMetadata(_deletions, _writes, this, options, cancellationToken).ConfigureAwait(false);
 
             // Collection folders don't validate their children so we'll have to simulate that here
             switch (item)
@@ -1198,24 +970,24 @@ namespace Tesserafin.Providers.Manager
                     await RefreshCollectionFolderChildren(options, collectionFolder, cancellationToken).ConfigureAwait(false);
                     break;
                 case Folder folder:
-                    await folder.ValidateChildren(new Progress<double>(), options, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    await folder.ValidateChildren(_validation, new Progress<double>(), options, cancellationToken: cancellationToken).ConfigureAwait(false);
                     break;
             }
         }
 
         private async Task RefreshCollectionFolderChildren(MetadataRefreshOptions options, CollectionFolder collectionFolder, CancellationToken cancellationToken)
         {
-            foreach (var child in collectionFolder.GetPhysicalFolders())
+            foreach (var child in collectionFolder.GetPhysicalFolders(_itemLookup))
             {
-                await child.RefreshMetadata(options, cancellationToken).ConfigureAwait(false);
+                await child.RefreshMetadata(_deletions, _writes, this, options, cancellationToken).ConfigureAwait(false);
 
-                await child.ValidateChildren(new Progress<double>(), options, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await child.ValidateChildren(_validation, new Progress<double>(), options, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
         }
 
         private async Task RefreshArtist(MusicArtist item, MetadataRefreshOptions options, CancellationToken cancellationToken)
         {
-            var albums = _libraryManager
+            var albums = _itemRepository
                 .GetItemList(new InternalItemsQuery
                 {
                     IncludeItemTypes = new[] { BaseItemKind.MusicAlbum },
@@ -1232,13 +1004,13 @@ namespace Tesserafin.Providers.Manager
                 .Where(i => i is not null)
                 .Distinct();
 
-            var musicArtistRefreshTasks = musicArtists.Select(i => i.ValidateChildren(new Progress<double>(), options, true, false, cancellationToken));
+            var musicArtistRefreshTasks = musicArtists.Select(i => i.ValidateChildren(_validation, new Progress<double>(), options, true, false, cancellationToken));
 
             await Task.WhenAll(musicArtistRefreshTasks).ConfigureAwait(false);
 
             try
             {
-                await item.RefreshMetadata(options, cancellationToken).ConfigureAwait(false);
+                await item.RefreshMetadata(_deletions, _writes, this, options, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -1272,7 +1044,7 @@ namespace Tesserafin.Providers.Manager
 
             if (disposing)
             {
-                CollectionFolder.LibraryOptionsUpdated -= OnLibraryOptionsUpdated;
+                _libraryOptions.Updated -= OnLibraryOptionsUpdated;
 
                 if (!_disposeCancellationTokenSource.IsCancellationRequested)
                 {
@@ -1280,7 +1052,6 @@ namespace Tesserafin.Providers.Manager
                 }
 
                 _disposeCancellationTokenSource.Dispose();
-                _imageSaveLock.Dispose();
             }
 
             _disposed = true;

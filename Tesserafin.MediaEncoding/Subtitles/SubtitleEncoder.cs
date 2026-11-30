@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
@@ -24,6 +23,7 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
+using Tesserafin.MediaEncoding.Encoder;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
@@ -36,6 +36,7 @@ namespace Tesserafin.MediaEncoding.Subtitles
     public sealed class SubtitleEncoder : ISubtitleEncoder, IDisposable
     {
         private readonly ILogger<SubtitleEncoder> _logger;
+        private readonly FfmpegFileExecutor _executor;
         private readonly IFileSystem _fileSystem;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly IHttpClientFactory _httpClientFactory;
@@ -61,9 +62,11 @@ namespace Tesserafin.MediaEncoding.Subtitles
             IMediaSourceManager mediaSourceManager,
             ISubtitleParser subtitleParser,
             IPathManager pathManager,
-            IServerConfigurationManager serverConfigurationManager)
+            IServerConfigurationManager serverConfigurationManager,
+            IFfmpegProcessRunner processRunner)
         {
             _logger = logger;
+            _executor = new FfmpegFileExecutor(processRunner, fileSystem, logger);
             _fileSystem = fileSystem;
             _mediaEncoder = mediaEncoder;
             _httpClientFactory = httpClientFactory;
@@ -387,27 +390,15 @@ namespace Tesserafin.MediaEncoding.Subtitles
             }
         }
 
-        private void WriteCacheMeta(string cachePath, string? sourcePath)
+        private string? SourceStamp(string? path)
         {
-            if (string.IsNullOrEmpty(sourcePath))
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
-                return;
+                return null;
             }
 
-            try
-            {
-                var sourceInfo = _fileSystem.GetFileInfo(sourcePath);
-                if (!sourceInfo.Exists)
-                {
-                    return;
-                }
-
-                File.WriteAllText(GetCacheMetaPath(cachePath), FormatCacheMeta(sourceInfo.Length, sourceInfo.LastWriteTimeUtc));
-            }
-            catch (IOException ex)
-            {
-                _logger.LogWarning(ex, "Failed to record subtitle cache metadata for {CachePath}", cachePath);
-            }
+            var file = _fileSystem.GetFileInfo(path);
+            return FormatCacheMeta(file.Length, file.LastWriteTimeUtc);
         }
 
         /// <summary>
@@ -445,96 +436,11 @@ namespace Tesserafin.MediaEncoding.Subtitles
                 encodingParam = " -sub_charenc " + encodingParam;
             }
 
-            int exitCode;
-
-            using (var process = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    FileName = _mediaEncoder.EncoderPath,
-                    Arguments = string.Format(CultureInfo.InvariantCulture, "-y {0} -i \"{1}\" -c:s srt \"{2}\"", encodingParam, inputPath, outputPath),
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    ErrorDialog = false
-                },
-                EnableRaisingEvents = true
-            })
-            {
-                _logger.LogInformation("{0} {1}", process.StartInfo.FileName, process.StartInfo.Arguments);
-
-                try
-                {
-                    process.Start();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error starting ffmpeg");
-
-                    throw;
-                }
-
-                try
-                {
-                    var timeoutMinutes = _serverConfigurationManager.GetEncodingOptions().SubtitleExtractionTimeoutMinutes;
-                    await process.WaitForExitAsync(TimeSpan.FromMinutes(timeoutMinutes)).ConfigureAwait(false);
-                    exitCode = process.ExitCode;
-                }
-                catch (OperationCanceledException)
-                {
-                    process.Kill(true);
-                    exitCode = -1;
-                }
-            }
-
-            var failed = false;
-
-            if (exitCode == -1)
-            {
-                failed = true;
-
-                if (File.Exists(outputPath))
-                {
-                    try
-                    {
-                        _logger.LogInformation("Deleting converted subtitle due to failure: {Path}", outputPath);
-                        _fileSystem.DeleteFile(outputPath);
-                    }
-                    catch (IOException ex)
-                    {
-                        _logger.LogError(ex, "Error deleting converted subtitle {Path}", outputPath);
-                    }
-                }
-            }
-            else if (!File.Exists(outputPath) || _fileSystem.GetFileInfo(outputPath).Length == 0)
-            {
-                failed = true;
-
-                try
-                {
-                    _logger.LogWarning("Deleting converted subtitle due to failure: {Path}", outputPath);
-                    _fileSystem.DeleteFile(outputPath);
-                }
-                catch (FileNotFoundException)
-                {
-                }
-                catch (IOException ex)
-                {
-                    _logger.LogError(ex, "Error deleting converted subtitle {Path}", outputPath);
-                }
-            }
-
-            if (failed)
-            {
-                _logger.LogError("ffmpeg subtitle conversion failed for {Path}", inputPath);
-
-                throw new FfmpegException(
-                    string.Format(CultureInfo.InvariantCulture, "ffmpeg subtitle conversion failed for {0}", inputPath));
-            }
-
-            await SetAssFont(outputPath, cancellationToken).ConfigureAwait(false);
-
-            WriteCacheMeta(outputPath, inputPath);
+            await ExecuteFileCommand(
+                staged => string.Format(CultureInfo.InvariantCulture, "-nostdin -y {0} -i \"{1}\" -c:s srt \"{2}\"", encodingParam, inputPath, staged[0]),
+                [outputPath],
+                inputPath,
+                cancellationToken).ConfigureAwait(false);
 
             _logger.LogInformation("ffmpeg subtitle conversion succeeded for {Path}", inputPath);
         }
@@ -629,9 +535,14 @@ namespace Tesserafin.MediaEncoding.Subtitles
                     await ExtractAllExtractableSubtitlesMKS(mediaSource, extractableStreams, cancellationToken).ConfigureAwait(false);
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Unable to get streams for File:{File}", mediaSource.Path);
+                throw;
             }
             finally
             {
@@ -668,6 +579,7 @@ namespace Tesserafin.MediaEncoding.Subtitles
             {
                 var inputPath = _mediaEncoder.GetInputArgument(mksFile, mediaSource);
                 var outputPaths = new List<string>();
+                var outputArguments = new List<string>();
                 var args = string.Format(
                     CultureInfo.InvariantCulture,
                     "-y -i {0}",
@@ -700,20 +612,17 @@ namespace Tesserafin.MediaEncoding.Subtitles
                     Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? throw new FileNotFoundException($"Calculated path ({outputPath}) is not valid."));
 
                     outputPaths.Add(outputPath);
-                    args += string.Format(
+                    outputArguments.Add(string.Format(
                         CultureInfo.InvariantCulture,
-                        " -map 0:{0} -an -vn -c:s {1}{2} -flush_packets 1 \"{3}\"",
+                        " -map 0:{0} -an -vn -c:s {1}{2} -flush_packets 1",
                         streamIndex,
                         outputCodec,
-                        outputFormatOption,
-                        outputPath);
+                        outputFormatOption));
                 }
 
-                await ExtractSubtitlesForFile(inputPath, args, outputPaths, cancellationToken).ConfigureAwait(false);
-
-                foreach (var outputPath in outputPaths)
+                if (outputPaths.Count > 0)
                 {
-                    WriteCacheMeta(outputPath, mksFile);
+                    await ExtractSubtitlesForFile(inputPath, args, outputArguments, outputPaths, mksFile, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -725,6 +634,7 @@ namespace Tesserafin.MediaEncoding.Subtitles
         {
             var inputPath = _mediaEncoder.GetInputArgument(mediaSource.Path, mediaSource);
             var outputPaths = new List<string>();
+            var outputArguments = new List<string>();
             var args = string.Format(
                 CultureInfo.InvariantCulture,
                 "-i {0}",
@@ -758,135 +668,68 @@ namespace Tesserafin.MediaEncoding.Subtitles
                 Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? throw new FileNotFoundException($"Calculated path ({outputPath}) is not valid."));
 
                 outputPaths.Add(outputPath);
-                args += string.Format(
+                outputArguments.Add(string.Format(
                     CultureInfo.InvariantCulture,
-                    " -map 0:{0} -an -vn -c:s {1}{2} -flush_packets 1 \"{3}\"",
+                    " -map 0:{0} -an -vn -c:s {1}{2} -flush_packets 1",
                     streamIndex,
                     outputCodec,
-                    outputFormatOption,
-                    outputPath);
+                    outputFormatOption));
             }
 
             if (outputPaths.Count > 0)
             {
-                await ExtractSubtitlesForFile(inputPath, args, outputPaths, cancellationToken).ConfigureAwait(false);
-
-                foreach (var outputPath in outputPaths)
-                {
-                    WriteCacheMeta(outputPath, mediaSource.Path);
-                }
+                await ExtractSubtitlesForFile(inputPath, args, outputArguments, outputPaths, mediaSource.Path, cancellationToken).ConfigureAwait(false);
             }
         }
 
         private async Task ExtractSubtitlesForFile(
             string inputPath,
             string args,
-            List<string> outputPaths,
+            IReadOnlyList<string> outputArguments,
+            IReadOnlyList<string> outputPaths,
+            string sourcePath,
             CancellationToken cancellationToken)
         {
-            int exitCode;
-
-            using (var process = new Process
+            await ExecuteFileCommand(
+                staged => "-nostdin -y " + args + string.Concat(outputArguments.Zip(staged, (fragment, path) => fragment + " \"" + path + "\"")),
+                outputPaths,
+                sourcePath,
+                cancellationToken).ConfigureAwait(false);
+            foreach (var outputPath in outputPaths)
             {
-                StartInfo = new ProcessStartInfo
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    FileName = _mediaEncoder.EncoderPath,
-                    Arguments = args,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    ErrorDialog = false
-                },
-                EnableRaisingEvents = true
-            })
-            {
-                _logger.LogInformation("{File} {Arguments}", process.StartInfo.FileName, process.StartInfo.Arguments);
-
-                try
-                {
-                    process.Start();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error starting ffmpeg");
-
-                    throw;
-                }
-
-                try
-                {
-                    var timeoutMinutes = _serverConfigurationManager.GetEncodingOptions().SubtitleExtractionTimeoutMinutes;
-                    await process.WaitForExitAsync(TimeSpan.FromMinutes(timeoutMinutes)).ConfigureAwait(false);
-                    exitCode = process.ExitCode;
-                }
-                catch (OperationCanceledException)
-                {
-                    process.Kill(true);
-                    exitCode = -1;
-                }
+                _logger.LogInformation("ffmpeg subtitle extraction completed for {InputPath} to {OutputPath}", inputPath, outputPath);
             }
+        }
 
-            var failed = false;
-
-            if (exitCode == -1)
-            {
-                failed = true;
-
-                foreach (var outputPath in outputPaths)
+        private Task ExecuteFileCommand(Func<IReadOnlyList<string>, string> arguments, IReadOnlyList<string> outputPaths, string? sourcePath, CancellationToken cancellationToken)
+        {
+            var stamp = SourceStamp(sourcePath);
+            return _executor.ExecuteAsync(
+                staged => FfmpegCommand.FromArgumentLine(_mediaEncoder.EncoderPath, arguments(staged)),
+                outputPaths,
+                TimeSpan.FromMinutes(_serverConfigurationManager.GetEncodingOptions().SubtitleExtractionTimeoutMinutes),
+                cancellationToken,
+                prepare: async (publication, token) =>
                 {
-                    try
+                    for (var index = 0; index < publication.Files.Count; index++)
                     {
-                        _logger.LogWarning("Deleting extracted subtitle due to failure: {Path}", outputPath);
-                        _fileSystem.DeleteFile(outputPath);
-                    }
-                    catch (FileNotFoundException)
-                    {
-                    }
-                    catch (IOException ex)
-                    {
-                        _logger.LogError(ex, "Error deleting extracted subtitle {Path}", outputPath);
-                    }
-                }
-            }
-            else
-            {
-                foreach (var outputPath in outputPaths)
-                {
-                    if (!File.Exists(outputPath) || _fileSystem.GetFileInfo(outputPath).Length == 0)
-                    {
-                        _logger.LogError("ffmpeg subtitle extraction failed for {InputPath} to {OutputPath}", inputPath, outputPath);
-                        failed = true;
-
-                        try
+                        var file = publication.Files[index];
+                        if (Path.GetExtension(file.Path).Equals(".ass", StringComparison.OrdinalIgnoreCase))
                         {
-                            _logger.LogWarning("Deleting extracted subtitle due to failure: {Path}", outputPath);
-                            _fileSystem.DeleteFile(outputPath);
-                        }
-                        catch (FileNotFoundException)
-                        {
-                        }
-                        catch (IOException ex)
-                        {
-                            _logger.LogError(ex, "Error deleting extracted subtitle {Path}", outputPath);
+                            await SetAssFont(file.StagedPath, token).ConfigureAwait(false);
                         }
 
-                        continue;
+                        if (stamp is not null)
+                        {
+                            await publication.WriteMetadataAsync(index, stamp, token).ConfigureAwait(false);
+                        }
                     }
 
-                    if (outputPath.EndsWith("ass", StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(stamp, SourceStamp(sourcePath), StringComparison.Ordinal))
                     {
-                        await SetAssFont(outputPath, cancellationToken).ConfigureAwait(false);
+                        throw new IOException($"Subtitle source changed during extraction: {sourcePath}.");
                     }
-
-                    _logger.LogInformation("ffmpeg subtitle extraction completed for {InputPath} to {OutputPath}", inputPath, outputPath);
-                }
-            }
-
-            if (failed)
-            {
-                throw new FfmpegException(
-                    string.Format(CultureInfo.InvariantCulture, "ffmpeg subtitle extraction failed for {0}", inputPath));
-            }
+                });
         }
 
         /// <summary>
@@ -921,6 +764,7 @@ namespace Tesserafin.MediaEncoding.Subtitles
 
                     await ExtractTextSubtitleInternal(
                         args,
+                        subtitleStream.IsExternal ? subtitleStream.Path : mediaSource.Path,
                         subtitleStreamIndex,
                         outputCodec,
                         outputPath,
@@ -931,6 +775,7 @@ namespace Tesserafin.MediaEncoding.Subtitles
 
         private async Task ExtractTextSubtitleInternal(
             string inputPath,
+            string sourcePath,
             int subtitleStreamIndex,
             string outputCodec,
             string outputPath,
@@ -942,107 +787,12 @@ namespace Tesserafin.MediaEncoding.Subtitles
 
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? throw new ArgumentException($"Provided path ({outputPath}) is not valid.", nameof(outputPath)));
 
-            var processArgs = string.Format(
-                CultureInfo.InvariantCulture,
-                "-i {0} -copyts -map 0:{1} -an -vn -c:s {2} \"{3}\"",
-                inputPath,
-                subtitleStreamIndex,
-                outputCodec,
-                outputPath);
-
-            int exitCode;
-
-            using (var process = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    FileName = _mediaEncoder.EncoderPath,
-                    Arguments = processArgs,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    ErrorDialog = false
-                },
-                EnableRaisingEvents = true
-            })
-            {
-                _logger.LogInformation("{File} {Arguments}", process.StartInfo.FileName, process.StartInfo.Arguments);
-
-                try
-                {
-                    process.Start();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error starting ffmpeg");
-
-                    throw;
-                }
-
-                try
-                {
-                    var timeoutMinutes = _serverConfigurationManager.GetEncodingOptions().SubtitleExtractionTimeoutMinutes;
-                    await process.WaitForExitAsync(TimeSpan.FromMinutes(timeoutMinutes)).ConfigureAwait(false);
-                    exitCode = process.ExitCode;
-                }
-                catch (OperationCanceledException)
-                {
-                    process.Kill(true);
-                    exitCode = -1;
-                }
-            }
-
-            var failed = false;
-
-            if (exitCode == -1)
-            {
-                failed = true;
-
-                try
-                {
-                    _logger.LogWarning("Deleting extracted subtitle due to failure: {Path}", outputPath);
-                    _fileSystem.DeleteFile(outputPath);
-                }
-                catch (FileNotFoundException)
-                {
-                }
-                catch (IOException ex)
-                {
-                    _logger.LogError(ex, "Error deleting extracted subtitle {Path}", outputPath);
-                }
-            }
-            else if (!File.Exists(outputPath) || _fileSystem.GetFileInfo(outputPath).Length == 0)
-            {
-                failed = true;
-
-                try
-                {
-                    _logger.LogWarning("Deleting extracted subtitle due to failure: {Path}", outputPath);
-                    _fileSystem.DeleteFile(outputPath);
-                }
-                catch (FileNotFoundException)
-                {
-                }
-                catch (IOException ex)
-                {
-                    _logger.LogError(ex, "Error deleting extracted subtitle {Path}", outputPath);
-                }
-            }
-
-            if (failed)
-            {
-                _logger.LogError("ffmpeg subtitle extraction failed for {InputPath} to {OutputPath}", inputPath, outputPath);
-
-                throw new FfmpegException(
-                    string.Format(CultureInfo.InvariantCulture, "ffmpeg subtitle extraction failed for {0} to {1}", inputPath, outputPath));
-            }
-
+            await ExecuteFileCommand(
+                staged => string.Format(CultureInfo.InvariantCulture, "-nostdin -y -i {0} -copyts -map 0:{1} -an -vn -c:s {2} \"{3}\"", inputPath, subtitleStreamIndex, outputCodec, staged[0]),
+                [outputPath],
+                sourcePath,
+                cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("ffmpeg subtitle extraction completed for {InputPath} to {OutputPath}", inputPath, outputPath);
-
-            if (string.Equals(outputCodec, "ass", StringComparison.OrdinalIgnoreCase))
-            {
-                await SetAssFont(outputPath, cancellationToken).ConfigureAwait(false);
-            }
         }
 
         /// <summary>

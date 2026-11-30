@@ -33,6 +33,8 @@ namespace Tesserafin.Api.Controllers;
 [Authorize(Policy = Policies.RequiresElevation)]
 public class ItemUpdateController : BaseTesserafinApiController
 {
+    private readonly IItemPeopleCommands _peopleCommands;
+    private readonly IItemWriteCommands _writes;
     private readonly ILibraryManager _libraryManager;
     private readonly IProviderManager _providerManager;
     private readonly ILocalizationManager _localizationManager;
@@ -42,18 +44,24 @@ public class ItemUpdateController : BaseTesserafinApiController
     /// <summary>
     /// Initializes a new instance of the <see cref="ItemUpdateController"/> class.
     /// </summary>
+    /// <param name="peopleCommands">Credit and person metadata writes.</param>
+    /// <param name="writes">Explicit item write/resolution ownership.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     /// <param name="providerManager">Instance of the <see cref="IProviderManager"/> interface.</param>
     /// <param name="localizationManager">Instance of the <see cref="ILocalizationManager"/> interface.</param>
     /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
     public ItemUpdateController(
+        IItemPeopleCommands peopleCommands,
+        IItemWriteCommands writes,
         IFileSystem fileSystem,
         ILibraryManager libraryManager,
         IProviderManager providerManager,
         ILocalizationManager localizationManager,
         IServerConfigurationManager serverConfigurationManager)
     {
+        _peopleCommands = peopleCommands;
+        _writes = writes;
         _libraryManager = libraryManager;
         _providerManager = providerManager;
         _localizationManager = localizationManager;
@@ -92,21 +100,22 @@ public class ItemUpdateController : BaseTesserafinApiController
         // Do this first so that metadata savers can pull the updates from the database.
         if (request.People is not null)
         {
-            _libraryManager.UpdatePeople(
+            await _peopleCommands.UpdateAsync(
                 item,
                 request.People.Select(x => new PersonInfo
                 {
                     Name = x.Name,
                     Role = x.Role,
                     Type = x.Type
-                }).ToList());
+                }).ToList(),
+                HttpContext.RequestAborted).ConfigureAwait(false);
         }
 
         await UpdateItem(request, item).ConfigureAwait(false);
 
-        item.OnMetadataChanged();
+        item.OnMetadataChanged(_localizationManager);
 
-        await item.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+        await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
         if (isLockedChanged && item.IsFolder)
         {
@@ -115,7 +124,7 @@ public class ItemUpdateController : BaseTesserafinApiController
             foreach (var child in folder.GetRecursiveChildren())
             {
                 child.IsLocked = newLockData;
-                await child.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await child.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
 
@@ -242,7 +251,7 @@ public class ItemUpdateController : BaseTesserafinApiController
         item.ForcedSortName = request.ForcedSortName;
 
         item.OriginalTitle = string.IsNullOrWhiteSpace(request.OriginalTitle) ? null : request.OriginalTitle;
-        item.OriginalLanguage = string.IsNullOrWhiteSpace(request.OriginalLanguage) ? null : request.OriginalLanguage;
+        item.OriginalLanguage = string.IsNullOrWhiteSpace(request.OriginalLanguage) ? null : _localizationManager.NormalizeLanguage(request.OriginalLanguage);
 
         item.CriticRating = request.CriticRating;
 
@@ -309,8 +318,8 @@ public class ItemUpdateController : BaseTesserafinApiController
                     season.Tags = season.Tags.Concat(addedTags).Except(removedTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 }
 
-                season.OnMetadataChanged();
-                await season.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                season.OnMetadataChanged(_localizationManager);
+                await season.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
                 foreach (var ep in season.Children.OfType<Episode>())
                 {
@@ -326,8 +335,8 @@ public class ItemUpdateController : BaseTesserafinApiController
                         ep.Tags = ep.Tags.Concat(addedTags).Except(removedTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                     }
 
-                    ep.OnMetadataChanged();
-                    await ep.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                    ep.OnMetadataChanged(_localizationManager);
+                    await ep.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
                 }
             }
         }
@@ -347,8 +356,8 @@ public class ItemUpdateController : BaseTesserafinApiController
                     ep.Tags = ep.Tags.Concat(addedTags).Except(removedTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 }
 
-                ep.OnMetadataChanged();
-                await ep.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                ep.OnMetadataChanged(_localizationManager);
+                await ep.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
         else if (item is MusicAlbum album)
@@ -367,8 +376,8 @@ public class ItemUpdateController : BaseTesserafinApiController
                     track.Tags = track.Tags.Concat(addedTags).Except(removedTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 }
 
-                track.OnMetadataChanged();
-                await track.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                track.OnMetadataChanged(_localizationManager);
+                await track.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
 

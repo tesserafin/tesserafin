@@ -30,6 +30,7 @@ namespace Tesserafin.Providers.MediaInfo
 {
     public class FFProbeVideoInfo
     {
+        private readonly IItemPeopleCommands _peopleCommands;
         private readonly ILogger<FFProbeVideoInfo> _logger;
         private readonly IMediaSourceManager _mediaSourceManager;
         private readonly IMediaEncoder _mediaEncoder;
@@ -38,7 +39,7 @@ namespace Tesserafin.Providers.MediaInfo
         private readonly IChapterManager _chapterManager;
         private readonly IServerConfigurationManager _config;
         private readonly ISubtitleManager _subtitleManager;
-        private readonly ILibraryManager _libraryManager;
+        private readonly ILibraryItemOptions _itemOptions;
         private readonly IItemPeopleService _itemPeopleService;
         private readonly AudioResolver _audioResolver;
         private readonly SubtitleResolver _subtitleResolver;
@@ -46,6 +47,7 @@ namespace Tesserafin.Providers.MediaInfo
         private readonly IMediaStreamRepository _mediaStreamRepository;
 
         public FFProbeVideoInfo(
+            IItemPeopleCommands peopleCommands,
             ILogger<FFProbeVideoInfo> logger,
             IMediaSourceManager mediaSourceManager,
             IMediaEncoder mediaEncoder,
@@ -54,13 +56,14 @@ namespace Tesserafin.Providers.MediaInfo
             IChapterManager chapterManager,
             IServerConfigurationManager config,
             ISubtitleManager subtitleManager,
-            ILibraryManager libraryManager,
+            ILibraryItemOptions itemOptions,
             IItemPeopleService itemPeopleService,
             AudioResolver audioResolver,
             SubtitleResolver subtitleResolver,
             IMediaAttachmentRepository mediaAttachmentRepository,
             IMediaStreamRepository mediaStreamRepository)
         {
+            _peopleCommands = peopleCommands;
             _logger = logger;
             _mediaSourceManager = mediaSourceManager;
             _mediaEncoder = mediaEncoder;
@@ -69,7 +72,7 @@ namespace Tesserafin.Providers.MediaInfo
             _chapterManager = chapterManager;
             _config = config;
             _subtitleManager = subtitleManager;
-            _libraryManager = libraryManager;
+            _itemOptions = itemOptions;
             _itemPeopleService = itemPeopleService;
             _audioResolver = audioResolver;
             _subtitleResolver = subtitleResolver;
@@ -234,19 +237,18 @@ namespace Tesserafin.Providers.MediaInfo
             }
 
             // Download and insert external streams before the streams from the file to preserve stream IDs on remote videos
-            await AddExternalSubtitlesAsync(video, mediaStreams, options, cancellationToken).ConfigureAwait(false);
+            var libraryOptions = _itemOptions.GetLibraryOptions(video);
+            await AddExternalSubtitlesAsync(video, mediaStreams, options, libraryOptions, cancellationToken).ConfigureAwait(false);
 
             for (var i = 0; i < mediaStreams.Count; i++)
             {
                 mediaStreams[i].Index = i;
             }
 
-            var libraryOptions = _libraryManager.GetLibraryOptions(video);
-
             if (mediaInfo is not null)
             {
                 FetchEmbeddedInfo(video, mediaInfo, options, libraryOptions);
-                FetchPeople(video, mediaInfo, options);
+                await FetchPeople(video, mediaInfo, options, cancellationToken).ConfigureAwait(false);
                 video.Timestamp = mediaInfo.Timestamp;
                 video.Video3DFormat ??= mediaInfo.Video3DFormat;
             }
@@ -499,7 +501,7 @@ namespace Tesserafin.Providers.MediaInfo
             }
         }
 
-        private void FetchPeople(Video video, Tesserafin.Model.MediaInfo.MediaInfo data, MetadataRefreshOptions options)
+        private async Task FetchPeople(Video video, Tesserafin.Model.MediaInfo.MediaInfo data, MetadataRefreshOptions options, CancellationToken cancellationToken)
         {
             if (video.IsLocked
                 || video.LockedFields.Contains(MetadataField.Cast)
@@ -525,7 +527,7 @@ namespace Tesserafin.Providers.MediaInfo
                     }
                 }
 
-                _libraryManager.UpdatePeople(video, people);
+                await _peopleCommands.UpdateAsync(video, people, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -535,20 +537,20 @@ namespace Tesserafin.Providers.MediaInfo
         /// <param name="video">The video.</param>
         /// <param name="currentStreams">The current streams.</param>
         /// <param name="options">The refreshOptions.</param>
+        /// <param name="libraryOptions">The settings for this probe.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
         private async Task AddExternalSubtitlesAsync(
             Video video,
             List<MediaStream> currentStreams,
             MetadataRefreshOptions options,
+            LibraryOptions libraryOptions,
             CancellationToken cancellationToken)
         {
             var externalSubtitleStreams = await _subtitleResolver.GetExternalStreamsAsync(video, 0, options.DirectoryService, false, cancellationToken).ConfigureAwait(false);
 
             var enableSubtitleDownloading = options.MetadataRefreshMode == MetadataRefreshMode.Default ||
                                             options.MetadataRefreshMode == MetadataRefreshMode.FullRefresh;
-
-            var libraryOptions = _libraryManager.GetLibraryOptions(video);
 
             if (enableSubtitleDownloading && libraryOptions.SubtitleDownloadLanguages is not null)
             {
@@ -557,12 +559,7 @@ namespace Tesserafin.Providers.MediaInfo
                     _subtitleManager).DownloadSubtitles(
                         video,
                         currentStreams.Concat(externalSubtitleStreams).ToList(),
-                        libraryOptions.SkipSubtitlesIfEmbeddedSubtitlesPresent,
-                        libraryOptions.SkipSubtitlesIfAudioTrackMatches,
-                        libraryOptions.RequirePerfectSubtitleMatch,
-                        libraryOptions.SubtitleDownloadLanguages,
-                        libraryOptions.DisabledSubtitleFetchers,
-                        libraryOptions.SubtitleFetcherOrder,
+                        libraryOptions,
                         true,
                         cancellationToken).ConfigureAwait(false);
 

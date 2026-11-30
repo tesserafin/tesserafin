@@ -13,9 +13,8 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Controller.TV;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Querying;
@@ -26,28 +25,34 @@ namespace Tesserafin.Controller.Entities
     public class UserViewBuilder
     {
         private readonly IUserViewManager _userViewManager;
-        private readonly ILibraryManager _libraryManager;
-        private readonly ILogger<BaseItem> _logger;
-        private readonly IUserDataManager _userDataManager;
+        private readonly IItemCatalogueQuery _queries;
+        private readonly ILogger _logger;
         private readonly ITVSeriesManager _tvSeriesManager;
         private readonly IChannelManager _channelManager;
         private readonly ICollectionManager _collectionManager;
         private readonly IItemSortService _itemSortService;
+        private readonly IStandaloneVisibilityService _visibility;
+        private readonly IItemListingServices _listing;
+        private readonly IItemListingReads _reads;
 
         public UserViewBuilder(
             IUserViewManager userViewManager,
-            ILibraryManager libraryManager,
-            ILogger<BaseItem> logger,
-            IUserDataManager userDataManager,
+            IItemCatalogueQuery queries,
+            ILogger logger,
             ITVSeriesManager tvSeriesManager,
             IChannelManager channelManager,
             ICollectionManager collectionManager,
-            IItemSortService itemSortService)
+            IItemSortService itemSortService,
+            IStandaloneVisibilityService visibility,
+            IItemListingServices listing,
+            IItemListingReads reads)
         {
+            _reads = reads;
+            _visibility = visibility;
+            _listing = listing;
             _userViewManager = userViewManager;
-            _libraryManager = libraryManager;
+            _queries = queries;
             _logger = logger;
-            _userDataManager = userDataManager;
             _tvSeriesManager = tvSeriesManager;
             _channelManager = channelManager;
             _collectionManager = collectionManager;
@@ -71,7 +76,7 @@ namespace Tesserafin.Controller.Entities
             switch (viewType)
             {
                 case CollectionType.folders:
-                    return GetResult(GetChildren(_libraryManager.GetUserRootFolder(), user), query);
+                    return GetResult(GetChildren(_reads.UserRoot.GetUserRootFolder(), user), query);
 
                 case CollectionType.books:
                     return GetBooks(queryParent, user, query);
@@ -153,9 +158,10 @@ namespace Tesserafin.Controller.Entities
 
         private IReadOnlyList<BaseItem> GetChildren(Folder folder, User user)
         {
+            var query = new InternalItemsQuery(user) { Visibility = _visibility, Listing = _listing };
             return _itemSortService is null
-                ? folder.GetChildren(user, true)
-                : folder.GetChildren(user, true, null, _itemSortService);
+                ? folder.GetChildren(user, true, query)
+                : folder.GetChildren(user, true, query, _itemSortService);
         }
 
         private QueryResult<BaseItem> GetMovieFolders(Folder parent, User user, InternalItemsQuery query)
@@ -194,7 +200,7 @@ namespace Tesserafin.Controller.Entities
             query.IsFavorite = true;
             query.IncludeItemTypes = [BaseItemKind.Movie];
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetFavoriteSeries(Folder parent, User user, InternalItemsQuery query)
@@ -205,7 +211,7 @@ namespace Tesserafin.Controller.Entities
             query.IsFavorite = true;
             query.IncludeItemTypes = [BaseItemKind.Series];
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetFavoriteEpisodes(Folder parent, User user, InternalItemsQuery query)
@@ -216,7 +222,7 @@ namespace Tesserafin.Controller.Entities
             query.IsFavorite = true;
             query.IncludeItemTypes = [BaseItemKind.Episode];
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetBooks(Folder parent, User user, InternalItemsQuery query)
@@ -227,7 +233,7 @@ namespace Tesserafin.Controller.Entities
 
             query.IncludeItemTypes = new[] { BaseItemKind.Book, BaseItemKind.AudioBook };
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetMovieMovies(Folder parent, User user, InternalItemsQuery query)
@@ -238,7 +244,7 @@ namespace Tesserafin.Controller.Entities
 
             query.IncludeItemTypes = [BaseItemKind.Movie];
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetMovieCollections(User user, InternalItemsQuery query)
@@ -248,7 +254,7 @@ namespace Tesserafin.Controller.Entities
             query.SetUser(user);
             query.Recursive = true;
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetMovieLatest(Folder parent, User user, InternalItemsQuery query)
@@ -260,7 +266,7 @@ namespace Tesserafin.Controller.Entities
             query.Limit = GetSpecialItemsLimit();
             query.IncludeItemTypes = [BaseItemKind.Movie];
 
-            return ConvertToResult(_libraryManager.GetItemList(query));
+            return ConvertToResult(_queries.GetItemList(query));
         }
 
         private QueryResult<BaseItem> GetMovieResume(Folder parent, User user, InternalItemsQuery query)
@@ -273,7 +279,7 @@ namespace Tesserafin.Controller.Entities
             query.Limit = GetSpecialItemsLimit();
             query.IncludeItemTypes = [BaseItemKind.Movie];
 
-            return ConvertToResult(_libraryManager.GetItemList(query));
+            return ConvertToResult(_queries.GetItemList(query));
         }
 
         private QueryResult<BaseItem> ConvertToResult(IReadOnlyList<BaseItem> items)
@@ -281,10 +287,23 @@ namespace Tesserafin.Controller.Entities
             return new QueryResult<BaseItem>(items);
         }
 
+        private Genre FindGenre(string name)
+        {
+            return _queries.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = [BaseItemKind.Genre],
+                Name = name,
+                UseRawName = true,
+                Limit = 1
+            }).OfType<Genre>().FirstOrDefault();
+        }
+
         private QueryResult<BaseItem> GetMovieGenres(Folder parent, User user, InternalItemsQuery query)
         {
             var genres = parent.QueryRecursive(new InternalItemsQuery(user)
             {
+                Visibility = _visibility,
+                Listing = _listing,
                 IncludeItemTypes = [BaseItemKind.Movie],
                 Recursive = true,
                 EnableTotalRecordCount = false
@@ -295,7 +314,7 @@ namespace Tesserafin.Controller.Entities
                 {
                     try
                     {
-                        return _libraryManager.GetGenre(i);
+                        return FindGenre(i);
                     }
                     catch (Exception ex)
                     {
@@ -318,7 +337,7 @@ namespace Tesserafin.Controller.Entities
 
             query.IncludeItemTypes = [BaseItemKind.Movie];
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetTvView(Folder parent, User user, InternalItemsQuery query)
@@ -365,7 +384,7 @@ namespace Tesserafin.Controller.Entities
             query.IncludeItemTypes = [BaseItemKind.Episode];
             query.IsVirtualItem = false;
 
-            return ConvertToResult(_libraryManager.GetItemList(query));
+            return ConvertToResult(_queries.GetItemList(query));
         }
 
         private QueryResult<BaseItem> GetTvNextUp(Folder parent, InternalItemsQuery query)
@@ -395,7 +414,7 @@ namespace Tesserafin.Controller.Entities
             query.Limit = GetSpecialItemsLimit();
             query.IncludeItemTypes = [BaseItemKind.Episode];
 
-            return ConvertToResult(_libraryManager.GetItemList(query));
+            return ConvertToResult(_queries.GetItemList(query));
         }
 
         private QueryResult<BaseItem> GetTvSeries(Folder parent, User user, InternalItemsQuery query)
@@ -406,13 +425,15 @@ namespace Tesserafin.Controller.Entities
 
             query.IncludeItemTypes = [BaseItemKind.Series];
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetTvGenres(Folder parent, User user, InternalItemsQuery query)
         {
             var genres = parent.QueryRecursive(new InternalItemsQuery(user)
             {
+                Visibility = _visibility,
+                Listing = _listing,
                 IncludeItemTypes = [BaseItemKind.Series],
                 Recursive = true,
                 EnableTotalRecordCount = false
@@ -423,7 +444,7 @@ namespace Tesserafin.Controller.Entities
                 {
                     try
                     {
-                        return _libraryManager.GetGenre(i);
+                        return FindGenre(i);
                     }
                     catch (Exception ex)
                     {
@@ -446,7 +467,7 @@ namespace Tesserafin.Controller.Entities
 
             query.IncludeItemTypes = [BaseItemKind.Series];
 
-            return _libraryManager.GetItemsResult(query);
+            return _queries.GetItems(query);
         }
 
         private QueryResult<BaseItem> GetResult<T>(
@@ -454,16 +475,8 @@ namespace Tesserafin.Controller.Entities
             InternalItemsQuery query)
             where T : BaseItem
         {
-            var filtered = Filter(items, query.User, query, _userDataManager, _libraryManager);
-
-            if (_itemSortService is not null)
-            {
-                return SortAndPage(filtered, null, query, _itemSortService);
-            }
-
-#pragma warning disable CS0618
-            return SortAndPage(filtered, null, query, _libraryManager);
-#pragma warning restore CS0618
+            var filtered = Filter(items, query.User, query, _reads);
+            return SortAndPage(filtered, null, query, _itemSortService ?? _reads?.Sort);
         }
 
         /// <summary>
@@ -472,17 +485,15 @@ namespace Tesserafin.Controller.Entities
         /// <param name="items">The items to filter.</param>
         /// <param name="user">The user for filtering context.</param>
         /// <param name="query">The query parameters.</param>
-        /// <param name="userDataManager">The user data manager.</param>
-        /// <param name="libraryManager">The library manager.</param>
+        /// <param name="listing">The listing services.</param>
         /// <returns>The filtered items.</returns>
         public static IEnumerable<BaseItem> Filter(
             IEnumerable<BaseItem> items,
             User user,
             InternalItemsQuery query,
-            IUserDataManager userDataManager,
-            ILibraryManager libraryManager)
+            IItemListingReads listing)
         {
-            var filtered = items.Where(i => Filter(i, user, query, userDataManager, libraryManager));
+            var filtered = items.Where(i => Filter(i, user, query, listing));
 
             if (query.IsPlayed.HasValue && user is not null)
             {
@@ -491,7 +502,7 @@ namespace Tesserafin.Controller.Entities
 
                 if (folderIds.Count > 0)
                 {
-                    var counts = libraryManager.GetPlayedAndTotalCountBatch(folderIds, user);
+                    var counts = listing.Counts.GetPlayedAndTotalCountBatch(folderIds, user);
                     var isPlayedValue = query.IsPlayed.Value;
 
                     return itemList.Where(i =>
@@ -525,24 +536,6 @@ namespace Tesserafin.Controller.Entities
             return Page(items, totalRecordLimit, query);
         }
 
-        [Obsolete("Use SortAndPage with IItemSortService instead. See docs/major-rewrite-plan-v13.md § PR56/N.")]
-        public static QueryResult<BaseItem> SortAndPage(
-            IEnumerable<BaseItem> items,
-            int? totalRecordLimit,
-            InternalItemsQuery query,
-            ILibraryManager libraryManager)
-        {
-            if (query.OrderBy.Count > 0)
-            {
-                // ILibraryManager.Sort facade kept here pending Folder.GetChildren cascade (2 of 3 callers pass BaseItem.LibraryManager static), see docs/major-rewrite-plan-v13.md § PR49/N
-#pragma warning disable CS0618
-                items = libraryManager.Sort(items, query.User, query.OrderBy);
-#pragma warning restore CS0618
-            }
-
-            return Page(items, totalRecordLimit, query);
-        }
-
         private static QueryResult<BaseItem> Page(
             IEnumerable<BaseItem> items,
             int? totalRecordLimit,
@@ -570,8 +563,7 @@ namespace Tesserafin.Controller.Entities
             BaseItem item,
             User user,
             InternalItemsQuery query,
-            IUserDataManager userDataManager,
-            ILibraryManager libraryManager)
+            IItemListingReads listing)
         {
             if (!string.IsNullOrEmpty(query.NameStartsWith) && !item.SortName.StartsWith(query.NameStartsWith, StringComparison.InvariantCultureIgnoreCase))
             {
@@ -615,11 +607,13 @@ namespace Tesserafin.Controller.Entities
                 return false;
             }
 
+            UserItemData GetUserData() => query.RequireListing().UserData.GetUserData(user, item);
+
             UserItemData userData = null;
 
             if (query.IsLiked.HasValue)
             {
-                userData = userDataManager.GetUserData(user, item);
+                userData = GetUserData();
                 if (!userData.Likes.HasValue || userData.Likes != query.IsLiked.Value)
                 {
                     return false;
@@ -628,7 +622,7 @@ namespace Tesserafin.Controller.Entities
 
             if (query.IsFavoriteOrLiked.HasValue)
             {
-                userData ??= userDataManager.GetUserData(user, item);
+                userData ??= GetUserData();
                 var isFavoriteOrLiked = userData.IsFavorite || (userData.Likes ?? false);
 
                 if (isFavoriteOrLiked != query.IsFavoriteOrLiked.Value)
@@ -639,7 +633,7 @@ namespace Tesserafin.Controller.Entities
 
             if (query.IsFavorite.HasValue)
             {
-                userData ??= userDataManager.GetUserData(user, item);
+                userData ??= GetUserData();
                 if (userData.IsFavorite != query.IsFavorite.Value)
                 {
                     return false;
@@ -648,7 +642,7 @@ namespace Tesserafin.Controller.Entities
 
             if (query.IsResumable.HasValue)
             {
-                userData ??= userDataManager.GetUserData(user, item);
+                userData ??= GetUserData();
                 var isResumable = userData.PlaybackPositionTicks > 0;
 
                 if (isResumable != query.IsResumable.Value)
@@ -663,8 +657,8 @@ namespace Tesserafin.Controller.Entities
                 // Folders are batch-filtered by the collection Filter() overload.
                 if (!item.IsFolder)
                 {
-                    userData ??= userDataManager.GetUserData(user, item);
-                    if (item.IsPlayed(user, userData) != query.IsPlayed.Value)
+                    userData ??= GetUserData();
+                    if (item.IsPlayed(user, query.RequireListing().UserData, userData) != query.IsPlayed.Value)
                     {
                         return false;
                     }
@@ -769,7 +763,7 @@ namespace Tesserafin.Controller.Entities
             // Apply studio filter
             if (query.StudioIds.Length > 0 && !query.StudioIds.Any(id =>
             {
-                var studioItem = libraryManager.GetItemById(id);
+                var studioItem = listing.Lookup.GetItemById(id);
                 return studioItem is not null && item.Studios.Contains(studioItem.Name, StringComparison.OrdinalIgnoreCase);
             }))
             {
@@ -779,7 +773,7 @@ namespace Tesserafin.Controller.Entities
             // Apply genre filter
             if (query.GenreIds.Count > 0 && !query.GenreIds.Any(id =>
             {
-                var genreItem = libraryManager.GetItemById(id);
+                var genreItem = listing.Lookup.GetItemById(id);
                 return genreItem is not null && item.Genres.Contains(genreItem.Name, StringComparison.OrdinalIgnoreCase);
             }))
             {
@@ -891,13 +885,13 @@ namespace Tesserafin.Controller.Entities
         {
             if (user is null)
             {
-                return _libraryManager.RootFolder
+                return _reads.LibraryRoot.GetRootFolder()
                     .Children
                     .OfType<Folder>()
                     .Where(UserView.IsEligibleForGrouping);
             }
 
-            return GetChildren(_libraryManager.GetUserRootFolder(), user)
+            return GetChildren(_reads.UserRoot.GetUserRootFolder(), user)
                 .OfType<Folder>()
                 .Where(i => user.IsFolderGrouped(i.Id) && UserView.IsEligibleForGrouping(i));
         }
@@ -946,9 +940,11 @@ namespace Tesserafin.Controller.Entities
 
         public static IEnumerable<BaseItem> FilterForAdjacency(List<BaseItem> list, Guid adjacentTo)
         {
-            var adjacentToItem = list.FirstOrDefault(i => i.Id.Equals(adjacentTo));
-
-            var index = list.IndexOf(adjacentToItem);
+            var index = list.FindIndex(i => i.Id.Equals(adjacentTo));
+            if (index < 0)
+            {
+                return [];
+            }
 
             var previousId = Guid.Empty;
             var nextId = Guid.Empty;

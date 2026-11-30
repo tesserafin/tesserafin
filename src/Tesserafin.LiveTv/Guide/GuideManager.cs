@@ -16,6 +16,7 @@ using Tesserafin.Extensions;
 using Tesserafin.LiveTv;
 using Tesserafin.LiveTv.Configuration;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.Globalization;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.LiveTv;
 
@@ -30,6 +31,12 @@ public class GuideManager : IGuideManager
 
     private static readonly ParallelOptions _cacheParallelOptions = new() { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 10) };
 
+    private readonly ILocalizationManager _localization;
+
+    private readonly IItemWriteCommands _writes;
+    private readonly IItemImageService _images;
+    private readonly IItemDeletionCommands _deletions;
+    private readonly Lazy<IProviderManager> _providers;
     private readonly ILogger<GuideManager> _logger;
     private readonly IConfigurationManager _config;
     private readonly IFileSystem _fileSystem;
@@ -49,6 +56,10 @@ public class GuideManager : IGuideManager
     /// <summary>
     /// Initializes a new instance of the <see cref="GuideManager"/> class.
     /// </summary>
+    /// <param name="writes">Explicit item write/resolution ownership.</param>
+    /// <param name="images">Explicit image preparation and commit lifecycle.</param>
+    /// <param name="deletions">Item deletion operations.</param>
+    /// <param name="providers">The provider manager for metadata refreshes.</param>
     /// <param name="logger">The <see cref="ILogger{TCategoryName}"/>.</param>
     /// <param name="config">The <see cref="IConfigurationManager"/>.</param>
     /// <param name="fileSystem">The <see cref="IFileSystem"/>.</param>
@@ -59,7 +70,12 @@ public class GuideManager : IGuideManager
     /// <param name="recordingsManager">The <see cref="IRecordingsManager"/>.</param>
     /// <param name="schedulesDirectService">The <see cref="ISchedulesDirectService"/>.</param>
     /// <param name="tvDtoService">The <see cref="LiveTvDtoService"/>.</param>
+    /// <param name="localization">Scores ratings when item metadata changes.</param>
     public GuideManager(
+        IItemWriteCommands writes,
+        IItemImageService images,
+        IItemDeletionCommands deletions,
+        Lazy<IProviderManager> providers,
         ILogger<GuideManager> logger,
         IConfigurationManager config,
         IFileSystem fileSystem,
@@ -69,8 +85,14 @@ public class GuideManager : IGuideManager
         ITunerHostManager tunerHostManager,
         IRecordingsManager recordingsManager,
         ISchedulesDirectService schedulesDirectService,
-        LiveTvDtoService tvDtoService)
+        LiveTvDtoService tvDtoService,
+        ILocalizationManager localization)
     {
+        _localization = localization;
+        _writes = writes;
+        _images = images;
+        _deletions = deletions;
+        _providers = providers;
         _logger = logger;
         _config = config;
         _fileSystem = fileSystem;
@@ -149,8 +171,8 @@ public class GuideManager : IGuideManager
 
         if (cleanDatabase)
         {
-            CleanDatabase(newChannelIdList.ToArray(), [BaseItemKind.LiveTvChannel], progress, cancellationToken);
-            CleanDatabase(newProgramIdList.ToArray(), [BaseItemKind.LiveTvProgram], progress, cancellationToken);
+            await CleanDatabase(newChannelIdList.ToArray(), [BaseItemKind.LiveTvChannel], progress, cancellationToken).ConfigureAwait(false);
+            await CleanDatabase(newProgramIdList.ToArray(), [BaseItemKind.LiveTvProgram], progress, cancellationToken).ConfigureAwait(false);
         }
 
         var coreService = _liveTvManager.Services.OfType<DefaultLiveTvService>().FirstOrDefault();
@@ -280,14 +302,14 @@ public class GuideManager : IGuideManager
 
                 if (newPrograms.Count > 0)
                 {
-                    _libraryManager.CreateItems(newPrograms, currentChannel, cancellationToken);
+                    _writes.CreateItems(newPrograms, currentChannel, cancellationToken);
 
                     await PreCacheImages(newPrograms, maxCacheDate).ConfigureAwait(false);
                 }
 
                 if (updatedPrograms.Count > 0)
                 {
-                    await _libraryManager.UpdateItemsAsync(
+                    await _writes.UpdateItemsAsync(
                         updatedPrograms,
                         currentChannel,
                         ItemUpdateType.MetadataImport,
@@ -306,8 +328,11 @@ public class GuideManager : IGuideManager
                     currentChannel.AddTag("Kids");
                 }
 
-                await currentChannel.UpdateToRepositoryAsync(ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
+                await currentChannel.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
                 await currentChannel.RefreshMetadata(
+                    _deletions,
+                    _writes,
+                    _providers.Value,
                     new MetadataRefreshOptions(new DirectoryService(_fileSystem))
                     {
                         ForceSave = true
@@ -333,7 +358,7 @@ public class GuideManager : IGuideManager
         return new Tuple<List<Guid>, List<Guid>>(channels, programIds);
     }
 
-    private void CleanDatabase(Guid[] currentIdList, BaseItemKind[] validTypes, IProgress<double> progress, CancellationToken cancellationToken)
+    private async Task CleanDatabase(Guid[] currentIdList, BaseItemKind[] validTypes, IProgress<double> progress, CancellationToken cancellationToken)
     {
         var list = _itemRepo.GetItemIdsList(new InternalItemsQuery
         {
@@ -359,14 +384,14 @@ public class GuideManager : IGuideManager
 
                 if (item is not null)
                 {
-                    _libraryManager.DeleteItem(
+                    await _deletions.DeleteAsync(
                         item,
                         new DeleteOptions
                         {
                             DeleteFileLocation = false,
                             DeleteFromExternalProvider = false
                         },
-                        false);
+                        cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -449,18 +474,18 @@ public class GuideManager : IGuideManager
 
         item.Name = channelInfo.Name;
 
-        if (LiveTvChannelImageHelper.UpdateChannelImageIfNeeded(item, channelInfo.ImagePath, channelInfo.ImageUrl))
+        if (LiveTvChannelImageHelper.UpdateChannelImageIfNeeded(item, channelInfo.ImagePath, channelInfo.ImageUrl, _fileSystem))
         {
             forceUpdate = true;
         }
 
         if (isNew)
         {
-            _libraryManager.CreateItem(item, parentFolder);
+            _writes.CreateItem(item, parentFolder);
         }
         else if (forceUpdate)
         {
-            await _libraryManager.UpdateItemAsync(item, parentFolder, ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
+            await _writes.UpdateItemAsync(item, parentFolder, ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
         }
 
         return item;
@@ -615,7 +640,7 @@ public class GuideManager : IGuideManager
 
         if (isNew)
         {
-            item.OnMetadataChanged();
+            item.OnMetadataChanged(_localization);
 
             return (item, true, false);
         }
@@ -634,7 +659,7 @@ public class GuideManager : IGuideManager
 
         if (isUpdated)
         {
-            item.OnMetadataChanged();
+            item.OnMetadataChanged(_localization);
 
             return (item, false, true);
         }
@@ -761,12 +786,11 @@ public class GuideManager : IGuideManager
                     _logger.LogDebug("Caching image locally: {Url}", imageInfo.Path);
                     try
                     {
-                        program.ImageInfos[i] = await _libraryManager.ConvertImageToLocal(
-                                program,
-                                imageInfo,
-                                imageIndex: 0,
-                                removeOnFailure: false)
-                            .ConfigureAwait(false);
+                        var images = await _images.PrepareLocalImageAsync(program, imageInfo, 0, false, cancellationToken).ConfigureAwait(false);
+                        await using (images.ConfigureAwait(false))
+                        {
+                            await images.CommitAsync(cancellationToken).ConfigureAwait(false);
+                        }
                     }
                     catch (Exception ex)
                     {

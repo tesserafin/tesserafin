@@ -1,6 +1,205 @@
 # Plan implémentation refactor pipeline FFmpeg (préalable autodétection HWA)
 
-Basé sur analyse graphify + lecture code réel. Fichiers/lignes cités = état actuel du repo.
+Les premières sections décrivent les extractions implémentées sur les branches de consolidation.
+Le diagnostic et le séquencement historiques sont conservés ensuite avec leurs anciennes références.
+
+## Première extraction logicielle — consolidation, 2026-11-14
+
+Cette tranche est construite sur `master` après la fusion du transcodage film (#411).
+Elle extrait la composition des filtres logiciels et leurs expressions de redimensionnement ;
+la sélection des codecs, les arguments de qualité/débit et l'exécution du processus restent aux
+étages existants. Elle ne clôt pas l'étape 5 de #129.
+
+- `EncodingHelper.CaptureSoftwarePipeline` résout une fois les capacités, le format de surface,
+  la géométrie demandée, le désentrelacement, les valeurs de tone mapping et les sous-titres.
+- `SoftwarePipelinePlan` et `SoftwareScalingPlan` ne retiennent que des valeurs immuables. Les
+  variantes texte/graphique des sous-titres sont exclusives. Les chemins/fonts ont déjà été
+  résolus avant la capture ; le renderer ne consulte pas le disque.
+- `SoftwarePipelineRenderer` compose les filtres, rend le scaling et le désentrelacement. Il
+  ne lit ni `EncodingJobInfo`, ni `EncodingOptions`, ni `IMediaEncoder`, ni l'environnement.
+  Ses sorties sont des tableaux immuables ; les assembleurs peuvent en faire leurs listes locales.
+- Le parcours logiciel et les branches matérielles qui font du copy-back utilisent la même
+  implémentation. Les entrées publiques `GetSwVidFilterChain`, `GetSwScaleFilter` et
+  `GetSwDeinterlaceFilter` sont supprimées. Aucun forwarder ni flag de coexistence n'est ajouté.
+- Le parcours Sessions SDR fusionné continue à produire sa requête d'encodage depuis le
+  `PlaybackExecutionPlan` conservé (`EnginePlanEncodingRequest`). Ce snapshot de filtres
+  constitue un détail de rendu ; il n'ajoute pas de décision de lecture.
+- Le mapping, l'insertion FPS commune et la sérialisation finale `-vf` / `-filter_complex`
+  restent dans l'assembleur actuel. Le `TranscodePlan` diagnostique existant reste diagnostique.
+
+Le garde-fou d'architecture interdit les dépendances à la configuration, aux jobs et aux API
+I/O dans ce renderer, vérifie l'immuabilité des paramètres et l'absence des anciennes entrées.
+Les tests couvrent scaling, copy-back, Main10, tone mapping invariant, sous-titres et capture
+indépendante des mutations ultérieures. Trois commandes FFmpeg réelles vérifient H.264,
+pixel format et dimensions avec ffprobe. Les parcours Sessions sont vérifiés séparément en
+intégration, avec FFmpeg, seek et nettoyage des jobs. Ces contrôles ne constituent pas une
+validation matérielle ou une nouvelle acceptation HDR/3D.
+
+Le retrait des trois méthodes est une rupture d'ABI autorisée par la politique pré-lancement.
+La comparaison reste exécutée et ses différences restent visibles. Cette branche reprend,
+à l'identique de #412, le mode explicite `ABI_ALLOW_BREAKING=1` dans le verdict CI : erreurs
+d'outillage, artefacts manquants, manifeste invalide et zéro comparaison restent bloquants.
+
+## Extraction NVIDIA/CUDA — consolidation, 2026-11-14
+
+Cette tranche suit #417 et reste dans l'étape 5 de #129. Elle ne change pas le choix du codec,
+du périphérique ou du parcours Sessions. `EncodingHelper` passe de 7 878 à 7 741 lignes.
+
+- `RenderNvidiaFilterChain` reste un point de routage privé : si le pipeline CUDA n'est pas
+  disponible, il utilise le renderer logiciel unique. Ce parcours logiciel est une décision
+  d'exécution selon les capacités, pas une couche de compatibilité avec un ancien serveur.
+- `CaptureNvidiaPipeline` résout une fois les surfaces d'entrée/sortie, les capacités, les
+  dimensions après rotation, les paramètres de tone mapping et les filtres de sous-titres.
+  Les fonctions partagées de géométrie et de formatage tone mapping restent partagées ;
+  leurs résultats sont des chaînes immuables, sans callback vers le job ou les services.
+- `NvidiaPipelineRenderer` possède l'ordre des filtres et les transferts mémoire/CUDA,
+  le désentrelacement CUDA, la rotation et les graphes d'overlay. Les sous-titres texte en
+  mémoire, texte sur source alpha CUDA et graphiques sont des variantes exclusives.
+  Le scaling logiciel réutilise `SoftwarePipelineRenderer`, y compris le format 3D existant.
+- Les entrées publiques `GetNvidiaVidFilterChain` et `GetNvidiaVidFiltersPrefered` sont
+  supprimées, ainsi que la branche CUDA de `GetHwDeinterlaceFilter`. Aucun forwarder,
+  flag ou second renderer n'est conservé. Le mapping, les FPS et la commande finale restent
+  dans l'assembleur commun.
+
+La matrice de 67 graphes a été enregistrée sur l'implémentation de #417 (`f402a38783`), avant
+l'extraction, puis comparée par `GetVideoProcessingFilterParam`, le point d'entrée de production.
+Elle couvre mémoire/CUDA, NVENC/logiciel/MJPEG, SDR/HDR, sous-titres SRT/ASS/PGS, rotation,
+désentrelacement et capacités optionnelles absentes. Le fichier de référence est statique ;
+les tests ne le régénèrent pas. D'autres contrôles vérifient la capture indépendante des
+mutations du job, de la configuration et des capacités, les sorties immuables, et les mêmes
+interdictions de services/I/O que pour le renderer logiciel.
+
+Ces graphes caractérisent le rendu des commandes ; ils ne prouvent pas une exécution CUDA,
+NVENC, HDR ou Dolby Vision sur matériel NVIDIA. La validation des sessions avec FFmpeg logiciel
+reste distincte. Les autres backends et la sélection des encodeurs/décodeurs restent à extraire.
+
+## Extraction VAAPI — consolidation, 2026-11-14
+
+Cette tranche suit #418 et reste dans l'étape 5 de #129. `EncodingHelper` passe de 7 741 à
+7 096 lignes. Elle ne change ni le choix du codec/périphérique, ni le contrat Sessions.
+
+- `CaptureVaapiPipeline` sélectionne une seule variante immuable : logiciel/copy-back,
+  Intel iHD, AMD Vulkan/DRM ou VAAPI limité. Elle capture l'identité/capacité du périphérique,
+  les conditions de version/noyau, la géométrie après rotation, le tone mapping et les
+  chemins de sous-titres. Le renderer ne possède aucun accès à ces sources mutables.
+- `VaapiPipelineRenderer` compose les trois séquences main/subtitle/overlay, avec les
+  transferts mémoire/VAAPI/OpenCL/Vulkan/DRM. Intel sélectionne un seul tone mapping VPP ou
+  OpenCL ; AMD reçoit un import de surface déjà choisi ; le parcours limité garde ses
+  transferts mémoire et son interop i965. Ces choix de capacités ne sont pas une couche
+  de coexistence avec une ancienne API ou un ancien serveur.
+- Les variantes de sous-titres texte mémoire, texte sur source alpha et graphiques sont
+  exclusives. Les overlays Intel conservent leur préparation plafonnée à 1080 pixels et
+  leur taille de sortie distincte. Les graphes AMD gardent l'ordre du désentrelacement
+  après l'overlay lorsque la sortie est VAAPI.
+- Le logiciel/copy-back réutilise `SoftwarePipelineRenderer` ; le renderer VAAPI ajoute
+  l'upload après la composition effective, dans main ou overlay selon le cas. Les helpers
+  partagés de géométrie, de formatage tone mapping et libplacebo restent partagés. Aucun
+  générateur de graphe VAAPI ne reste dans `EncodingHelper`.
+- `GetVaapiVidFilterChain`, `GetIntelVaapiFullVidFiltersPrefered`,
+  `GetAmdVaapiFullVidFiltersPrefered` et `GetVaapiLimitedVidFiltersPrefered` sont supprimées.
+  Il n'y a ni forwarder public ni flag de coexistence. Le désentrelacement VAAPI partagé
+  reste utilisé par les chemins QSV ; cette extraction ne le duplique pas.
+
+328 graphes statiques ont été enregistrés sur #418 (`1ccb0bbae7`) avant extraction, puis
+comparés par le point d'entrée de production `GetVideoProcessingFilterParam`. La matrice
+couvre quatre profils de périphérique, décodage mémoire/VAAPI, sorties VAAPI/logiciel/MJPEG,
+SDR/HDR, SRT/ASS/PGS, rotation, FPS, VPP/OpenCL, modifiers DRM et capacités indisponibles.
+Les contrôles de capture vérifient l'indépendance aux mutations ultérieures du job, de la
+configuration et des capacités ; le garde-fou commun couvre les trois renderers.
+
+Les tests de graphes ne prouvent pas une exécution GPU, HDR, Dolby Vision ou 3D. La validation
+logicielle des sessions et les contrôles FFmpeg/ffprobe restent distincts. Les deux tests VAAPI
+existants sur matériel réel sont conservés et restent ignorés en l'absence de périphérique.
+QSV est extrait dans la tranche suivante ; AMF, VideoToolbox et RKMPP restent à extraire.
+L'étape 5 n'est pas close.
+
+Les deux hôtes d'intégration (standard et FFmpeg réel) vident les catalogues de plugins
+installés par migration avant `host.Start()`. La tâche de mise à jour conserve son exécution,
+avec zéro catalogue à interroger. Les tests qui visent un catalogue doivent fournir leur
+fixture explicitement. Les assertions de lecture, d'accès et de contrat restent actives.
+
+
+## Extraction QSV — consolidation, 2026-11-15
+
+Cette tranche suit #419 et reste dans l'étape 5 de #129. `EncodingHelper` passe de 7 096 à
+6 596 lignes. Les choix de lecture, de codec/périphérique et l'assemblage final restent aux
+étages existants.
+
+- `CaptureQsvPipeline` sélectionne le parcours natif VAAPI/Linux ou D3D11/Windows, ou le
+  renderer logiciel partagé si les capacités requises manquent. Aucun ancien client/API
+  n'est détecté. `CaptureQsvHardwarePipeline` fige les surfaces mémoire/QSV/VAAPI/D3D11,
+  la géométrie, les capacités VPP et les sous-titres du parcours sélectionné.
+- `QsvPipelinePlan` représente les variantes logiciel, VAAPI et D3D11, avec un tone mapping
+  exclusif OpenCL, VPP VAAPI ou VPP Windows. Les valeurs procamp valides et le besoin d'une
+  seconde passe Windows sont capturés ; leur formatage invariant et l'ordre des filtres
+  sont rendus sans service, configuration ou API de plateforme.
+- `QsvPipelineRenderer` partage la composition commune, mais garde les opérations VAAPI
+  et D3D11 explicites : relais VPP `passthrough=0`, désentrelacement, rotation, transferts
+  OpenCL, pools fixes de sous-titres QSV et mapping inverse avec le pool Linux supplémentaire.
+  Les sous-titres texte mémoire, texte sur source alpha et graphiques sont des variantes
+  exclusives. Le plafond de préparation des overlays reste distinct de la taille de sortie.
+- Les entrées publiques `GetIntelVidFilterChain`, `GetIntelQsvDx11VidFiltersPrefered` et
+  `GetIntelQsvVaapiVidFiltersPrefered` sont supprimées. Aucun forwarder, flag de coexistence
+  ou second générateur n'est conservé. Le logiciel utilise `SoftwarePipelineRenderer` ;
+  géométrie, formatage des filtres partagés et résolution des chemins restent à la capture.
+
+La référence statique a été capturée sur #419 (`285809ebb6`) avant extraction : 234 graphes
+VAAPI/D3D11, dont 117 réponses complètes du point d'entrée de production Linux. Elle couvre
+les décodeurs mémoire/natif/QSV, sorties QSV/logiciel/MJPEG, SDR/HDR, SRT/ASS/PGS, rotation,
+désentrelacement/FPS, VPP/OpenCL, procamp valide/hors limites, scaling vide et overlays 4K.
+Les tests ne régénèrent jamais cette référence. Les tests de capture vérifient l'indépendance
+aux mutations du job, des options et des capacités, y compris en culture `fr-BE`.
+
+Les graphes D3D11 sont caractérisés depuis la méthode d'origine appelée avec des paramètres
+explicites sur Linux : ils ne constituent pas une preuve de démarrage natif Windows. Cette
+preuve et l'exécution sur GPU Intel réel restent ouvertes, comme l'acceptation HDR/Dolby Vision/3D.
+Les tests logiciels FFmpeg/session sont distincts. Les autres renderers extraits gardent leurs
+régressions ; AMF, VideoToolbox et RKMPP sont traités dans la tranche suivante. L'étape 5 n'est pas close.
+
+## Extraction AMF, VideoToolbox et RKMPP — consolidation, 2026-11-15
+
+Cette tranche suit #421, avec un commit par backend. Les séquences de filtres des sept
+backends sont désormais composées dans leurs renderers purs : Software, Nvidia, Vaapi, Qsv,
+Amf, VideoToolbox et Rkmpp. `EncodingHelper` passe de 6 596 à 6 097 lignes.
+
+| Renderer | Paramètres figés à la capture | Composition possédée par le renderer |
+| --- | --- | --- |
+| AMF | surfaces D3D11/mémoire, capacités OpenCL, rotation, tone mapping, pistes texte/graphiques | transferts D3D11/OpenCL, copie en mémoire, overlay et format alpha |
+| VideoToolbox | surface utilisable selon FFmpeg, géométrie, désentrelacement, tone mapping natif ou Metal, pistes | upload conditionnel, `scale_vt`, tone mapping, overlays et téléchargement |
+| RKMPP | surfaces, support AFBC de l'encodeur, limites de ratio RGA, géométrie, tone mapping, pistes | AFBC, scaling en deux passes, format intermédiaire NV15, transferts DRM/OpenCL, upscale des sous-titres par RGA |
+
+Chaque backend possède des variantes de plan immuables logiciel et matériel. Le parcours
+logiciel/copy-back réutilise `SoftwarePipelineRenderer`. La capture résout les capacités,
+les paramètres de géométrie et les chemins ; le renderer ne consulte aucun job, service,
+configuration, périphérique ou API de plateforme. Les conditions de version FFmpeg portent
+sur les capacités de surface, et ne créent pas de coexistence entre anciennes API clients.
+
+Les six anciennes entrées publiques sont supprimées : `GetAmdVidFilterChain`,
+`GetAmdDx11VidFiltersPrefered`, `GetAppleVidFilterChain`, `GetAppleVidFiltersPreferred`,
+`GetRkmppVidFilterChain` et `GetRkmppVidFiltersPrefered`. Les points de routage privés
+capturent un plan puis invoquent leur renderer ; aucun forwarder ou flag de coexistence.
+
+La référence statique, enregistrée sur #421 (`19079c53da`) avant toute extraction, contient
+281 graphes explicites (80 AMF, 85 VideoToolbox, 116 RKMPP), et 116 réponses complètes de la
+route de production RKMPP/Linux. Elle couvre les sorties matérielles/logiciel/MJPEG, SDR/HDR,
+SRT/ASS/PGS, rotation, désentrelacement/FPS, alpha, les grandes réductions d'image et les
+surfaces AFBC. Les tests de capture vérifient l'indépendance aux mutations du job, des options
+et des capacités ; les garde-fous de dépendances et d'immuabilité couvrent les sept espaces.
+Les tests ne régénèrent jamais le fichier de référence.
+
+AMF et VideoToolbox sont caractérisés avec des entrées explicites depuis leurs méthodes
+d'origine sur Linux. Leur démarrage natif Windows/macOS et l'exécution sur matériel AMD,
+Apple ou Rockchip restent à valider. Les graphes HDR/Dolby Vision/3D ne constituent pas une
+acceptation matérielle. Les tests FFmpeg/session valident séparément les parcours logiciels.
+
+La sélection des encodeurs/décodeurs et des devices, les paramètres qualité/débit, les helpers
+partagés de géométrie et de formatage, le placement FPS, le mapping, l'assemblage final et le
+lancement de FFmpeg restent aux étages existants. Le diagnostic `TranscodePlan` reste
+un diagnostic ; le plan d'exécution Sessions conservé reste autoritaire. L'étape 5 de #129
+reste ouverte pour ces responsabilités et le découpage des services de bibliothèque.
+
+Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
+`MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
 
 ## État actuel confirmé (fichiers clés)
 

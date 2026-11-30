@@ -13,9 +13,8 @@ using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Controller.TV;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Querying;
 using Episode = Tesserafin.Controller.Entities.TV.Episode;
@@ -25,6 +24,7 @@ namespace Tesserafin.Server.Core.TV
 {
     public class TVSeriesManager : ITVSeriesManager
     {
+        private readonly IStandaloneVisibilityService _visibility;
         private readonly IUserDataManager _userDataManager;
         private readonly ILibraryManager _libraryManager;
         private readonly IServerConfigurationManager _configurationManager;
@@ -40,8 +40,10 @@ namespace Tesserafin.Server.Core.TV
             IMediaSourceManager mediaSourceManager,
             IMediaSegmentManager mediaSegmentManager,
             IChannelManager channelManager,
-            IItemSortService itemSortService)
+            IItemSortService itemSortService,
+            IStandaloneVisibilityService visibility)
         {
+            _visibility = visibility;
             _userDataManager = userDataManager;
             _libraryManager = libraryManager;
             _configurationManager = configurationManager;
@@ -88,7 +90,7 @@ namespace Tesserafin.Server.Core.TV
             }
             else
             {
-                parents = _libraryManager.GetUserRootFolder().GetChildren(user, true, null, _itemSortService)
+                parents = _libraryManager.GetUserRootFolder().GetChildren(user, true, new InternalItemsQuery(user) { Visibility = _visibility }, _itemSortService)
                    .Where(i => i is Folder)
                    .Where(i => !user.GetPreferenceValues<Guid>(PreferenceKind.LatestItemExcludes).Contains(i.Id))
                    .ToArray();

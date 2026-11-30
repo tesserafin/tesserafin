@@ -12,9 +12,8 @@ using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.LiveTv;
 using Tesserafin.Model.Channels;
 using Tesserafin.Model.Configuration;
@@ -34,15 +33,6 @@ namespace Tesserafin.Server.Implementations.Tests.Library;
 /// <c>UserViewManager.GetUserViews</c> on shared fakes live in
 /// <see cref="UserViewCatalogParityTests"/>.
 /// </summary>
-/// <remarks>
-/// <c>BaseItem.SortName</c> (used by the final <c>OrderBy</c>/<c>ThenBy</c> in
-/// <see cref="UserViewCatalog.GetUserViews"/>, verbatim from the historical implementation) reads
-/// the process-wide static <c>BaseItem.ConfigurationManager</c> - this class sets it per test and
-/// shares the same non-parallel xunit collection as <c>LibraryManagerUserViewFactoryTests</c> et al.
-/// so tests touching this static never race each other (see
-/// <see cref="Tesserafin.Server.Implementations.Tests.Library.LibraryManager.LibraryManagerStaticStateFixture"/>).
-/// </remarks>
-[Collection(Tesserafin.Server.Implementations.Tests.Library.LibraryManager.LibraryManagerStaticStateFixture.Name)]
 public sealed class UserViewCatalogTests
 {
     private static User MakeUser()
@@ -54,7 +44,6 @@ public sealed class UserViewCatalogTests
     {
         var mock = new Mock<IServerConfigurationManager>();
         mock.Setup(c => c.Configuration).Returns(new ServerConfiguration { EnableFolderView = enableFolderView });
-        Tesserafin.Controller.Entities.BaseItem.ConfigurationManager = mock.Object;
         return mock.Object;
     }
 
@@ -88,7 +77,8 @@ public sealed class UserViewCatalogTests
             itemSortService ?? new NoOpItemSortService(),
             config ?? MakeConfig(),
             localizationManager ?? Mock.Of<ILocalizationManager>(),
-            visibleContentProbe ?? new Mock<IVisibleContentProbe>(MockBehavior.Strict).Object);
+            visibleContentProbe ?? new Mock<IVisibleContentProbe>(MockBehavior.Strict).Object,
+            Mock.Of<IStandaloneVisibilityService>());
     }
 
     // ---------------------------------------------------------------
@@ -457,6 +447,7 @@ public sealed class UserViewCatalogTests
         services.AddSingleton(Mock.Of<ILocalizationManager>());
         services.AddSingleton(Mock.Of<IItemLookupService>());
         services.AddSingleton(Mock.Of<IItemRepository>());
+        services.AddSingleton(Mock.Of<IStandaloneVisibilityService>());
         services.AddSingleton<IVisibleContentProbe, VisibleContentProbe>();
         services.AddSingleton<IUserViewCatalog, UserViewCatalog>();
 

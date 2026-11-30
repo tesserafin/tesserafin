@@ -10,13 +10,14 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
+using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Playlists;
+using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Entities;
 using Tesserafin.Extensions;
 using BaseItemDto = Tesserafin.Controller.Entities.BaseItem;
-using DbLinkedChildType = Tesserafin.Database.Implementations.Entities.LinkedChildType;
+using DbLinkedChildType = Tesserafin.Data.Entities.LinkedChildType;
 using LinkedChildType = Tesserafin.Controller.Entities.LinkedChildType;
 
 namespace Tesserafin.Server.Implementations.Item;
@@ -26,6 +27,7 @@ namespace Tesserafin.Server.Implementations.Item;
 /// </summary>
 public class ItemPersistenceService : IItemPersistenceService
 {
+    private readonly IItemReadServices _readServices;
     private readonly IDbContextFactory<TesserafinDbContext> _dbProvider;
     private readonly IServerApplicationHost _appHost;
     private readonly ILogger<ItemPersistenceService> _logger;
@@ -36,11 +38,14 @@ public class ItemPersistenceService : IItemPersistenceService
     /// <param name="dbProvider">The database context factory.</param>
     /// <param name="appHost">The application host.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="readServices">The catalogue reads attached to every saved item.</param>
     public ItemPersistenceService(
         IDbContextFactory<TesserafinDbContext> dbProvider,
         IServerApplicationHost appHost,
-        ILogger<ItemPersistenceService> logger)
+        ILogger<ItemPersistenceService> logger,
+        IItemReadServices readServices)
     {
+        _readServices = readServices;
         _dbProvider = dbProvider;
         _appHost = appHost;
         _logger = logger;
@@ -77,25 +82,32 @@ public class ItemPersistenceService : IItemPersistenceService
     /// <inheritdoc />
     public void SaveItems(IReadOnlyList<BaseItemDto> items, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        foreach (var item in items)
+        {
+            item.ReadServices ??= _readServices;
+        }
+
         UpdateOrInsertItems(items, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task SaveImagesAsync(BaseItem item, CancellationToken cancellationToken = default)
+    public async Task<bool> SaveImagesAsync(Guid itemId, IReadOnlyList<ItemImageInfo> imageInfos, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(imageInfos);
 
-        var images = item.ImageInfos.Select(e => BaseItemMapper.MapImageToEntity(item.Id, e)).ToArray();
+        var images = imageInfos.Select(e => BaseItemMapper.MapImageToEntity(itemId, e)).ToArray();
 
         var context = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
             if (!await context.BaseItems
-                .AnyAsync(bi => bi.Id == item.Id, cancellationToken)
+                .AnyAsync(bi => bi.Id == itemId, cancellationToken)
                 .ConfigureAwait(false))
             {
                 _logger.LogWarning("Unable to save ImageInfo for non existing BaseItem");
-                return;
+                return false;
             }
 
             // The delete runs at once; without the transaction, a failed save of the new images would
@@ -103,19 +115,24 @@ public class ItemPersistenceService : IItemPersistenceService
             var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await using (transaction.ConfigureAwait(false))
             {
+                // Cancellation may refuse admission; once rows are replaced, finish the transaction
+                // so a committed database row can never outlive a cancelled caller's staged image.
+                cancellationToken.ThrowIfCancellationRequested();
                 await context.BaseItemImageInfos
-                    .Where(e => e.ItemId == item.Id)
-                    .ExecuteDeleteAsync(cancellationToken)
+                    .Where(e => e.ItemId == itemId)
+                    .ExecuteDeleteAsync(CancellationToken.None)
                     .ConfigureAwait(false);
 
                 await context.BaseItemImageInfos
-                    .AddRangeAsync(images, cancellationToken)
+                    .AddRangeAsync(images, CancellationToken.None)
                     .ConfigureAwait(false);
 
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                await context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
+
+        return true;
     }
 
     /// <inheritdoc />

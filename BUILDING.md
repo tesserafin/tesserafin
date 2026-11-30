@@ -53,8 +53,12 @@ dotnet build Tesserafin.sln       # warnings are errors; analyzers armed in Debu
 ## Test
 
 ```bash
-dotnet test Tesserafin.sln --filter 'Category!=Smoke'
+dotnet test --solution Tesserafin.sln --filter 'Category!=Smoke'
 ```
+
+Tests run on Microsoft.Testing.Platform (`global.json` sets `test.runner`), so
+`dotnet test` takes `--solution`/`--project`, `--report-trx` and `--coverlet`
+instead of the VSTest `--logger`/`--collect` switches.
 
 `Category=Smoke` is the optional, heavier ffmpeg/HLS stage; it is deliberately
 excluded from the core gate and run on its own with `./ci/smoke.sh`. The core
@@ -103,6 +107,12 @@ enforcement), so a pull request cannot merge until they are green:
 | `Current tree`, `Complete history and baseline`, `Controls`, `Sanitized report` | `secret-scan.yml` | no leaked secrets |
 | `SDK Provenance` | `sdk-provenance.yml` | build SDK matches `global.json` |
 | `Analyze csharp`, `Analyze actions`, `CodeQL` | `ci-codeql-analysis.yml` | static security analysis |
+
+`Tests` (`ci-tests.yml`) is the exception to the push rule: it runs on pull
+requests and by hand only. `master` moves only by fast-forward to a pull
+request head that passed it, so a push run would re-test the same tree.
+`ci-test-caches.yml` seeds on `master` the NuGet and native-package caches its
+pull-request jobs restore.
 
 ## Running the server
 

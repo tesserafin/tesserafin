@@ -3,15 +3,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Playlists;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Data;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Library;
 
@@ -23,21 +24,12 @@ namespace Tesserafin.Server.Core.Library
     /// <see cref="IItemQueryScopeService"/>.
     /// </summary>
     /// <remarks>
-    /// Extracted in PR85b from <see cref="LibraryManager"/>'s private
-    /// <c>SetTopParentIdsOrAncestors</c>/<c>AddUserToQuery</c>/<c>GetTopParentIdsForQuery</c>
-    /// helpers, copied verbatim (not moved) - <see cref="LibraryManager"/> keeps its own copies
-    /// during the transition to avoid re-forming a DI cycle
-    /// (<c>LibraryManager -&gt; IItemQueryService -&gt; IUserViewManager -&gt; ILibraryManager</c>);
-    /// see <c>docs/pr85b-item-query-scope-service.md</c>. <b>Updated PR110</b>: this service now
-    /// depends on <see cref="IUserViewCatalog"/> instead of <c>IUserViewManager</c> - the narrower
-    /// leaf whose implementation (<c>UserViewCatalog</c>) never references <see cref="ILibraryManager"/>,
-    /// <c>IUserViewManager</c>, <c>IChannelManager</c> or <c>ILiveTvManager</c> in its own eager
-    /// construction graph (RFC <c>docs/rfc-di-query-user-views-v2.md</c> §9/§10.7). This service is
-    /// therefore a fully cycle-free leaf: it holds no direct or transitive edge back into the
-    /// query/user-views/channel/live-tv SCC.
+    /// Shared by the manager and query service. The user-view catalogue and root/lookup ports
+    /// keep construction independent of the manager and of deferred query/service factories.
     /// </remarks>
     internal sealed class ItemQueryScopeService : IItemQueryScopeService
     {
+        private readonly IStandaloneVisibilityService _visibility;
         private readonly IItemLookupService _itemLookupService;
         private readonly IItemAccessService _itemAccessService;
         private readonly IUserViewCatalog _userViewCatalog;
@@ -52,18 +44,63 @@ namespace Tesserafin.Server.Core.Library
         /// <param name="userViewCatalog">Used to resolve a user's visible views in <see cref="AddUserToQuery"/> (PR110: replaces <c>IUserViewManager</c>).</param>
         /// <param name="itemSortService">Used to sort the root folder's children in the grouped-folders branch.</param>
         /// <param name="rootFolderProvider">Used to obtain the user root folder in the grouped-folders branch.</param>
+        /// <param name="visibility">Decides item visibility through the services, never the entity statics.</param>
         public ItemQueryScopeService(
             IItemLookupService itemLookupService,
             IItemAccessService itemAccessService,
             IUserViewCatalog userViewCatalog,
             IItemSortService itemSortService,
-            IUserRootFolderProvider rootFolderProvider)
+            IUserRootFolderProvider rootFolderProvider,
+            IStandaloneVisibilityService visibility)
         {
+            _visibility = visibility;
             _itemLookupService = itemLookupService;
             _itemAccessService = itemAccessService;
             _userViewCatalog = userViewCatalog;
             _itemSortService = itemSortService;
             _rootFolderProvider = rootFolderProvider;
+        }
+
+        /// <inheritdoc />
+        public void SetTopParentOrAncestorIds(InternalItemsQuery query)
+        {
+            var ancestorIds = query.AncestorIds;
+            int len = ancestorIds.Length;
+            if (len == 0)
+            {
+                return;
+            }
+
+            var parents = new BaseItem[len];
+            for (int i = 0; i < len; i++)
+            {
+                parents[i] = _itemLookupService.GetItemById(ancestorIds[i]) ?? throw new ArgumentException($"Failed to find parent with id: {ancestorIds[i]}");
+
+                // As in SetTopParentIdsOrAncestors: an ancestor its user may not see, or the root
+                // of every library, scopes the query to nothing.
+                if (query.User is not null
+                    && (parents[i] is AggregateFolder || _itemAccessService.GetVisibleItemById<BaseItem>(ancestorIds[i], query.User) is null))
+                {
+                    query.TopParentIds = [Guid.NewGuid()];
+                    query.AncestorIds = [];
+                    return;
+                }
+
+                if (parents[i] is not (ICollectionFolder or UserView))
+                {
+                    return;
+                }
+            }
+
+            // Optimize by querying against top level views
+            query.TopParentIds = parents.SelectMany(i => GetTopParentIdsForQuery(i, query.User)).ToArray();
+            query.AncestorIds = [];
+
+            // Prevent searching in all libraries due to empty filter
+            if (query.TopParentIds.Length == 0)
+            {
+                query.TopParentIds = [Guid.NewGuid()];
+            }
         }
 
         /// <inheritdoc />
@@ -157,6 +194,41 @@ namespace Tesserafin.Server.Core.Library
             }
         }
 
+        /// <summary>
+        /// A query that can hold box sets or playlists (names them, names no type, or groups its items into their
+        /// box sets) excludes, in the query itself, those the user is refused by id: the libraries above scope only
+        /// the folders, so its items, pages, totals, counts and aggregated values stay those access by id admits
+        /// (GHSA-c5pr-6h39-jp86).
+        /// </summary>
+        /// <param name="query">The user-scoped query.</param>
+        /// <param name="user">The requesting user.</param>
+        /// <param name="repository">The catalogue storage.</param>
+        /// <param name="access">The item visibility service.</param>
+        internal static void ExcludeRefusedCollections(InternalItemsQuery query, User user, IItemRepository repository, IItemAccessService access)
+        {
+            if (query.CollapseBoxSetItems != true
+                && query.IncludeItemTypes.Length > 0
+                && !query.IncludeItemTypes.Any(t => t == BaseItemKind.BoxSet || t == BaseItemKind.Playlist))
+            {
+                return;
+            }
+
+            var refused = repository.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = [BaseItemKind.BoxSet, BaseItemKind.Playlist],
+                Recursive = true,
+                DtoOptions = new DtoOptions(false) { EnableImages = false }
+            })
+                .Where(i => !access.IsVisibleStandalone(i, user))
+                .Select(i => i.Id)
+                .ToArray();
+
+            if (refused.Length > 0)
+            {
+                query.ExcludeItemIds = [.. query.ExcludeItemIds.Except(refused), .. refused];
+            }
+        }
+
         private void SetTopParentIdsToUserViews(InternalItemsQuery query, User user, bool allowExternalContent)
         {
             var userViews = _userViewCatalog.GetUserViews(new UserViewQuery
@@ -212,7 +284,7 @@ namespace Tesserafin.Server.Core.Library
                     && user.GetPreference(PreferenceKind.GroupedFolders).Length > 0)
                 {
                     return _rootFolderProvider.GetUserRootFolder()
-                        .GetChildren(user, true, null, _itemSortService)
+                        .GetChildren(user, true, new InternalItemsQuery(user) { Visibility = _visibility }, _itemSortService)
                         .OfType<CollectionFolder>()
                         .Where(i => i.CollectionType is null || i.CollectionType == view.ViewType)
                         .Where(i => user.IsFolderGrouped(i.Id))
@@ -236,10 +308,6 @@ namespace Tesserafin.Server.Core.Library
             return [];
         }
 
-        // Walks to the top-level parent using IItemLookupService instead of BaseItem.GetTopParent(),
-        // which would reach the static BaseItem.LibraryManager. Single consumer, so it stays a private
-        // helper here rather than a shared hierarchy service (see docs/pr90-*, and the removed
-        // IItemHierarchyService in PR83).
         private BaseItem? GetTopParentViaLookup(BaseItem item)
         {
             if (item.IsTopParentVia(_itemLookupService))

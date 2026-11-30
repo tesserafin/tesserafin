@@ -75,14 +75,10 @@
 name: Tests
 
 on:
-  push:
-    branches: [master]
-    # Minute economy: a documentation-only change cannot break the build or
-    # the test suite. This is safe HERE because this workflow contains no
-    # security analysis — CodeQL must never carry a documentation exclusion.
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
+  # No push trigger. master only moves by fast-forward to a pull request head that
+  # passed both jobs here, so a push run re-tested a tree already tested, for a
+  # coverage report nothing published. The NuGet and native-package caches that
+  # push runs used to seed for pull requests are seeded by ci-test-caches.yml.
   pull_request:
     # NO paths-ignore, deliberately. `Tests` is about to become a REQUIRED status
     # check on the protected `master`. A path-filtered `pull_request` trigger does
@@ -91,8 +87,6 @@ on:
     # pull request can never merge. A documentation-only pull request would be
     # permanently unmergeable. The extra minutes are the deliberate price of a
     # required check that can actually report.
-    #
-    # The `push` trigger above keeps its exclusion: nothing gates on it.
     #
     # `ready_for_review` is REQUIRED here for the same "a required check must be
     # able to report" reason. `run-tests` is draft-gated below, and without this
@@ -174,7 +168,7 @@ jobs:
       # restores the previous archives and downloads only what changed. The
       # cache only spares downloads; versions are still resolved against fresh
       # package lists. Caches written by a pull request are visible to that
-      # pull request only; master pushes seed the shared one.
+      # pull request only; ci-test-caches.yml seeds the shared one on master.
       - name: Native package cache key
         id: native-key
         if: runner.os == 'Linux'
@@ -219,18 +213,20 @@ jobs:
         # its 30-minute ceiling after every test had passed (run 40567555335).
         # Every class of that project, and no class elsewhere, sits under that
         # namespace, so the two filters partition the suite exactly.
-        # Minute economy: coverage instrumentation and the ReportGenerator step
-        # below run on master pushes only. On a pull request the question is
-        # "does it build and pass", and coverage roughly doubles the test
-        # stage for an answer nobody reads on the pull request itself.
+        # The tests run on Microsoft.Testing.Platform (global.json "test.runner").
+        # The integration project matches no test under this filter and exits 8
+        # ("zero tests"); that code is ignored here, and the result check below
+        # is what rejects a run that executed nothing. --hangdump writes a dump of
+        # a test process that stops making progress, uploaded on failure.
         run: >
-          dotnet test Tesserafin.sln
+          dotnet test --solution Tesserafin.sln
           --configuration Release
           --filter 'Category!=Smoke&FullyQualifiedName!~Tesserafin.Server.Integration.Tests.'
-          ${{ github.event_name == 'push' && '--collect:"XPlat Code Coverage" --settings tests/coverletArgs.runsettings' || '' }}
-          --logger trx
+          --ignore-exit-code 8
+          --report-trx
           --results-directory artifacts/test-results/unit
-          --verbosity minimal
+          --hangdump --hangdump-timeout 20m
+          --no-progress
 
       # `dotnet test` exits 0 when the filter matches nothing, so without this a
       # broken filter or target would report a green check that ran no test.
@@ -239,16 +235,15 @@ jobs:
         shell: bash
         run: '"$(command -v python3 || command -v python)" ci/summarize-test-results.py artifacts/test-results/unit'
 
-      - name: Merge code coverage results
-        if: ${{ github.event_name == 'push' }}
-        uses: danielpalme/ReportGenerator-GitHub-Action@049f7ec958c672fd31d5cc1cb01622dc8d2e23ab # v5.5.10
+      - name: Retain hang dumps
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          reports: "**/coverage.cobertura.xml"
-          targetdir: "merged/"
-          reporttypes: "Cobertura"
+          name: hang-dumps-unit-${{ matrix.os }}-${{ github.run_id }}
+          path: artifacts/test-results/unit/**/*.dmp
+          if-no-files-found: ignore
+          retention-days: 3
 
-      # TODO - which action / tool to use to publish code coverage results?
-      # - name: Publish code coverage results
 
   integration-tests:
     # The real-server end-to-end suite, split out of run-tests so each job has
@@ -256,7 +251,10 @@ jobs:
     # native dependencies as run-tests: the end-to-end tests are the ones that
     # need ffmpeg (run 30230606313).
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    timeout-minutes: 30
+    # 45, not 30: the suite alone took 29:04 and 29:18 on 2026-11-27 (runs 45995755581,
+    # 46046458927) as consolidation slices added required end-to-end tests, and the
+    # second run was cancelled by the job ceiling after its test step had passed.
+    timeout-minutes: 45
     strategy:
       matrix:
         os: >-
@@ -301,15 +299,15 @@ jobs:
 
       - name: Run integration tests
         id: tests
-        # Same Category filter and coverage switch as run-tests.
+        # Same Category filter as run-tests.
         run: >
-          dotnet test tests/Tesserafin.Server.Integration.Tests/Tesserafin.Server.Integration.Tests.csproj
+          dotnet test --project tests/Tesserafin.Server.Integration.Tests/Tesserafin.Server.Integration.Tests.csproj
           --configuration Release
           --filter 'Category!=Smoke'
-          ${{ github.event_name == 'push' && '--collect:"XPlat Code Coverage" --settings tests/coverletArgs.runsettings' || '' }}
-          --logger trx
+          --report-trx
           --results-directory artifacts/test-results/integration
-          --verbosity minimal
+          --hangdump --hangdump-timeout 20m
+          --no-progress
 
       # Besides rejecting a run that executed nothing, require the two OpenAPI
       # contract tests this job exists to run on a second machine: renaming,
@@ -322,6 +320,94 @@ jobs:
           "$(command -v python3 || command -v python)" ci/summarize-test-results.py artifacts/test-results/integration
           --require Tesserafin.Server.Integration.Tests.OpenApiContractTests.CommittedContract_MatchesRunningServer
           --require Tesserafin.Server.Integration.Tests.OpenApiContractTests.Contract_IsByteIdentical_AcrossColdGenerations
+          --require Tesserafin.Server.Integration.Tests.LibraryStructureCommandsEndToEndTests.CompleteJourney_ChangesDefinitionAndPaths_ButNeverDeletesSourceMedia
+          --require Tesserafin.Server.Integration.Tests.LibraryStructureCommandsEndToEndTests.HttpRead_UsesTheStructureReader_ReturnsOptionsAndLocations_AndPreservesDefinitionAndSources
+          --require Tesserafin.Server.Integration.Tests.LibraryStructureCommandsEndToEndTests.ConcurrentCreates_ChooseDistinctNamesAfterAdmission_AndCanBeRemovedIndependently
+          --require Tesserafin.Server.Integration.Tests.LibraryStructureCommandsEndToEndTests.FailedOptionWrite_KeepsPreviouslyPublishedOptions_AndReleasesTheMutationSlot
+          --require Tesserafin.Server.Integration.Tests.ItemDeletionCommandsEndToEndTests.HttpDeletion_RemovesSourceAndCachedItem_ButConservesUserHistory
+          --require Tesserafin.Server.Integration.Tests.ItemDeletionCommandsEndToEndTests.CatalogueOnlyDeletion_PromotesAlternateAndReroutesPlaylist_WithoutDeletingEitherSource
+          --require Tesserafin.Server.Integration.Tests.ItemDeletionCommandsEndToEndTests.ItemChanges_AreSharedAndFollowCatalogueAndCachePublication
+          --require Tesserafin.Server.Integration.Tests.ItemWriteCommandsEndToEndTests.VersionGraph_RollsBackFailedCreation_Retries_UpdatesAndPromotesMultipartAlternate
+          --require Tesserafin.Server.Integration.Tests.ItemPeopleCommandsEndToEndTests.Credits_CreateOnePerson_UpdateMetadata_AndClearWithoutDeletingThePerson
+          --require Tesserafin.Server.Integration.Tests.ItemPeopleCommandsEndToEndTests.PersonReads_DoNotCreate_MetadataIsPaged_AndValidationRemovesOnlyUnlockedOrphans
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.ExplicitItemSelectionAuthorizationEndToEndTests.SharedScope_ListTotalsAndFilterValues_StayInsideTheSelectedVisibleLibrary
+          --require Tesserafin.Server.Integration.Tests.OwnedExtrasEndToEndTests.Extras_RejectsFailedSave_Retries_RefreshesAndReconcilesCatalogue_WithoutDeletingMediaOrVersions
+          --require Tesserafin.Server.Integration.Tests.OwnedVideosEndToEndTests.OwnedVersions_RejectFailedCreation_RetryThroughEntityRefresh_ExposeMultipartSourcesAndPreserveMedia
+          --require Tesserafin.Server.Integration.Tests.PrimaryVersionTransferEndToEndTests.FolderScan_FailedTransferRetries_DemotesAndReplacesPrimary_PreservingLinkedVersionsReferencesAndMedia
+          --require Tesserafin.Server.Integration.Tests.FolderChildReconciliationEndToEndTests.CompletedDiscovery_RejectsPartialReads_RetriesFailedUpdates_ReplacesTypesAndReattachesHistory_WithoutDeletingMedia
+          --require Tesserafin.Server.Integration.Tests.ShortcutLinksEndToEndTests.Shortcuts_RejectFailedSave_RetryThroughUserRootRefresh_PreserveManualAndPendingTargets_AndNeverDeleteMedia
+          --require Tesserafin.Server.Integration.Tests.LibraryScanEndToEndTests.StructureChangesAndFullScan_UseSharedRoot_AndReturnAfterReconciliation
+          --require Tesserafin.Server.Integration.Tests.CollectionFolderMembershipEndToEndTests.LibraryMembership_FailedLinkSaveRollsBackLocationsAndIds_RetryPublishesNestedFolder
+          --require Tesserafin.Server.Integration.Tests.ItemLinkWriteCommandsEndToEndTests.Reroute_RollsBackBothSqlMutations_ThenReconcilesDeduplicatedCacheAndPreservesSources
+          --require Tesserafin.Server.Integration.Tests.PlaybackIntroServiceEndToEndTests.HttpIntros_ResolveSavedVideos_FilterVisibility_AndIsolateProviderFailure_WithoutSavingCandidates
+          --require Tesserafin.Server.Integration.Tests.NamedItemCatalogEndToEndTests.HttpReadsAndUnknownFilters_DoNotMaterializeNames_ExplicitWritesBecomeVisible
+          --require Tesserafin.Server.Integration.Tests.NamedItemCatalogEndToEndTests.NamedWrite_FailedSqlCanRetry_AndConcurrentCreationPublishesOnce
+          --require Tesserafin.Server.Integration.Tests.NamedItemCatalogEndToEndTests.AlbumArtistReads_DoNotCreate_RealFoldersWin_AndPostScanMaterializesProductionYears
+          --require Tesserafin.Server.Integration.Tests.ItemImageProcessingEndToEndTests.ImageInfos_LocalizesAndPersistsDimensionsAndBlurHash_WithoutSavingTheWholeItem
+          --require Tesserafin.Server.Integration.Tests.ItemImageProcessingEndToEndTests.ImageGet_UsesThePreparedImage_AndConcurrentRequestsPublishOneManagedFile
+          --require Tesserafin.Server.Integration.Tests.ItemImageProcessingEndToEndTests.DatabaseFailure_RollsBackRows_LeavesCacheUnchanged_CleansStagedFiles_AndAllowsRetry
+          --require Tesserafin.Server.Integration.Tests.ItemImageProcessingEndToEndTests.CancelledHttpDownload_PreservesRemoteRowsAndCache_AndReleasesAdmissionForRetry
+          --require Tesserafin.Server.Integration.Tests.ItemImageProcessingEndToEndTests.DeletionBetweenPreparationAndCommit_DoesNotResurrectTheItemOrCache
+          --require Tesserafin.Server.Integration.Tests.ItemImageProcessingEndToEndTests.PermanentlyRejectedImage_IsRemovedOnce_WithoutRetryingOrChangingTheMedia
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.Film_StartAndSeek_ServesRangesFromTheSessionFile
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.Episode_StartAndSeek_ServesRangesFromTheSessionFile
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.HomeVideo_StartAndSeek_ServesRangesFromTheSessionFile
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.MusicVideo_StartAndSeek_ServesRangesFromTheSessionFile
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayAudioEndToEndTests.Audio_StartAndSeek_ServesRangesFromTheSessionFile
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayAudioEndToEndTests.AudioBook_StartAndSeek_ServesRangesFromTheSessionFile
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayAudioEndToEndTests.Audio_Stop_DeletesTheSessionAndRevokesItsCapability
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayAudioEndToEndTests.Audio_AnotherUser_CanNeitherReadNorStopTheSession
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.AudioHlsEndToEndTests.TranscodeAudio_WmaTheClientDoesNotDecode_EncodesAacOverTheSessionHlsRoute
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.AudioHlsEndToEndTests.TranscodeAudio_FlacWithCoverArt_EncodesAudioOnlyOverTheSessionHlsRoute
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.AudioHlsEndToEndTests.TranscodeAudio_AnotherUser_CanNeitherReadNorStopNorTakeTheJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.AudioHlsEndToEndTests.RemuxAudio_AacInMatroska_CopiesTheAudioOverTheSessionHlsRoute
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.AudioHlsEndToEndTests.TranscodeAudio_ToATargetOtherThanAac_IsRefusedExplicitly
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.ProgressiveEndToEndTests.Progressive_TranscodeForAClientWithNoHlsOutput_StreamsTsFromTheSessionRoute
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.ProgressiveEndToEndTests.Progressive_RemuxForAClientWithNoHlsOutput_CopiesBothStreamsIntoTs
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemoteSourceEndToEndTests.RemoteHttpFile_IsRemuxedFromItsUrlIntoTheSessionHlsOutput_NeverHandedToTheClient
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemoteSourceEndToEndTests.ASourceNoSessionProviderReads_IsRefusedExplicitly
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DiscSourceEndToEndTests.DvdFolder_IsConcatenatedAndTranscodedIntoTheSessionHlsOutput
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.ChannelItemEndToEndTests.ChannelItem_NamingARemoteFile_IsExecutedFromItsUrlIntoTheSessionHlsOutput
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.ChannelItemEndToEndTests.ChannelItem_WithASourceNoSessionProviderReads_IsRefusedExplicitly
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.LiveTvSessionEndToEndTests.LiveTvChannel_PlaysFromTheSessionLiveRoute_OnOneTunerStream_ClosedByTheStop
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.LiveRecordingSessionEndToEndTests.RecordingBeingWritten_PlaysFromTheSessionLiveRoute_ThroughItsProvider
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.ToneMappingRefusalEndToEndTests.ToneMapping_WithoutATonemappingFfmpeg_IsRefusedWithItsReason_NeverTheLegacyPlanner
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.ToneMappingRefusalEndToEndTests.HdrOutput_TheSessionDoesNotExecute_IsReplannedToSdrOrRefused_NeverTheLegacyPlanner
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.BurnInSubtitleEndToEndTests.BurnIn_EmbeddedAss_IsBurntIntoTheEncodedVideoOnTheSessionHlsRoute
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.BurnInSubtitleEndToEndTests.BurnIn_SrtSidecar_IsBurntIntoTheEncodedVideoOnTheSessionHlsRoute
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.BurnInSubtitleEndToEndTests.Subtitle_WantedEmbedded_IsBurntIntoTheEncodedVideo_NeverTheLegacyPlanner
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.BurnInSubtitleEndToEndTests.Subtitle_WantedAsAnHlsRendition_IsDeliveredAsTheExternalTrackTheClientRenders
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.BurnInSubtitleEndToEndTests.Subtitle_WantedEmbedded_WithTranscodingForbidden_IsRefusedWithItsReason
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.Film_ParametersThatDoNotMatchTheSession_AreNotServed
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.Film_Stop_DeletesTheSessionAndRevokesItsCapability
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.Film_AnotherUser_CanNeitherReadNorStopTheSession
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.Film_AccessWithdrawnAfterPlanning_StopsServing
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.Film_StoppedPosition_IsStoredAndAResumedSessionServesFromIt
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.DirectPlayFilmEndToEndTests.Film_UserSubtitlePreference_DecidesWhenTheClientNamesNoTrack
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_StartSeekStop_CopiesBothStreamsInOneSessionAndOneJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxEpisode_StartSeekStop_CopiesBothStreamsInOneSessionAndOneJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxHomeVideo_StartSeekStop_CopiesBothStreamsInOneSessionAndOneJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_MediaElementCredential_ReadsOnlyWhileTheSessionLives
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_AnotherUser_CanNeitherReadNorStopNorTakeTheJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_AlternateVersionWithdrawn_StopsServingAndCannotBePlannedAgain
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_VersionsWithDifferentTrackIndices_EachIsCopiedWithItsOwn
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_StoppedPosition_IsStoredAndAResumedSessionServesFromIt
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_Replanned_NeverServesThePreviousPlansOutput
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_PostedAgainUnderTheSamePlaySession_NeverServesThePreviousPlansOutput
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.RemuxFilmEndToEndTests.RemuxFilm_ClientStreamOptionsAndForeignCapabilities_ChangeNothing
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_AudioTheClientDoesNotDecode_CopiesVideoAndEncodesAudioInOneSessionAndOneJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeEpisode_AudioTheClientDoesNotDecode_CopiesVideoAndEncodesAudioInOneSessionAndOneJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeHomeVideo_AudioTheClientDoesNotDecode_CopiesVideoAndEncodesAudioInOneSessionAndOneJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_VideoTheClientDoesNotDecode_EncodesH264AndCopiesAudio
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_BitrateAndResolutionCeilings_AreThePlansAndReachTheEncoder
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_AudioTrackChanged_ReplansTheSameSessionAndLeavesNoJobBehind
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeEpisode_AudioTrackChanged_ReplansTheSameSessionAndLeavesNoJobBehind
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_RemuxTheExecutorCannotCopy_IsRefusedThenReplannedAsATranscodeOfThatStream
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_AnotherUser_CanNeitherReadNorStopNorTakeTheJob
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_MediaElementCredential_ReadsOnlyWhileTheSessionLives
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_AlternateVersionWithdrawn_StopsServingAndCannotBePlannedAgain
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_EncodingOptionsInTheQuery_ChangeNothing
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_DeviceRevoked_EndsItsSessionJobAndOutput_AndOnlyThatDevicesOnes
 
       # Diagnosis, not enforcement. The OpenAPI equality assertion is unchanged and still
       # fails the job; this only stops a cross-machine divergence from being unreproducible.
@@ -330,6 +416,15 @@ jobs:
       # reproduce it on. The test writes the pair only on mismatch, so on a green run there
       # is nothing to upload and this step no-ops. Contents are the two canonical contracts
       # and their hashes — no secrets, no environment, no absolute paths.
+      - name: Retain hang dumps
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hang-dumps-integration-${{ matrix.os }}-${{ github.run_id }}
+          path: artifacts/test-results/integration/**/*.dmp
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Retain OpenAPI drift evidence
         if: ${{ failure() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -338,11 +433,3 @@ jobs:
           path: artifacts/openapi-drift/
           if-no-files-found: ignore
           retention-days: 3
-
-      - name: Merge code coverage results
-        if: ${{ github.event_name == 'push' }}
-        uses: danielpalme/ReportGenerator-GitHub-Action@049f7ec958c672fd31d5cc1cb01622dc8d2e23ab # v5.5.10
-        with:
-          reports: "**/coverage.cobertura.xml"
-          targetdir: "merged/"
-          reporttypes: "Cobertura"

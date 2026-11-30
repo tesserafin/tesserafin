@@ -8,10 +8,10 @@ using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Library;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Entities;
-using Tesserafin.Database.Implementations.Enums;
 using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Configuration;
@@ -67,7 +67,8 @@ public sealed class BaseItemRepositoryPagingOrderTests : IDisposable
             new Mock<IServerApplicationHost>().Object,
             _types,
             serverConfigurationManager.Object,
-            NullLogger<BaseItemRepository>.Instance);
+            NullLogger<BaseItemRepository>.Instance,
+            Mock.Of<IItemReadServices>());
 
         _user = new User("paging", "auth", "reset");
         using (var ctx = CreateDbContext())

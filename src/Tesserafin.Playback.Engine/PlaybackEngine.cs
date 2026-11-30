@@ -64,8 +64,23 @@ public sealed class PlaybackEngine : IPlaybackEngine
     /// vetoing the source outright - decision-affecting for every request whose constraints forbid
     /// a method the media alone would have chosen.
     /// </para>
+    /// <para>
+    /// Consolidation step 1 (remux film) bumped 7→8: a <see cref="PlaybackMethod.Remux"/> is now
+    /// delivered through the first client-declared <see cref="PlaybackOutputProfile"/> that can
+    /// carry both copied streams - its container and its protocol - instead of always a decode
+    /// container over plain HTTP. Decision-affecting for every remux of a client that declares
+    /// such a profile (a browser: HLS).
+    /// </para>
+    /// <para>
+    /// Consolidation step 1 (transcode film) bumped 8→9: a copy the request forbids
+    /// (<see cref="PlaybackConstraints.AllowVideoStreamCopy"/>,
+    /// <see cref="PlaybackConstraints.AllowAudioStreamCopy"/>) is re-encoded inside a
+    /// <see cref="PlaybackMethod.Transcode"/> too, and a demotion caused by such a prohibition
+    /// re-encodes the forbidden axis only. Decision-affecting for every transcode whose request
+    /// forbids a copy the media alone would have kept.
+    /// </para>
     /// </remarks>
-    public const int EngineVersion = 7;
+    public const int EngineVersion = 9;
 
     /// <summary>
     /// The transcoding target video codec used when the client declares no
@@ -487,10 +502,27 @@ public sealed class PlaybackEngine : IPlaybackEngine
         // selection, the output profile viability gate, the output bitrate ceilings, the transform
         // list and OutputSpec below are all driven off exactly these flags, so demotion reuses every
         // one of them verbatim instead of introducing a parallel path.
-        if (neededMethod == PlaybackMethod.Transcode && !wantsTranscode)
+        //
+        // v9 - a copy prohibition is honoured INSIDE a transcode too. Before, AllowVideoStreamCopy
+        // and AllowAudioStreamCopy only vetoed the Remux rung: a transcode the media asked for on
+        // one axis kept copying the other even when the request forbade that copy, so a caller
+        // whose copied stream turned out not to be copyable had no way to ask for it re-encoded.
+        // A demotion caused by a copy prohibition re-encodes the forbidden axis only; a demotion
+        // with no copy prohibition (direct stream forbidden as such) re-encodes both, as before.
+        if (neededMethod == PlaybackMethod.Transcode)
         {
-            needVideoTranscode = selectedVideo is not null;
-            needAudioTranscode = selectedAudio is not null;
+            var videoCopyForbidden = selectedVideo is not null && !constraints.AllowVideoStreamCopy;
+            var audioCopyForbidden = selectedAudio is not null && !constraints.AllowAudioStreamCopy;
+            if (!wantsTranscode && !videoCopyForbidden && !audioCopyForbidden)
+            {
+                needVideoTranscode = selectedVideo is not null;
+                needAudioTranscode = selectedAudio is not null;
+            }
+            else
+            {
+                needVideoTranscode |= videoCopyForbidden;
+                needAudioTranscode |= audioCopyForbidden;
+            }
         }
 
         // --- OUTPUT PROFILE (PR102, viability PR103) ---
@@ -507,6 +539,20 @@ public sealed class PlaybackEngine : IPlaybackEngine
             : null;
         var usedOutputProfileFallback = false;
 
+        // A remux is delivered the way the client declared it wants a produced stream delivered:
+        // the first declared PlaybackOutputProfile of this MediaKind that can carry BOTH copied
+        // streams over a protocol the client supports gives the container and the protocol (for a
+        // browser: fMP4 or TS segments over HLS, not a progressive file it cannot seek in). A
+        // profile naming the container the source already has is not a remux target (issue #70: a
+        // Remux is defined by its container change). With no such profile the pre-existing choice
+        // stands: a container the client decodes these codecs in, over plain HTTP.
+        var remuxOutputProfile = neededMethod == PlaybackMethod.Remux
+            ? capabilities.OutputProfiles.FirstOrDefault(p =>
+                p.Type == context.MediaKind
+                && CarriesCopiedStreams(p, capabilities.Decode, selectedVideo?.Codec, selectedAudio?.Codec)
+                && !ContainsContainer(source.Container, p.Container))
+            : null;
+
         // --- CONTAINER ---
         string targetContainer;
         if (neededMethod == PlaybackMethod.DirectPlay)
@@ -518,6 +564,10 @@ public sealed class PlaybackEngine : IPlaybackEngine
         else if (matchingOutputProfile is not null)
         {
             targetContainer = matchingOutputProfile.Container;
+        }
+        else if (remuxOutputProfile is not null)
+        {
+            targetContainer = remuxOutputProfile.Container;
         }
         else if (neededMethod == PlaybackMethod.Remux)
         {
@@ -649,10 +699,11 @@ public sealed class PlaybackEngine : IPlaybackEngine
 
         // --- OUTPUT ---
         // PR102b: Protocol comes from the client-declared PlaybackOutputProfile actually used for
-        // this decision - only ever non-null when transcoding to a matched profile. Direct Play,
-        // Remux, and the no-matching-profile transcode fallback all carry no server-chosen delivery
-        // protocol, so they use the neutral value (plain HTTP).
-        var outputProtocol = matchingOutputProfile?.Protocol ?? StreamingProtocol.Http;
+        // this decision - non-null when transcoding to a matched profile, or when remuxing into a
+        // declared profile that carries the copied streams (remuxOutputProfile). Direct Play, a
+        // remux no declared profile can carry, and the no-matching-profile transcode fallback carry
+        // no server-chosen delivery protocol, so they use the neutral value (plain HTTP).
+        var outputProtocol = (matchingOutputProfile ?? remuxOutputProfile)?.Protocol ?? StreamingProtocol.Http;
 
         var output = new OutputSpec(
             Container: targetContainer,
@@ -991,6 +1042,18 @@ public sealed class PlaybackEngine : IPlaybackEngine
 
         return true;
     }
+
+    /// <summary>
+    /// Whether a client-declared <see cref="PlaybackOutputProfile"/> can deliver a remux: a named
+    /// container, a protocol the client supports, and every stream that is copied listed among the
+    /// profile's codecs. Nothing is encoded, so an empty codec list on an axis the source has is a
+    /// profile that cannot carry that stream, not a wildcard.
+    /// </summary>
+    private static bool CarriesCopiedStreams(PlaybackOutputProfile profile, DecodeCapabilities decode, string? videoCodec, string? audioCodec)
+        => !string.IsNullOrEmpty(profile.Container)
+            && IsProtocolViable(profile.Protocol, decode)
+            && (videoCodec is null || profile.VideoCodecs.Contains(videoCodec, StringComparer.OrdinalIgnoreCase))
+            && (audioCodec is null || profile.AudioCodecs.Contains(audioCodec, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>
     /// Whether the client has declared support for the delivery protocol an output profile asks for.

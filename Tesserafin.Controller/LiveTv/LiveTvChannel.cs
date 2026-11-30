@@ -95,7 +95,7 @@ namespace Tesserafin.Controller.LiveTv
         {
             var list = base.GetUserDataKeys();
 
-            if (!ConfigurationManager.Configuration.DisableLiveTvChannelUserDataName)
+            if (ReadServices?.IncludeLiveTvChannelNameInUserDataKeys == true)
             {
                 list.Insert(0, GetClientTypeName() + "-" + Name);
             }
@@ -147,12 +147,12 @@ namespace Tesserafin.Controller.LiveTv
             return [];
         }
 
-        protected override string GetInternalMetadataPath(string basePath)
+        public override string GetInternalMetadataPath(string basePath)
         {
             return System.IO.Path.Combine(basePath, "livetv", Id.ToString("N", CultureInfo.InvariantCulture), "metadata");
         }
 
-        public override bool CanDelete()
+        public override bool CanDelete(IChannelManager channels)
         {
             return false;
         }
