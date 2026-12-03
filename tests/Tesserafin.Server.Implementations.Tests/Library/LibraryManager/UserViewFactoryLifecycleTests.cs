@@ -12,8 +12,6 @@ using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Controller.Resolvers;
-using Tesserafin.Controller.Sorting;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
@@ -26,27 +24,11 @@ using Xunit;
 namespace Tesserafin.Server.Implementations.Tests.Library.LibraryManager;
 
 /// <summary>
-/// Parity tests between the delegated <see cref="Tesserafin.Server.Core.Library.LibraryManager"/>
-/// <c>GetNamedView</c>/<c>GetShadowView</c> facade and the historical, now-ported-off behavior it
-/// used to implement inline (RFC <c>docs/rfc-di-query-user-views-v2.md</c> §2/§9, PR106b). Fixture
-/// setup mirrors <see cref="LibraryManagerItemStoreTests"/> (PR106a): a single, shared, real
-/// <see cref="Tesserafin.Server.Core.Library.ItemLookupService"/> instance backs both
-/// <see cref="IItemLookupService"/> and the internal <see cref="Tesserafin.Server.Core.Library.IItemCacheStore"/>
-/// port, a single, shared, real <see cref="Tesserafin.Server.Core.Library.ItemStore"/> instance is
-/// registered for both the concrete type and <see cref="IItemStore"/>, and - new in PR106b - a
-/// single, shared, real <see cref="Tesserafin.Server.Core.Library.UserViewFactory"/> instance (built
-/// from that same lookup/store pair, plus an explicitly-controlled <see cref="Lazy{IProviderManager}"/>
-/// so I2 evaluation timing is directly observable) is registered for both the concrete type and
-/// <see cref="IUserViewFactory"/>, exactly like the multi-singleton wiring in <c>ApplicationHost</c>.
-/// This is deliberate, not incidental: with plain AutoMoq wiring, <c>LibraryManager</c>'s new
-/// <see cref="IUserViewFactory"/> constructor dependency would resolve to an auto-mocked stub whose
-/// <c>GetNamedView</c>/<c>GetShadowView</c> return <c>null</c> - these tests would then exercise the
-/// mock, not the real delegation, and pass vacuously.
+/// Exercises view creation, registration and refresh using the production lookup and store services.
 /// </summary>
 [Collection(LibraryManagerStaticStateFixture.Name)]
-public class LibraryManagerUserViewFactoryTests
+public class UserViewFactoryLifecycleTests
 {
-    private readonly Tesserafin.Server.Core.Library.LibraryManager _libraryManager;
     private readonly Tesserafin.Server.Core.Library.ItemLookupService _itemLookupService;
     private readonly Tesserafin.Server.Core.Library.ItemStore _itemStore;
     private readonly Tesserafin.Server.Core.Library.UserViewFactory _userViewFactory;
@@ -57,7 +39,7 @@ public class LibraryManagerUserViewFactoryTests
     private readonly Mock<IFileSystem> _fileSystemMock;
     private readonly Mock<IProviderManager> _providerManagerMock;
 
-    public LibraryManagerUserViewFactoryTests()
+    public UserViewFactoryLifecycleTests()
     {
         var fixture = new Fixture().Customize(new AutoMoqCustomization());
         fixture.Register(() => new NamingOptions());
@@ -104,11 +86,6 @@ public class LibraryManagerUserViewFactoryTests
 
         _providerManagerMock = new Mock<IProviderManager>();
 
-        // PR106b: one real UserViewFactory instance backs both the concrete type and
-        // IUserViewFactory - built on the same ItemLookupService/ItemStore pair as LibraryManager
-        // itself, with its own explicitly-controlled Lazy<IProviderManager> (distinct from
-        // LibraryManager's own, AutoFixture-provided one) so tests can assert on I2 evaluation
-        // timing directly against a known mock instance.
         _writes = Tesserafin.Server.Implementations.Tests.Library.LibraryWriteFixture.Register(fixture);
         _userViewFactory = new Tesserafin.Server.Core.Library.UserViewFactory(
             _writes,
@@ -117,14 +94,6 @@ public class LibraryManagerUserViewFactoryTests
             _configurationManagerMock.Object,
             _fileSystemMock.Object,
             new Lazy<IProviderManager>(() => _providerManagerMock.Object));
-        fixture.Register(() => _userViewFactory);
-        fixture.Register<IUserViewFactory>(() => _userViewFactory);
-
-        _libraryManager = fixture.Build<Tesserafin.Server.Core.Library.LibraryManager>().Do(s => s.AddParts(
-                fixture.Create<IEnumerable<IResolverIgnoreRule>>(),
-                fixture.Create<IEnumerable<IItemResolver>>(),
-                fixture.Create<IEnumerable<IBaseItemComparer>>()))
-            .Create();
     }
 
     // ---------------------------------------------------------------
@@ -138,7 +107,7 @@ public class LibraryManagerUserViewFactoryTests
     {
         var user = new User("alice", "provider", "provider") { Id = Guid.NewGuid() };
 
-        var view = _libraryManager.GetNamedView(user, "Movies", CollectionType.movies, "SortName");
+        var view = _userViewFactory.GetNamedView(user, "Movies", CollectionType.movies, "SortName");
 
         Assert.NotNull(view);
         Assert.Equal("Movies", view.Name);
@@ -163,8 +132,8 @@ public class LibraryManagerUserViewFactoryTests
     {
         var user = new User("bob", "provider", "provider") { Id = Guid.NewGuid() };
 
-        var first = _libraryManager.GetNamedView(user, "TV Shows", CollectionType.tvshows, "SortName");
-        var second = _libraryManager.GetNamedView(user, "TV Shows", CollectionType.tvshows, "SortName");
+        var first = _userViewFactory.GetNamedView(user, "TV Shows", CollectionType.tvshows, "SortName");
+        var second = _userViewFactory.GetNamedView(user, "TV Shows", CollectionType.tvshows, "SortName");
 
         Assert.Same(first, second);
         _persistenceServiceMock.Verify(p => p.SaveItems(It.IsAny<IReadOnlyList<BaseItem>>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -181,7 +150,7 @@ public class LibraryManagerUserViewFactoryTests
         Directory.CreateDirectory(parentPath);
         var parent = new Folder { Id = Guid.NewGuid(), Name = "Parent Folder", Path = parentPath };
 
-        var view = _libraryManager.GetShadowView(parent, CollectionType.homevideos, "SortName");
+        var view = _userViewFactory.GetShadowView(parent, CollectionType.homevideos, "SortName");
 
         Assert.Equal(parent.Name, view.Name);
         Assert.Equal(parent.Id, view.DisplayParentId);
@@ -202,7 +171,7 @@ public class LibraryManagerUserViewFactoryTests
         var user = new User("carol", "provider", "provider") { Id = Guid.NewGuid() };
         var parentId = Guid.NewGuid();
 
-        var view = _libraryManager.GetNamedView(user, "Recently Added", parentId, CollectionType.movies, "SortName");
+        var view = _userViewFactory.GetNamedView(user, "Recently Added", parentId, CollectionType.movies, "SortName");
 
         Assert.Equal(parentId, view.DisplayParentId);
         Assert.Equal(user.Id, view.UserId);
@@ -220,7 +189,7 @@ public class LibraryManagerUserViewFactoryTests
     {
         var parentId = Guid.NewGuid();
 
-        var view = _libraryManager.GetNamedView("Folders", parentId, CollectionType.boxsets, "SortName", "unique-1");
+        var view = _userViewFactory.GetNamedView("Folders", parentId, CollectionType.boxsets, "SortName", "unique-1");
 
         Assert.Equal(parentId, view.DisplayParentId);
         Assert.Equal(CollectionType.boxsets, view.ViewType);
@@ -239,7 +208,7 @@ public class LibraryManagerUserViewFactoryTests
     [Fact]
     public void GetNamedView_NameViewTypeSortNameOverload_NewView_PersistedAndRefreshed()
     {
-        var view = _libraryManager.GetNamedView("Movies", CollectionType.movies, "SortName");
+        var view = _userViewFactory.GetNamedView("Movies", CollectionType.movies, "SortName");
 
         Assert.Equal("Movies", view.Name);
         Assert.Equal(CollectionType.movies, view.ViewType);
@@ -266,7 +235,7 @@ public class LibraryManagerUserViewFactoryTests
         // Phase 1: create the view normally (the shared _userViewFactory, working ProviderManager
         // mock), then mark it as already recently refreshed - "existing view, refresh not due" is
         // the common case at the real GetUserViews call sites.
-        var created = _libraryManager.GetNamedView(user, "Music", CollectionType.music, "SortName");
+        var created = _userViewFactory.GetNamedView(user, "Music", CollectionType.music, "SortName");
         created.DateLastRefreshed = DateTime.UtcNow;
 
         // Phase 2: re-fetch through a second UserViewFactory sharing the same backing

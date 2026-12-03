@@ -216,7 +216,7 @@ namespace Tesserafin.Server.Core.Dto
                 var folderIds = accessibleItems.OfType<Folder>().Select(f => f.Id).ToList();
                 if (folderIds.Count > 0)
                 {
-                    childCountBatch = _libraryManager.GetChildCountBatch(folderIds, user?.Id);
+                    childCountBatch = _itemCountService.GetChildCountBatch(folderIds, user?.Id);
                 }
             }
 
@@ -229,7 +229,7 @@ namespace Tesserafin.Server.Core.Dto
                     .Select(f => f.Id).ToList();
                 if (folderIds.Count > 0)
                 {
-                    playedCountBatch = _libraryManager.GetPlayedAndTotalCountBatch(folderIds, user);
+                    playedCountBatch = _itemCountService.GetPlayedAndTotalCountBatch(folderIds, user);
                 }
             }
 
