@@ -15,6 +15,10 @@ on:
       - 'docker/recovery-state.py'
       - 'ci/recovery-evidence.py'
       - 'ci/tests/recovery-evidence.test.py'
+      - 'tools/adoption/player-resume/package*.json'
+      - 'tools/adoption/player-resume/playwright.config.ts'
+      - 'tools/adoption/player-resume/tests/player.ts'
+      - 'tools/adoption/player-resume/tests/recovery.spec.ts'
       - '.github/workflows/backup-recovery.yml'
       - 'docs/backup-recovery.md'
 
@@ -166,7 +170,16 @@ jobs:
           python3 ci/recovery-evidence.py image --image-id "$image_id" \
             --expected-source "$CANDIDATE_SHA" --out "$EVIDENCE_DIR/image.json"
           echo "image-id=$image_id" >> "$GITHUB_OUTPUT"
-      - name: Populate, seed and take the cold snapshot
+      - name: Provide Node for the Web player
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+      - name: Install the pinned Chromium browser
+        working-directory: tools/adoption/player-resume
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - name: Populate, save playback positions and take the cold snapshot
         run: |
           set -euo pipefail
           umask 077
@@ -244,7 +257,16 @@ jobs:
           rm -f -- "$HANDOFF/image.tar"
           python3 ci/recovery-evidence.py image --image-id "$IMAGE_ID" \
             --expected-source "$CANDIDATE_SHA" --out "$EVIDENCE_DIR/image.json"
-      - name: Verify the snapshot and recover on independent volumes
+      - name: Provide Node for the Web player
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+      - name: Install the pinned Chromium browser
+        working-directory: tools/adoption/player-resume
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - name: Recover on independent volumes and resume playback
         run: |
           set -euo pipefail
           umask 077
