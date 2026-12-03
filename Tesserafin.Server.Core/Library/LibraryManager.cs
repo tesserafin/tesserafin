@@ -35,7 +35,6 @@ using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Dto;
-using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Library;
 using Tesserafin.Model.Querying;
@@ -70,13 +69,10 @@ namespace Tesserafin.Server.Core.Library
         private readonly IItemCountService _countService;
         private readonly ILinkedChildrenService _linkedChildrenService;
         private readonly IItemSortService _itemSortService;
-        private readonly IItemPeopleService _itemPeopleService;
         private readonly IItemLookupService _itemLookupService;
         private readonly IItemAccessService _itemAccessService;
-        private readonly IUserViewFactory _userViewFactory;
         private readonly IUserRootFolderProvider _userRootFolderProvider;
         private readonly ICollectionFolderResolver _collectionFolderResolver;
-        private readonly IMediaStreamLanguageService _mediaStreamLanguageService;
 
         private readonly ILibraryRootFolderProvider _roots;
 
@@ -94,11 +90,8 @@ namespace Tesserafin.Server.Core.Library
         /// <param name="countService">The item count service.</param>
         /// <param name="linkedChildrenService">The linked children service.</param>
         /// <param name="itemSortService">The item sort service.</param>
-        /// <param name="itemPeopleService">The item people service.</param>
-        /// <param name="mediaStreamLanguageService">The media stream language service.</param>
         /// <param name="itemLookupService">The item lookup service (read side of the item lookup cache; see PR75/PR76).</param>
         /// <param name="itemAccessService">The item access service (user visibility on top of the item lookup service; see PR77).</param>
-        /// <param name="userViewFactory">The user-view factory leaf (named/shadow view creation; see PR106b). <see cref="GetNamedView(User, string, CollectionType?, string)"/> and the other overloads delegate to it - a leaf dependency, not a cycle: <c>UserViewFactory</c> never references <see cref="ILibraryManager"/>.</param>
         /// <param name="userRootFolderProvider">The user root folder provider leaf (construction/cache of the per-server <see cref="UserRootFolder"/>; see PR107). <see cref="GetUserRootFolder"/> and this class's internal callers delegate to it - a leaf dependency, not a cycle: <c>UserRootFolderProvider</c> never references <see cref="ILibraryManager"/>. <see cref="LibraryManager"/> no longer implements <see cref="IUserRootFolderProvider"/> itself (it used to be aliased onto it via a DI factory cast - RFC <c>docs/rfc-di-query-user-views-v2.md</c> §0/§1's "piège n°1").</param>
         /// <param name="collectionFolderResolver">The library membership leaf (<see cref="GetCollectionFolders(BaseItem)"/> and its overload delegate to it; see DEBT-SERVER-2) - a leaf dependency, not a cycle: <c>CollectionFolderResolver</c> never references <see cref="ILibraryManager"/>.</param>
         /// <param name="roots">Application aggregate root ownership.</param>
@@ -114,11 +107,8 @@ namespace Tesserafin.Server.Core.Library
             IItemCountService countService,
             ILinkedChildrenService linkedChildrenService,
             IItemSortService itemSortService,
-            IItemPeopleService itemPeopleService,
-            IMediaStreamLanguageService mediaStreamLanguageService,
             IItemLookupService itemLookupService,
             IItemAccessService itemAccessService,
-            IUserViewFactory userViewFactory,
             IUserRootFolderProvider userRootFolderProvider,
             ICollectionFolderResolver collectionFolderResolver,
             ILibraryRootFolderProvider roots)
@@ -134,17 +124,13 @@ namespace Tesserafin.Server.Core.Library
             _countService = countService;
             _linkedChildrenService = linkedChildrenService;
             _itemSortService = itemSortService;
-            _itemPeopleService = itemPeopleService;
 
             _itemLookupService = itemLookupService;
             _itemAccessService = itemAccessService;
 
-            _userViewFactory = userViewFactory;
             _userRootFolderProvider = userRootFolderProvider;
             _collectionFolderResolver = collectionFolderResolver;
             _roots = roots;
-
-            _mediaStreamLanguageService = mediaStreamLanguageService;
         }
 
         /// <summary>
@@ -324,17 +310,6 @@ namespace Tesserafin.Server.Core.Library
             }
 
             return _countService.GetItemCountsForNameItem(kind, id, relatedItemKinds, query);
-        }
-
-        public Dictionary<Guid, int> GetChildCountBatch(IReadOnlyList<Guid> parentIds, Guid? userId)
-        {
-            return _countService.GetChildCountBatch(parentIds, userId);
-        }
-
-        /// <inheritdoc/>
-        public Dictionary<Guid, (int Played, int Total)> GetPlayedAndTotalCountBatch(IReadOnlyList<Guid> folderIds, User user)
-        {
-            return _countService.GetPlayedAndTotalCountBatch(folderIds, user);
         }
 
         public IReadOnlyList<BaseItem> GetItemList(InternalItemsQuery query, List<BaseItem> parents)
@@ -560,18 +535,6 @@ namespace Tesserafin.Server.Core.Library
             return [];
         }
 
-        /// <inheritdoc />
-        public IEnumerable<BaseItem> Sort(IEnumerable<BaseItem> items, User? user, IEnumerable<ItemSortBy> sortBy, SortOrder sortOrder)
-        {
-            return _itemSortService.Sort(items, user, sortBy, sortOrder);
-        }
-
-        /// <inheritdoc />
-        public IEnumerable<BaseItem> Sort(IEnumerable<BaseItem> items, User? user, IEnumerable<(ItemSortBy OrderBy, SortOrder SortOrder)> orderBy)
-        {
-            return _itemSortService.Sort(items, user, orderBy);
-        }
-
         /// <summary>
         /// Retrieves the item.
         /// </summary>
@@ -624,77 +587,6 @@ namespace Tesserafin.Server.Core.Library
         private CollectionType? GetContentTypeOverride(string path, bool inherit)
             => _options.GetConfiguredContentType(path, inherit);
 
-        /// <inheritdoc />
-        /// <remarks>
-        /// Delegates to <see cref="IUserViewFactory"/> (PR106b) - <see cref="ILibraryManager"/> keeps
-        /// this member for API compatibility, but no longer owns the logic (RFC
-        /// <c>docs/rfc-di-query-user-views-v2.md</c> §9/PR106b).
-        /// </remarks>
-        public UserView GetNamedView(
-            User user,
-            string name,
-            CollectionType? viewType,
-            string sortName)
-        {
-            return _userViewFactory.GetNamedView(user, name, viewType, sortName);
-        }
-
-        /// <inheritdoc />
-        /// <remarks>
-        /// Delegates to <see cref="IUserViewFactory"/> (PR106b) - see remarks on the other
-        /// <see cref="GetNamedView(User, string, CollectionType?, string)"/> overload.
-        /// </remarks>
-        public UserView GetNamedView(
-            string name,
-            CollectionType viewType,
-            string sortName)
-        {
-            return _userViewFactory.GetNamedView(name, viewType, sortName);
-        }
-
-        /// <inheritdoc />
-        /// <remarks>
-        /// Delegates to <see cref="IUserViewFactory"/> (PR106b) - see remarks on the other
-        /// <see cref="GetNamedView(User, string, CollectionType?, string)"/> overload.
-        /// </remarks>
-        public UserView GetNamedView(
-            User user,
-            string name,
-            Guid parentId,
-            CollectionType? viewType,
-            string sortName)
-        {
-            return _userViewFactory.GetNamedView(user, name, parentId, viewType, sortName);
-        }
-
-        /// <inheritdoc />
-        /// <remarks>
-        /// Delegates to <see cref="IUserViewFactory"/> (PR106b) - see remarks on the
-        /// <see cref="GetNamedView(User, string, CollectionType?, string)"/> overload.
-        /// </remarks>
-        public UserView GetShadowView(
-            BaseItem parent,
-            CollectionType? viewType,
-            string sortName)
-        {
-            return _userViewFactory.GetShadowView(parent, viewType, sortName);
-        }
-
-        /// <inheritdoc />
-        /// <remarks>
-        /// Delegates to <see cref="IUserViewFactory"/> (PR106b) - see remarks on the
-        /// <see cref="GetNamedView(User, string, CollectionType?, string)"/> overload.
-        /// </remarks>
-        public UserView GetNamedView(
-            string name,
-            Guid parentId,
-            CollectionType? viewType,
-            string sortName,
-            string uniqueId)
-        {
-            return _userViewFactory.GetNamedView(name, parentId, viewType, sortName, uniqueId);
-        }
-
         public BaseItem GetParentItem(Guid? parentId, Guid? userId)
         {
             if (parentId.HasValue)
@@ -721,27 +613,6 @@ namespace Tesserafin.Server.Core.Library
         public string GetPathAfterNetworkSubstitution(string path, BaseItem? ownerItem)
             => path.ApplyNetworkPathSubstitutions(_configurationManager.Configuration.PathSubstitutions);
 
-        public IReadOnlyList<PersonInfo> GetPeople(InternalPeopleQuery query)
-        {
-            return _itemPeopleService.GetPeople(query);
-        }
-
-        public IReadOnlyList<PersonInfo> GetPeople(BaseItem item)
-        {
-            return _itemPeopleService.GetPeople(item);
-        }
-
-        public IReadOnlyList<string> GetPeopleNames(InternalPeopleQuery query)
-        {
-            return _itemPeopleService.GetPeopleNames(query);
-        }
-
-        /// <inheritdoc/>
-        public IReadOnlyDictionary<Guid, IReadOnlyList<string>> GetPeopleNamesByItems(IReadOnlyList<Guid> itemIds, IReadOnlyList<string> personTypes)
-        {
-            return _itemPeopleService.GetPeopleNamesByItems(itemIds, personTypes);
-        }
-
         /// <inheritdoc />
         public QueryFiltersLegacy GetQueryFiltersLegacy(InternalItemsQuery query)
         {
@@ -752,12 +623,6 @@ namespace Tesserafin.Server.Core.Library
 
             _queryScope.SetTopParentOrAncestorIds(query);
             return _itemRepository.GetQueryFiltersLegacy(query);
-        }
-
-        /// <inheritdoc />
-        public IReadOnlyList<string> GetMediaStreamLanguages(MediaStreamType mediaStreamType)
-        {
-            return _mediaStreamLanguageService.GetMediaStreamLanguages(mediaStreamType);
         }
     }
 }

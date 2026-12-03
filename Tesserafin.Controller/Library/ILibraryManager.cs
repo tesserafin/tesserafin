@@ -110,20 +110,6 @@ namespace Tesserafin.Controller.Library
             IEnumerable<IBaseItemComparer> itemComparers);
 
         /// <summary>
-        /// Sorts the specified items.
-        /// </summary>
-        /// <param name="items">The items.</param>
-        /// <param name="user">The user.</param>
-        /// <param name="sortBy">The sort by.</param>
-        /// <param name="sortOrder">The sort order.</param>
-        /// <returns>IEnumerable{BaseItem}.</returns>
-        [Obsolete("Use IItemSortService.Sort instead. See docs/major-rewrite-plan-v13.md § PR48/N.")]
-        IEnumerable<BaseItem> Sort(IEnumerable<BaseItem> items, User? user, IEnumerable<ItemSortBy> sortBy, SortOrder sortOrder);
-
-        [Obsolete("Use IItemSortService.Sort instead. See docs/major-rewrite-plan-v13.md § PR48/N.")]
-        IEnumerable<BaseItem> Sort(IEnumerable<BaseItem> items, User? user, IEnumerable<(ItemSortBy OrderBy, SortOrder SortOrder)> orderBy);
-
-        /// <summary>
         /// Gets the user root folder.
         /// </summary>
         /// <returns>UserRootFolder.</returns>
@@ -158,76 +144,6 @@ namespace Tesserafin.Controller.Library
         CollectionType? GetConfiguredContentType(BaseItem item);
 
         /// <summary>
-        /// Gets the named view.
-        /// </summary>
-        /// <param name="user">The user.</param>
-        /// <param name="name">The name.</param>
-        /// <param name="parentId">The parent identifier.</param>
-        /// <param name="viewType">Type of the view.</param>
-        /// <param name="sortName">Name of the sort.</param>
-        /// <returns>The named view.</returns>
-        UserView GetNamedView(
-            User user,
-            string name,
-            Guid parentId,
-            CollectionType? viewType,
-            string sortName);
-
-        /// <summary>
-        /// Gets the named view.
-        /// </summary>
-        /// <param name="user">The user.</param>
-        /// <param name="name">The name.</param>
-        /// <param name="viewType">Type of the view.</param>
-        /// <param name="sortName">Name of the sort.</param>
-        /// <returns>The named view.</returns>
-        UserView GetNamedView(
-            User user,
-            string name,
-            CollectionType? viewType,
-            string sortName);
-
-        /// <summary>
-        /// Gets the named view.
-        /// </summary>
-        /// <param name="name">The name.</param>
-        /// <param name="viewType">Type of the view.</param>
-        /// <param name="sortName">Name of the sort.</param>
-        /// <returns>The named view.</returns>
-        UserView GetNamedView(
-            string name,
-            CollectionType viewType,
-            string sortName);
-
-        /// <summary>
-        /// Gets the named view.
-        /// </summary>
-        /// <param name="name">The name.</param>
-        /// <param name="parentId">The parent identifier.</param>
-        /// <param name="viewType">Type of the view.</param>
-        /// <param name="sortName">Name of the sort.</param>
-        /// <param name="uniqueId">The unique identifier.</param>
-        /// <returns>The named view.</returns>
-        UserView GetNamedView(
-            string name,
-            Guid parentId,
-            CollectionType? viewType,
-            string sortName,
-            string uniqueId);
-
-        /// <summary>
-        /// Gets the shadow view.
-        /// </summary>
-        /// <param name="parent">The parent.</param>
-        /// <param name="viewType">Type of the view.</param>
-        /// <param name="sortName">Name of the sort.</param>
-        /// <returns>The shadow view.</returns>
-        UserView GetShadowView(
-            BaseItem parent,
-            CollectionType? viewType,
-            string sortName);
-
-        /// <summary>
         /// Gets the collection folders.
         /// </summary>
         /// <param name="item">The item.</param>
@@ -243,40 +159,11 @@ namespace Tesserafin.Controller.Library
         List<Folder> GetCollectionFolders(BaseItem item, IEnumerable<Folder> allUserRootChildren);
 
         /// <summary>
-        /// Gets the people.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <returns>List&lt;PersonInfo&gt;.</returns>
-        IReadOnlyList<PersonInfo> GetPeople(BaseItem item);
-
-        /// <summary>
-        /// Gets the people.
-        /// </summary>
-        /// <param name="query">The query.</param>
-        /// <returns>List&lt;PersonInfo&gt;.</returns>
-        IReadOnlyList<PersonInfo> GetPeople(InternalPeopleQuery query);
-
-        /// <summary>
         /// Gets the item ids.
         /// </summary>
         /// <param name="query">The query.</param>
         /// <returns>List&lt;Guid&gt;.</returns>
         IReadOnlyList<Guid> GetItemIds(InternalItemsQuery query);
-
-        /// <summary>
-        /// Gets the people names.
-        /// </summary>
-        /// <param name="query">The query.</param>
-        /// <returns>List&lt;System.String&gt;.</returns>
-        IReadOnlyList<string> GetPeopleNames(InternalPeopleQuery query);
-
-        /// <summary>
-        /// Gets the distinct people names per item for multiple items.
-        /// </summary>
-        /// <param name="itemIds">The item IDs.</param>
-        /// <param name="personTypes">The person types to include.</param>
-        /// <returns>A dictionary mapping each item ID to its distinct people names. Items with no matching people are omitted.</returns>
-        IReadOnlyDictionary<Guid, IReadOnlyList<string>> GetPeopleNamesByItems(IReadOnlyList<Guid> itemIds, IReadOnlyList<string> personTypes);
 
         /// <summary>
         /// Queries the items.
@@ -372,24 +259,6 @@ namespace Tesserafin.Controller.Library
         ItemCounts GetItemCountsForNameItem(BaseItemKind kind, Guid id, BaseItemKind[] relatedItemKinds, User? user);
 
         /// <summary>
-        /// Batch-fetches child counts for multiple parent folders.
-        /// Returns the count of immediate children (non-recursive) for each parent.
-        /// </summary>
-        /// <param name="parentIds">The list of parent folder IDs.</param>
-        /// <param name="userId">The user ID for access filtering.</param>
-        /// <returns>Dictionary mapping parent ID to child count.</returns>
-        Dictionary<Guid, int> GetChildCountBatch(IReadOnlyList<Guid> parentIds, Guid? userId);
-
-        /// <summary>
-        /// Batch-fetches played and total counts for multiple folder items.
-        /// Avoids N+1 queries when building DTOs for lists of folder items.
-        /// </summary>
-        /// <param name="folderIds">The list of folder item IDs.</param>
-        /// <param name="user">The user for access filtering and played status.</param>
-        /// <returns>Dictionary mapping folder ID to (Played count, Total count).</returns>
-        Dictionary<Guid, (int Played, int Total)> GetPlayedAndTotalCountBatch(IReadOnlyList<Guid> folderIds, User user);
-
-        /// <summary>
         /// Configures the query with user access settings including TopParentIds for library access.
         /// Call this before passing a query to methods that need user access filtering.
         /// </summary>
@@ -405,13 +274,5 @@ namespace Tesserafin.Controller.Library
         /// <param name="query">The query filter.</param>
         /// <returns>Aggregated filter values.</returns>
         QueryFiltersLegacy GetQueryFiltersLegacy(InternalItemsQuery query);
-
-        /// <summary>
-        /// Gets a list of all language codes of the provided stream type.
-        /// </summary>
-        /// <param name="mediaStreamType">The stream type.</param>
-        /// <returns>List of language codes.</returns>
-        [Obsolete("Use IMediaStreamLanguageService.GetMediaStreamLanguages instead. See docs/major-rewrite-plan-v13.md § PR47/N.")]
-        IReadOnlyList<string> GetMediaStreamLanguages(MediaStreamType mediaStreamType);
     }
 }
