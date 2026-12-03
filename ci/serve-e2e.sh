@@ -58,7 +58,7 @@
 #     Transcode Probe (2021)/Transcode Probe (2021).mp4        MPEG-4 Part 2 + AC-3 -> TRANSCODE
 #
 #   library "Codec Probes" (CollectionType=homevideos)
-#     Remux Probe (2022)/Remux Probe (2022).mkv                H264 + AAC in MKV    -> REMUX
+#     Remux Probe (2022)/Remux Probe (2022).ts                 H264 + AAC in MPEG-TS -> REMUX
 #
 #   library "Film Probes" (no CollectionType: mixed content)
 #     Container Film (2023)/Container Film (2023).ts           H264 + AAC in MPEG-TS -> REMUX, AS A MOVIE
@@ -83,12 +83,10 @@
 #   resolves as a Movie. It is 30 s long with a keyframe every second, unlike the 2 s fixtures:
 #   a copy can only be cut at keyframes, and a seek and a resume need somewhere to go.
 #
-#   WHY MPEG-TS AND NOT MATROSKA FOR THE FILM: measured on this rig (2026-11-13), the Chrome
-#   channel the specs run under answers canPlayType("video/x-matroska"), so the Web client
-#   declares mkv and the server rightly DIRECT PLAYS H264/AAC-in-Matroska - the film played,
-#   sought and resumed from the session file route. No browser plays a bare MPEG transport
-#   stream in <video>, and the client declares no such container, so the same codecs in .ts
-#   are a remux in every channel.
+#   WHY MPEG-TS FOR THE REMUX CASES: the Web client can declare H264/AAC in Matroska
+#   when the browser supports it. The original Matroska Remux Probe direct-played in
+#   Chrome and bundled Chromium. The Web client declares no MPEG-TS direct-play
+#   combination in the tested browser channels. See docs/playback-remux-rig.md.
 #
 #   WHY MPEG-4 PART 2 + AC-3 FOR THE TRANSCODE FIXTURE: Chromium ships no MPEG-4 Part 2 (a.k.a.
 #   MPEG-4 Visual / DivX / Xvid, ffprobe codec_name "mpeg4") video decoder and no AC-3 audio
@@ -97,19 +95,8 @@
 #   transcode. The container stays .mp4 on purpose: the incompatibility is carried entirely by the
 #   codecs, so the item's resolution as a Movie never depends on an exotic container.
 #
-#   WHY THE REMUX FIXTURE IS PRODUCED WITH `-c copy` FROM THE DIRECT-PLAY MP4: that is what makes
-#   it a genuine remux scenario rather than a second encode that merely looks similar. The script
-#   asserts the two files' ffprobe stream fingerprints are byte-for-byte equal, so the ONLY
-#   difference is the container. The unplayability here is purely container-level: Chromium's
-#   <video> accepts MP4, WebM and Ogg, and while WebM and Matroska share a demuxer it only
-#   admits the WebM codec set (VP8/VP9/AV1 + Opus/Vorbis) — H264/AAC-in-Matroska is rejected.
-#
-#   ON "CHROMIUM CAN PLAY H264/AAC": true only of builds compiled with the proprietary codecs,
-#   which is Google Chrome and Playwright's `chrome`/`msedge` channels. Vanilla open-source
-#   Chromium — including Playwright's own bundled `chromium` — omits H264, AAC, AC-3 and E-AC-3.
-#   The transcode fixture is unaffected either way (mpeg4 and ac3 are absent from EVERY build),
-#   but the direct-play fixture's direct-playability is a statement about the browser channel
-#   the specs actually run under, not about Chromium in general.
+#   The home-video remux fixture is made with `-c copy` from the direct-play MP4. The
+#   elementary streams are copied and the rig checks that their stream metadata matches.
 #
 #   WHY "Codec Probes" IS A SEPARATE, NON-movies LIBRARY: reefin-web's tests/e2e/library.spec.ts
 #   asserts `toHaveCount(2)` on the movies grid in four places and indexes cards [0]/[1] by
@@ -322,12 +309,11 @@ probe_format() {
         -of default=noprint_wrappers=1:nokey=1 "$1" 2>/dev/null
 }
 
-# Container-independent identity of every stream in a file. Two files with equal
-# fingerprints carry the same elementary streams — which is exactly what makes a
-# remux a remux rather than a re-encode.
+# Compare container-independent stream metadata. Read the top-level streams so
+# ffprobe does not count the MPEG-TS program's streams a second time.
 probe_fingerprint() {
     ffprobe -v error -show_entries stream=codec_name,profile,width,height,sample_rate,channels \
-        -of csv=p=0 "$1" 2>/dev/null
+        -of json "$1" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["streams"], sort_keys=True))'
 }
 
 fixture_fail() { echo "ERROR: fixture assertion failed: $*" >&2; exit 1; }
@@ -390,7 +376,7 @@ SUBTITLE_FILE="$DIRECTPLAY_DIR/Smoke Test Movie (2020).en.srt"
 TRANSCODE_DIR="$MEDIA_DIR/Transcode Probe (2021)"
 TRANSCODE_FILE="$TRANSCODE_DIR/Transcode Probe (2021).mp4"
 REMUX_DIR="$PROBE_DIR/Remux Probe (2022)"
-REMUX_FILE="$REMUX_DIR/Remux Probe (2022).mkv"
+REMUX_FILE="$REMUX_DIR/Remux Probe (2022).ts"
 FILM_DIR="$FILM_ROOT/Container Film (2023)"
 FILM_FILE="$FILM_DIR/Container Film (2023).ts"
 FILM_SUBTITLE_FILE="$FILM_DIR/Container Film (2023).en.srt"
@@ -449,21 +435,16 @@ assert_codec     "$TRANSCODE_FILE" v:0 mpeg4
 assert_codec     "$TRANSCODE_FILE" a:0 ac3
 assert_under_1mib "$TRANSCODE_FILE"
 
-# --- 4. REMUX: the SAME H264 + AAC streams, rewrapped as Matroska ----------
-log "fixture: $REMUX_FILE (remux — H264 + AAC in Matroska)"
-# `-c copy` from fixture 1: no re-encode, so the elementary streams are provably identical
-# and only the container differs. That is the whole definition of a remux scenario.
-ffmpeg -hide_banner -loglevel error -y -i "$DIRECTPLAY_FILE" -c copy -f matroska "$REMUX_FILE"
-assert_container "$REMUX_FILE" matroska
+# --- 4. REMUX: copy the H264 + AAC streams from fixture 1 to MPEG-TS ------
+log "fixture: $REMUX_FILE (remux — H264 + AAC in MPEG-TS)"
+ffmpeg -hide_banner -loglevel error -y -i "$DIRECTPLAY_FILE" -c copy -f mpegts "$REMUX_FILE"
+assert_container "$REMUX_FILE" mpegts
 assert_codec     "$REMUX_FILE" v:0 h264
 assert_codec     "$REMUX_FILE" a:0 aac
 assert_under_1mib "$REMUX_FILE"
-# format_name is "matroska,webm" for both Matroska and WebM — the family name alone cannot
-# tell them apart. H264 and AAC are not legal WebM codecs, so the codec assertions above
-# already prove this is Matroska; the fingerprint equality proves it is a remux of fixture 1.
 DIRECTPLAY_FP="$(probe_fingerprint "$DIRECTPLAY_FILE")"
 REMUX_FP="$(probe_fingerprint "$REMUX_FILE")"
-[ -n "$DIRECTPLAY_FP" ] || fixture_fail "$DIRECTPLAY_FILE: ffprobe returned no streams"
+[ "$DIRECTPLAY_FP" != '[]' ] || fixture_fail "$DIRECTPLAY_FILE: ffprobe returned no streams"
 [ "$DIRECTPLAY_FP" = "$REMUX_FP" ] || fixture_fail \
     "remux fixture is not a remux — stream fingerprints differ.
     $DIRECTPLAY_FILE: $DIRECTPLAY_FP
@@ -886,7 +867,9 @@ def check(items, name, want_video, want_audio, want_container):
 
 smoke = check(movies, "Smoke Test Movie", "h264", "aac", "mp4")
 check(movies, "Transcode Probe", "mpeg4", "ac3", "mp4")
-check(probes, "Remux Probe", "h264", "aac", "mkv")
+probe = check(probes, "Remux Probe", "h264", "aac", "ts")
+if probe is not None and probe.get("Type") != "Video":
+    problems.append("Remux Probe resolved as %r, expected a Video" % probe.get("Type"))
 
 # The remux film must be a MOVIE: the film playback journey owns nothing else, and a fixture
 # that resolved as a plain Video would leave that journey untested behind a green rig.

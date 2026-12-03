@@ -981,7 +981,7 @@ public class LibraryController : BaseTesserafinApiController
                     .Select(i => new LibraryOptionInfoDto
                     {
                         Name = i.Name,
-                        DefaultEnabled = IsMetadataFetcherEnabledByDefault(i.Name, type, isNewLibrary)
+                        DefaultEnabled = !i.RequiresLibraryOptIn && IsMetadataFetcherEnabledByDefault(i.Name, type, isNewLibrary)
                     })
                     .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
                     .ToArray(),

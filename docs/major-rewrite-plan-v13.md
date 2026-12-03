@@ -210,9 +210,11 @@ Les thèmes consommeraient ensuite des composants Reefin standards et des **desi
 
 Les plugins doivent rester possibles — Reefin Server et son API restent ouverts — mais ils ne doivent pas pouvoir modifier arbitrairement l'ensemble du processus serveur. Il faut tendre vers plusieurs niveaux d'extension : fournisseurs de métadonnées ; authentification ; notifications ; automatisations ; stockage ; hooks de médiathèque ; intégrations domotiques ; traitements média ; extensions d'interface déclaratives ; services externes via webhooks ou API.
 
-Chaque extension doit déclarer ses permissions et dépendre d'API stables.
-
-Le SDK plugin ne doit arriver qu'après stabilisation des frontières métier actuelles. Le calendrier déjà retenu reste pertinent (cf. « Ordre recommandé », point 5 : plugin SDK v2 après API v2) : migration des clients et validation de Playback v2 d'abord, SDK plugins ensuite.
+Chaque extension déclare ses capacités et ses permissions. Le serveur conserve l'autorité sur les
+données métier, la validation des résultats et les écritures. Le
+[plan de décision du SDK plugins v2](#plan-de-décision-pour-le-sdk-plugins-v2) décrit le contrat
+proposé pour le premier fournisseur. L'implémentation suit les étapes 1 à 4 de la
+[consolidation actuelle](https://github.com/tesserafin/tesserafin/issues/129).
 
 ### 8. Une exploitation de niveau professionnel, même à domicile
 
@@ -515,8 +517,71 @@ La notation interne "PRxx/N" utilisée ailleurs dans ce document est un schéma 
 ### Point 5 — `LibraryManager` (confirmé, chiffre exact)
 `Emby.Server.Implementations/Library/LibraryManager.cs:137-161` : constructeur à **23 paramètres**, dont 4 `Lazy<T>` (`Lazy<ILibraryMonitor>`, `Lazy<IProviderManager>`, `Lazy<IUserViewManager>`, `Lazy<IExternalDataManager>`). `ApplicationHost.cs:550` et `:582` portent des commentaires **"TODO: Refactor to eliminate the circular dependencies here so that Lazy<T> isn't required"** — donc le besoin de découpage est déjà documenté par l'équipe elle-même, pas une supposition du plan. Découpage en `LibraryQueryService`/`LibraryMutationService`/`LibraryScanner`/etc. est cohérent et high-value en premier (moins risqué que toucher `BaseItem` en même temps).
 
-### Point 7 — Plugins in-process (confirmé)
-`Emby.Server.Implementations/Plugins/PluginLoadContext.cs` charge bien les assemblies via `AssemblyLoadContext` custom (`.Load()` L23). Les plugins officiels (`MusicBrainz`, `Tmdb`, `Omdb`, `AudioDb`, `ListenBrainz`, `StudioImages`) héritent `BasePlugin`/`BasePluginOfT` et s'enregistrent directement dans le même process. Aucune isolation de crash. Le passage à un modèle hors-process (gRPC/IPC) est faisable mais c'est le point le plus coûteux en ingénierie du plan (latence, sérialisation, debug plus dur) — à ne faire qu'après stabilisation de l'API v2 et du SDK contractuel, comme le plan le prévoit (étape 5), pas avant.
+### Point 7 — Plugins chargés dans le processus serveur
+
+[PluginLoadContext](../Tesserafin.Server.Core/Plugins/PluginLoadContext.cs) charge les assemblies
+dans le processus serveur. [BasePlugin](../Tesserafin.Common/Plugins/BasePlugin.cs) définit le
+contrat actuel des plugins embarqués. Le chargement dans un contexte distinct laisse le serveur
+et le plugin dans le même processus.
+
+#### Plan de décision pour le SDK plugins v2
+
+Ce dossier propose de valider une seule capacité dans le cadre de [#146](https://github.com/tesserafin/tesserafin/issues/146).
+Le prototype démarre après la sortie des étapes 1 à 4 de [#129](https://github.com/tesserafin/tesserafin/issues/129).
+
+##### Frontières à valider
+
+| Capacité observée | Responsabilité cible |
+| --- | --- |
+| Recherche et enrichissement via [IRemoteMetadataProvider](../Tesserafin.Controller/Providers/IRemoteMetadataProvider.cs) | Les fournisseurs TVmaze, TMDb, OMDb, MusicBrainz et TheAudioDB proposent des résultats. Le cœur choisit le fournisseur, applique les réglages de bibliothèque, rapproche les identités, conserve la provenance et décide des écritures via le pipeline de [métadonnées](../Tesserafin.Providers/Manager/MetadataService.cs). |
+| Images et historique d'écoute | L'inventaire doit traiter StudioImages et ListenBrainz séparément. Les données, consentements et effets de bord diffèrent d'une recherche de série. |
+| Chaînes et Live TV via [IChannel](../Tesserafin.Controller/Channels/IChannel.cs) et [ILiveTvService](../Tesserafin.Controller/LiveTv/ILiveTvService.cs) | Examiner séparément découverte du catalogue, ouverture d'une source et exécution de la lecture. Le cœur possède l'autorisation, les Sessions et les jobs. |
+| Authentification via [IAuthenticationProvider](../Tesserafin.Controller/Authentication/IAuthenticationProvider.cs) | Le cœur possède les identités, les permissions et l'émission des credentials. Décider séparément de la frontière des intégrations. |
+
+##### Premier contrat proposé
+
+Utiliser la recherche exacte d'une série TVmaze par identifiant IMDb. Le fournisseur existe déjà
+dans [le serveur](../Tesserafin.Providers/Plugins/TvMaze/TvMazeClient.cs) et la capacité s'exerce en
+lecture seule. Le serveur décide de l'appel après vérification de l'activation par bibliothèque.
+Le premier test de bout en bout utilise une réponse de catalogue contrôlée. Tout usage de données
+réelles suit l'opt-in et les règles de provenance suivis dans [#551](https://github.com/tesserafin/tesserafin/issues/551).
+
+| Élément | Proposition |
+| --- | --- |
+| Manifeste | Identifiant du plugin, version du paquet, version du protocole et capacité déclarée. Le serveur vérifie leur compatibilité et le droit d'invoquer cette capacité avant l'appel. |
+| Requête | Identifiant de requête et identifiant IMDb normalisé. La capacité retourne au plus une correspondance et ne requiert aucune pagination. |
+| Réponse | Correspondance avec ID TVmaze, titre, identifiant IMDb confirmé et lien de provenance TVmaze, ou absence de correspondance. Le serveur valide le schéma, l'identité et la provenance avant d'appliquer les règles existantes. |
+| Échecs | Permission refusée, version incompatible, annulation, délai dépassé, fournisseur indisponible ou réponse invalide. Une panne reste observable et distincte d'une recherche sans résultat. Le serveur applique le délai, propage l'annulation et écarte les réponses tardives. |
+
+##### Exécution et migration
+
+- Comparer un processus enfant sur les flux standard à un socket local sur Linux et un canal
+  nommé sur Windows. Tester d'abord les flux standard avec messages bornés, protocole sur stdout
+  et diagnostics sur stderr. Mesurer démarrage, latence à chaud et taille des échanges sur les
+  deux OS. Fixer les budgets de délai et de taille d'après ces mesures avant intégration.
+- Limiter le prototype à un fournisseur officiel contrôlé. Le serveur supervise le démarrage,
+  l'arrêt et le redémarrage avec temporisation. Il supervise aussi les opérations en cours et
+  signale l'indisponibilité du fournisseur à sa disparition. Le service reste disponible.
+- Le serveur détient les secrets et la configuration de bibliothèque. Le prototype démarre
+  sans secrets, avec un répertoire de travail dédié et un environnement réduit. Avant d'ouvrir
+  le SDK aux plugins tiers, valider par plateforme l'identité OS, les accès au système de
+  fichiers et la politique réseau. La permission SDK règle l'admission de l'appel.
+- À la bascule de cette capacité, raccorder les consommateurs de la recherche IMDb à l'adaptateur
+  du SDK et retirer le chemin in-process correspondant. Préserver la priorité des identifiants
+  explicites, l'activation par bibliothèque et les résultats des opérations TVmaze non portées.
+  Le SDK v2 peut rompre les contrats des plugins historiques.
+
+##### Preuves et décision de sortie
+
+| Scénario | Preuve attendue |
+| --- | --- |
+| Réponse valide et absence de correspondance | Identifiants qualifiés par fournisseur et provenance préservés. Un résultat absent reste distinct d'une réponse invalide. Aucun champ verrouillé ni identifiant choisi manuellement n'est écrasé. |
+| Bibliothèque désactivée, permission refusée ou version incompatible | Le serveur refuse avant l'invocation et rend la cause observable. |
+| Annulation ou délai dépassé | L'appel se termine, une réponse tardive est écartée et aucune écriture n'est effectuée pour cet appel. |
+| Arrêt du processus et redémarrage | L'appel en cours remonte une indisponibilité, les autres fournisseurs restent utilisables et une nouvelle requête aboutit après redémarrage. |
+
+Valider dans #146 le périmètre TVmaze et sa frontière avec le cœur. Le prototype doit ensuite
+livrer le schéma d'échange et les preuves ci-dessus avant d'étendre le contrat à une autre capacité.
 
 ### Point 8 — Persistance (confirmé : SQLite seul fournisseur réel)
 `find *Database*.csproj` ne retourne que `Reefin.Database.Implementations` et `Reefin.Database.Providers.Sqlite`. Aucun projet Postgres/Npgsql présent. Donc l'affirmation du plan "SQLite reste actuellement le seul fournisseur supporté" est exacte, pas une extrapolation. Objectif "un seul modèle de persistance, PostgreSQL après stabilisation" reste cohérent avec la structure actuelle (EF Core déjà en place, juste un provider).
@@ -1868,7 +1933,7 @@ PR48/N avait posé comme critère de levée : « les 5 sites migreront vers `IIt
 2. Suppression `SetStaticProperties` / statics `BaseItem` (point 4) **avant** découpage `LibraryManager`. Post-revue PR14 (2026-07-08) : stabiliser (tests ciblés) + esquisser les services de remplacement (`ItemQueryService` et consorts) plutôt que continuer à traquer chaque static un par un — voir § "Revue externe post-PR14".
 3. Découpage `LibraryManager` (point 5).
 4. Persistance v2 (point 8) — déjà en route, continuer.
-5. Plugin SDK v2 isolé (point 7) — après API v2 stabilisée, pas avant.
+5. [Plugin SDK v2 isolé](#plan-de-décision-pour-le-sdk-plugins-v2) (point 7) — décision sur une première capacité, puis mise en œuvre après les étapes 1 à 4 de la consolidation #129.
 6. API v2 générale (point 9) + auth scopes (10) + observabilité (11) + config snapshots (12).
 7. ~~Rename définitif (13)~~ — dans les faits, exécuté en **premier** (terminé 2026-07-07). Bon écart au plan : les refactors suivants ne renomment pas deux fois.
 8. Suppression compat historique (dernière étape, conditionnée à l'adoption des nouveaux contrats par les clients officiels).

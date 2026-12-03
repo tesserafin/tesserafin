@@ -1,11 +1,10 @@
 # Windows signing and MSI publication — state and plan
 
-Status as of 2026-11-30. The owner decisions are recorded in §6. The tree is
-at version 0.3.0 and GitHub reports no releases or tags on
-`tesserafin/tesserafin`. The next distribution milestone is an unsigned
-Windows pre-release containing both the ZIP and MSI. The signing and custody
-requirements are in [W0 §11](W0-windows-server.md) and
-[W5-A0 §D](W5-A0-acceptance-contract.md).
+Status as of 2026-12-03. The tree is at version 0.3.0, GitHub reports no
+latest release, and the hosted Authenticode rehearsal succeeded. The next
+candidate needs an accepted unsigned Windows ZIP and MSI. The public release
+sequence still needs the decision in §6. The signing and custody requirements
+are in [W0 §11](W0-windows-server.md) and [W5-A0 §D](W5-A0-acceptance-contract.md).
 
 ## 1. Where things stand
 
@@ -144,8 +143,8 @@ Consequences of this choice:
   custody (no key material anywhere in the project);
 * every signing request needs manual approval in SignPath, which doubles the
   `release-signing` environment gate;
-* SignPath requires the project to be **already released in the form to be
-  signed** — an unsigned public release must exist before the application.
+* SignPath requires an existing release in the form to be signed. The owner
+  needs to choose the publication sequence in §6.
 
 Land the **self-signed test pipeline first** (§5), so the vendor step is the only
 thing that changes when SignPath accepts the project.
@@ -187,7 +186,7 @@ digest in `signed-provenance.json` (W0 §8). The unsigned ZIP stays published.
 A PR-side variant with a throwaway self-signed certificate (no `environment`, no
 `id-token`) can run the same steps 2–4 to keep the pipeline tested.
 
-## 6. Owner decisions (2026-11-05)
+## 6. Owner decisions
 
 1. **Signing identity:** no paid option for now → **SignPath Foundation** (§4).
 2. **MSI identity rule** (§2.1): **accepted**.
@@ -198,19 +197,26 @@ A PR-side variant with a throwaway self-signed certificate (no `environment`, no
 5. **`release-signing` environment** with the owner as required reviewer:
    **accepted**.
 
-Versioning: the public launch is **1.0**. The former `1.0.0` and `v1.1.0` cuts
-were the 0.1 and 0.2 pre-launch builds. An unsigned 0.x Windows pre-release
-comes before the SignPath application to satisfy the already-released condition.
+The 2026-11-05 decisions above leave a sequencing conflict to resolve. The
+[download page](https://tesserafin.org/download) says 1.0 is the first public
+release. The [Foundation terms](https://signpath.org/terms) require a release
+in the Windows formats proposed for signing before admission.
+
+| If the owner prioritizes | Release sequence under the published terms |
+| --- | --- |
+| A signed 1.0 launch | Approve a public unsigned Windows preview before 1.0, confirm that SignPath accepts the proposed ZIP/MSI preview, then apply and wait for admission. |
+| No public download before 1.0 | Make the first public Windows ZIP/MSI available unsigned in 1.0 and apply with that release. SignPath signing becomes available after admission. |
 
 ## 7. Next concrete actions
 
-1. Select the 0.x release candidate and accept its win-x64 ZIP from the W5
-   reproducibility evidence.
-2. Retain and accept that candidate's MSI and provenance through the W6 workflow
-   (§2). The PR-only signing rehearsal gives a separate check of EXE and MSI
-   signatures on Windows.
-3. Upload the draft assets and verify their checksums and exact asset names
-   (§3). The owner publishes the unsigned pre-release.
-4. Complete the [SignPath application checklist](signpath-foundation-application.md)
-   and submit the application. On admission, configure trusted signing behind the
-   owner approval environment for the first signed release.
+1. Produce and accept the unsigned win-x64 ZIP from current W5 reproducibility evidence.
+   Retain and accept that candidate's exact MSI and provenance (§2).
+2. Exercise installation, removal, the outbound-request audit and candidate checksum
+   verification (§3). Prepare the release text while the owner chooses the sequence in §6.
+3. Publish the unsigned release and complete the
+   [SignPath application checklist](signpath-foundation-application.md).
+4. On admission, link the [GitHub trusted build system](https://docs.signpath.io/trusted-build-systems/github)
+   and require manual approval. The connector needs a GitHub Actions artifact and
+   receives its artifact ID from the build. Use that upload as the transfer copy of
+   the digest-verified candidate. Keep the durable accepted artifact and provenance as
+   the source of record. Confirm this handoff against W0 §8.7 before wiring production signing.

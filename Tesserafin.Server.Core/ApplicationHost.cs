@@ -87,6 +87,7 @@ using Tesserafin.Providers.Plugins.ListenBrainz.Api;
 using Tesserafin.Providers.Plugins.Tmdb;
 using Tesserafin.Providers.Plugins.Tmdb.Movies;
 using Tesserafin.Providers.Plugins.Tmdb.TV;
+using Tesserafin.Providers.Plugins.TvMaze;
 using Tesserafin.Providers.Subtitles;
 using Tesserafin.Server.Core.Chapters;
 using Tesserafin.Server.Core.Collections;
@@ -488,6 +489,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<TmdbClientManager>();
             serviceCollection.AddSingleton<TmdbMovieSimilarProvider>();
             serviceCollection.AddSingleton<TmdbSeriesSimilarProvider>();
+            serviceCollection.AddSingleton<TvMazeClient>();
 
             serviceCollection.AddSingleton<ListenBrainzLabsClient>();
             serviceCollection.AddSingleton<ListenBrainzSimilarArtistProvider>();
