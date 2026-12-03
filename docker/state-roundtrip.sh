@@ -34,11 +34,12 @@
 # Usage: docker/state-roundtrip.sh [<image-ref>] [<host-port>]
 #
 # Disk-loss split (TF_ROUNDTRIP_PHASE, default "all" = both halves in one process):
-#   source   steps 0-3c, writing the snapshot, its sidecars and the private fixture
-#            into the existing directory $TF_ROUNDTRIP_HANDOFF for off-host transfer.
+#   source   steps 0-3c, including two users saving progress in the Web player.
+#            Writes the snapshot, its sidecars and fixtures into the existing
+#            directory $TF_ROUNDTRIP_HANDOFF for off-host transfer.
 #   recover  on a host that never held the source volumes: verify that handoff,
-#            then steps 0 and 4-7 against it. The media fixture is regenerated,
-#            as media has its own backup plan.
+#            then steps 0 and 4-7, including resuming in the Web player.
+#            Media is regenerated because it has its own backup plan.
 set -euo pipefail
 umask 077
 
@@ -57,6 +58,8 @@ ADMIN_USER="a2admin"
 ADMIN_PASS="a2-round-trip-pass"
 POS_TICKS=100000000             # 10s in ticks; ~33% of the 30s clip (below "played")
 AUTH_HDR='MediaBrowser Client="tf-a2", Device="roundtrip", DeviceId="tf-a2-rt", Version="1.0"'
+STATE_MOVIE="Test Movie (2020)"
+PLAYER_MOVIE="Recovery Playback (2021)"
 
 SFX="$$"
 V_CFG="tf_a2_config_${SFX}"      ; V_CACHE="tf_a2_cache_${SFX}"      ; V_DATA="tf_a2_data_${SFX}"
@@ -157,10 +160,33 @@ apiget() { # $1=port $2=path $3=token("" for none)
   local hdr="${AUTH_HDR}"; [[ -n "${3}" ]] && hdr="${AUTH_HDR}, Token=\"${3}\""
   curl -fsS "${RETRY[@]}" "http://127.0.0.1:${1}${2}" -H "Authorization: ${hdr}"
 }
-jq_py() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
+jq_py() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)" "${@:2}"; }
 playstate() { # $1=port $2=userId $3=itemId $4=token -> "Played=<bool>|PlayCount=<n>"
   apiget "$1" "/Items?userId=$2&ids=$3" "$4" \
     | jq_py '"Played={}|PlayCount={}".format(d["Items"][0]["UserData"]["Played"], d["Items"][0]["UserData"]["PlayCount"]) if d.get("Items") else "MISSING"'
+}
+make_movie() { # $1=folder and filename, $2=duration in seconds
+  mkdir -m 755 "${MEDIA}/$1"
+  docker run --rm --user "$(id -u):$(id -g)" --entrypoint /opt/tesserafin-ffmpeg/bin/ffmpeg \
+    -v "${MEDIA}:/m" "${IMAGE}" \
+    -y -f lavfi -i "testsrc=duration=$2:size=160x120:rate=5" \
+    -pix_fmt yuv420p -g 25 -movflags +faststart "/m/$1/$1.mp4" >/dev/null 2>&1
+  chmod 644 "${MEDIA}/$1/$1.mp4"
+}
+movie_id() { # $1=folder and filename, API item list from stdin
+  jq_py 'next((i["Id"] for i in d["Items"] if i.get("Path") == sys.argv[1]), "")' "/media/$1/$1.mp4"
+}
+run_recovery_player() { # $1=server port, $2=source item ID (recover reads the handoff)
+  local accounts
+  accounts="$(TF_RECOVERY_ADMIN_NAME="${ADMIN_USER}" TF_RECOVERY_ADMIN_PASSWORD="${ADMIN_PASS}" \
+    python3 "${REPO_ROOT}/docker/recovery-state.py" player-accounts "$1" \
+    < "${WORK}/recovery-fixture.json")" || return
+  (
+    cd "${REPO_ROOT}/tools/adoption/player-resume" && \
+    RECOVERY_PLAYER_BASE_URL="http://127.0.0.1:$1" RECOVERY_PLAYER_PHASE="${PHASE}" \
+      RECOVERY_PLAYER_ACCOUNTS="${accounts}" RECOVERY_PLAYER_ITEM_ID="$2" RECOVERY_PLAYER_OUTPUT="${WORK}" \
+      npx --no-install playwright test
+  )
 }
 # Seed a volume with a hidden + a visible junk entry (used for the --force test).
 seed_junk() { # $1=cfg vol $2=data vol
@@ -179,18 +205,17 @@ if [[ "${PHASE}" == recover ]]; then
 fi
 
 # ===========================================================================
-echo "== 0. prepare volumes + one media fixture =="
-mkdir -p "${MEDIA}/Test Movie (2020)"
+echo "== 0. prepare volumes + media fixtures =="
 # The work directory and snapshots stay private (umask 077), but this generated
 # public fixture must be traversable by the candidate server UID 10000. A bind
 # mount preserves host modes; 0700 host-runner directories make an empty scan.
-chmod 755 "${MEDIA}" "${MEDIA}/Test Movie (2020)"
+mkdir -m 755 "${MEDIA}"
 mkvol "${V_CFG}" "${V_CACHE}" "${V_DATA}"
-docker run --rm --user "$(id -u):$(id -g)" --entrypoint /opt/tesserafin-ffmpeg/bin/ffmpeg \
-  -v "${MEDIA}:/m" "${IMAGE}" \
-  -y -f lavfi -i testsrc=duration=30:size=160x120:rate=5 \
-  -pix_fmt yuv420p "/m/Test Movie (2020)/Test Movie (2020).mp4" >/dev/null 2>&1
-chmod 644 "${MEDIA}/Test Movie (2020)/Test Movie (2020).mp4"
+make_movie "${STATE_MOVIE}" 30
+if [[ "${PHASE}" != all ]]; then
+  # The Web player must clear the server's five-minute minimum resume duration.
+  make_movie "${PLAYER_MOVIE}" 360
+fi
 docker run --rm --entrypoint /bin/sh -v "${MEDIA}:/media:ro" "${IMAGE}" \
   -c 'test -r "/media/Test Movie (2020)/Test Movie (2020).mp4"' \
   && pass "generated fixture readable as the candidate server user" \
@@ -240,10 +265,14 @@ apipost "${PORT_A}" "/Library/VirtualFolders?name=Movies&collectionType=movies&p
   "${TOKEN}" '{"LibraryOptions":{"PathInfos":[{"Path":"/media"}]}}' >/dev/null
 
 ITEMID=""
+PLAYER_ITEMID=""
 for _ in $(seq 1 60); do
   ITEMS="$(apiget "${PORT_A}" "/Items?userId=${USERID}&recursive=true&includeItemTypes=Movie&fields=Path" "${TOKEN}" 2>/dev/null || true)"
-  ITEMID="$(echo "${ITEMS}" | jq_py 'd["Items"][0]["Id"] if d.get("Items") else ""' 2>/dev/null || true)"
-  [[ -n "${ITEMID}" ]] && break
+  ITEMID="$(movie_id "${STATE_MOVIE}" <<< "${ITEMS}" 2>/dev/null || true)"
+  if [[ "${PHASE}" == source ]]; then
+    PLAYER_ITEMID="$(movie_id "${PLAYER_MOVIE}" <<< "${ITEMS}" 2>/dev/null || true)"
+  fi
+  [[ -n "${ITEMID}" && ( "${PHASE}" == all || -n "${PLAYER_ITEMID}" ) ]] && break
   sleep 2
 done
 [[ -n "${ITEMID}" ]] && pass "library scan found the movie (item ${ITEMID})" || { fail "scan produced no item"; exit 1; }
@@ -264,6 +293,16 @@ echo "  before: users=${BEFORE_USERS} libs=${BEFORE_LIBS} play=${BEFORE_PLAY}"
 echo "== 2a. seed and capture extended per-user recovery state =="
 TF_RECOVERY_TOKEN="${TOKEN}" python3 "${REPO_ROOT}/docker/recovery-state.py" \
   seed "${PORT_A}" "${USERID}" "${ITEMID}" > "${WORK}/recovery-fixture.json"
+if [[ "${PHASE}" == source ]]; then
+  echo "== 2b. save distinct playback positions in the Web player =="
+  if [[ -n "${PLAYER_ITEMID}" ]] && run_recovery_player "${PORT_A}" "${PLAYER_ITEMID}" \
+    && [[ -s "${WORK}/player-positions.json" ]]; then
+    pass "two accounts saved distinct positions through the Web player"
+  else
+    fail "browser playback did not save both positions"
+    exit 1
+  fi
+fi
 python3 "${REPO_ROOT}/docker/recovery-state.py" capture "${PORT_A}" \
   < "${WORK}/recovery-fixture.json" > "${WORK}/recovery-before.json"
 BEFORE_USERS="$(apiget "${PORT_A}" "/Users" "${TOKEN}" | jq_py 'sorted(u["Name"] for u in d)')"
@@ -333,7 +372,7 @@ docker rm -f "${C_RF}" >/dev/null 2>&1 || true
 fi
 
 if [[ "${PHASE}" == source ]]; then
-  cp "${WORK}/recovery-fixture.json" "${WORK}/recovery-before.json" "${HANDOFF}/"
+  cp "${WORK}/recovery-fixture.json" "${WORK}/recovery-before.json" "${WORK}/player-positions.json" "${HANDOFF}/"
   printf '%s\n' "${ITEMID}" "${BEFORE_USERS}" "${BEFORE_LIBS}" "${BEFORE_PLAY}" > "${HANDOFF}/baseline.txt"
   echo
   if [[ "${FAILED}" == 0 ]]; then
@@ -347,7 +386,8 @@ if [[ "${PHASE}" == recover ]]; then
 echo "== 3d. off-host snapshot: sidecars present and checksum verified before restore =="
 # restore.sh only warns on a missing .sha256; a disk-loss recovery must not.
 for f in "${ARCHIVE}" "${ARCHIVE}.sha256" "${ARCHIVE}.manifest.json" \
-         "${HANDOFF}/recovery-fixture.json" "${HANDOFF}/recovery-before.json" "${HANDOFF}/baseline.txt"; do
+         "${HANDOFF}/recovery-fixture.json" "${HANDOFF}/recovery-before.json" \
+         "${HANDOFF}/player-positions.json" "${HANDOFF}/baseline.txt"; do
   [[ -s "${f}" ]] || { fail "handoff missing $(basename "${f}")"; exit 1; }
 done
 ( cd "${HANDOFF}" && sha256sum --quiet -c tesserafin-state.tgz.sha256 ) \
@@ -355,7 +395,7 @@ done
   || { fail "off-host snapshot does not match its checksum"; exit 1; }
 python3 -c "import json,sys; json.load(open(sys.argv[1]))" "${ARCHIVE}.manifest.json" \
   && pass "off-host manifest is valid JSON" || fail "off-host manifest is not valid JSON"
-cp "${HANDOFF}/recovery-fixture.json" "${HANDOFF}/recovery-before.json" "${WORK}/"
+cp "${HANDOFF}/recovery-fixture.json" "${HANDOFF}/recovery-before.json" "${HANDOFF}/player-positions.json" "${WORK}/"
 { read -r ITEMID; read -r BEFORE_USERS; read -r BEFORE_LIBS; read -r BEFORE_PLAY; } < "${HANDOFF}/baseline.txt"
 [[ "${ITEMID}" =~ ^[0-9a-f]{32}$ ]] || { fail "handoff baseline has no item identity"; exit 1; }
 fi
@@ -426,6 +466,16 @@ echo "  after:  users=${AFTER_USERS} libs=${AFTER_LIBS} play=${AFTER_PLAY}"
 [[ "${AFTER_LIBS}"  == "${BEFORE_LIBS}"  ]] && pass "libraries restored identically" || fail "library set differs"
 [[ "${AFTER_PLAY}"  == "${BEFORE_PLAY}" && "${AFTER_PLAY}" != "MISSING" ]] \
   && pass "playback state restored (${AFTER_PLAY})" || fail "playback state differs (${AFTER_PLAY} != ${BEFORE_PLAY})"
+
+if [[ "${PHASE}" == recover ]]; then
+  echo "== 5a. resume from both restored positions in the Web player =="
+  if run_recovery_player "${PORT_B}" ""; then
+    pass "two accounts resumed at their restored positions in the Web player"
+  else
+    fail "browser playback did not resume both restored positions"
+    exit 1
+  fi
+fi
 docker rm -f "${C_B}" >/dev/null 2>&1 || true
 
 echo "== 6. bind-mount support incl. paths with spaces (F) =="

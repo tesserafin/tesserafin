@@ -14,12 +14,14 @@ import subprocess
 import sys
 
 
-STAGES = {"0": "prepare", "1": "first-boot", "2": "populate", "2a": "extended-seed",
+STAGES = {"0": "prepare", "1": "first-boot", "2": "populate", "2a": "extended-seed", "2b": "player-save",
           "3": "backup", "3a": "artifact-permissions", "3b": "archive-validation",
           "3c": "restart-failure", "3d": "off-host-verification", "3e": "state-loss", "4": "restore", "5": "restored-state",
-          "6": "bind-mounts", "7": "helper-pin"}
+          "5a": "player-resume", "6": "bind-mounts", "7": "helper-pin"}
 SEED_MARKER = "  PASS  distinct users, saved position, favourite, policies, configuration, pack and tokens seeded"
 RESTORE_MARKER = "  PASS  extended state restored identically by user/item/pack identity"
+PLAYER_SAVE_MARKER = "  PASS  two accounts saved distinct positions through the Web player"
+PLAYER_RESUME_MARKER = "  PASS  two accounts resumed at their restored positions in the Web player"
 COMPLETE_MARKER = "ROUNDTRIP: all gates + safety assertions passed"
 SOURCE_MARKER = "ROUNDTRIP-SOURCE: snapshot handed off"
 ABSENT_MARKER = "  PASS  recovery host holds no source volumes"
@@ -37,8 +39,8 @@ NATIVE_RECOVER_MARKER = "NATIVE-RECOVER: deb snapshot restored on a fresh host a
 NATIVE_RPM_RECOVER_MARKER = "NATIVE-RECOVER: rpm snapshot restored on a fresh host and verified"
 # Markers each docker/state-roundtrip.sh phase must print before it can be accepted.
 REQUIRED = {"all": (SEED_MARKER, RESTORE_MARKER, COMPLETE_MARKER),
-            "source": (SEED_MARKER, SOURCE_MARKER),
-            "recover": (ABSENT_MARKER, OFFHOST_MARKER, RESTORE_MARKER, COMPLETE_MARKER),
+            "source": (SEED_MARKER, PLAYER_SAVE_MARKER, SOURCE_MARKER),
+            "recover": (ABSENT_MARKER, OFFHOST_MARKER, RESTORE_MARKER, PLAYER_RESUME_MARKER, COMPLETE_MARKER),
             "native-deb": (SEED_MARKER, LOSS_MARKER, FILES_MARKER, RESTORE_MARKER, NATIVE_MARKER),
             "native-rpm": (SEED_MARKER, LOSS_MARKER, FILES_MARKER, RESTORE_MARKER, NATIVE_RPM_MARKER),
             "native-deb-source": (SEED_MARKER, NATIVE_SOURCE_MARKER),
@@ -98,6 +100,8 @@ def summarize(raw, exit_code, phase="all"):
             "failed_assertions": fail_count, "stages": stages,
             "extended_seed_verified": SEED_MARKER in lines,
             "extended_restore_verified": RESTORE_MARKER in lines,
+            "web_player_save_verified": PLAYER_SAVE_MARKER in lines,
+            "web_player_resume_verified": PLAYER_RESUME_MARKER in lines,
             # Only error classes/status codes and our own source line numbers,
             # never arbitrary exception messages, URLs or response bodies.
             "http_error_codes": sorted(set(re.findall(r"HTTPError: HTTP Error ([0-9]{3}):", raw))),

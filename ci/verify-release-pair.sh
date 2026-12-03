@@ -524,24 +524,26 @@ SRT
     -c:v mpeg4 -pix_fmt yuv420p \
     -c:a ac3 -b:a 96k -movflags +faststart \
     "${tp}/Transcode Probe (2021).mp4"
-  # 4. REMUX: the SAME elementary streams as fixture 1, rewrapped as Matroska.
+  # 4. REMUX: the SAME elementary streams as fixture 1, rewrapped as MPEG-TS.
   #    `-c copy` is the point: no re-encode, so only the container differs.
   ffmpeg -hide_banner -loglevel error -y -i "${dp}/Smoke Test Movie (2020).mp4" \
-    -c copy -f matroska "${rp}/Remux Probe (2022).mkv"
+    -c copy -f mpegts "${rp}/Remux Probe (2022).ts"
 
-  probe() { ffprobe -v error -select_streams "$2" -show_entries stream=codec_name -of csv=p=0 "$1"; }
+  probe() {
+    ffprobe -v error -select_streams "$2" -show_entries stream=codec_name -of json "$1" \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["streams"][0]["codec_name"])'
+  }
   [[ "$(probe "${dp}/Smoke Test Movie (2020).mp4" v:0)" == "h264" ]] \
     || die "the DirectPlay fixture is not H264"
   [[ "$(probe "${tp}/Transcode Probe (2021).mp4" v:0)" == "mpeg4" ]] \
     || die "the transcode fixture is not MPEG-4 Part 2"
-  [[ "$(probe "${rp}/Remux Probe (2022).mkv" v:0)" == "h264" ]] \
-    || die "the remux fixture is not H264"
+  [[ "$(probe "${rp}/Remux Probe (2022).ts" v:0)" == "h264" &&
+     "$(probe "${rp}/Remux Probe (2022).ts" a:0)" == "aac" ]] \
+    || die "the remux fixture is not H264/AAC"
   [[ "$(probe "${dp}/Smoke Test Movie (2020).en.srt" s:0)" == "subrip" ]] \
     || die "the external subtitle fixture carries no SubRip stream"
-  # format_name is "matroska,webm" for both; H264/AAC are not legal WebM codecs,
-  # so the codec assertion above is what distinguishes them.
-  ffprobe -v error -show_entries format=format_name -of csv=p=0 "${rp}/Remux Probe (2022).mkv" \
-    | grep -q matroska || die "the remux fixture is not Matroska"
+  ffprobe -v error -show_entries format=format_name -of csv=p=0 "${rp}/Remux Probe (2022).ts" \
+    | grep -qx mpegts || die "the remux fixture is not MPEG-TS"
 }
 
 urlenc() { python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
@@ -694,7 +696,7 @@ seed_instance() { # $1 = base url, $2 = scratch dir
       -H "Authorization: ${AUTH_HEADER}, Token=\"${token}\"" \
       | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("Items",[])))')"
     if [[ "${movies}" == "2" && "${remux}" -ge 1 ]]; then
-      echo "  seeded: 2 movies + the Matroska remux probe"
+      echo "  seeded: 2 movies + the MPEG-TS remux probe"
       echo "${token}" > "${scratch}/token"
       seed_restricted_user "${base}" "${token}" || return 1
       return 0
@@ -702,7 +704,7 @@ seed_instance() { # $1 = base url, $2 = scratch dir
     sleep 2
   done
   echo "  indexed ${movies:-0} movie(s) and ${remux:-0} remux probe(s) after the scan;" >&2
-  echo "  the web specs need exactly 2 movies and the Matroska probe" >&2
+  echo "  the web specs need exactly 2 movies and the MPEG-TS probe" >&2
   return 1
 }
 

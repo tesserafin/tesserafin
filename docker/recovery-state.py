@@ -141,8 +141,16 @@ def main():
         result = seed(api, sys.argv[3], sys.argv[4], os.environ["TF_RECOVERY_TOKEN"])
     elif mode == "capture":
         result = capture(api, json.load(sys.stdin))
+    elif mode == "player-accounts":
+        fixture = json.load(sys.stdin)
+        result = [
+            {"role": "admin", "user": os.environ["TF_RECOVERY_ADMIN_NAME"],
+             "password": os.environ["TF_RECOVERY_ADMIN_PASSWORD"], "userId": fixture["admin_id"]},
+            {"role": "member", "user": MEMBER_NAME, "password": MEMBER_PASSWORD,
+             "userId": fixture["member_id"]},
+        ]
     else:
-        raise ValueError("expected seed or capture")
+        raise ValueError("expected seed, capture or player-accounts")
     print(json.dumps(result, sort_keys=True, indent=2))
 
 

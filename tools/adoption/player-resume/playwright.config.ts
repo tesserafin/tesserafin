@@ -1,19 +1,22 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Real-player resume journey for the Jellyfin adoption rehearsal (#144).
+ * Real-player resume journeys for adoption and backup recovery (#144).
  *
  * No `webServer`: tools/adoption/rehearse_player_resume.py starts the target
- * image under test, imports the state into it and passes its URL in
- * ADOPTION_BASE_URL. The page is the production Web bundle that image ships.
+ * image for the import, and docker/state-roundtrip.sh owns the recovery containers.
+ * Both exercise the production Web bundle supplied by the candidate image.
  */
-const baseURL = process.env.ADOPTION_BASE_URL;
-if (!baseURL) {
-    throw new Error('ADOPTION_BASE_URL must point at the running target container');
+const recovery = Boolean(process.env.RECOVERY_PLAYER_PHASE);
+const baseURL = recovery ? process.env.RECOVERY_PLAYER_BASE_URL : process.env.ADOPTION_BASE_URL;
+const outputDir = recovery ? process.env.RECOVERY_PLAYER_OUTPUT : process.env.ADOPTION_ARTIFACTS || '.';
+if (!baseURL || !outputDir) {
+    throw new Error('Set the base URL and output directory for the player rehearsal');
 }
 
 export default defineConfig({
     testDir: './tests',
+    testMatch: recovery ? 'recovery.spec.ts' : 'resume.spec.ts',
     fullyParallel: false,
     workers: 1,
     forbidOnly: true,
@@ -28,10 +31,10 @@ export default defineConfig({
         locale: 'fr-FR',
         actionTimeout: 30_000,
         navigationTimeout: 60_000,
-        screenshot: 'only-on-failure',
-        trace: 'retain-on-failure',
+        screenshot: recovery ? 'off' : 'only-on-failure',
+        trace: recovery ? 'off' : 'retain-on-failure',
         video: 'off'
     },
     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], locale: 'fr-FR' } }],
-    outputDir: (process.env.ADOPTION_ARTIFACTS || '.') + '/test-results'
+    outputDir: outputDir + '/test-results'
 });
