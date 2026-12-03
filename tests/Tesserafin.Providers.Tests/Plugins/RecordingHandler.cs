@@ -17,12 +17,15 @@ namespace Tesserafin.Providers.Tests.Plugins
         private readonly List<Uri> _requests = new();
         private readonly Lock _sync = new();
         private readonly string _body;
+        private readonly HttpStatusCode _statusCode;
 
         /// <summary>Initializes a new instance of the <see cref="RecordingHandler"/> class.</summary>
         /// <param name="body">The response body to answer with.</param>
-        public RecordingHandler(string body = "{}")
+        /// <param name="statusCode">The status code to answer with.</param>
+        public RecordingHandler(string body = "{}", HttpStatusCode statusCode = HttpStatusCode.OK)
         {
             _body = body;
+            _statusCode = statusCode;
         }
 
         /// <summary>Gets every request URI this handler was asked to send.</summary>
@@ -47,7 +50,7 @@ namespace Tesserafin.Providers.Tests.Plugins
                 _requests.Add(request.RequestUri!);
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            return Task.FromResult(new HttpResponseMessage(_statusCode)
             {
                 Content = new StringContent(_body, Encoding.UTF8, "application/json")
             });

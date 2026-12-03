@@ -542,6 +542,13 @@ namespace Tesserafin.Providers.Manager
                 return false;
             }
 
+            if (!forceEnableInternetMetadata
+                && provider is ILibraryOptInMetadataProvider
+                && libraryTypeOptions?.MetadataFetchers.Contains(provider.Name, StringComparer.OrdinalIgnoreCase) != true)
+            {
+                return false;
+            }
+
             if (includeDisabled)
             {
                 return true;
@@ -704,10 +711,11 @@ namespace Tesserafin.Providers.Manager
             }));
 
             // Fetchers
-            list.AddRange(providers.Where(i => i is IRemoteMetadataProvider).Select(i => new MetadataPlugin
+            list.AddRange(providers.OfType<IRemoteMetadataProvider>().Select(i => new MetadataPlugin
             {
                 Name = i.Name,
-                Type = MetadataPluginType.MetadataFetcher
+                Type = MetadataPluginType.MetadataFetcher,
+                RequiresLibraryOptIn = i is ILibraryOptInMetadataProvider
             }));
 
             // Savers
