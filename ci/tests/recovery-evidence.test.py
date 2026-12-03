@@ -25,22 +25,30 @@ class RecoveryEvidenceTests(unittest.TestCase):
                 self.assertFalse(evidence.summarize(self.complete_log().replace(marker, ""), 0)["accepted"])
 
     def test_split_phases_require_their_own_markers(self):
-        source = "\n".join(["== 2a. extended ==", evidence.SEED_MARKER, evidence.SOURCE_MARKER])
+        player_save = "  PASS  two accounts saved distinct positions through the Web player"
+        player_resume = "  PASS  two accounts resumed at their restored positions in the Web player"
+        source = "\n".join(["== 2a. extended ==", evidence.SEED_MARKER,
+                            "== 2b. browser save ==", player_save, evidence.SOURCE_MARKER])
         recover = "\n".join([evidence.ABSENT_MARKER, "== 3d. off-host ==", evidence.OFFHOST_MARKER,
-                              "== 5. restored ==", evidence.RESTORE_MARKER, evidence.COMPLETE_MARKER])
-        self.assertTrue(evidence.summarize(source, 0, "source")["accepted"])
+                              "== 5. restored ==", evidence.RESTORE_MARKER, "== 5a. browser resume ==",
+                              player_resume, evidence.COMPLETE_MARKER])
+        self.assertTrue(evidence.summarize(source, 0, "source")["web_player_save_verified"])
         self.assertEqual(evidence.summarize(recover, 0, "recover")["stages"],
-                         ["off-host-verification", "restored-state"])
+                         ["off-host-verification", "restored-state", "player-resume"])
+        self.assertTrue(evidence.summarize(recover, 0, "recover")["web_player_resume_verified"])
         # Listed here, not read from evidence.REQUIRED, so dropping one there fails.
-        required = {"source": (evidence.SEED_MARKER, evidence.SOURCE_MARKER),
+        required = {"source": (evidence.SEED_MARKER, player_save, evidence.SOURCE_MARKER),
                     "recover": (evidence.ABSENT_MARKER, evidence.OFFHOST_MARKER,
-                                evidence.RESTORE_MARKER, evidence.COMPLETE_MARKER)}
+                                evidence.RESTORE_MARKER, player_resume, evidence.COMPLETE_MARKER)}
         for phase, log in (("source", source), ("recover", recover)):
             self.assertTrue(evidence.summarize(log, 0, phase)["accepted"])
             self.assertFalse(evidence.summarize(log, 0, "all")["accepted"])
             for marker in required[phase]:
                 with self.subTest(phase=phase, marker=marker):
                     self.assertFalse(evidence.summarize(log.replace(marker, ""), 0, phase)["accepted"])
+        script = (ROOT / "docker/state-roundtrip.sh").read_text()
+        for marker in (player_save, player_resume):
+            self.assertIn(marker.removeprefix("  PASS  "), script)
         # A one-host run cannot stand in for either half of the disk-loss split.
         self.assertFalse(evidence.summarize(self.complete_log(), 0, "recover")["accepted"])
         self.assertFalse(evidence.summarize(self.complete_log(), 0, "source")["accepted"])

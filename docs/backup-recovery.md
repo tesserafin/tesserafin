@@ -251,10 +251,15 @@ docker/state-roundtrip.sh <immutable-image-reference> <unused-local-port>
 
 ## Disk-loss recovery rehearsal
 
-The same script can be split across two hosts with `TF_ROUNDTRIP_PHASE`:
+The same script can be split across two hosts with `TF_ROUNDTRIP_PHASE`.
+On both hosts, install the pinned Playwright package and Chromium from
+`tools/adoption/player-resume` with `npm ci` and
+`npx --no-install playwright install --with-deps chromium`, then run the
+commands below from the repository root.
 
 ```sh
-# Source host: populate, seed, cold snapshot; writes into an existing empty directory.
+# Source host: populate the server, save progress and take a cold snapshot.
+# The handoff directory must already exist and be empty.
 TF_ROUNDTRIP_PHASE=source TF_ROUNDTRIP_HANDOFF=<dir> docker/state-roundtrip.sh <image> <port>
 # Copy <dir> off the host. On a host that never held the source volumes:
 TF_ROUNDTRIP_PHASE=recover TF_ROUNDTRIP_HANDOFF=<dir> docker/state-roundtrip.sh <image> <port>
@@ -264,13 +269,22 @@ The recovery phase first requires that the host holds no `tf_a2_` volumes. It
 then requires the archive, both sidecars and the private fixture, and checks the
 archive against its retained `.sha256` before restoring. `restore.sh` alone only
 warns when that sidecar is missing. The media fixture is regenerated at the same
-path, because media is on its own backup plan. Steps 4–7 then run unchanged,
-including the byte-identical before/after oracle comparison using the original
-pre-backup tokens.
+path, because media is on its own backup plan. The restored server must pass the
+byte-identical before/after API comparison using the original pre-backup tokens.
+
+The source also plays a six-minute synthetic film in the bundled Web client.
+The administrator and one standard user sign in separately, seek to different
+times and stop playback. The script records the exact positions saved by the
+server. After recovery, both accounts sign in, open the film from **Continue
+Watching** and click **Resume**. The test requires exact equality of each saved
+position before playback and measures the start and advancement of the actual
+video in Chromium Direct Play. Each job must pass its own browser phase before
+its evidence is accepted. The same-host and native package rehearsals use
+their API-state checks.
 
 The `Backup recovery rehearsal` workflow runs this on two GitHub-hosted runners.
 The source job builds the exact candidate without publishing it. It hands the
-snapshot, sidecars, fixture and `docker save` output of that image to the
+snapshot, sidecars, fixtures, player positions and `docker save` output of that image to the
 recovery job through an artifact kept for one day at most, which the recovery
 job deletes when it finishes. The recovery job loads the image, re-checks its
 image ID, labels and user, and confirms that its kernel boot ID differs from the
@@ -298,9 +312,9 @@ before and after, so equally empty snapshots do not pass:
 | Server configuration | A deliberately changed server name is preserved. This is one setting, not every possible external service/plugin setting. |
 | Content packs | Created pack ID/metadata and exact member item IDs are equal. |
 
-The saved position is seeded through the public user-data API, independently of
-the existing playback-report fixture. It checks persisted user state, not a
-browser's ability to resume a playable media version or A/V synchronization.
+The saved position for this API check is seeded through the public user-data
+API. The two-host Docker rehearsal exercises browser playback separately on its
+longer film.
 Tokens and fixture snapshots remain in the private temporary work directory and
 are removed by cleanup; mismatch output does not print their contents.
 
@@ -329,7 +343,7 @@ be lost. Create implementation issues only after a reproducible defect.
 
 | Scenario | Required evidence before claiming it |
 | --- | --- |
-| Favourites and resume position | Execute the extended rehearsal on the selected immutable image. The oracle now requires a favourite and nonzero saved position by user/item identity, but this change does not supply a new Docker execution or real player-resume proof. |
+| Favourites and resume position | Require both the extended API comparison and the Web player checks in the two-host Docker rehearsal. Browser and media coverage is Chromium Direct Play on the synthetic film. |
 | Native Linux and Windows disaster recovery | The amd64 `.deb` [same-host rehearsal](#native-deb-rehearsal-evidence) is green, and the [disk-loss pair](#native-deb-disk-loss-rehearsal) covers a fresh host once its hosted run is green. The x86_64 `.rpm` has a [same-host rehearsal](#native-rpm-rehearsal) once its hosted run is green. Still open: RPM disk-loss and aarch64, portable archive, arm64 and Windows (ZIP/service), each with an artifact-based stopped-service backup/restore preserving persistent directories, credentials, service identity/permissions and media paths. |
 | Newer database schema | Genuine published-image migration with preservation assertions under #127; an unchanged-schema round trip is insufficient. |
 | Disk-loss recovery | Off-host copy available, matching artifact and deployment configuration retained, and an isolated recovery with source storage unavailable. The [two-host rehearsal](#disk-loss-recovery-rehearsal) covers the container path once a hosted run is green; the native amd64 `.deb` has its own [disk-loss pair](#native-deb-disk-loss-rehearsal). |
