@@ -85,8 +85,6 @@ namespace Tesserafin.Controller.Entities
             Tesserafin.Model.Entities.ExtraType.Short
         };
 
-        private static readonly char[] VersionDelimiters = ['-', '_', '.'];
-
         private string _sortName;
 
         private string _forcedSortName;
@@ -1187,7 +1185,7 @@ namespace Tesserafin.Controller.Entities
             }
 
             var list = GetAllItemsForMediaSources().ToList();
-            var commonPrefix = GetCommonNamePrefix(list);
+            var commonPrefix = MediaSourceName.GetCommonNamePrefix(list);
             var result = list.Select(i => GetVersionInfo(enablePathSubstitution, i.Item, i.MediaSourceType, mediaSourceManager, mediaSegmentManager, commonPrefix)).ToList();
 
             if (IsActiveRecording())
@@ -1227,7 +1225,7 @@ namespace Tesserafin.Controller.Entities
                 Protocol = protocol ?? MediaProtocol.File,
                 MediaStreams = mediaSourceManager.GetMediaStreams(item.Id),
                 MediaAttachments = mediaSourceManager.GetMediaAttachments(item.Id),
-                Name = GetMediaSourceName(item, commonPrefix),
+                Name = MediaSourceName.GetName(this, item, commonPrefix),
                 Path = enablePathSubstitution && protocol == MediaProtocol.File ? mediaSourceManager.MapFilePath(itemPath) : itemPath,
                 RunTimeTicks = item.RunTimeTicks,
                 Container = item.Container,
@@ -1304,187 +1302,6 @@ namespace Tesserafin.Controller.Entities
             info.InferTotalBitrate();
 
             return info;
-        }
-
-        internal string GetMediaSourceName(BaseItem item, string commonPrefix = null)
-        {
-            var terms = new List<string>();
-
-            var path = item.Path;
-            if (item.IsFileProtocol && !string.IsNullOrEmpty(path))
-            {
-                var displayName = System.IO.Path.GetFileNameWithoutExtension(path);
-
-                // Prefer the suffix that differs from the other versions: strip the prefix shared by
-                // all sibling files. This works regardless of folder layout, so it also labels episode
-                // versions that share a season folder (e.g. "Greyscale" instead of the full
-                // "Show - S01E02 - Title - Greyscale"). The prefix is already retreated to a delimiter
-                // boundary (see GetCommonVersionPrefix).
-                if (!string.IsNullOrEmpty(commonPrefix)
-                    && displayName.Length > commonPrefix.Length
-                    && displayName.StartsWith(commonPrefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    var name = displayName.AsSpan(commonPrefix.Length).TrimStart([' ', .. VersionDelimiters]);
-                    if (!name.IsWhiteSpace())
-                    {
-                        terms.Add(name.ToString());
-                    }
-                }
-
-                // Fall back to the containing folder name (the common layout for movie versions, and
-                // the path taken when no common prefix could be derived).
-                if (terms.Count == 0 && HasLocalAlternateVersions)
-                {
-                    var containingFolderName = System.IO.Path.GetFileName(ContainingFolderPath);
-                    if (displayName.Length > containingFolderName.Length && displayName.StartsWith(containingFolderName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        var name = displayName.AsSpan(containingFolderName.Length).TrimStart([' ', .. VersionDelimiters]);
-                        if (!name.IsWhiteSpace())
-                        {
-                            terms.Add(name.ToString());
-                        }
-                    }
-                }
-
-                if (terms.Count == 0)
-                {
-                    terms.Add(displayName);
-                }
-            }
-
-            if (terms.Count == 0)
-            {
-                terms.Add(item.Name);
-            }
-
-            if (item is Video video)
-            {
-                if (video.Video3DFormat.HasValue)
-                {
-                    terms.Add("3D");
-                }
-
-                if (video.VideoType == VideoType.BluRay)
-                {
-                    terms.Add("Bluray");
-                }
-                else if (video.VideoType == VideoType.Dvd)
-                {
-                    terms.Add("DVD");
-                }
-                else if (video.VideoType == VideoType.Iso)
-                {
-                    if (video.IsoType.HasValue)
-                    {
-                        if (video.IsoType.Value == IsoType.BluRay)
-                        {
-                            terms.Add("Bluray");
-                        }
-                        else if (video.IsoType.Value == IsoType.Dvd)
-                        {
-                            terms.Add("DVD");
-                        }
-                    }
-                    else
-                    {
-                        terms.Add("ISO");
-                    }
-                }
-            }
-
-            return string.Join('/', terms);
-        }
-
-        /// <summary>
-        /// Derives the prefix shared by the supplied media source items' file names, used to strip the
-        /// common part and surface a short version label per source. Returns null when there are fewer
-        /// than two file-based sources, since there is nothing to differentiate.
-        /// </summary>
-        /// <param name="items">The media source items.</param>
-        /// <returns>The shared prefix, or null when no useful prefix exists.</returns>
-        private static string GetCommonNamePrefix(IReadOnlyList<(BaseItem Item, MediaSourceType MediaSourceType)> items)
-        {
-            var fileNames = new List<string>();
-            foreach (var (item, _) in items)
-            {
-                if (item.IsFileProtocol && !string.IsNullOrEmpty(item.Path))
-                {
-                    fileNames.Add(System.IO.Path.GetFileNameWithoutExtension(item.Path));
-                }
-            }
-
-            if (fileNames.Count < 2)
-            {
-                return null;
-            }
-
-            var prefix = GetCommonVersionPrefix(fileNames);
-            return string.IsNullOrEmpty(prefix) ? null : prefix;
-        }
-
-        /// <summary>
-        /// Computes the case-insensitive longest common prefix of the supplied version file names,
-        /// retreated to the last delimiter boundary. Retreating keeps the differing suffix intact:
-        /// it avoids slicing through a word every version shares (e.g. "Grey" in "Greyscale" and
-        /// "Greyish") while still trimming the common part when every version is suffixed (e.g.
-        /// "- Greyscale" / "- Colorized"). It prefers a structural delimiter ('-', '_', '.') so a
-        /// token shared by the descriptors but separated only by spaces (e.g. a common "2160p ") is
-        /// kept in the label, falling back to a space only when no structural delimiter is shared. The
-        /// separators mirror the version delimiters recognised by the naming layer (Tesserafin.Naming
-        /// VideoFlagDelimiters).
-        /// </summary>
-        /// <param name="fileNames">The version file names without extension; must contain at least one entry.</param>
-        /// <returns>The shared prefix retreated to a separator boundary, or an empty string when none is shared.</returns>
-        internal static string GetCommonVersionPrefix(IReadOnlyList<string> fileNames)
-        {
-            var prefix = fileNames[0];
-            for (var i = 1; i < fileNames.Count && prefix.Length > 0; i++)
-            {
-                var name = fileNames[i];
-                var length = Math.Min(prefix.Length, name.Length);
-                var common = 0;
-                while (common < length && char.ToUpperInvariant(prefix[common]) == char.ToUpperInvariant(name[common]))
-                {
-                    common++;
-                }
-
-                prefix = prefix[..common];
-            }
-
-            // If the common prefix is itself a whole file name then one version is unlabelled (the
-            // base name); the boundary already sits at the end of that name, so don't retreat into it.
-            var prefixIsWholeName = false;
-            for (var i = 0; i < fileNames.Count; i++)
-            {
-                if (fileNames[i].Length == prefix.Length)
-                {
-                    prefixIsWholeName = true;
-                    break;
-                }
-            }
-
-            if (!prefixIsWholeName)
-            {
-                // Retreat to the last structural delimiter ('-', '_', '.').
-                var cut = prefix.Length;
-                while (cut > 0 && Array.IndexOf(VersionDelimiters, prefix[cut - 1]) < 0)
-                {
-                    cut--;
-                }
-
-                if (cut == 0)
-                {
-                    cut = prefix.Length;
-                    while (cut > 0 && prefix[cut - 1] != ' ')
-                    {
-                        cut--;
-                    }
-                }
-
-                prefix = prefix[..cut];
-            }
-
-            return prefix;
         }
 
         /// <summary>

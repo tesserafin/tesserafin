@@ -135,8 +135,8 @@ public class BaseItemTests
         reads.Setup(x => x.GetVideoVersionIds(video, LinkedChildType.LocalAlternateVersion)).Returns([Guid.Empty]);
         video.ReadServices = reads.Object;
 
-        Assert.Equal(name, video.GetMediaSourceName(video));
-        Assert.Equal(altName, video.GetMediaSourceName(videoAlt));
+        Assert.Equal(name, MediaSourceName.GetName(video, video));
+        Assert.Equal(altName, MediaSourceName.GetName(video, videoAlt));
     }
 
     [Theory]
@@ -182,7 +182,7 @@ public class BaseItemTests
     {
         var primaryPath = "/Shows/Demo/Season 01/" + primaryName + ".mkv";
         var altPath = "/Shows/Demo/Season 01/" + altName + ".mkv";
-        var commonPrefix = BaseItem.GetCommonVersionPrefix([primaryName, altName]);
+        var commonPrefix = MediaSourceName.GetCommonVersionPrefix([primaryName, altName]);
 
         var video = new Video()
         {
@@ -194,8 +194,8 @@ public class BaseItemTests
             Path = altPath,
         };
 
-        Assert.Equal(expectedPrimary, video.GetMediaSourceName(video, commonPrefix));
-        Assert.Equal(expectedAlt, videoAlt.GetMediaSourceName(videoAlt, commonPrefix));
+        Assert.Equal(expectedPrimary, MediaSourceName.GetName(video, video, commonPrefix));
+        Assert.Equal(expectedAlt, MediaSourceName.GetName(videoAlt, videoAlt, commonPrefix));
     }
 
     [Fact]
@@ -259,10 +259,14 @@ public class BaseItemTests
 
         // Resuming the 1080p alternate must default to the 1080p source, not the higher-resolution
         // 2160p primary that the width ordering would otherwise place first.
-        Assert.Equal(alt1.Id.ToString("N"), alt1.GetMediaSources(false, mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0].Id);
+        var alternateSource = alt1.GetMediaSources(false, mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0];
+        Assert.Equal(alt1.Id.ToString("N"), alternateSource.Id);
+        Assert.Equal("1080p", alternateSource.Name);
 
         // Opening the primary still defaults to the primary's own (here highest-resolution) source.
-        Assert.Equal(primary.Id.ToString("N"), primary.GetMediaSources(false, mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0].Id);
+        var primarySource = primary.GetMediaSources(false, mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0];
+        Assert.Equal(primary.Id.ToString("N"), primarySource.Id);
+        Assert.Equal("Movie", primarySource.Name);
     }
 
     [Fact]
