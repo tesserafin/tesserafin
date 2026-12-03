@@ -12,6 +12,7 @@ if (-not $IsWindows) { throw 'Windows is required for the Authenticode rehearsal
 
 $repo = Split-Path (Split-Path (Split-Path $PSScriptRoot))
 $work = [IO.Directory]::CreateTempSubdirectory('tesserafin-w6-').FullName
+$trustStore = 'Cert:\LocalMachine\Root'
 $thumbprint = $null
 
 try {
@@ -43,23 +44,29 @@ try {
         }
     }
 
+    Write-Host 'Creating the disposable Authenticode certificate'
     $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Tesserafin Authenticode Rehearsal' `
         -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddHours(2)
     $thumbprint = $cert.Thumbprint
     $certificateFile = Join-Path $work 'rehearsal.cer'
     Export-Certificate -Cert $cert -FilePath $certificateFile | Out-Null
-    Import-Certificate -FilePath $certificateFile -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+    # The runner can trust the disposable certificate in the machine store without
+    # the interactive confirmation associated with adding a user trusted root.
+    Write-Host 'Trusting the disposable certificate on the Windows runner'
+    Import-Certificate -FilePath $certificateFile -CertStoreLocation $trustStore | Out-Null
 
     $unsignedExe = Join-Path $stage 'tesserafin.exe'
     foreach ($source in @($unsignedExe, $unsignedMsi)) {
+        $extension = [IO.Path]::GetExtension($source)
+        Write-Host "Checking unsigned $extension"
         $unsignedHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
         if ((Get-AuthenticodeSignature -LiteralPath $source).Status -ne 'NotSigned') {
             throw "Expected an unsigned rehearsal input: $source"
         }
 
-        $extension = [IO.Path]::GetExtension($source)
         $signed = Join-Path $work "signed$extension"
         Copy-Item -LiteralPath $source -Destination $signed
+        Write-Host "Signing and verifying $extension"
         & $signTool sign /fd SHA256 /sha1 $thumbprint $signed
         & $signTool verify /pa /v $signed
 
@@ -76,7 +83,7 @@ try {
     }
 } finally {
     if ($thumbprint) {
-        Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$thumbprint" -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $trustStore $thumbprint) -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -DeleteKey -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $work -Recurse -Force
