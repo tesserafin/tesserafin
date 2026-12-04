@@ -93,7 +93,9 @@ FROZEN_PINS = {
     # (Linux F0 baseline).
     # Re-pinned for #305 (hlsenc backport): only F0_ACCEPTED_CI_TREE moved
     # (Linux F0 baseline).
-    "ci/package/pins.env": "1ef7dec244140ac5c027d522785d668a1210781c22268a455f6477d18dad55ab",
+    # Re-pinned for #340 (FFmpeg 9.1 fork): F0_RUNTIME_REVISION,
+    # F0_UPSTREAM_COMMIT and F0_ACCEPTED_CI_TREE moved (Linux F0 baseline).
+    "ci/package/pins.env": "60d05874d3f485e6903f7df01fe846c8587963f0777a8d0910cb50ad4522348a",
     "packaging/windows/msi/Tesserafin.wxs": "097bb7c68f62a3b15d64af0c58d947ce28377810752681407afd99f0d4b983dc",
 }
 

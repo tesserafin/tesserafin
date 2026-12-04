@@ -120,7 +120,7 @@ fi
 
 sed -i -E 's/"commit": *"[0-9a-f]{40}"/"commit": "0000000000000000000000000000000000000000"/' \
     "${DRIFT_DIR}/ci/ffmpeg/components.json"
-sed -i -E 's/"buildRevision": *"[^"]*"/"buildRevision": "7.1.4-tesserafin.1"/' \
+sed -i -E "s/\"buildRevision\": *\"[^\"]*\"/\"buildRevision\": \"${F0_RUNTIME_REVISION}\"/" \
     "${DRIFT_DIR}/ci/ffmpeg/components.json"
 if ( cd "${DRIFT_DIR}" && bash -c 'source ci/package/lib.sh; PKG_REPO_ROOT="'"${DRIFT_DIR}"'"; PKG_PINS_FILE="$PKG_REPO_ROOT/ci/package/pins.env"; PKG_DOCKERFILE="$PKG_REPO_ROOT/Dockerfile"; PKG_F0_COMPONENTS="$PKG_REPO_ROOT/ci/ffmpeg/components.json"; pkg_load_pins' ) >/dev/null 2>&1; then
     bad "an upstream commit disagreement between components.json and pins.env was accepted"
