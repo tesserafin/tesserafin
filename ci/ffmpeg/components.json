@@ -1,30 +1,31 @@
 {
   "$comment": "Immutable source pins and licence classification for the Tesserafin FFmpeg runtime (F0, issue #229). Every sha256 was computed from bytes fetched from the recorded URL; every git component is pinned to a resolved commit. ci/ffmpeg/verify-components.sh gates this file.",
-  "buildRevision": "7.1.4-tesserafin.1",
-  "$platformComment": "The runtime identifiers this manifest may classify a component against. A component with no 'architectures' key is applicable to EVERY platform listed here, so adding a platform widens the unrestricted components by construction — which is why every component that is not portable now says so explicitly. ci/ffmpeg/verify-components.sh refuses an 'architectures' value outside this list.",
+  "buildRevision": "9.1-tesserafin.1",
+  "$platformComment": "The runtime identifiers this manifest may classify a component against. A component with no 'architectures' key is applicable to EVERY platform listed here, so adding a platform widens the unrestricted components by construction \u2014 which is why every component that is not portable now says so explicitly. ci/ffmpeg/verify-components.sh refuses an 'architectures' value outside this list.",
   "platforms": [
     "linux-x64",
     "linux-arm64",
     "win-x64"
   ],
   "ffmpeg": {
-    "project": "jellyfin/jellyfin-ffmpeg",
-    "baseline": "v7.1.4-3",
-    "commit": "d4590e12452f94d40e413caecb34b08de608353b",
-    "tagKind": "lightweight",
-    "commitSignature": "gpg-verified",
-    "repository": "https://github.com/jellyfin/jellyfin-ffmpeg.git",
-    "whyFork": "Tesserafin.MediaEncoding/Encoder/EncoderValidator.cs requires the 'tonemapx' filter, which exists only in the Jellyfin fork"
+    "project": "tesserafin/ffmpeg-tesserafin",
+    "baseline": "n9.1",
+    "branch": "tesserafin/n9.1",
+    "commit": "a268d3c5aa602dbdc252efe802b9519cb0ac83ce",
+    "tree": "b6ff7136a3f778e7fcafcd6d0e1bf76be6dcf930",
+    "repository": "https://github.com/tesserafin/ffmpeg-tesserafin.git",
+    "whyFork": "Tesserafin.MediaEncoding/Encoder/EncoderValidator.cs requires filters and options upstream FFmpeg lacks (tonemapx, alphasrc, hevc_metadata/av1_metadata remove_dovi/remove_hdr10plus, ...); the fork is upstream n9.1 plus one commit per patch Tesserafin keeps, each naming its jellyfin-ffmpeg origin (#340)",
+    "treeComment": "git tree id of the pinned commit. fetch-sources.sh refuses a checkout whose tree differs, and verify-closure.sh recomputes it from the corresponding-source archive, so the shipped FFmpeg source is bound to the exact fork commit."
   },
   "components": [
     {
       "name": "amf-headers",
       "license": "MIT",
-      "requiredBy": "AMD AMF encoders (h264/hevc/av1_amf). x86-64 only: upstream's builder disables AMF on arm64, and v1.5.0 is the SDK version the v7.1.4-3 patch series compiles against \u2014 v1.4.35 lacks AMF_VIDEO_ENCODER_AV1_B_PIC_PATTERN and fails to build.",
+      "requiredBy": "AMD AMF encoders (h264/hevc/av1_amf), upstream FFmpeg code. x86-64 only: upstream's builder disables AMF on arm64. FFmpeg 9.1's configure requires AMF >= 1.5.2.",
       "sourceType": "git",
       "repository": "https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git",
-      "ref": "v1.5.0",
-      "commit": "afed28d37aca1938da2eedc50599bb3535a987ec",
+      "ref": "v1.5.3",
+      "commit": "57ee0cfb0e1a08d9041f77435653794c1b012be0",
       "architectures": [
         "linux-x64",
         "win-x64"
@@ -366,7 +367,7 @@
     {
       "name": "shaderc",
       "license": "Apache-2.0",
-      "requiredBy": "Runtime GLSL-to-SPIR-V compiler for libplacebo (-Dshaderc=enabled) and FFmpeg's Vulkan filters (--enable-libshaderc). v2024.2 rather than jellyfin's newer pin: that one needs cmake >= 3.22 and the builder carries 3.18.",
+      "requiredBy": "GLSL-to-SPIR-V compiler for libplacebo at run time (-Dshaderc=enabled). Its in-tree glslang also provides glslangValidator, the build-time compiler of FFmpeg 9.1's Vulkan filter shaders (--glslc); that tool is not shipped. v2024.2 rather than jellyfin's newer pin: that one needs cmake >= 3.22 and the builder carries 3.18.",
       "sourceType": "git",
       "repository": "https://github.com/google/shaderc.git",
       "ref": "v2024.2",
@@ -484,6 +485,6 @@
     "libne10": "superseded by compiler intrinsics on aarch64",
     "rkmpp": "Rockchip SBC codepath; outside the declared linux-x64/linux-arm64 support matrix",
     "rkrga": "Rockchip SBC codepath; outside the declared support matrix",
-    "mingw / dxva / schannel / mfx / x11 / xorg-macros": "Excluded as SOURCE COMPONENTS on every platform, which is not the same as excluding the capability. The Windows-side pieces — the mingw-w64 toolchain and CRT, the DXVA2/D3D11VA/D3D12VA headers and Schannel — are not built from source by any Tesserafin runtime: on win-x64 (#236) they arrive inside the digest-pinned, signature-verified MSYS2 CLANG64 package set that W1-R retained, and are enabled through ci/windows/ffmpeg/ffmpeg-configure.win-x64.txt. libmfx is superseded by libvpl, and X11 is excluded outright because Tesserafin ships headless on every platform."
+    "mingw / dxva / schannel / mfx / x11 / xorg-macros": "Excluded as SOURCE COMPONENTS on every platform, which is not the same as excluding the capability. The Windows-side pieces \u2014 the mingw-w64 toolchain and CRT, the DXVA2/D3D11VA/D3D12VA headers and Schannel \u2014 are not built from source by any Tesserafin runtime: on win-x64 (#236) they arrive inside the digest-pinned, signature-verified MSYS2 CLANG64 package set that W1-R retained, and are enabled through ci/windows/ffmpeg/ffmpeg-configure.win-x64.txt. libmfx is superseded by libvpl, and X11 is excluded outright because Tesserafin ships headless on every platform."
   }
 }

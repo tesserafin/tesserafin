@@ -54,9 +54,15 @@ ff_git_at_commit() { # <dir> <repo> <commit> <fetch-submodules>
 }
 
 # --- the FFmpeg baseline ------------------------------------------------------
-ff_log "fetching jellyfin-ffmpeg ${FF_FFMPEG_BASELINE} @ ${FF_FFMPEG_COMMIT}"
-ff_git_at_commit "${CACHE}/git/jellyfin-ffmpeg" "${FF_FFMPEG_REPO}" "${FF_FFMPEG_COMMIT}" False
-ff_log "ffmpeg source at ${FF_FFMPEG_COMMIT}"
+ff_log "fetching the FFmpeg fork ${FF_FFMPEG_BASELINE} @ ${FF_FFMPEG_COMMIT}"
+ff_git_at_commit "${CACHE}/git/ffmpeg" "${FF_FFMPEG_REPO}" "${FF_FFMPEG_COMMIT}" False
+got_tree="$(git -C "${CACHE}/git/ffmpeg" rev-parse 'HEAD^{tree}')"
+[[ "${got_tree}" == "${FF_FFMPEG_TREE}" ]] \
+    || ff_die "the FFmpeg fork commit has tree ${got_tree}; components.json pins ${FF_FFMPEG_TREE}"
+got_epoch="$(git -C "${CACHE}/git/ffmpeg" log -1 --format=%ct HEAD)"
+[[ "${got_epoch}" == "$(ff_source_date_epoch)" ]] \
+    || ff_die "the FFmpeg fork commit was committed at ${got_epoch}; ff_source_date_epoch in lib.sh says $(ff_source_date_epoch)"
+ff_log "ffmpeg source at ${FF_FFMPEG_COMMIT} (tree ${FF_FFMPEG_TREE})"
 
 # --- every component ----------------------------------------------------------
 while IFS=$'\t' read -r name kind pin src submodules mirrors; do

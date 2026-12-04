@@ -31,6 +31,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -39,11 +40,11 @@ REPO_ROOT = HERE.parent.parent.parent
 sys.path.insert(0, str(HERE))
 import pe  # noqa: E402  (local module, deliberately after sys.path)
 
-# The pinned FFmpeg baseline's commit date, the single definition of "now" for
-# every artifact this project produces. Kept identical to ff_source_date_epoch()
-# in ci/ffmpeg/lib.sh; asserted below rather than trusted.
-SOURCE_DATE_EPOCH = 1780743384
-ZIP_DATE_TIME = (2026, 6, 6, 10, 56, 24)
+# The pinned FFmpeg fork commit's committer time, the single definition of "now"
+# for every artifact this project produces. Kept identical to
+# ff_source_date_epoch() in ci/ffmpeg/lib.sh; asserted below rather than trusted.
+SOURCE_DATE_EPOCH = 1796383620
+ZIP_DATE_TIME = time.gmtime(SOURCE_DATE_EPOCH)[:6]
 
 # --------------------------------------------------------------------------- #
 # external programs
@@ -183,7 +184,8 @@ def _filters(binary: Path) -> list[str]:
     among them, which no FFmpeg can be built without. Reproduced off-runner
     against a stock ffmpeg: -encoders 225 names, -decoders 537, -filters 0.
 
-    A filter row is identified by its connectivity field — `A->A`, `V->V`,
+    FFmpeg 9.1 prints a rule after the legend; 7.1 did not. The parser relies on
+    neither. A filter row is identified by its connectivity field — `A->A`, `V->V`,
     `N->N`, `|->V` and so on — which no legend line has.
     """
     names: set[str] = set()
@@ -342,8 +344,9 @@ def write_notices(records: list[dict], ffmpeg_meta: dict, out: Path) -> Path:
         "Public License version 3 or later: FFmpeg is configured with --enable-gpl",
         "and --enable-version3, and x264 and x265 are GPL-2.0-or-later.",
         "",
-        f"Baseline: {ffmpeg_meta['project']} {ffmpeg_meta['baseline']} "
-        f"@ {ffmpeg_meta['commit']}",
+        f"FFmpeg: {ffmpeg_meta['project']}, the Tesserafin fork of FFmpeg "
+        f"{ffmpeg_meta['baseline']}, at {ffmpeg_meta['commit']} "
+        f"(git tree {ffmpeg_meta['tree']})",
         "",
         "The complete corresponding source for every component below is delivered",
         "alongside this runtime as `source/*-source.tar.zst`. Each licence text",
@@ -392,6 +395,7 @@ def sbom(components: list[dict], ffmpeg_meta: dict, build_revision: str,
     comps[0]["properties"] = [
         {"name": "tesserafin:vcsCommit", "value": ffmpeg_meta["commit"]},
         {"name": "tesserafin:repository", "value": ffmpeg_meta["repository"]},
+        {"name": "tesserafin:tree", "value": ffmpeg_meta["tree"]},
     ]
 
     for c in sorted(components, key=lambda x: x["name"]):
@@ -486,12 +490,31 @@ def source_archive(cache: Path, components: list[dict], ffmpeg_meta: dict,
             if src.is_dir():
                 shutil.copytree(src, staging / "git" / name,
                                 ignore=shutil.ignore_patterns(".git"))
-    ff_src = cache / "git" / "jellyfin-ffmpeg"
-    shutil.copytree(ff_src, staging / "git" / "jellyfin-ffmpeg",
+    # The fork commit's tree, without .git at any depth: verify-runtime.py
+    # recomputes its git tree id and compares it with the pin.
+    ff_src = cache / "git" / "ffmpeg"
+    shutil.copytree(ff_src, staging / "git" / "ffmpeg",
                     ignore=shutil.ignore_patterns(".git"))
+    # The executable paths of the pinned commit, from git rather than from the
+    # filesystem: on Windows the archive's own mode bits are MSYS2's guess (see
+    # gittree.py). verify-runtime.py recomputes the pinned tree id with them.
+    listing = bash(f'git -C "{ff_src}" ls-tree -r --full-tree "{ffmpeg_meta['commit']}"',
+                   what="listing the modes of the pinned FFmpeg commit").replace("\r", "")
+    executables, unexpected = [], []
+    for line in listing.splitlines():
+        mode, _kind, rest = line.split(" ", 2)
+        path = rest.split("\t", 1)[1]
+        if mode == "100755":
+            executables.append(path)
+        elif mode != "100644":
+            unexpected.append(f"{mode} {path}")
+    if unexpected:
+        raise SystemExit("HARD STOP: the FFmpeg fork carries entries that are neither "
+                         "regular nor executable files: " + ", ".join(unexpected))
     (staging / "SOURCE-MANIFEST.json").write_text(
         json.dumps({
             "ffmpeg": ffmpeg_meta,
+            "ffmpegExecutables": sorted(executables),
             "components": [{"name": c["name"], "sourceType": c["sourceType"],
                             "pin": c.get("sha256") or c.get("commit", ""),
                             "origin": c.get("url") or c.get("repository", "")}
@@ -629,31 +652,6 @@ def main(argv: list[str] | None = None) -> int:
 
     consume = json.loads(Path(args.consume_evidence).read_text())
     toolchain = json.loads(Path(args.toolchain).read_text())
-    series = (cache / "git/jellyfin-ffmpeg/debian/patches/series").read_text().split()
-
-    # The applied set is READ from the same catalogue the build reads, never
-    # assumed to be the whole series. Recording `applied: len(series)` and
-    # `excluded: []` is what made a platform that diverges from the Linux patch
-    # policy indistinguishable from one that does not.
-    catalogue = json.loads((REPO_ROOT / "ci/ffmpeg/fork-patches.json").read_text())
-    applied_here, excluded_here, platform_exceptions = [], [], []
-    for entry in catalogue["patches"]:
-        applied = entry["applied"]
-        for exc in entry.get("platformExceptions", []):
-            if exc["platform"] != "win-x64":
-                continue
-            applied = exc["applied"]
-            platform_exceptions.append({
-                "patch": entry["patch"],
-                "platform": exc["platform"],
-                "baseClassification": entry["classification"],
-                "baseApplied": entry["applied"],
-                "applied": exc["applied"],
-                "rationale": exc["rationale"],
-                "compensatingControls": list(exc["compensatingControls"]),
-            })
-        (applied_here if applied else excluded_here).append(entry["patch"])
-
     provenance = {
         "probe": "winx64-provenance",
         "schemaVersion": 1,
@@ -676,17 +674,6 @@ def main(argv: list[str] | None = None) -> int:
             "tagUsed": consume["tagUsed"],
         },
         "ffmpeg": ffmpeg_meta,
-        "patches": {
-            "seriesLength": len(series),
-            "applied": len(applied_here),
-            "excluded": sorted(excluded_here),
-            "platformExceptions": platform_exceptions,
-            "fuzz": 0,
-            "order": "series order, top to bottom",
-            "series": series,
-            "seriesSha256": hashlib.sha256(
-                (cache / "git/jellyfin-ffmpeg/debian/patches/series").read_bytes()).hexdigest(),
-        },
         "componentPatches": component_patches,
         "components": [
             {"name": c["name"], "license": c.get("license", ""),

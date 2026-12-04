@@ -249,10 +249,10 @@ else
     fail "the dvdvideo demuxer is missing: DVD ISO images cannot be opened"
 fi
 
-echo "== HLS segments after a seek in MPEG-TS (backport a327bc0561, #305)"
+echo "== HLS segments after a seek in MPEG-TS (upstream a327bc0561, #305)"
 # A session remuxes an MPEG-TS source (a .ts/.m2ts file, a Blu-ray folder or image)
 # into HLS with the video copied. After an input seek the first packet is audio;
-# without the backport hlsenc measured segments against a start time in the audio
+# without a327bc0561 hlsenc measured segments against a start time in the audio
 # time base and split on every keyframe, so a segment number no longer named the
 # time it holds. With a 1 s GOP and 6 s segments, every segment but the last must
 # last about 6 s.
@@ -268,7 +268,7 @@ if "${FFMPEG}" -hide_banner -loglevel error -nostdin \
     if LC_ALL=C awk -v d="${durations}" 'BEGIN { n = split(d, s, " "); if (n < 2) exit 1; for (i = 1; i < n; i++) if (s[i] < 4) exit 1 }'; then
         pass "segments after a seek keep their length (${durations% })"
     else
-        fail "segments after a seek are split early (${durations% }): the hlsenc backport is not in this runtime"
+        fail "segments after a seek are split early (${durations% }): the hlsenc fix a327bc0561 is not in this runtime"
     fi
 else
     fail "could not run the HLS-after-seek check"
