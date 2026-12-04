@@ -530,7 +530,33 @@ rm -rf "${FFSRC}/.git"
 ff_assert_fork_tree "${FFSRC}"
 GLSLC_FLAG=()
 if arch_allows shaderc; then
-    GLSLC_FLAG=(--glslc="${PREFIX}/bin/glslang")
+    # glslang names functions after their parameter types, and for an array
+    # sized by a specialisation-constant expression that name carries the
+    # expression node's heap ADDRESS ("s%p" in glslang's SymbolTable.cpp). With
+    # ASLR every build then embeds different SPIR-V: the first hosted pair of
+    # 9.1 builds differed in exactly those OpName strings (8 of 41 shaders, the
+    # FFV1 encoder's). The names are debug data nothing reads at run time, so
+    # the compiler FFmpeg runs is glslang followed by spirv-strip-debug.py.
+    # glslang's own -g0 would do it, but this glslang aborts on it.
+    # In ${PREFIX}/bin beside glslang, because -buildconf records the --glslc
+    # path verbatim and a build-root path there is a leak; nothing in bin/ but
+    # ffmpeg and ffprobe is staged.
+    GLSLC="${PREFIX}/bin/glslang-reproducible"
+    cat > "${GLSLC}" <<GLSLC_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+out=""
+args=("\$@")
+for ((i = 0; i < \${#args[@]}; i++)); do
+    [[ "\${args[i]}" == "-o" ]] && out="\${args[i + 1]:-}"
+done
+"${PREFIX}/bin/glslang" "\$@"
+if [[ -n "\${out}" && -f "\${out}" ]]; then
+    python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/spirv-strip-debug.py" "\${out}"
+fi
+GLSLC_EOF
+    chmod 755 "${GLSLC}"
+    GLSLC_FLAG=(--glslc="${GLSLC}")
 fi
 (
     cd "${FFSRC}"
