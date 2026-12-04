@@ -459,9 +459,14 @@ if arch_allows shaderc && step shaderc; then
     ( cd "${d}" && cmake -S . -B build -G Ninja \
         -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_SHARED_LIBS=OFF -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON \
-        -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DENABLE_GLSLANG_BINARIES=OFF -DENABLE_CTEST=OFF \
+        -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DENABLE_GLSLANG_BINARIES=ON -DENABLE_CTEST=OFF \
         -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_SKIP_TESTS=ON -DSPIRV_TOOLS_BUILD_STATIC=ON \
         && ninja -C build -j"${J}" && ninja -C build install )
+    # glslang's own binary is a BUILD tool: FFmpeg 9.1 compiles its Vulkan
+    # filter shaders to SPIR-V at build time (--glslc). Without it configure
+    # silently disables spirv_compiler and every Vulkan filter with it. It is
+    # never staged into the runtime, which ships bin/ffmpeg and bin/ffprobe only.
+    [[ -x "${PREFIX}/bin/glslang" ]] || ff_die "shaderc did not install glslang's binary (needed as --glslc)"
     # Static only, and "shaderc" must resolve to the combined archive plus the
     # C++ runtime, or every consumer links half a compiler.
     rm -f "${PREFIX}"/lib/libshaderc_shared.so* "${PREFIX}"/bin/glslc
@@ -514,65 +519,45 @@ mapfile -t FLAGS < <(grep -hvE '^\s*(#|$)' "${FF_FLAGS_FILE}" "${ARCH_FLAGS_FILE
 # will exist. Staging happens through DESTDIR instead.
 
 if step "FFmpeg ${FF_FFMPEG_BASELINE} (${FF_BUILD_REVISION})"; then
-rm -rf "${FFSRC}"; cp -a "${CACHE}/git/jellyfin-ffmpeg" "${FFSRC}"
+rm -rf "${FFSRC}"; cp -a "${CACHE}/git/ffmpeg" "${FFSRC}"
+# No .git in the build tree. FFmpeg's version.sh prefers `git describe` over the
+# RELEASE file, and the shallow clone has no tag, so the binary would report
+# "ffmpeg version <short hash>-..." — which Tesserafin's EncoderValidator cannot
+# parse, and which a rebuild from the corresponding-source archive (no .git)
+# would not reproduce. Without it the version comes from RELEASE.
+rm -rf "${FFSRC}/.git"
 
-# The jellyfin-ffmpeg tree is NOT pre-patched: its 95 changes live in
-# debian/patches and are applied during its own packaging, which this build does
-# not use. Configuring the checkout directly produces plain FFmpeg 7.1.4 — no
-# tonemapx, no alphasrc, none of the fork's VAAPI/QSV/NVENC work — while every
-# manifest still names the fork. Apply the series here, in series order, and
-# prove afterwards that it took.
-(
-    cd "${FFSRC}"
-    mapfile -t EXCLUDED < <(grep -vE '^\s*(#|$)' "${FF_EXCLUDED_PATCHES}" | awk '{print $1}')
-    for e in "${EXCLUDED[@]}"; do
-        [[ -f "debian/patches/${e}" ]] \
-            || ff_die "excluded-patches.txt names ${e}, which is not in this series"
-    done
-    applied=0; skipped=0
-    while read -r p; do
-        [[ -n "${p}" ]] || continue
-        for e in "${EXCLUDED[@]}"; do
-            if [[ "${p}" == "${e}" ]]; then
-                ff_log "skipping ${p} (declared unsafe)"; skipped=$((skipped + 1)); continue 2
-            fi
-        done
-        # --forward and no fuzz: a patch that only applies approximately is a
-        # patch applying to the wrong place. The series is pinned by the same
-        # commit as the tree, so anything but a clean apply means the pin moved.
-        patch -p1 --forward --no-backup-if-mismatch -F0 -i "debian/patches/${p}" \
-            >> "${OUT}/patches.log" 2>&1 \
-            || { tail -20 "${OUT}/patches.log" >&2; ff_die "patch ${p} did not apply cleanly"; }
-        applied=$((applied + 1))
-    done < debian/patches/series
-    ff_log "applied ${applied} fork patches, skipped ${skipped}"
-
-    # The series having run is not the same as the series having landed. Assert
-    # the two things the distribution contract justifies the fork with.
-    grep -q 'tonemapx' libavfilter/allfilters.c \
-        || ff_die "the patch series applied but tonemapx is absent: the fork baseline did not land"
-    grep -q 'alphasrc' libavfilter/allfilters.c \
-        || ff_die "the patch series applied but alphasrc is absent: the fork baseline did not land"
-    # And the one that must NOT have landed: FFmpeg's own nonfree classification
-    # of libfdk_aac has to survive into the tree the build configures.
-    awk '/^EXTERNAL_LIBRARY_NONFREE_LIST=/,/^"/' configure | grep -q 'libfdk_aac' \
-        || ff_die "libfdk_aac is no longer in FFmpeg's nonfree list: 0029 was applied"
-
-    # Then the upstream fixes the 7.1 baseline lacks (ci/ffmpeg/backports/series), after
-    # the fork's series and at zero fuzz for the same reason.
-    backports=0
-    while read -r b; do
-        [[ -n "${b}" ]] || continue
-        patch -p1 --forward --no-backup-if-mismatch -F0 -i "${FF_REPO_ROOT}/ci/ffmpeg/backports/${b}" \
-            >> "${OUT}/patches.log" 2>&1 \
-            || { tail -20 "${OUT}/patches.log" >&2; ff_die "backport ${b} did not apply cleanly"; }
-        backports=$((backports + 1))
-    done < <(grep -vE '^\s*(#|$)' "${FF_REPO_ROOT}/ci/ffmpeg/backports/series")
-    ff_log "applied ${backports} upstream backports"
-    # a327bc0561 landed: hlsenc keeps its start time in AV_TIME_BASE_Q.
-    grep -q 'vs->start_pts = av_rescale_q(pkt->pts, st->time_base, AV_TIME_BASE_Q);' libavformat/hlsenc.c \
-        || ff_die "the hlsenc start time backport (a327bc0561) is absent from the tree"
-)
+ff_assert_fork_tree "${FFSRC}"
+GLSLC_FLAG=()
+if arch_allows shaderc; then
+    # glslang names functions after their parameter types, and for an array
+    # sized by a specialisation-constant expression that name carries the
+    # expression node's heap ADDRESS ("s%p" in glslang's SymbolTable.cpp). With
+    # ASLR every build then embeds different SPIR-V: the first hosted pair of
+    # 9.1 builds differed in exactly those OpName strings (8 of 41 shaders, the
+    # FFV1 encoder's). The names are debug data nothing reads at run time, so
+    # the compiler FFmpeg runs is glslang followed by spirv-strip-debug.py.
+    # glslang's own -g0 would do it, but this glslang aborts on it.
+    # In ${PREFIX}/bin beside glslang, because -buildconf records the --glslc
+    # path verbatim and a build-root path there is a leak; nothing in bin/ but
+    # ffmpeg and ffprobe is staged.
+    GLSLC="${PREFIX}/bin/glslang-reproducible"
+    cat > "${GLSLC}" <<GLSLC_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+out=""
+args=("\$@")
+for ((i = 0; i < \${#args[@]}; i++)); do
+    [[ "\${args[i]}" == "-o" ]] && out="\${args[i + 1]:-}"
+done
+"${PREFIX}/bin/glslang" "\$@"
+if [[ -n "\${out}" && -f "\${out}" ]]; then
+    python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/spirv-strip-debug.py" "\${out}"
+fi
+GLSLC_EOF
+    chmod 755 "${GLSLC}"
+    GLSLC_FLAG=(--glslc="${GLSLC}")
+fi
 (
     cd "${FFSRC}"
     # Deliberately NOT ${CFLAGS}: FFmpeg records its configure line verbatim and
@@ -583,7 +568,7 @@ rm -rf "${FFSRC}"; cp -a "${CACHE}/git/jellyfin-ffmpeg" "${FFSRC}"
     # absolute paths, keep theirs.
     FF_CFLAGS="-O2 -g0 -fPIC -I${PREFIX}/include"
     ./configure \
-        "${FLAGS[@]}" \
+        "${FLAGS[@]}" "${GLSLC_FLAG[@]}" \
         --extra-version="${FF_BUILD_REVISION#*-}" \
         --pkg-config-flags=--static \
         --extra-cflags="${FF_CFLAGS}" \
@@ -593,6 +578,9 @@ rm -rf "${FFSRC}"; cp -a "${CACHE}/git/jellyfin-ffmpeg" "${FFSRC}"
         > "${OUT}/configure.log" 2>&1 || { tail -60 "${OUT}/configure.log" >&2; ff_die "FFmpeg configure failed"; }
     make -j"${J}" > "${OUT}/make.log" 2>&1 || { tail -80 "${OUT}/make.log" >&2; ff_die "FFmpeg build failed"; }
     make install DESTDIR="${WORK}" >> "${OUT}/make.log" 2>&1
+    # The version the server parses ("ffmpeg version X.Y..."): the baseline tag
+    # without its leading n, then the build revision's suffix.
+    ff_assert_ffmpeg_version .
 )
     done_step "FFmpeg ${FF_FFMPEG_BASELINE} (${FF_BUILD_REVISION})"
 fi

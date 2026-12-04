@@ -75,10 +75,10 @@ ACCEPTED_JSON = os.path.join(REPO_ROOT, "ci", "windows", "runtime-retention",
 # one statement read four times.
 # ---------------------------------------------------------------------------
 WEB_PAYLOAD_SHA256 = "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
-ACCEPTED_RUNTIME_SHA256 = "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e"
+ACCEPTED_RUNTIME_SHA256 = "e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994"
 # Descriptive only, and never a trust boundary. Z12 requires it to be absent
 # from the production path entirely.
-DESCRIPTIVE_TAG = "accepted-83e23b957940"
+DESCRIPTIVE_TAG = "accepted-4569cf5302c6"
 
 # Raw-byte pins. `.gitattributes` normalises this repository to LF, so a Windows
 # checkout delivers the same bytes a Linux one does and these are safe to assert
@@ -94,9 +94,9 @@ FROZEN_PINS = {
     "ci/windows/runtime-retention/consume.ps1":
         "80e3ca9aaa9323192537afafb01302869d2a58a869d1faf613048fc60dde3053",
     "ci/windows/runtime-retention/accepted-runtime.json":
-        "b599c3c1a2e6130549759b2beb5701fef6a196357a8244d4f0ecd751e4d11adb",
+        "260776c21ce1b219c8ddf979a04a94ebcff0267d2630a6ebea8708d6f3fcd34c",
 }
-WORKFLOW_SHA256 = "337921cc0e473701a29d0ea193e70884ec93c68de1ba1d57bf1d84ec63dc4ac1"
+WORKFLOW_SHA256 = "1045c83a6584af3f90728eafba17f1a2b7ca8c1d242e8ff2d79f96171e0954e5"
 
 WORKFLOW_ALLOWED_TRIGGERS = ("pull_request",)
 WORKFLOW_ALLOWED_JOBS = ("zip",)

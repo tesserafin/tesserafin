@@ -125,7 +125,7 @@ $ErrorActionPreference = 'Stop'
 # refusal rather than a silent preference for whichever was checked last.
 # ---------------------------------------------------------------------------
 $WEB_PAYLOAD_SHA256 = '4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f'
-$ACCEPTED_RUNTIME_SHA256 = 'f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e'
+$ACCEPTED_RUNTIME_SHA256 = 'e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994'
 
 # 1980-01-01T00:00:00Z. The MS-DOS date field in a ZIP local header cannot
 # represent anything earlier, so an epoch below this is refused HERE, with a

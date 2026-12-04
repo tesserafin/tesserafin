@@ -1,91 +1,91 @@
 {
-  "acceptedServerCommit": "83e23b9579404883c2d3e93f6f3ac8748061c618",
-  "acceptedServerTree": "d66351490d0af8a8b4a31538d96bbd9eb58cb691",
+  "acceptedServerCommit": "4569cf5302c621be791a46fc9c6e10e6fdf3da65",
+  "acceptedServerTree": "de5f577b11f102cd1d3b432d864fb703c8b6eb0b",
   "artifactType": "application/vnd.tesserafin.windows-ffmpeg-runtime.v1+json",
-  "buildConfigurationSha256": "f93ae55c1b98af9f4212932a560afc08b1f0c2d463cacad2f0c4ca1a66965521",
-  "buildInputsReference": "ghcr.io/tesserafin-project/windows-ffmpeg-build-inputs@sha256:cff23b74dbf9707ad7150c21a2985e320320b86d3c72656b2bf2b58ac1c04f0a",
-  "capabilitySha256": "754d44ea67f94dafef11f2e1ed9d2cd0864a65bed013e8d45a0690dda31106c8",
+  "buildConfigurationSha256": "655ea798bfc6cd9f27688609b721358d9e3f6008078289dde1c537b7625fe3c4",
+  "buildInputsReference": "ghcr.io/tesserafin/windows-ffmpeg-build-inputs@sha256:cff23b74dbf9707ad7150c21a2985e320320b86d3c72656b2bf2b58ac1c04f0a",
+  "capabilitySha256": "2c6e4dd9be4f18319d81d808136b4ed79b7c9b8d634ca9d29c1d0bcfdafa08f8",
   "checksumManifestPath": "delivered/SHA256SUMS",
-  "checksumManifestSha256": "7cdbab51a00abaed0615204a32117ad7c6ee568ef31f033fbb97e302165eda5b",
-  "configDigest": "sha256:2f6bfd237c79f551b4a7c90c64685f22bc5731b90c3f4c0ca6542da2e1a5ba4c",
+  "checksumManifestSha256": "c934e11971bfc67ea29cf86fb989e45798b9a6ebc016be60664215cd654eeb79",
+  "configDigest": "sha256:2f441130042814c022865f394d592c36f7f840635e5b7bfd12b124c1b2184705",
   "configMediaType": "application/vnd.tesserafin.windows-ffmpeg-runtime.config.v1+json",
-  "configSize": 1065,
-  "correspondingSourcePath": "delivered/source/tesserafin-ffmpeg-7.1.4-tesserafin.1-win-x64-source.tar.zst",
-  "correspondingSourceSha256": "d753268c14d8e312bdd8ccd5ce8af90d495d185e807b77621e229eb8f71cc76d",
-  "correspondingSourceSize": 215992327,
-  "correspondingSourceStreamSha256": "5158221a246c7e7d0d843d649571625ad0277152a093361419414195a8afee8e",
+  "configSize": 1055,
+  "correspondingSourcePath": "delivered/source/tesserafin-ffmpeg-9.1-tesserafin.1-win-x64-source.tar.zst",
+  "correspondingSourceSha256": "ebb78496815ccd10ad609cc4dabd368afc197c02d05f5e89926e7a6189780310",
+  "correspondingSourceSize": 530839556,
+  "correspondingSourceStreamSha256": "e9c8ce8ec57259ae69b50c4a479024060a6b893f03f7c9af3cd4dbf7bc6ed87e",
   "deliveredPathCount": 31,
   "evidence": {
-    "comparisonSha256": "a18b37918e663dd307a2cbac92f2636d2991ec85f9de002cacee2235115df075",
+    "comparisonSha256": "e05435ccb0e3e8f11348e24391f355bf6c710f218773862aec2505de825fc90f",
     "hostA": {
-      "acceptRuntimeSha256": "71ef9ab62995ac773b578971c3fe274a68defab23876e3e28450f5977a4f74fb",
+      "acceptRuntimeSha256": "7a98d6b0e24a7244d5d21f89798f1ef848ab22209eb36425d09c264d2ba8ec8c",
       "bundlePathCount": 14,
       "imageOs": "win25-vs2026",
-      "imageVersion": "20260818.207.1",
-      "node": "runnervm6iq3x",
-      "runnerJsonSha256": "0380845948ea2bf96ae7816c34228f87b06c2450e13fb3c9cfef1c5f3cf4cbbd",
-      "runnerName": "GitHub Actions 1000008383"
+      "imageVersion": "20261129.326.1",
+      "node": "runnervmadfh8",
+      "runnerJsonSha256": "58a6c73c862df4dacb16392614d8ea258d3c66ddaa94764211e6f51e6ea6b190",
+      "runnerName": "GitHub Actions 1000038322"
     },
     "hostB": {
-      "acceptRuntimeSha256": "71ef9ab62995ac773b578971c3fe274a68defab23876e3e28450f5977a4f74fb",
+      "acceptRuntimeSha256": "7a98d6b0e24a7244d5d21f89798f1ef848ab22209eb36425d09c264d2ba8ec8c",
       "bundlePathCount": 14,
       "imageOs": "win25-vs2026",
-      "imageVersion": "20260818.207.1",
-      "node": "runnervm6iq3x",
-      "runnerJsonSha256": "f416eb256b47e86e982d19b4208123448b0a1d75c8935a566cc07c11e55801a4",
-      "runnerName": "GitHub Actions 1000008384"
+      "imageVersion": "20261129.326.1",
+      "node": "runnervmadfh8",
+      "runnerJsonSha256": "fd15fe2c5faad010239a142b20c2f0e48ff38daabe7008f15c3c66457e9fddcb",
+      "runnerName": "GitHub Actions 1000038321"
     }
   },
-  "ffmpegBuildRevision": "7.1.4-tesserafin.1",
-  "ffmpegUpstreamCommit": "d4590e12452f94d40e413caecb34b08de608353b",
-  "immutableTag": "accepted-83e23b957940",
+  "ffmpegBuildRevision": "9.1-tesserafin.1",
+  "ffmpegUpstreamCommit": "a268d3c5aa602dbdc252efe802b9519cb0ac83ce",
+  "immutableTag": "accepted-4569cf5302c6",
   "independenceClaim": "none",
-  "layerDigest": "sha256:17028a251f8c413653dcb91082a594915eb7ad3831e12a723a446ee1364ea7af",
+  "layerDigest": "sha256:8886c867f022fe38859b9199d6dc1af550d072b0455e97ae5e3a5081bb3ec437",
   "layerMediaType": "application/vnd.tesserafin.windows-ffmpeg-runtime.layer.v1.tar",
-  "layerSize": 259860480,
+  "layerSize": 574750720,
   "licence": "GPL-3.0-or-later",
   "licenceFileCount": 22,
-  "manifestDigest": "sha256:99e45f154a5d72aba4185eb19b6671aa1a11c30be837deac9dd26f473593c0b9",
+  "manifestDigest": "sha256:5eeb0a4e9381f5d8afdfd363fdbed728cd6ae7ea410d2901c9851ebdd5a707c8",
   "manifestMediaType": "application/vnd.oci.image.manifest.v1+json",
-  "manifestSize": 1851,
-  "noticesSha256": "f441e5ef05b5e62fa246b3e035f5d950871982e2eac81523e1707d699f53dcf6",
-  "peClosureSha256": "241a109402c1b7c1f525a57ac48532f2a545cfbf409f1c57900b0f051d4a71c6",
+  "manifestSize": 1843,
+  "noticesSha256": "4ea469df918ac93ada7aa4e0c5200c33d6b616e516ee0fabdbb45148051e34fa",
+  "peClosureSha256": "388d305f7d401bc394327fdfc216bb6435bc4f2b0b6b50e06edfff30d6db4660",
   "platform": "win-x64",
-  "proofHead": "e608559fea49c8a23279678448f94aac15fe557d",
-  "proofRun": 32750491696,
-  "provenanceSha256": "2e6778503e671f037279f19b7857c3d0a9b91cad1f35cfc515c17309635358e2",
+  "proofHead": "4569cf5302c621be791a46fc9c6e10e6fdf3da65",
+  "proofRun": 47397095147,
+  "provenanceSha256": "a93b0ced2ed4bbc86854b68f3d977345ae3ff26eef63c5e63d5b26dbe015d642",
   "published": false,
-  "reference": "ghcr.io/tesserafin/windows-ffmpeg-runtime@sha256:99e45f154a5d72aba4185eb19b6671aa1a11c30be837deac9dd26f473593c0b9",
+  "reference": "ghcr.io/tesserafin/windows-ffmpeg-runtime@sha256:5eeb0a4e9381f5d8afdfd363fdbed728cd6ae7ea410d2901c9851ebdd5a707c8",
   "registry": "ghcr.io",
   "repository": "tesserafin/windows-ffmpeg-runtime",
-  "runtimePath": "delivered/runtime/tesserafin-ffmpeg-7.1.4-tesserafin.1-win-x64.zip",
-  "runtimeSha256": "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e",
-  "runtimeSize": 43538170,
+  "runtimePath": "delivered/runtime/tesserafin-ffmpeg-9.1-tesserafin.1-win-x64.zip",
+  "runtimeSha256": "e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994",
+  "runtimeSize": 43578014,
   "sameNode": true,
-  "sbomSha256": "89a9d98a8155dc370044bca7b4d2cea1c64adef99bcadc2467b8f05b77df5c17",
+  "sbomSha256": "189ad525816784c703278589731881f85aae1e0b6f31cfdb7bf86f9061e4a061",
   "schemaVersion": 1,
   "signed": false,
   "topology": "dual-runner",
   "unitPaths": {
     "RETENTION.md": {
-      "sha256": "db8a153592afb6d67df3e24559cb4f3cd619de346f40ed8afd94cd5f3264fad6",
-      "size": 3739
+      "sha256": "2fd16d77ed9198d3cfec7273998ef882fefad480d8e4810964f298a5ad61e89f",
+      "size": 3721
     },
     "delivered/SHA256SUMS": {
-      "sha256": "7cdbab51a00abaed0615204a32117ad7c6ee568ef31f033fbb97e302165eda5b",
-      "size": 2798
+      "sha256": "c934e11971bfc67ea29cf86fb989e45798b9a6ebc016be60664215cd654eeb79",
+      "size": 2794
     },
     "delivered/THIRD-PARTY-NOTICES.md": {
-      "sha256": "f441e5ef05b5e62fa246b3e035f5d950871982e2eac81523e1707d699f53dcf6",
-      "size": 8720
+      "sha256": "4ea469df918ac93ada7aa4e0c5200c33d6b616e516ee0fabdbb45148051e34fa",
+      "size": 8724
     },
     "delivered/build-configuration.txt": {
-      "sha256": "f93ae55c1b98af9f4212932a560afc08b1f0c2d463cacad2f0c4ca1a66965521",
-      "size": 1651
+      "sha256": "655ea798bfc6cd9f27688609b721358d9e3f6008078289dde1c537b7625fe3c4",
+      "size": 1699
     },
     "delivered/capability.json": {
-      "sha256": "754d44ea67f94dafef11f2e1ed9d2cd0864a65bed013e8d45a0690dda31106c8",
-      "size": 21728
+      "sha256": "2c6e4dd9be4f18319d81d808136b4ed79b7c9b8d634ca9d29c1d0bcfdafa08f8",
+      "size": 22476
     },
     "delivered/licenses/amf-headers-LICENSE.txt": {
       "sha256": "eb297397aaa455b5668ab67d216b83828466152dab123fa92384c6ec16b74170",
@@ -176,71 +176,71 @@
       "size": 1002
     },
     "delivered/pe-closure.json": {
-      "sha256": "241a109402c1b7c1f525a57ac48532f2a545cfbf409f1c57900b0f051d4a71c6",
-      "size": 32592
+      "sha256": "388d305f7d401bc394327fdfc216bb6435bc4f2b0b6b50e06edfff30d6db4660",
+      "size": 35405
     },
     "delivered/provenance.json": {
-      "sha256": "2e6778503e671f037279f19b7857c3d0a9b91cad1f35cfc515c17309635358e2",
-      "size": 18821
+      "sha256": "a93b0ced2ed4bbc86854b68f3d977345ae3ff26eef63c5e63d5b26dbe015d642",
+      "size": 11963
     },
-    "delivered/runtime/tesserafin-ffmpeg-7.1.4-tesserafin.1-win-x64.zip": {
-      "sha256": "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e",
-      "size": 43538170
+    "delivered/runtime/tesserafin-ffmpeg-9.1-tesserafin.1-win-x64.zip": {
+      "sha256": "e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994",
+      "size": 43578014
     },
     "delivered/sbom.cdx.json": {
-      "sha256": "89a9d98a8155dc370044bca7b4d2cea1c64adef99bcadc2467b8f05b77df5c17",
-      "size": 18404
+      "sha256": "189ad525816784c703278589731881f85aae1e0b6f31cfdb7bf86f9061e4a061",
+      "size": 18526
     },
-    "delivered/source/tesserafin-ffmpeg-7.1.4-tesserafin.1-win-x64-source.tar.zst": {
-      "sha256": "d753268c14d8e312bdd8ccd5ce8af90d495d185e807b77621e229eb8f71cc76d",
-      "size": 215992327
+    "delivered/source/tesserafin-ffmpeg-9.1-tesserafin.1-win-x64-source.tar.zst": {
+      "sha256": "ebb78496815ccd10ad609cc4dabd368afc197c02d05f5e89926e7a6189780310",
+      "size": 530839556
     },
     "evidence/comparison.json": {
-      "sha256": "a18b37918e663dd307a2cbac92f2636d2991ec85f9de002cacee2235115df075",
-      "size": 2492
+      "sha256": "e05435ccb0e3e8f11348e24391f355bf6c710f218773862aec2505de825fc90f",
+      "size": 2514
     },
     "evidence/host-a/accept-runtime.json": {
-      "sha256": "71ef9ab62995ac773b578971c3fe274a68defab23876e3e28450f5977a4f74fb",
-      "size": 2424
+      "sha256": "7a98d6b0e24a7244d5d21f89798f1ef848ab22209eb36425d09c264d2ba8ec8c",
+      "size": 2491
     },
     "evidence/host-a/inputs/consume-request.json": {
-      "sha256": "b40c7a8966e0b52ccf10d74f90d4391e6c1c2963cd7badcb55c367cd64333d36",
-      "size": 274
+      "sha256": "f92a5adf49943b9d5d998d21fda29fa5b21818ddea68e482387dcd06d964d011",
+      "size": 266
     },
     "evidence/host-a/inputs/consume-signatures.json": {
       "sha256": "00a282dcf97de08de0b8ce499a97ba53133fa218aaa3e19ca34174ad784d28f0",
       "size": 422
     },
     "evidence/host-a/inputs/consume.json": {
-      "sha256": "341de0d3ac793a8d88b47f43200ddf58814a951bdb02fe199c9b943d70ec05fc",
-      "size": 1508
+      "sha256": "e1e252d8639d0b687857802f9c93e762a60858b6343c6485fb3452b02cc190a2",
+      "size": 1500
     },
     "evidence/host-a/inputs/install/install-locked.json": {
-      "sha256": "63e560cfb6b0865a8be871c331d9419b83dc42941097c2650566fa0dfc48bea4",
-      "size": 1258
+      "sha256": "82beea46b420237645c50a80cc9a5f01d25683d0a38b6c8986aa10dbac839f69",
+      "size": 1259
     },
     "evidence/host-a/inputs/install/installed-after.txt": {
       "sha256": "0bb10dcff021652f95adc3b76349b7d9aa72cf73aa46bccc48093c79e7a1bbf2",
       "size": 8224
     },
     "evidence/host-a/inputs/install/installed-before.txt": {
-      "sha256": "1a7e4aad2e7a0f99e778c240a6378bd6741bebca4ca1583902b46473147b3dbc",
-      "size": 2097
+      "sha256": "7fed7fac42ae75cabb92f6808b1e1659b8301269c76dba0962c8add472f58750",
+      "size": 2048
     },
     "evidence/host-a/inputs/install/installed-set.json": {
       "sha256": "bbddabc804b00979b22b24e8a1148861cabecce8bb9a27a6be6c641f47df7765",
       "size": 287
     },
     "evidence/host-a/inputs/install/pacman-stderr-phase2.log": {
-      "sha256": "8dba540ee79a468649b6ece614620c45f4874b74754c3f16e7611c43ccb84869",
-      "size": 4528
+      "sha256": "57c902a71e9a8e6f23a25acb515a17700468524781f65f17e0a8db6817263781",
+      "size": 6106
     },
     "evidence/host-a/inputs/install/pacman-stderr.log": {
-      "sha256": "79bf63eae28381b7f78dd4211171ac880a8e9b83873e67c6c6228cd0434e2ad1",
+      "sha256": "f777335c53630c3bc9f075d759e9991a56a3b38fb0cdfdf9643f03d41742503b",
       "size": 67
     },
     "evidence/host-a/inputs/install/pacman-stdout.log": {
-      "sha256": "4184db3b21cc3a7bee24a74a36847281eb291801d76a09306f301f23c617a1af",
+      "sha256": "e36fc7a4ccd753ed5b31d70f1b5633cf23560959dfb93c8b417555bd2a76392f",
       "size": 409
     },
     "evidence/host-a/inputs/registry-manifest.json": {
@@ -248,7 +248,7 @@
       "size": 1394
     },
     "evidence/host-a/inputs/runner.json": {
-      "sha256": "0380845948ea2bf96ae7816c34228f87b06c2450e13fb3c9cfef1c5f3cf4cbbd",
+      "sha256": "58a6c73c862df4dacb16392614d8ea258d3c66ddaa94764211e6f51e6ea6b190",
       "size": 360
     },
     "evidence/host-a/inputs/toolchain.json": {
@@ -256,23 +256,23 @@
       "size": 819
     },
     "evidence/host-b/accept-runtime.json": {
-      "sha256": "71ef9ab62995ac773b578971c3fe274a68defab23876e3e28450f5977a4f74fb",
-      "size": 2424
+      "sha256": "7a98d6b0e24a7244d5d21f89798f1ef848ab22209eb36425d09c264d2ba8ec8c",
+      "size": 2491
     },
     "evidence/host-b/inputs/consume-request.json": {
-      "sha256": "b40c7a8966e0b52ccf10d74f90d4391e6c1c2963cd7badcb55c367cd64333d36",
-      "size": 274
+      "sha256": "f92a5adf49943b9d5d998d21fda29fa5b21818ddea68e482387dcd06d964d011",
+      "size": 266
     },
     "evidence/host-b/inputs/consume-signatures.json": {
       "sha256": "00a282dcf97de08de0b8ce499a97ba53133fa218aaa3e19ca34174ad784d28f0",
       "size": 422
     },
     "evidence/host-b/inputs/consume.json": {
-      "sha256": "8af12c710796c499a9df0193106e592906886ad3064ff1561a2e5c85e88ad17f",
-      "size": 1509
+      "sha256": "237ee0e04f7e35a1d73f97f4e88df5f1798154fdefe2f0cffcb84e4340f235f8",
+      "size": 1500
     },
     "evidence/host-b/inputs/install/install-locked.json": {
-      "sha256": "7807d4de8c205a32022cd90099f4d1bc5cb96ae8f6dc63901cb63885cea00340",
+      "sha256": "5736c1146cb2c7ba362ca4a0ffd841cebd59081ab98a5b07619f1b274d53b172",
       "size": 1259
     },
     "evidence/host-b/inputs/install/installed-after.txt": {
@@ -280,31 +280,31 @@
       "size": 8224
     },
     "evidence/host-b/inputs/install/installed-before.txt": {
-      "sha256": "1a7e4aad2e7a0f99e778c240a6378bd6741bebca4ca1583902b46473147b3dbc",
-      "size": 2097
+      "sha256": "7fed7fac42ae75cabb92f6808b1e1659b8301269c76dba0962c8add472f58750",
+      "size": 2048
     },
     "evidence/host-b/inputs/install/installed-set.json": {
       "sha256": "bbddabc804b00979b22b24e8a1148861cabecce8bb9a27a6be6c641f47df7765",
       "size": 287
     },
     "evidence/host-b/inputs/install/pacman-stderr-phase2.log": {
-      "sha256": "8dba540ee79a468649b6ece614620c45f4874b74754c3f16e7611c43ccb84869",
-      "size": 4528
+      "sha256": "a1d9bd661216b189d51803b4bbdcecb1f771c6602944fe8f142cb33bfc18a43d",
+      "size": 6100
     },
     "evidence/host-b/inputs/install/pacman-stderr.log": {
-      "sha256": "79bf63eae28381b7f78dd4211171ac880a8e9b83873e67c6c6228cd0434e2ad1",
+      "sha256": "f777335c53630c3bc9f075d759e9991a56a3b38fb0cdfdf9643f03d41742503b",
       "size": 67
     },
     "evidence/host-b/inputs/install/pacman-stdout.log": {
-      "sha256": "edde3f72c73258d9241d60dbd7708973e73fc0e2f8995b3cc6ff53ded27c58ee",
-      "size": 410
+      "sha256": "2c6ae9223a7f306fec1e3c1efcee7a7f6e60d740a1abbeda0cff348ec957e085",
+      "size": 409
     },
     "evidence/host-b/inputs/registry-manifest.json": {
       "sha256": "cff23b74dbf9707ad7150c21a2985e320320b86d3c72656b2bf2b58ac1c04f0a",
       "size": 1394
     },
     "evidence/host-b/inputs/runner.json": {
-      "sha256": "f416eb256b47e86e982d19b4208123448b0a1d75c8935a566cc07c11e55801a4",
+      "sha256": "fd15fe2c5faad010239a142b20c2f0e48ff38daabe7008f15c3c66457e9fddcb",
       "size": 360
     },
     "evidence/host-b/inputs/toolchain.json": {
