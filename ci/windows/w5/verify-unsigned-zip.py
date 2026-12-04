@@ -46,7 +46,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TREE_DIGEST = os.path.join(HERE, "..", "w2", "pkg-tree-digest.py")
 
 WEB_PAYLOAD_SHA256 = "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
-FFMPEG_RUNTIME_SHA256 = "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e"
+FFMPEG_RUNTIME_SHA256 = "e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994"
 PINS = {"web": WEB_PAYLOAD_SHA256, "ffmpeg": FFMPEG_RUNTIME_SHA256}
 
 SHARED_VERSION = os.path.join(HERE, "..", "..", "..", "SharedVersion.cs")

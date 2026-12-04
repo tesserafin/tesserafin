@@ -54,17 +54,17 @@ SHARED_VERSION_PATH = os.path.join(REPO_ROOT, "SharedVersion.cs")
 # none of these; a pin is the only thing that can say so about a file it never
 # touches.
 FROZEN_PINS = {
-    "ci/windows/w2/assemble-server-zip.ps1": "76091f2c8e5c1dc374767c0ecf313993057dfcc98e7fc89c5d36b2ff870d9775",
+    "ci/windows/w2/assemble-server-zip.ps1": "36ed49efb5a10bef5cf565d8ae8ceaee25fffe7141f0a955a3d5a445c4932666",
     "ci/windows/w2/consume-web-payload.ps1": "a23c302b144558fabdc8409906df14165d39d9700492df37cff0215694596400",
-    "ci/windows/w2/ffmpeg-consume-controls.py": "7bbd5c82170f96b5f59e9e94176346c5c4d43079898097da991745f137b9ead4",
+    "ci/windows/w2/ffmpeg-consume-controls.py": "4094a4c0c06d96673767de2d4b854eb1a3cda740022645e032210136e99e16a6",
     "ci/windows/w2/pkg-tree-digest.py": "0c70114c69e85d06bc3d95249cc1a86f917eb2b8deb44718cc05ad6f3afa70b4",
     "ci/windows/w2/relocate-and-start.ps1": "637095a09ae2e845f5359bbe57e960727cb30bf7d198efc731ba07463cae6b94",
-    "ci/windows/w2/service-script-controls.py": "16c34509841fa2d637894ae825a9ecf33273738a1d0ffd0abf9445bb4a3686d4",
-    "ci/windows/w2/start-controls.py": "a1cafd38e614ab02506fbca57478a78185b4ca54c7e5722b872fd2a3cbc8ff75",
+    "ci/windows/w2/service-script-controls.py": "5ed5a6ff2451a7a522e2e9e470a8699f2ec92083d65486e543d6e19c661df08e",
+    "ci/windows/w2/start-controls.py": "2824a032d63988e0524849b7e250bfaefccb3af18cc14835968d862379441bf1",
     "ci/windows/w2/tesserafin-server-service.ps1": "00bc9bb488907d8ef7a52fd4baa2dc707aa28a24ddb1fbaa8a232a8dc1266d98",
-    "ci/windows/w2/two-runner-controls.py": "303b2ebf7cdf6c82b24eb4077eb26696c6b0c7c7e8dc0016656a28efe7f19491",
+    "ci/windows/w2/two-runner-controls.py": "ee4d03511bda724683dc3b12266c38e8aaea2e8cc320d0d0d516b1030b849e67",
     "ci/windows/w2/web-payload-controls.py": "6ccc80158e1194a5ede42b6925f7305c31b6c1a0ddc00e3e3a47d2d819fd2f17",
-    "ci/windows/w2/zip-controls.py": "36f3496c3011a199fe3ac8b1e3b6c9aee7a9f0bba2c500ed5bcd0420a5e8f277",
+    "ci/windows/w2/zip-controls.py": "d81d547eafb49104416a72dc24e8c1d2fdca2a826691fc4b60454414769f269f",
     # Re-pinned for #357: its `dotnet test` call moved to Microsoft.Testing.Platform syntax.
     ".github/workflows/w0-windows-probe.yml": "176be938da325f264db7addb8a14f6978fa9c04011d4bb04235980f0f1d438f2",
     ".github/workflows/w1-windows-build-inputs-consume.yml": "61c1434b722c34068609b98f61f6065039b2e641bd826185b69f1e28c9d67125",
@@ -75,16 +75,16 @@ FROZEN_PINS = {
     ".github/workflows/w1-windows-ffmpeg-runtime.yml": "3fddfb3ce5303dd63f094403ab0400e88b968b5237cbfdf0aac721999dd3b03d",
     ".github/workflows/w1-windows-runtime-publish.yml": "6d0d482952cae8a6a3b2bb9640d58351298d495cda8ca1989ed4030d8f73da38",
     ".github/workflows/w1-windows-runtime-retention.yml": "c3eb3cdc6a05c5890164affa2c581b9ea2fcc9990278b54ae7aeb89032b30e32",
-    ".github/workflows/w2-windows-ffmpeg-consume.yml": "78f2ea7f9cc5c5282edb577c9132e00d69b6c26b261df48fc006edf93a908996",
-    ".github/workflows/w2-windows-relocate-start.yml": "d493f1f25cdc94fecf33649fdbfe6bd401795b6db14c410fe9f1ac123ba07ce9",
-    ".github/workflows/w2-windows-server-zip.yml": "337921cc0e473701a29d0ea193e70884ec93c68de1ba1d57bf1d84ec63dc4ac1",
+    ".github/workflows/w2-windows-ffmpeg-consume.yml": "26c1a17efb6526bf418e8fc2257b808ee428c48c7a1e06bdace203f17758b446",
+    ".github/workflows/w2-windows-relocate-start.yml": "30b1b51c171dd15e75840d5d25b659970c792c0c8864c3f0a5ee0d293cf55908",
+    ".github/workflows/w2-windows-server-zip.yml": "1045c83a6584af3f90728eafba17f1a2b7ca8c1d242e8ff2d79f96171e0954e5",
     ".github/workflows/w2-windows-web-payload.yml": "4347e06bfd33ed0ad0c431959ac4301f2e8c19bd8d438327e14e2b3ce6ed98ef",
-    ".github/workflows/w2-windows-zip-two-runner.yml": "fbfcbf19931cb5396e391443714b62da77bff43b7998b06c6999cb7c726c368b",
+    ".github/workflows/w2-windows-zip-two-runner.yml": "c563ddc5cfd464839441b338df6a98e131ba0a83813b131d283466ea4563a183",
     # Re-pinned for #357: its `dotnet test` call moved to Microsoft.Testing.Platform syntax.
-    ".github/workflows/w3-windows-service-host.yml": "31907297eba8ea83a6632fd024fdf1a6d79d42a0f5175c006b4b091b0f166a48",
-    ".github/workflows/w4-windows-msi.yml": "deffcba556b413f5823ec8605f3ad6560a703f0b95660763968c124fd7b001c0",
+    ".github/workflows/w3-windows-service-host.yml": "f3f0d7fca2e6eaeb812583482b5fc60f2db8131a5cfde76063db757291900dc5",
+    ".github/workflows/w4-windows-msi.yml": "b6ee79c0da9ad1cde8f41afce5ee950458aa5bd1df0f15c0d9e9b995efa5706c",
     "ci/windows/runtime-retention/consume.ps1": "80e3ca9aaa9323192537afafb01302869d2a58a869d1faf613048fc60dde3053",
-    "ci/windows/runtime-retention/accepted-runtime.json": "b599c3c1a2e6130549759b2beb5701fef6a196357a8244d4f0ecd751e4d11adb",
+    "ci/windows/runtime-retention/accepted-runtime.json": "260776c21ce1b219c8ddf979a04a94ebcff0267d2630a6ebea8708d6f3fcd34c",
     # Re-pinned for #342: only F0_ACCEPTED_CI_TREE moved (Linux F0 baseline).
     # Re-pinned for #426: the Linux WEB_PAYLOAD_SHA256 moved to Web 0.3.0 and the
     # Windows accepted payload was split out, unchanged, as
@@ -600,7 +600,7 @@ def pin_controls():
                                            "accepted-runtime.json"), encoding="utf-8"))
     record(verifier.PINS == {"web": web, "ffmpeg": accepted["runtimeSha256"]}
            and web == "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
-           and accepted["runtimeSha256"] == "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e",
+           and accepted["runtimeSha256"] == "e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994",
            "P02", "the verifier's pins equal pins.env WINDOWS_WEB_PAYLOAD_SHA256 and accepted-runtime.json runtimeSha256")
 
 

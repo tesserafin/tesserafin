@@ -77,7 +77,7 @@ ACCEPTED_JSON = os.path.join(REPO_ROOT, "ci", "windows", "runtime-retention",
 # three times.
 # ---------------------------------------------------------------------------
 WEB_PAYLOAD_SHA256 = "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
-ACCEPTED_RUNTIME_SHA256 = "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e"
+ACCEPTED_RUNTIME_SHA256 = "e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994"
 
 # Raw-byte pins. `.gitattributes` normalises this repository to LF, so a Windows
 # checkout delivers the same bytes a Linux one does and these are safe to assert
@@ -96,7 +96,7 @@ FROZEN_PINS = {
     # VALUE and nothing else. It moved once before, under W2-A4-R2, for the
     # post-publish endpoints canonicalisation.
     "ci/windows/w2/assemble-server-zip.ps1":
-        "76091f2c8e5c1dc374767c0ecf313993057dfcc98e7fc89c5d36b2ff870d9775",
+        "36ed49efb5a10bef5cf565d8ae8ceaee25fffe7141f0a955a3d5a445c4932666",
     "ci/windows/w2/consume-web-payload.ps1":
         "a23c302b144558fabdc8409906df14165d39d9700492df37cff0215694596400",
     "ci/windows/w2/relocate-and-start.ps1":
@@ -104,13 +104,13 @@ FROZEN_PINS = {
     "ci/windows/w2/pkg-tree-digest.py":
         "0c70114c69e85d06bc3d95249cc1a86f917eb2b8deb44718cc05ad6f3afa70b4",
     "ci/windows/w2/zip-controls.py":
-        "36f3496c3011a199fe3ac8b1e3b6c9aee7a9f0bba2c500ed5bcd0420a5e8f277",
+        "d81d547eafb49104416a72dc24e8c1d2fdca2a826691fc4b60454414769f269f",
     # Moved for the same reason the assembler pin above moved: the W2-A5
     # ruling authorises start-controls.py for its S15 assembler pin value and
     # nothing else, so its bytes changed and this pin must say so. It moved
     # once before under W2-A4-R2-S15, for the same one pin.
     "ci/windows/w2/start-controls.py":
-        "a1cafd38e614ab02506fbca57478a78185b4ca54c7e5722b872fd2a3cbc8ff75",
+        "2824a032d63988e0524849b7e250bfaefccb3af18cc14835968d862379441bf1",
     "ci/windows/w2/web-payload-controls.py":
         "6ccc80158e1194a5ede42b6925f7305c31b6c1a0ddc00e3e3a47d2d819fd2f17",
     # Moved under the W2-A5 ruling, which authorises one exact-name F18
@@ -118,15 +118,15 @@ FROZEN_PINS = {
     # -- the same amendment W2-A2-F18 and W2-A3-F18 each made. F01-F17, F19,
     # the roster, the pins and the frozen-consumer byte pins are untouched.
     "ci/windows/w2/ffmpeg-consume-controls.py":
-        "7bbd5c82170f96b5f59e9e94176346c5c4d43079898097da991745f137b9ead4",
+        "4094a4c0c06d96673767de2d4b854eb1a3cda740022645e032210136e99e16a6",
     "ci/windows/runtime-retention/consume.ps1":
         "80e3ca9aaa9323192537afafb01302869d2a58a869d1faf613048fc60dde3053",
     "ci/windows/runtime-retention/accepted-runtime.json":
-        "b599c3c1a2e6130549759b2beb5701fef6a196357a8244d4f0ecd751e4d11adb",
+        "260776c21ce1b219c8ddf979a04a94ebcff0267d2630a6ebea8708d6f3fcd34c",
 }
 
 # Filled in by the pinning pass below; see T01.
-WORKFLOW_SHA256 = "fbfcbf19931cb5396e391443714b62da77bff43b7998b06c6999cb7c726c368b"
+WORKFLOW_SHA256 = "c563ddc5cfd464839441b338df6a98e131ba0a83813b131d283466ea4563a183"
 
 # The .ps1 files `ci/windows/w2/` is allowed to carry. W2-A4 adds none: the
 # ruling says "no new .ps1 under ci/windows/w2/" and T16 is what says so about

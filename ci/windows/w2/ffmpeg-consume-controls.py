@@ -76,13 +76,13 @@ WORKFLOW = os.path.join(REPO_ROOT, ".github", "workflows", "w2-windows-ffmpeg-co
 # ---------------------------------------------------------------------------
 CANONICAL_PACKAGE = "ghcr.io/tesserafin/windows-ffmpeg-runtime"
 ACCEPTED_MANIFEST_DIGEST = \
-    "sha256:99e45f154a5d72aba4185eb19b6671aa1a11c30be837deac9dd26f473593c0b9"
+    "sha256:5eeb0a4e9381f5d8afdfd363fdbed728cd6ae7ea410d2901c9851ebdd5a707c8"
 ACCEPTED_REFERENCE = CANONICAL_PACKAGE + "@" + ACCEPTED_MANIFEST_DIGEST
 ACCEPTED_RUNTIME_SHA256 = \
-    "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e"
+    "e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994"
 # Descriptive only, and never a trust boundary. F11 requires it to be absent
 # from the production path entirely.
-DESCRIPTIVE_TAG = "accepted-83e23b957940"
+DESCRIPTIVE_TAG = "accepted-4569cf5302c6"
 
 # Raw-byte pins. `.gitattributes` normalises this repository to LF, so a Windows
 # checkout delivers the same bytes a Linux one does and these are safe to assert
@@ -91,8 +91,8 @@ DESCRIPTIVE_TAG = "accepted-83e23b957940"
 # differing only in line endings would be called byte-identical. It is reported
 # as exactly that instead.
 CONSUMER_SHA256 = "80e3ca9aaa9323192537afafb01302869d2a58a869d1faf613048fc60dde3053"
-ACCEPTED_JSON_SHA256 = "b599c3c1a2e6130549759b2beb5701fef6a196357a8244d4f0ecd751e4d11adb"
-WORKFLOW_SHA256 = "78f2ea7f9cc5c5282edb577c9132e00d69b6c26b261df48fc006edf93a908996"
+ACCEPTED_JSON_SHA256 = "260776c21ce1b219c8ddf979a04a94ebcff0267d2630a6ebea8708d6f3fcd34c"
+WORKFLOW_SHA256 = "26c1a17efb6526bf418e8fc2257b808ee428c48c7a1e06bdace203f17758b446"
 
 # The new workflow's whole authorised shape, asserted by name rather than
 # inferred from the pin.
