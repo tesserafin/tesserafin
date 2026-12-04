@@ -31,7 +31,7 @@ claim could be false.
     all.
 
 Four controls (F06-F09) reach the network, and they are the only ones that do.
-They fetch the accepted manifest -- 1851 bytes, no blob -- from ghcr.io
+They fetch only the accepted OCI manifest from ghcr.io
 anonymously, with `DOCKER_CONFIG` pointed at an empty directory so no credential
 the host happens to carry can be used, and require the frozen consumer to refuse
 the registry's honest answer because the committed identity was mutated. They
@@ -827,15 +827,18 @@ def run_controls(work, report, oras, only=None):
 
     # --- F06..F09: the committed identity, mutated one field at a time --------
     #
-    # These are the suite's only network-touching controls. Each fetches the
-    # accepted 1851-byte manifest and no blob, anonymously, and requires the
-    # frozen consumer to refuse the registry's honest answer.
+    # Each fetches only the accepted OCI manifest anonymously and requires
+    # the frozen consumer to refuse the registry's honest answer.
+    manifest_digest = harness.accepted["manifestDigest"]
+    changed_digit = "1" if manifest_digest.endswith("0") else "0"
+    wrong_manifest_digest = manifest_digest[:-1] + changed_digit
+    wrong_manifest_size = harness.accepted["manifestSize"] - 1
     mutations = [
         ("F06", "manifest-digest",
-         {"manifestDigest": ACCEPTED_MANIFEST_DIGEST[:-1] + "8"},
+         {"manifestDigest": wrong_manifest_digest},
          "the registry returned manifest", "a mutated manifest digest"),
-        ("F07", "manifest-size", {"manifestSize": 1850},
-         "but the committed identity records 1850", "a mutated manifest size"),
+        ("F07", "manifest-size", {"manifestSize": wrong_manifest_size},
+         f"but the committed identity records {wrong_manifest_size}", "a mutated manifest size"),
         ("F08", "config-digest",
          {"configDigest": "sha256:" + "1" * 64},
          "names a config this consumer did not accept", "a mutated config digest"),

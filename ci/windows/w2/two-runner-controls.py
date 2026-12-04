@@ -118,7 +118,7 @@ FROZEN_PINS = {
     # -- the same amendment W2-A2-F18 and W2-A3-F18 each made. F01-F17, F19,
     # the roster, the pins and the frozen-consumer byte pins are untouched.
     "ci/windows/w2/ffmpeg-consume-controls.py":
-        "4094a4c0c06d96673767de2d4b854eb1a3cda740022645e032210136e99e16a6",
+        "fa346a8c0c05aba13971890eb00e6d2467e1fbe102a1c7c3470d04813f1dc049",
     "ci/windows/runtime-retention/consume.ps1":
         "80e3ca9aaa9323192537afafb01302869d2a58a869d1faf613048fc60dde3053",
     "ci/windows/runtime-retention/accepted-runtime.json":

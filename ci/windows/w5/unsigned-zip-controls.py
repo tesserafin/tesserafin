@@ -56,13 +56,13 @@ SHARED_VERSION_PATH = os.path.join(REPO_ROOT, "SharedVersion.cs")
 FROZEN_PINS = {
     "ci/windows/w2/assemble-server-zip.ps1": "36ed49efb5a10bef5cf565d8ae8ceaee25fffe7141f0a955a3d5a445c4932666",
     "ci/windows/w2/consume-web-payload.ps1": "a23c302b144558fabdc8409906df14165d39d9700492df37cff0215694596400",
-    "ci/windows/w2/ffmpeg-consume-controls.py": "4094a4c0c06d96673767de2d4b854eb1a3cda740022645e032210136e99e16a6",
+    "ci/windows/w2/ffmpeg-consume-controls.py": "fa346a8c0c05aba13971890eb00e6d2467e1fbe102a1c7c3470d04813f1dc049",
     "ci/windows/w2/pkg-tree-digest.py": "0c70114c69e85d06bc3d95249cc1a86f917eb2b8deb44718cc05ad6f3afa70b4",
     "ci/windows/w2/relocate-and-start.ps1": "637095a09ae2e845f5359bbe57e960727cb30bf7d198efc731ba07463cae6b94",
     "ci/windows/w2/service-script-controls.py": "5ed5a6ff2451a7a522e2e9e470a8699f2ec92083d65486e543d6e19c661df08e",
     "ci/windows/w2/start-controls.py": "2824a032d63988e0524849b7e250bfaefccb3af18cc14835968d862379441bf1",
     "ci/windows/w2/tesserafin-server-service.ps1": "00bc9bb488907d8ef7a52fd4baa2dc707aa28a24ddb1fbaa8a232a8dc1266d98",
-    "ci/windows/w2/two-runner-controls.py": "ee4d03511bda724683dc3b12266c38e8aaea2e8cc320d0d0d516b1030b849e67",
+    "ci/windows/w2/two-runner-controls.py": "dc9d0f2a165b827036707d0bd9a293f0bc9d1d1af7bdc0c292a35e4d20207cea",
     "ci/windows/w2/web-payload-controls.py": "6ccc80158e1194a5ede42b6925f7305c31b6c1a0ddc00e3e3a47d2d819fd2f17",
     "ci/windows/w2/zip-controls.py": "d81d547eafb49104416a72dc24e8c1d2fdca2a826691fc4b60454414769f269f",
     # Re-pinned for #357: its `dotnet test` call moved to Microsoft.Testing.Platform syntax.
