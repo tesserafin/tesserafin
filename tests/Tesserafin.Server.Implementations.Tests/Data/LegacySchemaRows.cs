@@ -16,6 +16,9 @@ internal static class LegacySchemaRows
     /// Inserts one row: the given values, and a valid non-null value (a date, a GUID, a number) for every other column
     /// that has no default, so a new NOT NULL column cannot silently break the seed.
     /// </summary>
+    /// <param name="databasePath">The SQLite file.</param>
+    /// <param name="table">The table to insert into.</param>
+    /// <param name="values">The columns to set; every other column gets a valid non-null value.</param>
     public static void Insert(string databasePath, string table, IReadOnlyDictionary<string, object> values)
     {
         using var connection = new SqliteConnection($"Data Source={databasePath}");
