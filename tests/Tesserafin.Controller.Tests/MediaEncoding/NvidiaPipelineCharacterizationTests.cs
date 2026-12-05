@@ -32,6 +32,28 @@ public sealed class NvidiaPipelineCharacterizationTests
         Assert.Equal(expected[name], helper.GetVideoProcessingFilterParam(state, options, scenario.Encoder));
     }
 
+    [Theory]
+    [InlineData(false, false, " -hwaccel_output_format cuda")]
+    [InlineData(true, false, " -hwaccel_output_format cuda")]
+    [InlineData(false, true, " -hwaccel_output_format cuda")]
+    [InlineData(true, true, null)]
+    public void NvdecDecoder_KeepsCudaSurfacesUnlessHdrNeedsMissingTonemapCuda(bool hdr, bool upstream, string? expectedOutputFormat)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsWindows(), "NVIDIA production routing is supported only on Linux and Windows");
+        var (helper, state, options, _) = Create(new Scenario("decoder", Hdr: hdr, Upstream: upstream));
+        var decoder = helper.GetNvdecVidDecoder(state, options, state.VideoStream, hdr ? 10 : 8);
+
+        Assert.StartsWith(" -hwaccel cuda", decoder, StringComparison.Ordinal);
+        if (expectedOutputFormat is null)
+        {
+            Assert.DoesNotContain("-hwaccel_output_format", decoder, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(expectedOutputFormat, decoder, StringComparison.Ordinal);
+        }
+    }
+
     internal static string FixturePath()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -79,6 +101,11 @@ public sealed class NvidiaPipelineCharacterizationTests
         yield return new Scenario("cuda-limited-dimensions", LimitedDimensions: true);
         yield return new Scenario("cuda-fps-after-deinterlace", Interlaced: true, RequestedFps: 15);
         yield return new Scenario("cuda-fps-before-filters", RequestedFps: 15);
+        yield return new Scenario("cuda-upstream-sdr", Upstream: true);
+        yield return new Scenario("cuda-upstream-hdr", Hdr: true, Upstream: true);
+        yield return new Scenario("cuda-upstream-hdr-pgs", Hdr: true, Subtitles: "pgs", Upstream: true);
+        yield return new Scenario("cuda-upstream-hdr-no-tone", Hdr: true, ToneMapping: false, Upstream: true);
+        yield return new Scenario("memory-upstream-hdr", Cuda: false, Hdr: true, Upstream: true);
     }
 
     internal static (EncodingHelper Helper, EncodingJobInfo State, EncodingOptions Options, Mock<IMediaEncoder> Encoder) Create(Scenario scenario)
@@ -87,7 +114,12 @@ public sealed class NvidiaPipelineCharacterizationTests
         encoder.Setup(x => x.EncoderVersion).Returns(new Version(scenario.Version));
         encoder.Setup(x => x.SupportsHwaccel(It.IsAny<string>())).Returns((string name) => name == "cuda");
         encoder.Setup(x => x.SupportsFilter(It.IsAny<string>())).Returns((string name) => name != scenario.MissingFilter);
-        encoder.Setup(x => x.SupportsFilterWithOption(It.IsAny<FilterOptionType>())).Returns((FilterOptionType option) => option != FilterOptionType.OverlayCudaAlphaFormat || scenario.AlphaOption);
+        encoder.Setup(x => x.SupportsFilterWithOption(It.IsAny<FilterOptionType>())).Returns((FilterOptionType option) => option switch
+        {
+            FilterOptionType.OverlayCudaAlphaFormat => scenario.AlphaOption && !scenario.Upstream,
+            FilterOptionType.TonemapCudaName => !scenario.Upstream,
+            _ => true,
+        });
         encoder.Setup(x => x.EscapeSubtitleFilterPath(It.IsAny<string>())).Returns((string value) => value);
         var helper = new EncodingHelper(Mock.Of<IApplicationPaths>(), encoder.Object, Mock.Of<ISubtitleEncoder>(), Mock.Of<IConfiguration>(), Mock.Of<IConfigurationManager>(), Mock.Of<IPathManager>());
         var state = EncodingHelperHevcMain10Tests.State(null, null);
@@ -154,5 +186,6 @@ public sealed class NvidiaPipelineCharacterizationTests
         string Version = "7.1.1",
         bool ToneMapping = true,
         bool LimitedDimensions = false,
-        float? RequestedFps = null);
+        float? RequestedFps = null,
+        bool Upstream = false);
 }
