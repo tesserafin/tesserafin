@@ -403,6 +403,7 @@ jobs:
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_AudioTrackChanged_ReplansTheSameSessionAndLeavesNoJobBehind
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeEpisode_AudioTrackChanged_ReplansTheSameSessionAndLeavesNoJobBehind
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_RemuxTheExecutorCannotCopy_IsRefusedThenReplannedAsATranscodeOfThatStream
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_TwoUsersAtOnce_EachSessionSeeksStopsAndResumesAlone
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_AnotherUser_CanNeitherReadNorStopNorTakeTheJob
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_MediaElementCredential_ReadsOnlyWhileTheSessionLives
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_AlternateVersionWithdrawn_StopsServingAndCannotBePlannedAgain
