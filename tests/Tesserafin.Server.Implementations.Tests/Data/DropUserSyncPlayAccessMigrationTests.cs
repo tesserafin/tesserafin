@@ -111,7 +111,7 @@ public sealed class DropUserSyncPlayAccessMigrationTests : IDisposable
     private string SeedUser()
     {
         var userId = Guid.NewGuid().ToString().ToUpperInvariant();
-        InsertRow("Users", new Dictionary<string, object>
+        LegacySchemaRows.Insert(_databasePath, "Users", new Dictionary<string, object>
         {
             ["Id"] = userId,
             ["Username"] = "viewer",
@@ -121,58 +121,10 @@ public sealed class DropUserSyncPlayAccessMigrationTests : IDisposable
             ["InvalidLoginAttemptCount"] = 3,
             [Column] = 2,
         });
-        InsertRow("Permissions", new Dictionary<string, object> { ["UserId"] = userId, ["Kind"] = 5, ["Value"] = 1 });
-        InsertRow("Preferences", new Dictionary<string, object> { ["UserId"] = userId, ["Kind"] = 3, ["Value"] = "kept" });
-        InsertRow("AccessSchedules", new Dictionary<string, object> { ["UserId"] = userId, ["DayOfWeek"] = 1, ["StartHour"] = 8.0, ["EndHour"] = 20.0 });
+        LegacySchemaRows.Insert(_databasePath, "Permissions", new Dictionary<string, object> { ["UserId"] = userId, ["Kind"] = 5, ["Value"] = 1 });
+        LegacySchemaRows.Insert(_databasePath, "Preferences", new Dictionary<string, object> { ["UserId"] = userId, ["Kind"] = 3, ["Value"] = "kept" });
+        LegacySchemaRows.Insert(_databasePath, "AccessSchedules", new Dictionary<string, object> { ["UserId"] = userId, ["DayOfWeek"] = 1, ["StartHour"] = 8.0, ["EndHour"] = 20.0 });
         return userId;
-    }
-
-    /// <summary>
-    /// Inserts one row: the given values, and a valid non-null value (a date, a GUID, a number) for every other column
-    /// that has no default, so a new NOT NULL column cannot silently break the seed.
-    /// </summary>
-    private void InsertRow(string table, IReadOnlyDictionary<string, object> values)
-    {
-        using var connection = Open();
-        var columns = new List<(string Name, string Type, bool NotNull, bool HasDefault, bool PrimaryKey)>();
-        using (var info = connection.CreateCommand())
-        {
-            info.CommandText = $"SELECT name, type, \"notnull\", dflt_value IS NOT NULL, pk FROM pragma_table_info('{table}')";
-            using var reader = info.ExecuteReader();
-            while (reader.Read())
-            {
-                columns.Add((reader.GetString(0), reader.GetString(1), reader.GetInt64(2) == 1, reader.GetInt64(3) == 1, reader.GetInt64(4) == 1));
-            }
-        }
-
-        var row = new Dictionary<string, object>(values);
-        foreach (var column in columns.Where(c => !row.ContainsKey(c.Name)))
-        {
-            if (column.PrimaryKey && column.Type.Equals("INTEGER", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            row[column.Name] = column.Type.ToUpperInvariant() switch
-            {
-                "INTEGER" => 1,
-                "REAL" => 1.5,
-                "BLOB" => new byte[] { 1 },
-                _ when column.Name.Contains("Date", StringComparison.Ordinal) => "2026-01-02 03:04:05",
-                _ => Guid.NewGuid().ToString(),
-            };
-        }
-
-        using var command = connection.CreateCommand();
-        command.CommandText = $"INSERT INTO \"{table}\" ({string.Join(", ", row.Keys.Select(k => $"\"{k}\""))}) "
-            + $"VALUES ({string.Join(", ", row.Keys.Select((_, i) => $"$p{i}"))})";
-        var index = 0;
-        foreach (var value in row.Values)
-        {
-            command.Parameters.AddWithValue($"$p{index++}", value);
-        }
-
-        command.ExecuteNonQuery();
     }
 
     private List<string> ReadColumns(string table)

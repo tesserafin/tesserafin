@@ -227,10 +227,15 @@ public sealed class ItemDisplayPreferencesDeduplicationMigrationTests : IDisposa
         context.GetService<IMigrator>().Migrate(PreviousMigration);
         Assert.Equal([UserIndex], ReadIndexes());
 
-        var user = new User("viewer", "auth", "reset");
-        context.Users.Add(user);
-        context.SaveChanges();
-        _userId = user.Id;
+        // Raw SQL: the current model no longer knows every column of this schema's Users table.
+        _userId = Guid.NewGuid();
+        LegacySchemaRows.Insert(_databasePath, "Users", new Dictionary<string, object>
+        {
+            ["Id"] = _userId.ToString().ToUpperInvariant(),
+            ["Username"] = "viewer",
+            ["AuthenticationProviderId"] = "auth",
+            ["PasswordResetProviderId"] = "reset",
+        });
 
         // Inserted one at a time, so that the ids follow this order.
         var rows = new[]
