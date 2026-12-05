@@ -50,7 +50,6 @@ internal sealed class VideoPipelineCapabilities(IMediaEncoder encoder, OSPlatfor
     internal bool Cuda => (Linux || Windows) && encoder.SupportsHwaccel("cuda")
         && encoder.SupportsFilterWithOption(FilterOptionType.ScaleCudaFormat)
         && encoder.SupportsFilter("yadif_cuda")
-        && encoder.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)
         && encoder.SupportsFilter("overlay_cuda")
         && encoder.SupportsFilter("hwupload_cuda");
 
@@ -123,10 +122,20 @@ internal sealed class VideoPipelineCapabilities(IMediaEncoder encoder, OSPlatfor
             _ => false
         };
 
-    internal bool SupportsSurface(HardwareAccelerationType device, string? codec)
-        => device == HardwareAccelerationType.videotoolbox
-            ? VideoToolboxSurface && VideoToolboxFilters
-            : SupportsPipeline(device, codec);
+    // Upstream FFmpeg has every CUDA filter but tonemap_cuda, so it is required per job: a job
+    // that tone maps HDR to SDR without it leaves CUDA surfaces for the software chain (tonemapx).
+    // This must not depend on the selected decoder: decoder selection calls it.
+    internal bool SupportsCudaFrames(MediaStream? stream, EncodingOptions options)
+        => SupportsPipeline(HardwareAccelerationType.nvenc, stream?.Codec)
+            && (encoder.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)
+                || !(options.EnableTonemapping && VideoSignal.From(stream).IsHdr));
+
+    internal bool SupportsSurface(HardwareAccelerationType device, MediaStream? stream, EncodingOptions options) => device switch
+    {
+        HardwareAccelerationType.videotoolbox => VideoToolboxSurface && VideoToolboxFilters,
+        HardwareAccelerationType.nvenc => SupportsCudaFrames(stream, options),
+        _ => SupportsPipeline(device, stream?.Codec)
+    };
 
     internal DecoderBackend Decoder(HardwareAccelerationType device, string codec, bool native, bool scaleSupported) => device switch
     {

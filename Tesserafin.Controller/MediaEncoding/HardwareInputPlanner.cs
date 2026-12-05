@@ -96,7 +96,7 @@ internal sealed class HardwareInputPlanner
             return default;
         }
 
-        var surface = _hardware.SupportsSurface(device, codec);
+        var surface = _hardware.SupportsSurface(device, stream, options);
         var named = HardwareDecoderSelector.NamedDecoder(backend, codec, options.EnableEnhancedNvdecDecoder);
         return HardwareDecoderSelector.Select(
             backend,

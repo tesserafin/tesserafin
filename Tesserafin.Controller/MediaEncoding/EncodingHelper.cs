@@ -704,7 +704,7 @@ namespace Tesserafin.Controller.MediaEncoding
             var softwareDecoder = videoDecoder.IsSoftware;
             var softwareEncoder = !videoEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
             if ((softwareDecoder && softwareEncoder)
-                || !_hardware.SupportsPipeline(HardwareAccelerationType.nvenc, state.VideoStream?.Codec))
+                || !_hardware.SupportsCudaFrames(state.VideoStream, options))
             {
                 return SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, videoEncoder, videoDecoder));
             }

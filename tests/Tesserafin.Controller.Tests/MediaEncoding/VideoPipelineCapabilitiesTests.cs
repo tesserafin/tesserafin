@@ -48,13 +48,35 @@ public sealed class VideoPipelineCapabilitiesTests
         var linux = Host(OSPlatform.Linux);
         var decoder = linux.Decoder(device, "hevc", true, true);
         Assert.NotEqual(DecoderBackend.Software, decoder);
-        Assert.True(linux.SupportsSurface(device, "hevc"));
+        Assert.True(linux.SupportsSurface(device, Stream("hevc"), new EncodingOptions()));
 
         _encoder.Setup(x => x.SupportsFilter(missing)).Returns(false);
 
         Assert.Equal(decoder, linux.Decoder(device, "hevc", true, true));
-        Assert.False(linux.SupportsSurface(device, "hevc"));
+        Assert.False(linux.SupportsSurface(device, Stream("hevc"), new EncodingOptions()));
         Assert.False(linux.SupportsPipeline(device, "hevc"));
+    }
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    public void Cuda_KeepsSurfacesWithoutTonemapCudaUnlessHdrIsToneMapped(bool hdr, bool tonemapCuda, bool expected)
+    {
+        _encoder.Setup(x => x.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)).Returns(tonemapCuda);
+        var linux = Host(OSPlatform.Linux);
+        var stream = Stream("hevc", hdr);
+        var options = new EncodingOptions { EnableTonemapping = true };
+
+        Assert.True(linux.Cuda);
+        Assert.True(linux.SupportsPipeline(HardwareAccelerationType.nvenc, "hevc"));
+        Assert.Equal(DecoderBackend.Cuda, linux.Decoder(HardwareAccelerationType.nvenc, "hevc", true, true));
+        Assert.Equal(expected, linux.SupportsCudaFrames(stream, options));
+        Assert.Equal(expected, linux.SupportsSurface(HardwareAccelerationType.nvenc, stream, options));
+
+        options.EnableTonemapping = false;
+        Assert.True(linux.SupportsCudaFrames(stream, options));
     }
 
     [Fact]
@@ -91,9 +113,9 @@ public sealed class VideoPipelineCapabilitiesTests
         Assert.Equal(DecoderBackend.Software, mac.Decoder(device, "av1", true, false));
         _encoder.SetupGet(x => x.IsVideoToolboxAv1DecodeAvailable).Returns(true);
         Assert.Equal(DecoderBackend.VideoToolbox, mac.Decoder(device, "av1", true, false));
-        Assert.True(mac.SupportsSurface(device, "av1"));
+        Assert.True(mac.SupportsSurface(device, Stream("av1"), new EncodingOptions()));
         _encoder.SetupGet(x => x.EncoderVersion).Returns(new Version(7, 0, 0));
-        Assert.False(mac.SupportsSurface(device, "av1"));
+        Assert.False(mac.SupportsSurface(device, Stream("av1"), new EncodingOptions()));
         Assert.True(mac.SupportsPipeline(device, "av1"));
         Assert.False(Host(OSPlatform.Linux).SupportsPipeline(device, "av1"));
     }
@@ -157,4 +179,14 @@ public sealed class VideoPipelineCapabilitiesTests
 
     private VideoPipelineCapabilities Host(OSPlatform platform, string version = "6.2")
         => new(_encoder.Object, platform, Version.Parse(version), Architecture.X64);
+
+    private static MediaStream Stream(string codec, bool hdr = false) => new()
+    {
+        Type = MediaStreamType.Video,
+        Codec = codec,
+        BitDepth = hdr ? 10 : 8,
+        PixelFormat = hdr ? "yuv420p10le" : "yuv420p",
+        ColorTransfer = hdr ? "smpte2084" : "bt709",
+        ColorPrimaries = hdr ? "bt2020" : "bt709",
+    };
 }
