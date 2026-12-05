@@ -39,7 +39,6 @@ using Tesserafin.Model.Entities;
 using Tesserafin.Model.Library;
 using Tesserafin.Model.Querying;
 using Tesserafin.Model.Session;
-using Tesserafin.Model.SyncPlay;
 using Episode = Tesserafin.Controller.Entities.TV.Episode;
 
 namespace Tesserafin.Server.Core.Session
@@ -1481,22 +1480,6 @@ namespace Tesserafin.Server.Core.Session
             }
 
             await SendMessageToSession(session, SessionMessageType.Play, command, cancellationToken).ConfigureAwait(false);
-        }
-
-        /// <inheritdoc />
-        public async Task SendSyncPlayCommand(string sessionId, SendCommand command, CancellationToken cancellationToken)
-        {
-            CheckDisposed();
-            var session = GetSession(sessionId);
-            await SendMessageToSession(session, SessionMessageType.SyncPlayCommand, command, cancellationToken).ConfigureAwait(false);
-        }
-
-        /// <inheritdoc />
-        public async Task SendSyncPlayGroupUpdate<T>(string sessionId, GroupUpdate<T> command, CancellationToken cancellationToken)
-        {
-            CheckDisposed();
-            var session = GetSession(sessionId);
-            await SendMessageToSession(session, SessionMessageType.SyncPlayGroupUpdate, command, cancellationToken).ConfigureAwait(false);
         }
 
         private IEnumerable<BaseItem> TranslateItemForPlayback(Guid id, User user)

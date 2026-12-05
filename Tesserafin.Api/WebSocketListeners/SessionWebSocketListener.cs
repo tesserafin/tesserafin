@@ -253,7 +253,7 @@ namespace Tesserafin.Api.WebSocketListeners
 
                         // The connection stopped answering keep-alives, so a close frame will
                         // never arrive and the pending receive loop would hang forever, keeping
-                        // the session (and e.g. its SyncPlay group membership) alive. Disposing
+                        // the session alive. Disposing
                         // the connection aborts the receive loop, which raises Closed and lets
                         // the session end normally.
                         try

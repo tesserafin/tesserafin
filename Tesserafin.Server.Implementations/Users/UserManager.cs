@@ -475,7 +475,6 @@ namespace Tesserafin.Server.Implementations.Users
                     EnabledDevices = user.GetPreference(PreferenceKind.EnabledDevices),
                     EnabledFolders = user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders),
                     EnableContentDeletionFromFolders = user.GetPreference(PreferenceKind.EnableContentDeletionFromFolders),
-                    SyncPlayAccess = user.SyncPlayAccess,
                     BlockedChannels = user.GetPreferenceValues<Guid>(PreferenceKind.BlockedChannels),
                     BlockedMediaFolders = user.GetPreferenceValues<Guid>(PreferenceKind.BlockedMediaFolders),
                     BlockUnratedItems = user.GetPreferenceValues<UnratedItem>(PreferenceKind.BlockUnratedItems)
@@ -812,7 +811,6 @@ namespace Tesserafin.Server.Implementations.Users
                     user.InvalidLoginAttemptCount = policy.InvalidLoginAttemptCount;
                     user.LoginAttemptsBeforeLockout = maxLoginAttempts;
                     user.MaxActiveSessions = policy.MaxActiveSessions;
-                    user.SyncPlayAccess = policy.SyncPlayAccess;
                     user.SetPermission(PermissionKind.IsAdministrator, policy.IsAdministrator);
                     user.SetPermission(PermissionKind.IsHidden, policy.IsHidden);
                     user.SetPermission(PermissionKind.IsDisabled, policy.IsDisabled);

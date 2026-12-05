@@ -15,7 +15,7 @@ namespace Tesserafin.Server.Implementations.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
             modelBuilder.Entity("Tesserafin.Data.Entities.AccessSchedule", b =>
                 {
@@ -1499,9 +1499,6 @@ namespace Tesserafin.Server.Implementations.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<int>("SubtitleMode")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("SyncPlayAccess")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Username")

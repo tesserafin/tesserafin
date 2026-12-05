@@ -13,7 +13,6 @@ using Tesserafin.Controller.Net.WebSocketMessages;
 using Tesserafin.Extensions;
 using Tesserafin.Model.ApiClient;
 using Tesserafin.Model.Session;
-using Tesserafin.Model.SyncPlay;
 using Tesserafin.Server.Migrations;
 
 namespace Tesserafin.Server.Filters
@@ -97,45 +96,6 @@ namespace Tesserafin.Server.Filters
                 }
             }
 
-            // Add custom "SyncPlayGroupUpdateMessage" schema because Swashbuckle cannot generate it for us
-            var syncPlayGroupUpdateMessageSchema = new OpenApiSchema
-            {
-                Type = JsonSchemaType.Object,
-                Description = "Untyped sync play command.",
-                Properties = new Dictionary<string, IOpenApiSchema>
-                {
-                    {
-                        "Data", new OpenApiSchema
-                        {
-                            AllOf = new List<IOpenApiSchema>
-                            {
-                                new OpenApiSchemaReference(nameof(GroupUpdate<object>), null, null)
-                            },
-                            Description = "Group update data",
-                        }
-                    },
-                    { "MessageId", new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid", Description = "Gets or sets the message id." } },
-                    {
-                        "MessageType", new OpenApiSchema
-                        {
-                            Enum = Enum.GetValues<SessionMessageType>().Select(type => (JsonNode)JsonValue.Create(type.ToString())!).ToList(),
-                            AllOf = new List<IOpenApiSchema>
-                            {
-                                new OpenApiSchemaReference(nameof(SessionMessageType), null, null)
-                            },
-                            Description = "The different kinds of messages that are used in the WebSocket api.",
-                            Default = JsonValue.Create(nameof(SessionMessageType.SyncPlayGroupUpdate)),
-                            ReadOnly = true
-                        }
-                    },
-                },
-                AdditionalPropertiesAllowed = false,
-            };
-            context.SchemaRepository.AddDefinition("SyncPlayGroupUpdateMessage", syncPlayGroupUpdateMessageSchema);
-            var syncPlayRef = new OpenApiSchemaReference("SyncPlayGroupUpdateMessage", null, null);
-            outboundWebSocketSchemas.Add(syncPlayRef);
-            outboundWebSocketDiscriminators[nameof(SessionMessageType.SyncPlayGroupUpdate)] = syncPlayRef;
-
             var outboundWebSocketMessageSchema = new OpenApiSchema
             {
                 Type = JsonSchemaType.Object,
@@ -161,45 +121,6 @@ namespace Tesserafin.Server.Filters
                         new OpenApiSchemaReference(nameof(OutboundWebSocketMessage), null, null)
                     }
                 });
-
-            // Manually generate sync play GroupUpdate messages.
-            var groupUpdateTypes = typeof(GroupUpdate<>).Assembly.GetTypes()
-                .Where(t => t.BaseType is not null
-                            && t.BaseType.IsGenericType
-                            && t.BaseType.GetGenericTypeDefinition() == typeof(GroupUpdate<>))
-                .ToList();
-
-            var groupUpdateSchemas = new List<IOpenApiSchema>();
-            var groupUpdateDiscriminators = new Dictionary<string, OpenApiSchemaReference>();
-            foreach (var type in groupUpdateTypes)
-            {
-                var groupUpdateType = (GroupUpdateType?)type.GetProperty(nameof(GroupUpdate<object>.Type))?.GetCustomAttribute<DefaultValueAttribute>()?.Value;
-                if (groupUpdateType is null)
-                {
-                    continue;
-                }
-
-                var schema = context.SchemaGenerator.GenerateSchema(type, context.SchemaRepository);
-                groupUpdateSchemas.Add(schema);
-                if (schema is OpenApiSchemaReference schemaRef)
-                {
-                    groupUpdateDiscriminators[groupUpdateType.ToString()!] = schemaRef;
-                }
-            }
-
-            var groupUpdateSchema = new OpenApiSchema
-            {
-                Type = JsonSchemaType.Object,
-                Description = "Represents the list of possible group update types",
-                OneOf = groupUpdateSchemas,
-                Discriminator = new OpenApiDiscriminator
-                {
-                    PropertyName = nameof(GroupUpdate<object>.Type),
-                    Mapping = groupUpdateDiscriminators
-                }
-            };
-
-            context.SchemaRepository.Schemas[nameof(GroupUpdate<object>)] = groupUpdateSchema;
 
             context.SchemaGenerator.GenerateSchema(typeof(ServerDiscoveryInfo), context.SchemaRepository);
 

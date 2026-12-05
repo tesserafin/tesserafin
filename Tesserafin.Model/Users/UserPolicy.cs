@@ -64,7 +64,6 @@ namespace Tesserafin.Model.Users
             EnableContentDownloading = true;
             EnablePublicSharing = true;
             EnableRemoteAccess = true;
-            SyncPlayAccess = SyncPlayUserAccessType.CreateAndJoinGroups;
         }
 
         /// <summary>
@@ -196,11 +195,5 @@ namespace Tesserafin.Model.Users
 
         [Required(AllowEmptyStrings = false)]
         public string PasswordResetProviderId { get; set; }
-
-        /// <summary>
-        /// Gets or sets a value indicating what SyncPlay features the user can access.
-        /// </summary>
-        /// <value>Access level to SyncPlay features.</value>
-        public SyncPlayUserAccessType SyncPlayAccess { get; set; }
     }
 }

@@ -13,8 +13,6 @@ namespace Tesserafin.Model.Session
         UserDataChanged,
         Sessions,
         Play,
-        SyncPlayCommand,
-        SyncPlayGroupUpdate,
         Playstate,
         RestartRequired,
         ServerShuttingDown,

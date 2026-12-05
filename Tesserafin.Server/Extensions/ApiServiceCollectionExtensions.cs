@@ -24,7 +24,6 @@ using Tesserafin.Api.Auth.FirstTimeSetupPolicy;
 using Tesserafin.Api.Auth.LocalAccessOrRequiresElevationPolicy;
 using Tesserafin.Api.Auth.MediaDeliveryPolicy;
 using Tesserafin.Api.Auth.PlaybackCapabilityPolicy;
-using Tesserafin.Api.Auth.SyncPlayAccessPolicy;
 using Tesserafin.Api.Auth.UserPermissionPolicy;
 using Tesserafin.Api.Constants;
 using Tesserafin.Api.Controllers;
@@ -64,7 +63,6 @@ namespace Tesserafin.Server.Extensions
             serviceCollection.AddSingleton<IAuthorizationHandler, UserPermissionHandler>();
             serviceCollection.AddSingleton<IAuthorizationHandler, FirstTimeSetupHandler>();
             serviceCollection.AddSingleton<IAuthorizationHandler, AnonymousLanAccessHandler>();
-            serviceCollection.AddSingleton<IAuthorizationHandler, SyncPlayAccessHandler>();
             serviceCollection.AddSingleton<IAuthorizationHandler, LocalAccessOrRequiresElevationHandler>();
             serviceCollection.AddSingleton<IAuthorizationHandler, MediaDeliveryHandler>();
 
@@ -85,10 +83,6 @@ namespace Tesserafin.Server.Extensions
                 options.AddPolicy(Policies.LiveTvAccess, new UserPermissionRequirement(PermissionKind.EnableLiveTvAccess));
                 options.AddPolicy(Policies.LiveTvManagement, new UserPermissionRequirement(PermissionKind.EnableLiveTvManagement));
                 options.AddPolicy(Policies.LocalAccessOrRequiresElevation, new LocalAccessOrRequiresElevationRequirement());
-                options.AddPolicy(Policies.SyncPlayHasAccess, new SyncPlayAccessRequirement(SyncPlayAccessRequirementType.HasAccess));
-                options.AddPolicy(Policies.SyncPlayCreateGroup, new SyncPlayAccessRequirement(SyncPlayAccessRequirementType.CreateGroup));
-                options.AddPolicy(Policies.SyncPlayJoinGroup, new SyncPlayAccessRequirement(SyncPlayAccessRequirementType.JoinGroup));
-                options.AddPolicy(Policies.SyncPlayIsInGroup, new SyncPlayAccessRequirement(SyncPlayAccessRequirementType.IsInGroup));
                 options.AddPolicy(Policies.SubtitleManagement, new UserPermissionRequirement(PermissionKind.EnableSubtitleManagement));
                 options.AddPolicy(Policies.LyricManagement, new UserPermissionRequirement(PermissionKind.EnableLyricManagement));
                 options.AddPolicy(Policies.ContentPackManagement, new UserPermissionRequirement(PermissionKind.EnableContentPackManagement));

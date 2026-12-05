@@ -2,39 +2,38 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Net;
-using System.Net.Http;
-using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Reflection;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
-using Tesserafin.Api.Models.SyncPlayDtos;
 using Tesserafin.Api.WebSocketListeners;
 using Tesserafin.Controller.Net;
-using Tesserafin.Extensions.Json;
+using Tesserafin.Controller.Session;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests;
 
-public sealed class SyncPlayLostWebSocketTests : IClassFixture<TesserafinApplicationFactory>
+public sealed class LostWebSocketSessionTests : IClassFixture<TesserafinApplicationFactory>
 {
     private readonly TesserafinApplicationFactory _factory;
 
-    public SyncPlayLostWebSocketTests(TesserafinApplicationFactory factory)
+    public LostWebSocketSessionTests(TesserafinApplicationFactory factory)
     {
         _factory = factory;
     }
 
     [Fact]
-    public async Task LostWebSocket_EndsSession_And_RemovesEmptySyncPlayGroup()
+    public async Task LostWebSocket_EndsSession()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var client = _factory.CreateClient();
         var accessToken = await AuthHelper.CompleteStartupAsync(client);
         client.DefaultRequestHeaders.AddAuthHeader(accessToken);
+
+        var sessionManager = _factory.Services.GetRequiredService<ISessionManager>();
+        var sessionEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnSessionEnded(object? sender, SessionEventArgs e) => sessionEnded.TrySetResult();
 
         var wsClient = _factory.Server.CreateWebSocketClient();
         wsClient.ConfigureRequest = request =>
@@ -53,21 +52,22 @@ public sealed class SyncPlayLostWebSocketTests : IClassFixture<TesserafinApplica
         var watched = await WaitForWatchedWebSocketsAsync(TimeSpan.FromSeconds(10), cancellationToken);
         var connection = Assert.Single(watched);
 
-        using var createResponse = await client.PostAsync(
-            "SyncPlay/New",
-            JsonContent.Create(new NewGroupRequestDto { GroupName = "ZombieGroupRepro" }, options: JsonDefaults.Options),
-            cancellationToken);
-        Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
-        Assert.Equal(1, await WaitForGroupCountAsync(client, 1, TimeSpan.FromSeconds(10), cancellationToken));
+        sessionManager.SessionEnded += OnSessionEnded;
+        try
+        {
+            connection.LastKeepAliveDate = DateTime.UtcNow - TimeSpan.FromSeconds(180);
 
-        connection.LastKeepAliveDate = DateTime.UtcNow - TimeSpan.FromSeconds(180);
-
-        var groupCount = await WaitForGroupCountAsync(client, 0, TimeSpan.FromSeconds(45), cancellationToken);
-        Assert.True(
-            groupCount == 0,
-            $"SyncPlay group still listed {groupCount} group(s) after the WebSocket was lost: "
-            + "the keep-alive watchdog removed the socket from its watchlist without closing "
-            + "the session, leaving a zombie participant in the group (SessionWebSocketListener).");
+            var finished = await Task.WhenAny(sessionEnded.Task, Task.Delay(TimeSpan.FromSeconds(45), cancellationToken));
+            Assert.True(
+                finished == sessionEnded.Task,
+                "The session did not end after its WebSocket was lost: the keep-alive watchdog "
+                + "removed the socket from its watchlist without closing the session "
+                + "(SessionWebSocketListener).");
+        }
+        finally
+        {
+            sessionManager.SessionEnded -= OnSessionEnded;
+        }
     }
 
     private static async Task DrainAsync(WebSocket webSocket, CancellationToken cancellationToken)
@@ -114,27 +114,5 @@ public sealed class SyncPlayLostWebSocketTests : IClassFixture<TesserafinApplica
 
             await Task.Delay(100, cancellationToken);
         }
-    }
-
-    private static async Task<int> WaitForGroupCountAsync(HttpClient client, int expected, TimeSpan timeout, CancellationToken cancellationToken)
-    {
-        var stopwatch = Stopwatch.StartNew();
-        var count = -1;
-        while (stopwatch.Elapsed < timeout)
-        {
-            using var response = await client.GetAsync("SyncPlay/List", cancellationToken);
-            response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            count = document.RootElement.GetArrayLength();
-            if (count == expected)
-            {
-                return count;
-            }
-
-            await Task.Delay(500, cancellationToken);
-        }
-
-        return count;
     }
 }

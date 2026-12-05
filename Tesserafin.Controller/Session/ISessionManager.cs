@@ -12,7 +12,6 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Entities.Security;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Session;
-using Tesserafin.Model.SyncPlay;
 
 namespace Tesserafin.Controller.Session
 {
@@ -145,25 +144,6 @@ namespace Tesserafin.Controller.Session
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
         Task SendPlayCommand(string controllingSessionId, string sessionId, PlayRequest command, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Sends a SyncPlayCommand to a session.
-        /// </summary>
-        /// <param name="sessionId">The identifier of the session.</param>
-        /// <param name="command">The command.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>Task.</returns>
-        Task SendSyncPlayCommand(string sessionId, SendCommand command, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Sends a SyncPlayGroupUpdate to a session.
-        /// </summary>
-        /// <param name="sessionId">The identifier of the session.</param>
-        /// <param name="command">The group update.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <typeparam name="T">The group update type.</typeparam>
-        /// <returns>Task.</returns>
-        Task SendSyncPlayGroupUpdate<T>(string sessionId, GroupUpdate<T> command, CancellationToken cancellationToken);
 
         /// <summary>
         /// Sends the browse command.

@@ -51,26 +51,6 @@ public static class Policies
     public const string FirstTimeSetupOrIgnoreParentalControl = "FirstTimeSetupOrIgnoreParentalControl";
 
     /// <summary>
-    /// Policy name for accessing SyncPlay.
-    /// </summary>
-    public const string SyncPlayHasAccess = "SyncPlayHasAccess";
-
-    /// <summary>
-    /// Policy name for creating a SyncPlay group.
-    /// </summary>
-    public const string SyncPlayCreateGroup = "SyncPlayCreateGroup";
-
-    /// <summary>
-    /// Policy name for joining a SyncPlay group.
-    /// </summary>
-    public const string SyncPlayJoinGroup = "SyncPlayJoinGroup";
-
-    /// <summary>
-    /// Policy name for accessing a SyncPlay group.
-    /// </summary>
-    public const string SyncPlayIsInGroup = "SyncPlayIsInGroup";
-
-    /// <summary>
     /// Policy name for accessing collection management.
     /// </summary>
     public const string CollectionManagement = "CollectionManagement";

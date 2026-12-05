@@ -54,7 +54,6 @@ using Tesserafin.Controller.Resolvers;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Controller.Subtitles;
-using Tesserafin.Controller.SyncPlay;
 using Tesserafin.Controller.TV;
 using Tesserafin.Drawing;
 using Tesserafin.LocalMetadata.Savers;
@@ -110,7 +109,6 @@ using Tesserafin.Server.Core.ScheduledTasks;
 using Tesserafin.Server.Core.Serialization;
 using Tesserafin.Server.Core.Session;
 using Tesserafin.Server.Core.Sorting;
-using Tesserafin.Server.Core.SyncPlay;
 using Tesserafin.Server.Core.TV;
 using Tesserafin.Server.Core.Updates;
 using Tesserafin.Server.Implementations.ContentPacks;
@@ -665,8 +663,6 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<ILimitedConcurrencyLibraryScheduler, LimitedConcurrencyLibraryScheduler>();
 
             serviceCollection.AddSingleton<IPlaylistManager, PlaylistManager>();
-
-            serviceCollection.AddSingleton<ISyncPlayManager, SyncPlayManager>();
 
             serviceCollection.AddSingleton<IUserViewManager, UserViewManager>();
             serviceCollection.AddSingleton<IItemQueryService, ItemQueryService>();

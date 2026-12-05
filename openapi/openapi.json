@@ -148,8 +148,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -230,8 +228,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -283,8 +279,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -2403,32 +2397,6 @@
         },
         "type": "object"
       },
-      "BufferRequestDto": {
-        "additionalProperties": false,
-        "description": "Class BufferRequestDto.",
-        "properties": {
-          "IsPlaying": {
-            "description": "Gets or sets a value indicating whether the client playback is unpaused.",
-            "type": "boolean"
-          },
-          "PlaylistItemId": {
-            "description": "Gets or sets the playlist item identifier of the playing item.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "PositionTicks": {
-            "description": "Gets or sets the position ticks.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "When": {
-            "description": "Gets or sets when the request has been made by the client.",
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "ChannelFeatures": {
         "additionalProperties": false,
         "properties": {
@@ -4204,8 +4172,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -4408,8 +4374,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -4666,193 +4630,6 @@
         },
         "type": "object"
       },
-      "GroupInfoDto": {
-        "additionalProperties": false,
-        "description": "Class GroupInfoDto.",
-        "properties": {
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "GroupName": {
-            "description": "Gets the group name.",
-            "type": "string"
-          },
-          "LastUpdatedAt": {
-            "description": "Gets the date when this DTO has been created.",
-            "format": "date-time",
-            "type": "string"
-          },
-          "Participants": {
-            "description": "Gets the participants.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "State": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupStateType"
-              }
-            ],
-            "description": "Gets the group state.",
-            "enum": [
-              "Idle",
-              "Waiting",
-              "Paused",
-              "Playing"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "GroupQueueMode": {
-        "description": "Enum GroupQueueMode.",
-        "enum": [
-          "Queue",
-          "QueueNext"
-        ],
-        "type": "string"
-      },
-      "GroupRepeatMode": {
-        "description": "Enum GroupRepeatMode.",
-        "enum": [
-          "RepeatOne",
-          "RepeatAll",
-          "RepeatNone"
-        ],
-        "type": "string"
-      },
-      "GroupShuffleMode": {
-        "description": "Enum GroupShuffleMode.",
-        "enum": [
-          "Sorted",
-          "Shuffle"
-        ],
-        "type": "string"
-      },
-      "GroupStateType": {
-        "description": "Enum GroupState.",
-        "enum": [
-          "Idle",
-          "Waiting",
-          "Paused",
-          "Playing"
-        ],
-        "type": "string"
-      },
-      "GroupStateUpdate": {
-        "additionalProperties": false,
-        "description": "Class GroupStateUpdate.",
-        "properties": {
-          "Reason": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PlaybackRequestType"
-              }
-            ],
-            "description": "Gets the reason of the state change.",
-            "enum": [
-              "Play",
-              "SetPlaylistItem",
-              "RemoveFromPlaylist",
-              "MovePlaylistItem",
-              "Queue",
-              "Unpause",
-              "Pause",
-              "Stop",
-              "Seek",
-              "Buffer",
-              "Ready",
-              "NextItem",
-              "PreviousItem",
-              "SetRepeatMode",
-              "SetShuffleMode",
-              "Ping",
-              "IgnoreWait"
-            ]
-          },
-          "State": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupStateType"
-              }
-            ],
-            "description": "Gets the state of the group.",
-            "enum": [
-              "Idle",
-              "Waiting",
-              "Paused",
-              "Playing"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "GroupUpdate": {
-        "description": "Represents the list of possible group update types",
-        "discriminator": {
-          "mapping": {
-            "GroupDoesNotExist": "#/components/schemas/SyncPlayGroupDoesNotExistUpdate",
-            "GroupJoined": "#/components/schemas/SyncPlayGroupJoinedUpdate",
-            "GroupLeft": "#/components/schemas/SyncPlayGroupLeftUpdate",
-            "LibraryAccessDenied": "#/components/schemas/SyncPlayLibraryAccessDeniedUpdate",
-            "NotInGroup": "#/components/schemas/SyncPlayNotInGroupUpdate",
-            "PlayQueue": "#/components/schemas/SyncPlayPlayQueueUpdate",
-            "StateUpdate": "#/components/schemas/SyncPlayStateUpdate",
-            "UserJoined": "#/components/schemas/SyncPlayUserJoinedUpdate",
-            "UserLeft": "#/components/schemas/SyncPlayUserLeftUpdate"
-          },
-          "propertyName": "Type"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/SyncPlayGroupDoesNotExistUpdate"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayGroupJoinedUpdate"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayGroupLeftUpdate"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayLibraryAccessDeniedUpdate"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayNotInGroupUpdate"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayPlayQueueUpdate"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayStateUpdate"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayUserJoinedUpdate"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayUserLeftUpdate"
-          }
-        ],
-        "type": "object"
-      },
-      "GroupUpdateType": {
-        "description": "Enum GroupUpdateType.",
-        "enum": [
-          "UserJoined",
-          "UserLeft",
-          "GroupJoined",
-          "GroupLeft",
-          "StateUpdate",
-          "PlayQueue",
-          "NotInGroup",
-          "GroupDoesNotExist",
-          "LibraryAccessDenied"
-        ],
-        "type": "string"
-      },
       "GuideInfo": {
         "additionalProperties": false,
         "properties": {
@@ -4935,17 +4712,6 @@
             "nullable": true,
             "readOnly": true,
             "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "IgnoreWaitRequestDto": {
-        "additionalProperties": false,
-        "description": "Class IgnoreWaitRequestDto.",
-        "properties": {
-          "IgnoreWait": {
-            "description": "Gets or sets a value indicating whether the client should be ignored.",
-            "type": "boolean"
           }
         },
         "type": "object"
@@ -5159,8 +4925,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -5460,18 +5224,6 @@
         ],
         "type": "string"
       },
-      "JoinGroupRequestDto": {
-        "additionalProperties": false,
-        "description": "Class JoinGroupRequestDto.",
-        "properties": {
-          "GroupId": {
-            "description": "Gets or sets the group identifier.",
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "KeepUntil": {
         "enum": [
           "UntilDeleted",
@@ -5513,8 +5265,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -7507,23 +7257,6 @@
         ],
         "type": "string"
       },
-      "MovePlaylistItemRequestDto": {
-        "additionalProperties": false,
-        "description": "Class MovePlaylistItemRequestDto.",
-        "properties": {
-          "NewIndex": {
-            "description": "Gets or sets the new position.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "PlaylistItemId": {
-            "description": "Gets or sets the playlist identifier of the item.",
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "MovieInfo": {
         "additionalProperties": false,
         "properties": {
@@ -7881,31 +7614,6 @@
         },
         "type": "object"
       },
-      "NewGroupRequestDto": {
-        "additionalProperties": false,
-        "description": "Class NewGroupRequestDto.",
-        "properties": {
-          "GroupName": {
-            "description": "Gets or sets the group name.",
-            "maxLength": 200,
-            "minLength": 0,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "NextItemRequestDto": {
-        "additionalProperties": false,
-        "description": "Class NextItemRequestDto.",
-        "properties": {
-          "PlaylistItemId": {
-            "description": "Gets or sets the playing item identifier.",
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "OutboundKeepAliveMessage": {
         "additionalProperties": false,
         "description": "Keep alive websocket messages.",
@@ -7929,8 +7637,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -7989,8 +7695,6 @@
             "ServerRestarting": "#/components/schemas/ServerRestartingMessage",
             "ServerShuttingDown": "#/components/schemas/ServerShuttingDownMessage",
             "Sessions": "#/components/schemas/SessionsMessage",
-            "SyncPlayCommand": "#/components/schemas/SyncPlayCommandMessage",
-            "SyncPlayGroupUpdate": "#/components/schemas/SyncPlayGroupUpdateMessage",
             "TimerCancelled": "#/components/schemas/TimerCancelledMessage",
             "TimerCreated": "#/components/schemas/TimerCreatedMessage",
             "UserDataChanged": "#/components/schemas/UserDataChangedMessage",
@@ -8064,9 +7768,6 @@
             "$ref": "#/components/schemas/SessionsMessage"
           },
           {
-            "$ref": "#/components/schemas/SyncPlayCommandMessage"
-          },
-          {
             "$ref": "#/components/schemas/TimerCancelledMessage"
           },
           {
@@ -8080,9 +7781,6 @@
           },
           {
             "$ref": "#/components/schemas/UserUpdatedMessage"
-          },
-          {
-            "$ref": "#/components/schemas/SyncPlayGroupUpdateMessage"
           }
         ],
         "type": "object"
@@ -8330,18 +8028,6 @@
         },
         "type": "object"
       },
-      "PingRequestDto": {
-        "additionalProperties": false,
-        "description": "Class PingRequestDto.",
-        "properties": {
-          "Ping": {
-            "description": "Gets or sets the ping time.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
       "PlayAccess": {
         "enum": [
           "Full",
@@ -8392,8 +8078,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -8432,100 +8116,6 @@
           "Transcode",
           "DirectStream",
           "DirectPlay"
-        ],
-        "type": "string"
-      },
-      "PlayQueueUpdate": {
-        "additionalProperties": false,
-        "description": "Class PlayQueueUpdate.",
-        "properties": {
-          "IsPlaying": {
-            "description": "Gets a value indicating whether the current item is playing.",
-            "type": "boolean"
-          },
-          "LastUpdate": {
-            "description": "Gets the UTC time of the last change to the playing queue.",
-            "format": "date-time",
-            "type": "string"
-          },
-          "PlayingItemIndex": {
-            "description": "Gets the playing item index in the playlist.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "Playlist": {
-            "description": "Gets the playlist.",
-            "items": {
-              "$ref": "#/components/schemas/SyncPlayQueueItem"
-            },
-            "type": "array"
-          },
-          "Reason": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PlayQueueUpdateReason"
-              }
-            ],
-            "description": "Gets the request type that originated this update.",
-            "enum": [
-              "NewPlaylist",
-              "SetCurrentItem",
-              "RemoveItems",
-              "MoveItem",
-              "Queue",
-              "QueueNext",
-              "NextItem",
-              "PreviousItem",
-              "RepeatMode",
-              "ShuffleMode"
-            ]
-          },
-          "RepeatMode": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupRepeatMode"
-              }
-            ],
-            "description": "Gets the repeat mode.",
-            "enum": [
-              "RepeatOne",
-              "RepeatAll",
-              "RepeatNone"
-            ]
-          },
-          "ShuffleMode": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupShuffleMode"
-              }
-            ],
-            "description": "Gets the shuffle mode.",
-            "enum": [
-              "Sorted",
-              "Shuffle"
-            ]
-          },
-          "StartPositionTicks": {
-            "description": "Gets the start position ticks.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "PlayQueueUpdateReason": {
-        "description": "Enum PlayQueueUpdateReason.",
-        "enum": [
-          "NewPlaylist",
-          "SetCurrentItem",
-          "RemoveItems",
-          "MoveItem",
-          "Queue",
-          "QueueNext",
-          "NextItem",
-          "PreviousItem",
-          "RepeatMode",
-          "ShuffleMode"
         ],
         "type": "string"
       },
@@ -8585,31 +8175,6 @@
           "SubtitleStreamIndex": {
             "format": "int32",
             "nullable": true,
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "PlayRequestDto": {
-        "additionalProperties": false,
-        "description": "Class PlayRequestDto.",
-        "properties": {
-          "PlayingItemPosition": {
-            "description": "Gets or sets the position of the playing item in the queue.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "PlayingQueue": {
-            "description": "Gets or sets the playing queue.",
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "StartPositionTicks": {
-            "description": "Gets or sets the start position ticks.",
-            "format": "int64",
             "type": "integer"
           }
         },
@@ -9533,29 +9098,6 @@
         },
         "type": "object"
       },
-      "PlaybackRequestType": {
-        "description": "Enum PlaybackRequestType.",
-        "enum": [
-          "Play",
-          "SetPlaylistItem",
-          "RemoveFromPlaylist",
-          "MovePlaylistItem",
-          "Queue",
-          "Unpause",
-          "Pause",
-          "Stop",
-          "Seek",
-          "Buffer",
-          "Ready",
-          "NextItem",
-          "PreviousItem",
-          "SetRepeatMode",
-          "SetShuffleMode",
-          "Ping",
-          "IgnoreWait"
-        ],
-        "type": "string"
-      },
       "PlaybackSessionResponse": {
         "additionalProperties": false,
         "description": "The stable client-facing playback session response (docs/pr92-design-playback-api-and-diagnostics.md\n\u00A74.2): a versioned projection of a playback decision, never the internal\n\u0060Tesserafin.Controller.MediaEncoding.PlaybackSession\u0060 record. Every property is either a\nprimitive or drawn from the N:Tesserafin.Playback.Decision vocabulary (PR91) \u2014 no\n\u0060Tesserafin.Model.Dlna\u0060 type (\u0060DeviceProfile\u0060, \u0060MediaOptions\u0060, \u0060StreamInfo\u0060)\never appears here, so the shape stays stable regardless of which engine produced the decision.",
@@ -10080,8 +9622,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -10237,8 +9777,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -10304,8 +9842,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -10371,8 +9907,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -10438,8 +9972,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -10519,8 +10051,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -10550,18 +10080,6 @@
               "KeepAlive"
             ],
             "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "PreviousItemRequestDto": {
-        "additionalProperties": false,
-        "description": "Class PreviousItemRequestDto.",
-        "properties": {
-          "PlaylistItemId": {
-            "description": "Gets or sets the playing item identifier.",
-            "format": "uuid",
-            "type": "string"
           }
         },
         "type": "object"
@@ -10843,33 +10361,6 @@
         },
         "type": "object"
       },
-      "QueueRequestDto": {
-        "additionalProperties": false,
-        "description": "Class QueueRequestDto.",
-        "properties": {
-          "ItemIds": {
-            "description": "Gets or sets the items to enqueue.",
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "Mode": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupQueueMode"
-              }
-            ],
-            "description": "Enum GroupQueueMode.",
-            "enum": [
-              "Queue",
-              "QueueNext"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "QuickConnectDto": {
         "additionalProperties": false,
         "description": "The quick connect request body.",
@@ -10931,32 +10422,6 @@
           "Likes"
         ],
         "type": "string"
-      },
-      "ReadyRequestDto": {
-        "additionalProperties": false,
-        "description": "Class ReadyRequest.",
-        "properties": {
-          "IsPlaying": {
-            "description": "Gets or sets a value indicating whether the client playback is unpaused.",
-            "type": "boolean"
-          },
-          "PlaylistItemId": {
-            "description": "Gets or sets the playlist item identifier of the playing item.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "PositionTicks": {
-            "description": "Gets or sets the position ticks.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "When": {
-            "description": "Gets or sets when the request has been made by the client.",
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "type": "object"
       },
       "RecommendationDto": {
         "additionalProperties": false,
@@ -11049,8 +10514,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -11921,29 +11384,6 @@
         },
         "type": "object"
       },
-      "RemoveFromPlaylistRequestDto": {
-        "additionalProperties": false,
-        "description": "Class RemoveFromPlaylistRequestDto.",
-        "properties": {
-          "ClearPlayingItem": {
-            "description": "Gets or sets a value indicating whether the playing item should be removed as well. Used only when clearing the playlist.",
-            "type": "boolean"
-          },
-          "ClearPlaylist": {
-            "description": "Gets or sets a value indicating whether the entire playlist should be cleared.",
-            "type": "boolean"
-          },
-          "PlaylistItemIds": {
-            "description": "Gets or sets the playlist identifiers of the items. Ignored when clearing the playlist.",
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
       "ReorderContentPacksRequest": {
         "additionalProperties": false,
         "description": "The body of a reorder content packs request.",
@@ -12057,8 +11497,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -12124,8 +11562,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -12190,8 +11626,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -12248,8 +11682,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -12301,8 +11733,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -12581,75 +12011,6 @@
         },
         "type": "object"
       },
-      "SeekRequestDto": {
-        "additionalProperties": false,
-        "description": "Class SeekRequestDto.",
-        "properties": {
-          "PositionTicks": {
-            "description": "Gets or sets the position ticks.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "SendCommand": {
-        "additionalProperties": false,
-        "description": "Class SendCommand.",
-        "properties": {
-          "Command": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SendCommandType"
-              }
-            ],
-            "description": "Gets the command.",
-            "enum": [
-              "Unpause",
-              "Pause",
-              "Stop",
-              "Seek"
-            ]
-          },
-          "EmittedAt": {
-            "description": "Gets the UTC time when this command has been emitted.",
-            "format": "date-time",
-            "type": "string"
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "PlaylistItemId": {
-            "description": "Gets the playlist identifier of the playing item.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "PositionTicks": {
-            "description": "Gets the position ticks.",
-            "format": "int64",
-            "nullable": true,
-            "type": "integer"
-          },
-          "When": {
-            "description": "Gets or sets the UTC time when to execute the command.",
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "SendCommandType": {
-        "description": "Enum SendCommandType.",
-        "enum": [
-          "Unpause",
-          "Pause",
-          "Stop",
-          "Seek"
-        ],
-        "type": "string"
-      },
       "SeriesInfo": {
         "additionalProperties": false,
         "properties": {
@@ -12782,8 +12143,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -12849,8 +12208,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -13440,8 +12797,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -13498,8 +12853,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -13715,8 +13068,6 @@
           "UserDataChanged",
           "Sessions",
           "Play",
-          "SyncPlayCommand",
-          "SyncPlayGroupUpdate",
           "Playstate",
           "RestartRequired",
           "ServerShuttingDown",
@@ -13795,8 +13146,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -13853,8 +13202,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -13906,8 +13253,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -13966,57 +13311,6 @@
           "ProviderId",
           "TunerChannelId"
         ],
-        "type": "object"
-      },
-      "SetPlaylistItemRequestDto": {
-        "additionalProperties": false,
-        "description": "Class SetPlaylistItemRequestDto.",
-        "properties": {
-          "PlaylistItemId": {
-            "description": "Gets or sets the playlist identifier of the playing item.",
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "SetRepeatModeRequestDto": {
-        "additionalProperties": false,
-        "description": "Class SetRepeatModeRequestDto.",
-        "properties": {
-          "Mode": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupRepeatMode"
-              }
-            ],
-            "description": "Enum GroupRepeatMode.",
-            "enum": [
-              "RepeatOne",
-              "RepeatAll",
-              "RepeatNone"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "SetShuffleModeRequestDto": {
-        "additionalProperties": false,
-        "description": "Class SetShuffleModeRequestDto.",
-        "properties": {
-          "Mode": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupShuffleMode"
-              }
-            ],
-            "description": "Enum GroupShuffleMode.",
-            "enum": [
-              "Sorted",
-              "Shuffle"
-            ]
-          }
-        },
         "type": "object"
       },
       "SongInfo": {
@@ -14244,520 +13538,6 @@
               "Hls",
               "Drop"
             ]
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayCommandMessage": {
-        "additionalProperties": false,
-        "description": "Sync play command.",
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SendCommand"
-              }
-            ],
-            "description": "Class SendCommand.",
-            "nullable": true
-          },
-          "MessageId": {
-            "description": "Gets or sets the message id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "MessageType": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionMessageType"
-              }
-            ],
-            "default": "SyncPlayCommand",
-            "description": "The different kinds of messages that are used in the WebSocket api.",
-            "enum": [
-              "ForceKeepAlive",
-              "GeneralCommand",
-              "UserDataChanged",
-              "Sessions",
-              "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
-              "Playstate",
-              "RestartRequired",
-              "ServerShuttingDown",
-              "ServerRestarting",
-              "LibraryChanged",
-              "UserDeleted",
-              "UserUpdated",
-              "SeriesTimerCreated",
-              "TimerCreated",
-              "SeriesTimerCancelled",
-              "TimerCancelled",
-              "RefreshProgress",
-              "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
-              "ActivityLogEntry",
-              "ScheduledTasksInfo",
-              "ActivityLogEntryStart",
-              "ActivityLogEntryStop",
-              "SessionsStart",
-              "SessionsStop",
-              "ScheduledTasksInfoStart",
-              "ScheduledTasksInfoStop",
-              "KeepAlive"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayGroupDoesNotExistUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "description": "Gets the update data.",
-            "readOnly": true,
-            "type": "string"
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "GroupDoesNotExist",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayGroupJoinedUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupInfoDto"
-              }
-            ],
-            "description": "Gets the update data.",
-            "readOnly": true
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "GroupJoined",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayGroupLeftUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "description": "Gets the update data.",
-            "readOnly": true,
-            "type": "string"
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "GroupLeft",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayGroupUpdateMessage": {
-        "additionalProperties": false,
-        "description": "Untyped sync play command.",
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdate"
-              }
-            ],
-            "description": "Group update data"
-          },
-          "MessageId": {
-            "description": "Gets or sets the message id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "MessageType": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionMessageType"
-              }
-            ],
-            "default": "SyncPlayGroupUpdate",
-            "description": "The different kinds of messages that are used in the WebSocket api.",
-            "enum": [
-              "ForceKeepAlive",
-              "GeneralCommand",
-              "UserDataChanged",
-              "Sessions",
-              "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
-              "Playstate",
-              "RestartRequired",
-              "ServerShuttingDown",
-              "ServerRestarting",
-              "LibraryChanged",
-              "UserDeleted",
-              "UserUpdated",
-              "SeriesTimerCreated",
-              "TimerCreated",
-              "SeriesTimerCancelled",
-              "TimerCancelled",
-              "RefreshProgress",
-              "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
-              "ActivityLogEntry",
-              "ScheduledTasksInfo",
-              "ActivityLogEntryStart",
-              "ActivityLogEntryStop",
-              "SessionsStart",
-              "SessionsStop",
-              "ScheduledTasksInfoStart",
-              "ScheduledTasksInfoStop",
-              "KeepAlive"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayLibraryAccessDeniedUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "description": "Gets the update data.",
-            "readOnly": true,
-            "type": "string"
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "LibraryAccessDenied",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayNotInGroupUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "description": "Gets the update data.",
-            "readOnly": true,
-            "type": "string"
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "NotInGroup",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayPlayQueueUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PlayQueueUpdate"
-              }
-            ],
-            "description": "Gets the update data.",
-            "readOnly": true
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "PlayQueue",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayQueueItem": {
-        "additionalProperties": false,
-        "description": "Class QueueItem.",
-        "properties": {
-          "ItemId": {
-            "description": "Gets the item identifier.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "PlaylistItemId": {
-            "description": "Gets the playlist identifier of the item.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupStateUpdate"
-              }
-            ],
-            "description": "Gets the update data.",
-            "readOnly": true
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "StateUpdate",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayUserAccessType": {
-        "description": "Enum SyncPlayUserAccessType.",
-        "enum": [
-          "CreateAndJoinGroups",
-          "JoinGroups",
-          "None"
-        ],
-        "type": "string"
-      },
-      "SyncPlayUserJoinedUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "description": "Gets the update data.",
-            "readOnly": true,
-            "type": "string"
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "UserJoined",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "SyncPlayUserLeftUpdate": {
-        "additionalProperties": false,
-        "properties": {
-          "Data": {
-            "description": "Gets the update data.",
-            "readOnly": true,
-            "type": "string"
-          },
-          "GroupId": {
-            "description": "Gets the group identifier.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GroupUpdateType"
-              }
-            ],
-            "default": "UserLeft",
-            "description": "Enum GroupUpdateType.",
-            "enum": [
-              "UserJoined",
-              "UserLeft",
-              "GroupJoined",
-              "GroupLeft",
-              "StateUpdate",
-              "PlayQueue",
-              "NotInGroup",
-              "GroupDoesNotExist",
-              "LibraryAccessDenied"
-            ],
-            "readOnly": true
           }
         },
         "type": "object"
@@ -15266,8 +14046,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -15333,8 +14111,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -16658,8 +15434,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -16721,8 +15495,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -17114,19 +15886,6 @@
           "RemoteClientBitrateLimit": {
             "format": "int32",
             "type": "integer"
-          },
-          "SyncPlayAccess": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SyncPlayUserAccessType"
-              }
-            ],
-            "description": "Gets or sets a value indicating what SyncPlay features the user can access.",
-            "enum": [
-              "CreateAndJoinGroups",
-              "JoinGroups",
-              "None"
-            ]
           }
         },
         "required": [
@@ -17167,8 +15926,6 @@
               "UserDataChanged",
               "Sessions",
               "Play",
-              "SyncPlayCommand",
-              "SyncPlayGroupUpdate",
               "Playstate",
               "RestartRequired",
               "ServerShuttingDown",
@@ -17198,23 +15955,6 @@
               "KeepAlive"
             ],
             "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "UtcTimeResponse": {
-        "additionalProperties": false,
-        "description": "Class UtcTimeResponse.",
-        "properties": {
-          "RequestReceptionTime": {
-            "description": "Gets the UTC time when request has been received.",
-            "format": "date-time",
-            "type": "string"
-          },
-          "ResponseTransmissionTime": {
-            "description": "Gets the UTC time when response has been sent.",
-            "format": "date-time",
-            "type": "string"
           }
         },
         "type": "object"
@@ -25965,62 +24705,6 @@
         "summary": "Get genre image by name.",
         "tags": [
           "Image"
-        ]
-      }
-    },
-    "/GetUtcTime": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetUtcTime",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UtcTimeResponse"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/UtcTimeResponse"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/UtcTimeResponse"
-                }
-              }
-            },
-            "description": "Time returned."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Gets the current UTC time.",
-        "tags": [
-          "System"
         ]
       }
     },
@@ -52912,1864 +51596,6 @@
         ]
       }
     },
-    "/SyncPlay/Buffering": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayBuffering",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/BufferRequestDto"
-                  }
-                ],
-                "description": "Class BufferRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/BufferRequestDto"
-                  }
-                ],
-                "description": "Class BufferRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/BufferRequestDto"
-                  }
-                ],
-                "description": "Class BufferRequestDto."
-              }
-            }
-          },
-          "description": "The player status.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Group state update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Notify SyncPlay group that member is buffering.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Join": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayJoinGroup",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/JoinGroupRequestDto"
-                  }
-                ],
-                "description": "Class JoinGroupRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/JoinGroupRequestDto"
-                  }
-                ],
-                "description": "Class JoinGroupRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/JoinGroupRequestDto"
-                  }
-                ],
-                "description": "Class JoinGroupRequestDto."
-              }
-            }
-          },
-          "description": "The group to join.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Group join successful."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayJoinGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Join an existing SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Leave": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayLeaveGroup",
-        "responses": {
-          "204": {
-            "description": "Group leave successful."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Leave the joined SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/List": {
-      "get": {
-        "deprecated": true,
-        "operationId": "SyncPlayGetGroups",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/GroupInfoDto"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/GroupInfoDto"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/GroupInfoDto"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Groups returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayJoinGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Gets all SyncPlay groups.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/MovePlaylistItem": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayMovePlaylistItem",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/MovePlaylistItemRequestDto"
-                  }
-                ],
-                "description": "Class MovePlaylistItemRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/MovePlaylistItemRequestDto"
-                  }
-                ],
-                "description": "Class MovePlaylistItemRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/MovePlaylistItemRequestDto"
-                  }
-                ],
-                "description": "Class MovePlaylistItemRequestDto."
-              }
-            }
-          },
-          "description": "The new position for the item.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Queue update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request to move an item in the playlist in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/New": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayCreateGroup",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/NewGroupRequestDto"
-                  }
-                ],
-                "description": "Class NewGroupRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/NewGroupRequestDto"
-                  }
-                ],
-                "description": "Class NewGroupRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/NewGroupRequestDto"
-                  }
-                ],
-                "description": "Class NewGroupRequestDto."
-              }
-            }
-          },
-          "description": "The settings of the new group.",
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GroupInfoDto"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/GroupInfoDto"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/GroupInfoDto"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "204": {
-            "description": "New group created."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayCreateGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Create a new SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/NextItem": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayNextItem",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/NextItemRequestDto"
-                  }
-                ],
-                "description": "Class NextItemRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/NextItemRequestDto"
-                  }
-                ],
-                "description": "Class NextItemRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/NextItemRequestDto"
-                  }
-                ],
-                "description": "Class NextItemRequestDto."
-              }
-            }
-          },
-          "description": "The current item information.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Next item update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request next item in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Pause": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayPause",
-        "responses": {
-          "204": {
-            "description": "Pause update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request pause in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Ping": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayPing",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PingRequestDto"
-                  }
-                ],
-                "description": "Class PingRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PingRequestDto"
-                  }
-                ],
-                "description": "Class PingRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PingRequestDto"
-                  }
-                ],
-                "description": "Class PingRequestDto."
-              }
-            }
-          },
-          "description": "The new ping.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Ping updated."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Update session ping.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/PreviousItem": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayPreviousItem",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PreviousItemRequestDto"
-                  }
-                ],
-                "description": "Class PreviousItemRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PreviousItemRequestDto"
-                  }
-                ],
-                "description": "Class PreviousItemRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PreviousItemRequestDto"
-                  }
-                ],
-                "description": "Class PreviousItemRequestDto."
-              }
-            }
-          },
-          "description": "The current item information.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Previous item update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request previous item in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Queue": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayQueue",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/QueueRequestDto"
-                  }
-                ],
-                "description": "Class QueueRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/QueueRequestDto"
-                  }
-                ],
-                "description": "Class QueueRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/QueueRequestDto"
-                  }
-                ],
-                "description": "Class QueueRequestDto."
-              }
-            }
-          },
-          "description": "The items to add.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Queue update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request to queue items to the playlist of a SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Ready": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayReady",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/ReadyRequestDto"
-                  }
-                ],
-                "description": "Class ReadyRequest."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/ReadyRequestDto"
-                  }
-                ],
-                "description": "Class ReadyRequest."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/ReadyRequestDto"
-                  }
-                ],
-                "description": "Class ReadyRequest."
-              }
-            }
-          },
-          "description": "The player status.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Group state update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Notify SyncPlay group that member is ready for playback.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/RemoveFromPlaylist": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayRemoveFromPlaylist",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/RemoveFromPlaylistRequestDto"
-                  }
-                ],
-                "description": "Class RemoveFromPlaylistRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/RemoveFromPlaylistRequestDto"
-                  }
-                ],
-                "description": "Class RemoveFromPlaylistRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/RemoveFromPlaylistRequestDto"
-                  }
-                ],
-                "description": "Class RemoveFromPlaylistRequestDto."
-              }
-            }
-          },
-          "description": "The items to remove.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Queue update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request to remove items from the playlist in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Seek": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlaySeek",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SeekRequestDto"
-                  }
-                ],
-                "description": "Class SeekRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SeekRequestDto"
-                  }
-                ],
-                "description": "Class SeekRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SeekRequestDto"
-                  }
-                ],
-                "description": "Class SeekRequestDto."
-              }
-            }
-          },
-          "description": "The new playback position.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Seek update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request seek in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/SetIgnoreWait": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlaySetIgnoreWait",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/IgnoreWaitRequestDto"
-                  }
-                ],
-                "description": "Class IgnoreWaitRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/IgnoreWaitRequestDto"
-                  }
-                ],
-                "description": "Class IgnoreWaitRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/IgnoreWaitRequestDto"
-                  }
-                ],
-                "description": "Class IgnoreWaitRequestDto."
-              }
-            }
-          },
-          "description": "The settings to set.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Member state updated."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request SyncPlay group to ignore member during group-wait.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/SetNewQueue": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlaySetNewQueue",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PlayRequestDto"
-                  }
-                ],
-                "description": "Class PlayRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PlayRequestDto"
-                  }
-                ],
-                "description": "Class PlayRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/PlayRequestDto"
-                  }
-                ],
-                "description": "Class PlayRequestDto."
-              }
-            }
-          },
-          "description": "The new playlist to play in the group.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Queue update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request to set new playlist in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/SetPlaylistItem": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlaySetPlaylistItem",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetPlaylistItemRequestDto"
-                  }
-                ],
-                "description": "Class SetPlaylistItemRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetPlaylistItemRequestDto"
-                  }
-                ],
-                "description": "Class SetPlaylistItemRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetPlaylistItemRequestDto"
-                  }
-                ],
-                "description": "Class SetPlaylistItemRequestDto."
-              }
-            }
-          },
-          "description": "The new item to play.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Queue update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request to change playlist item in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/SetRepeatMode": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlaySetRepeatMode",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetRepeatModeRequestDto"
-                  }
-                ],
-                "description": "Class SetRepeatModeRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetRepeatModeRequestDto"
-                  }
-                ],
-                "description": "Class SetRepeatModeRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetRepeatModeRequestDto"
-                  }
-                ],
-                "description": "Class SetRepeatModeRequestDto."
-              }
-            }
-          },
-          "description": "The new repeat mode.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Play queue update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request to set repeat mode in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/SetShuffleMode": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlaySetShuffleMode",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetShuffleModeRequestDto"
-                  }
-                ],
-                "description": "Class SetShuffleModeRequestDto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetShuffleModeRequestDto"
-                  }
-                ],
-                "description": "Class SetShuffleModeRequestDto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetShuffleModeRequestDto"
-                  }
-                ],
-                "description": "Class SetShuffleModeRequestDto."
-              }
-            }
-          },
-          "description": "The new shuffle mode.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Play queue update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request to set shuffle mode in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Stop": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayStop",
-        "responses": {
-          "204": {
-            "description": "Stop update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request stop in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/Unpause": {
-      "post": {
-        "deprecated": true,
-        "operationId": "SyncPlayUnpause",
-        "responses": {
-          "204": {
-            "description": "Unpause update sent to all group members."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayIsInGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Request unpause in SyncPlay group.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
-    "/SyncPlay/{id}": {
-      "get": {
-        "deprecated": true,
-        "operationId": "SyncPlayGetGroup",
-        "parameters": [
-          {
-            "description": "The id of the group.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GroupInfoDto"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/GroupInfoDto"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/GroupInfoDto"
-                }
-              }
-            },
-            "description": "Group returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "SyncPlayJoinGroup",
-              "SyncPlayHasAccess",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Gets a SyncPlay group by id.",
-        "tags": [
-          "SyncPlay"
-        ]
-      }
-    },
     "/System/ActivityLog/Entries": {
       "get": {
         "operationId": "GetLogEntries",
@@ -62499,9 +59325,6 @@
     },
     {
       "name": "Suggestion"
-    },
-    {
-      "name": "SyncPlay"
     },
     {
       "name": "Trailer"

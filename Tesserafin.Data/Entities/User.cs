@@ -53,7 +53,6 @@ namespace Tesserafin.Data.Entities
             EnableAutoLogin = false;
             PlayDefaultAudioTrack = true;
             SubtitleMode = SubtitlePlaybackMode.Default;
-            SyncPlayAccess = SyncPlayUserAccessType.CreateAndJoinGroups;
             ContentPackBrowsingPreference = ContentPackBrowsingPreference.MediaFamilyFirst;
         }
 
@@ -291,11 +290,6 @@ namespace Tesserafin.Data.Entities
         /// Gets the user's display preferences.
         /// </summary>
         public virtual ICollection<DisplayPreferences> DisplayPreferences { get; private set; }
-
-        /// <summary>
-        /// Gets or sets the level of sync play permissions this user has.
-        /// </summary>
-        public SyncPlayUserAccessType SyncPlayAccess { get; set; }
 
         /// <summary>
         /// Gets or sets how this user prefers the top level of the library to be arranged.
