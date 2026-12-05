@@ -504,6 +504,7 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<DirectPla
     /// leave the other's job, output and position untouched, and each user resumes from its own
     /// stored position.
     /// </summary>
+    /// <returns>A task that completes when the journey has been checked.</returns>
     [Fact]
     public async Task TranscodeFilm_TwoUsersAtOnce_EachSessionSeeksStopsAndResumesAlone()
     {
