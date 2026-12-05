@@ -85,6 +85,19 @@ public class E2eApplicationFactory : WebApplicationFactory<Startup>
     protected virtual string ServerFfmpegPath => FfmpegPath;
 
     /// <summary>
+    /// Gets the encoding.xml the server starts with: software encoding, unless a factory that
+    /// tests hardware says otherwise (see the comment where it is written).
+    /// </summary>
+    protected virtual string EncodingOptionsXml =>
+        """
+        <?xml version="1.0" encoding="utf-8"?>
+        <EncodingOptions>
+          <EnableHardwareEncoding>false</EnableHardwareEncoding>
+          <HardwareAccelerationType>none</HardwareAccelerationType>
+        </EncodingOptions>
+        """;
+
+    /// <summary>
     /// Gets the directory the server keeps its data, config and cache under: a new one per factory,
     /// unless a factory boots again on what an earlier one left behind.
     /// </summary>
@@ -174,15 +187,7 @@ public class E2eApplicationFactory : WebApplicationFactory<Startup>
         // via a real encode - not validate hardware acceleration - so software x264/aac is pinned
         // unconditionally, regardless of what accelerators happen to be present on whatever machine
         // runs this suite (local dev box or ci/smoke-e2e.sh's Docker image).
-        File.WriteAllText(
-            Path.Combine(configDir, "encoding.xml"),
-            """
-            <?xml version="1.0" encoding="utf-8"?>
-            <EncodingOptions>
-              <EnableHardwareEncoding>false</EnableHardwareEncoding>
-              <HardwareAccelerationType>none</HardwareAccelerationType>
-            </EncodingOptions>
-            """);
+        File.WriteAllText(Path.Combine(configDir, "encoding.xml"), EncodingOptionsXml);
 
         var appPaths = new ServerApplicationPaths(
             webHostPathRoot,
