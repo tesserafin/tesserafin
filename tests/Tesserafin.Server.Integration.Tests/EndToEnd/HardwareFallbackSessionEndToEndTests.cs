@@ -37,6 +37,7 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// for a vendor it recognises), fails any HLS command naming VAAPI with
 /// the lines FFmpeg prints when the device cannot be opened (exit 251), and hands everything else
 /// to the real FFmpeg. The VAAPI device is an empty file, so the probe's existence check passes.
+/// Linux only: the server selects VAAPI nowhere else.
 /// </remarks>
 public sealed class HardwareFallbackSessionEndToEndTests : IClassFixture<HardwareFallbackSessionEndToEndTests.FailingVaapiFactory>, IAsyncLifetime
 {
@@ -79,7 +80,7 @@ public sealed class HardwareFallbackSessionEndToEndTests : IClassFixture<Hardwar
     [Fact]
     public async Task SessionTranscode_HardwareFails_IsRecoveredInSoftwareByANewSession()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "The failing FFmpeg stand-in is a shell script.");
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "VAAPI is a Linux backend, and the failing FFmpeg stand-in is a shell script.");
 
         // The server chose VAAPI at startup, from the stand-in's successful probe.
         Assert.Equal("vaapi", await ConfiguredBackendAsync());
