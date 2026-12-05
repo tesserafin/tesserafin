@@ -23,6 +23,7 @@ namespace Tesserafin.Api.Controllers;
 /// The sync play controller.
 /// </summary>
 [Authorize(Policy = Policies.SyncPlayHasAccess)]
+[Obsolete("SyncPlay is leaving the product (#129 step 6); this controller is removed in the next change.")]
 public class SyncPlayController : BaseTesserafinApiController
 {
     private readonly ISessionManager _sessionManager;

@@ -25970,6 +25970,7 @@
     },
     "/GetUtcTime": {
       "get": {
+        "deprecated": true,
         "operationId": "GetUtcTime",
         "responses": {
           "200": {
@@ -52913,6 +52914,7 @@
     },
     "/SyncPlay/Buffering": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayBuffering",
         "requestBody": {
           "content": {
@@ -53002,6 +53004,7 @@
     },
     "/SyncPlay/Join": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayJoinGroup",
         "requestBody": {
           "content": {
@@ -53091,6 +53094,7 @@
     },
     "/SyncPlay/Leave": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayLeaveGroup",
         "responses": {
           "204": {
@@ -53144,6 +53148,7 @@
     },
     "/SyncPlay/List": {
       "get": {
+        "deprecated": true,
         "operationId": "SyncPlayGetGroups",
         "responses": {
           "200": {
@@ -53223,6 +53228,7 @@
     },
     "/SyncPlay/MovePlaylistItem": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayMovePlaylistItem",
         "requestBody": {
           "content": {
@@ -53312,6 +53318,7 @@
     },
     "/SyncPlay/New": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayCreateGroup",
         "requestBody": {
           "content": {
@@ -53421,6 +53428,7 @@
     },
     "/SyncPlay/NextItem": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayNextItem",
         "requestBody": {
           "content": {
@@ -53510,6 +53518,7 @@
     },
     "/SyncPlay/Pause": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayPause",
         "responses": {
           "204": {
@@ -53563,6 +53572,7 @@
     },
     "/SyncPlay/Ping": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayPing",
         "requestBody": {
           "content": {
@@ -53651,6 +53661,7 @@
     },
     "/SyncPlay/PreviousItem": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayPreviousItem",
         "requestBody": {
           "content": {
@@ -53740,6 +53751,7 @@
     },
     "/SyncPlay/Queue": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayQueue",
         "requestBody": {
           "content": {
@@ -53829,6 +53841,7 @@
     },
     "/SyncPlay/Ready": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayReady",
         "requestBody": {
           "content": {
@@ -53918,6 +53931,7 @@
     },
     "/SyncPlay/RemoveFromPlaylist": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayRemoveFromPlaylist",
         "requestBody": {
           "content": {
@@ -54007,6 +54021,7 @@
     },
     "/SyncPlay/Seek": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlaySeek",
         "requestBody": {
           "content": {
@@ -54096,6 +54111,7 @@
     },
     "/SyncPlay/SetIgnoreWait": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlaySetIgnoreWait",
         "requestBody": {
           "content": {
@@ -54185,6 +54201,7 @@
     },
     "/SyncPlay/SetNewQueue": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlaySetNewQueue",
         "requestBody": {
           "content": {
@@ -54274,6 +54291,7 @@
     },
     "/SyncPlay/SetPlaylistItem": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlaySetPlaylistItem",
         "requestBody": {
           "content": {
@@ -54363,6 +54381,7 @@
     },
     "/SyncPlay/SetRepeatMode": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlaySetRepeatMode",
         "requestBody": {
           "content": {
@@ -54452,6 +54471,7 @@
     },
     "/SyncPlay/SetShuffleMode": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlaySetShuffleMode",
         "requestBody": {
           "content": {
@@ -54541,6 +54561,7 @@
     },
     "/SyncPlay/Stop": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayStop",
         "responses": {
           "204": {
@@ -54594,6 +54615,7 @@
     },
     "/SyncPlay/Unpause": {
       "post": {
+        "deprecated": true,
         "operationId": "SyncPlayUnpause",
         "responses": {
           "204": {
@@ -54647,6 +54669,7 @@
     },
     "/SyncPlay/{id}": {
       "get": {
+        "deprecated": true,
         "operationId": "SyncPlayGetGroup",
         "parameters": [
           {

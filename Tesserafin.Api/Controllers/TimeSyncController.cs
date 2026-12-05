@@ -18,6 +18,7 @@ public class TimeSyncController : BaseTesserafinApiController
     /// <response code="200">Time returned.</response>
     /// <returns>An <see cref="UtcTimeResponse"/> to sync the client and server time.</returns>
     [HttpGet("GetUtcTime")]
+    [Obsolete("Only SyncPlay used this clock; it is removed with SyncPlay (#129 step 6).")]
     [ProducesResponseType(statusCode: StatusCodes.Status200OK)]
     public ActionResult<UtcTimeResponse> GetUtcTime()
     {
