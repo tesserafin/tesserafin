@@ -113,7 +113,7 @@ public class ItemUpdateController : BaseTesserafinApiController
 
         await UpdateItem(request, item).ConfigureAwait(false);
 
-        item.OnMetadataChanged(_localizationManager);
+        ItemParentalRating.ApplyInherited(item, _localizationManager);
 
         await _writes.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
@@ -318,7 +318,7 @@ public class ItemUpdateController : BaseTesserafinApiController
                     season.Tags = season.Tags.Concat(addedTags).Except(removedTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 }
 
-                season.OnMetadataChanged(_localizationManager);
+                ItemParentalRating.ApplyInherited(season, _localizationManager);
                 await _writes.UpdateItemAsync(season, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
                 foreach (var ep in season.Children.OfType<Episode>())
@@ -335,7 +335,7 @@ public class ItemUpdateController : BaseTesserafinApiController
                         ep.Tags = ep.Tags.Concat(addedTags).Except(removedTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                     }
 
-                    ep.OnMetadataChanged(_localizationManager);
+                    ItemParentalRating.ApplyInherited(ep, _localizationManager);
                     await _writes.UpdateItemAsync(ep, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
                 }
             }
@@ -356,7 +356,7 @@ public class ItemUpdateController : BaseTesserafinApiController
                     ep.Tags = ep.Tags.Concat(addedTags).Except(removedTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 }
 
-                ep.OnMetadataChanged(_localizationManager);
+                ItemParentalRating.ApplyInherited(ep, _localizationManager);
                 await _writes.UpdateItemAsync(ep, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
@@ -376,7 +376,7 @@ public class ItemUpdateController : BaseTesserafinApiController
                     track.Tags = track.Tags.Concat(addedTags).Except(removedTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 }
 
-                track.OnMetadataChanged(_localizationManager);
+                ItemParentalRating.ApplyInherited(track, _localizationManager);
                 await _writes.UpdateItemAsync(track, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }

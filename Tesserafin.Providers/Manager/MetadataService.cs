@@ -355,7 +355,7 @@ namespace Tesserafin.Providers.Manager
                 updateType |= ItemUpdateType.MetadataImport;
             }
 
-            return updateType | item.OnMetadataChanged(LocalizationManager);
+            return updateType | ItemParentalRating.ApplyInherited(item, LocalizationManager);
         }
 
         protected virtual Task AfterMetadataRefresh(TItemType item, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken)
@@ -659,7 +659,7 @@ namespace Tesserafin.Providers.Manager
 
             if (!item.LockedFields.Contains(MetadataField.OfficialRating))
             {
-                if (item.UpdateRatingToItems(children, LocalizationManager))
+                if (ItemParentalRating.UpdateFromChildren(item, children, LocalizationManager))
                 {
                     updateType |= ItemUpdateType.MetadataEdit;
                 }

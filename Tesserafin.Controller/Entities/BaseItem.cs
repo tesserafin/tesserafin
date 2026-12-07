@@ -1646,23 +1646,6 @@ namespace Tesserafin.Controller.Entities
             return !maxAllowedSubRating.HasValue || (ratingScore.SubScore ?? 0) <= maxAllowedSubRating.Value;
         }
 
-        public ParentalRatingScore GetParentalRatingScore(ILocalizationManager localization)
-        {
-            var rating = CustomRatingForComparison;
-
-            if (string.IsNullOrEmpty(rating))
-            {
-                rating = OfficialRatingForComparison;
-            }
-
-            if (string.IsNullOrEmpty(rating))
-            {
-                return null;
-            }
-
-            return localization.GetRatingScore(rating, GetPreferredMetadataCountryCode());
-        }
-
         public List<string> GetInheritedTags()
         {
             return CombineInheritedTags(this, GetParents(), GetContainingLibraries()).ToList();
@@ -2232,68 +2215,6 @@ namespace Tesserafin.Controller.Entities
         public virtual IEnumerable<Guid> GetIdsForAncestorQuery()
         {
             return [Id];
-        }
-
-        public virtual ItemUpdateType OnMetadataChanged(ILocalizationManager localization)
-        {
-            var updateType = ItemUpdateType.None;
-
-            var item = this;
-
-            var rating = item.GetParentalRatingScore(localization);
-            if (rating is not null)
-            {
-                if (rating.Score != item.InheritedParentalRatingValue)
-                {
-                    item.InheritedParentalRatingValue = rating.Score;
-                    updateType |= ItemUpdateType.MetadataImport;
-                }
-
-                if (rating.SubScore != item.InheritedParentalRatingSubValue)
-                {
-                    item.InheritedParentalRatingSubValue = rating.SubScore;
-                    updateType |= ItemUpdateType.MetadataImport;
-                }
-            }
-            else
-            {
-                if (item.InheritedParentalRatingValue is not null)
-                {
-                    item.InheritedParentalRatingValue = null;
-                    item.InheritedParentalRatingSubValue = null;
-                    updateType |= ItemUpdateType.MetadataImport;
-                }
-            }
-
-            return updateType;
-        }
-
-        /// <summary>
-        /// Updates the official rating based on content and returns true or false indicating if it changed.
-        /// </summary>
-        /// <param name="children">Media children.</param>
-        /// <param name="localization">Scores the ratings.</param>
-        /// <returns><c>true</c> if the rating was updated; otherwise <c>false</c>.</returns>
-        public bool UpdateRatingToItems(IReadOnlyList<BaseItem> children, ILocalizationManager localization)
-        {
-            var currentOfficialRating = OfficialRating;
-
-            // Gather all possible ratings
-            var ratings = children
-                .Select(i => i.OfficialRating)
-                .Where(i => !string.IsNullOrEmpty(i))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(rating => (rating, localization.GetRatingScore(rating, GetPreferredMetadataCountryCode())))
-                .OrderBy(i => i.Item2 is null ? 1001 : i.Item2.Score)
-                .ThenBy(i => i.Item2 is null ? 1001 : i.Item2.SubScore)
-                .Select(i => i.rating);
-
-            OfficialRating = ratings.FirstOrDefault() ?? currentOfficialRating;
-
-            return !string.Equals(
-                currentOfficialRating ?? string.Empty,
-                OfficialRating ?? string.Empty,
-                StringComparison.OrdinalIgnoreCase);
         }
 
         public virtual long GetRunTimeTicksForPlayState()

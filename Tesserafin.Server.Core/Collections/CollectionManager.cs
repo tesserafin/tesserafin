@@ -288,7 +288,7 @@ namespace Tesserafin.Server.Core.Collections
                 }
 
                 collection.LinkedChildren = newChildren;
-                collection.UpdateRatingToItems(linkedChildrenList, _localizationManager);
+                ItemParentalRating.UpdateFromChildren(collection, linkedChildrenList, _localizationManager);
 
                 await _writes.UpdateItemAsync(collection, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 

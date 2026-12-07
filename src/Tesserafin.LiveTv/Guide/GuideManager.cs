@@ -640,7 +640,7 @@ public class GuideManager : IGuideManager
 
         if (isNew)
         {
-            item.OnMetadataChanged(_localization);
+            ItemParentalRating.ApplyInherited(item, _localization);
 
             return (item, true, false);
         }
@@ -659,7 +659,7 @@ public class GuideManager : IGuideManager
 
         if (isUpdated)
         {
-            item.OnMetadataChanged(_localization);
+            ItemParentalRating.ApplyInherited(item, _localization);
 
             return (item, false, true);
         }

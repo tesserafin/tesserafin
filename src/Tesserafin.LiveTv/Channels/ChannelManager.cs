@@ -506,7 +506,7 @@ namespace Tesserafin.LiveTv.Channels
 
             if (isNew)
             {
-                item.OnMetadataChanged(_localization);
+                ItemParentalRating.ApplyInherited(item, _localization);
                 _writes.CreateItem(item, null);
             }
 
@@ -1158,7 +1158,7 @@ namespace Tesserafin.LiveTv.Channels
                 }
             }
 
-            item.OnMetadataChanged(_localization);
+            ItemParentalRating.ApplyInherited(item, _localization);
 
             if (isNew)
             {
