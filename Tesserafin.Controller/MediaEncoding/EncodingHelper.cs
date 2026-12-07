@@ -1147,10 +1147,20 @@ namespace Tesserafin.Controller.MediaEncoding
                         }
                     }
                 }
-                else if (doOclTonemap)
+                else
                 {
-                    args.Append(GetOpenclDeviceArgs(0, null, null, OpenclAlias));
-                    filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
+                    // A driver the startup probe did not recognise still gets the configured
+                    // device opened. Without it the command carries a VAAPI encoder or decoder and
+                    // no device: `hwupload=derive_device=vaapi` refuses to run, every attempt
+                    // fails, and nothing in the command says it was a hardware attempt (#563).
+                    args.Append(GetVaapiDeviceArgs(options.VaapiDevice, null, null, null, null, VaapiAlias));
+                    filterDevArgs = GetFilterHwDeviceArgs(VaapiAlias);
+
+                    if (doOclTonemap)
+                    {
+                        args.Append(GetOpenclDeviceArgs(0, null, null, OpenclAlias));
+                        filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
+                    }
                 }
 
                 args.Append(filterDevArgs);
