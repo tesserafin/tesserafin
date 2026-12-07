@@ -58,7 +58,7 @@ namespace Tesserafin.Controller.Entities
         public override IEnumerable<BaseItem> GetCatalogueChildren(IItemRepository repository, IItemLookupService lookup)
             => LoadChildren(repository, lookup);
 
-        private void ClearCache()
+        internal void ClearCache()
         {
             lock (_childIdsLock)
             {
@@ -143,20 +143,6 @@ namespace Tesserafin.Controller.Entities
             list.AddRange(GetListingServices(query).LibraryRoot.GetRootFolder().VirtualChildren);
 
             return list;
-        }
-
-        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
-        {
-            ClearCache();
-            var hasChanges = base.BeforeMetadataRefresh(replaceAllMetadata, services);
-
-            if (string.Equals("default", Name, StringComparison.OrdinalIgnoreCase))
-            {
-                Name = "Media Folders";
-                hasChanges = true;
-            }
-
-            return hasChanges;
         }
 
         protected override IEnumerable<BaseItem> GetNonCachedChildren(IItemResolutionService resolution, IDirectoryService directoryService, CancellationToken cancellationToken)

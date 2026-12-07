@@ -2126,25 +2126,6 @@ namespace Tesserafin.Controller.Entities
             return Name;
         }
 
-        /// <summary>
-        /// This is called before any metadata refresh and returns true if changes were made.
-        /// </summary>
-        /// <param name="replaceAllMetadata">Whether to replace all metadata.</param>
-        /// <param name="services">The metadata refresh services.</param>
-        /// <returns>true if the item has change, else false.</returns>
-        public virtual bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
-        {
-            var hasChanges = false;
-
-            if (string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Path))
-            {
-                Name = System.IO.Path.GetFileNameWithoutExtension(Path);
-                hasChanges = true;
-            }
-
-            return hasChanges;
-        }
-
         public virtual void FillUserDataDtoValues(
             UserItemDataDto dto,
             UserItemData userData,

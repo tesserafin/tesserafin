@@ -542,25 +542,5 @@ namespace Tesserafin.Controller.Entities.TV
 
         public SeriesInfo GetLookupInfo((string Language, string CountryCode) locale)
             => GetItemLookupInfo<SeriesInfo>(locale);
-
-        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
-        {
-            var hasChanges = base.BeforeMetadataRefresh(replaceAllMetadata, services);
-
-            if (!ProductionYear.HasValue)
-            {
-                var info = services.ItemNamingService.ParseName(Name);
-
-                var yearInName = info.Year;
-
-                if (yearInName.HasValue)
-                {
-                    ProductionYear = yearInName;
-                    hasChanges = true;
-                }
-            }
-
-            return hasChanges;
-        }
     }
 }

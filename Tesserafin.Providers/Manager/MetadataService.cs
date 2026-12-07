@@ -321,7 +321,7 @@ namespace Tesserafin.Providers.Manager
         }
 
         /// <summary>
-        /// Reads metadata the item's own media carries, before <see cref="BaseItem.BeforeMetadataRefresh"/>
+        /// Reads metadata the item's own media carries, before <see cref="ItemMetadataPreparation.Prepare"/>
         /// and the providers run. Services, not the entity, own any I/O this needs.
         /// </summary>
         /// <param name="item">The item.</param>
@@ -332,12 +332,12 @@ namespace Tesserafin.Providers.Manager
         protected virtual Task<bool> BeforeMetadataRefreshAsync(TItemType item, LibraryOptions libraryOptions, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken)
             => Task.FromResult(false);
 
-        /// <summary>Lets the item normalise its own metadata before providers run.</summary>
+        /// <summary>Normalises the item's own metadata before providers run.</summary>
         /// <param name="item">The item.</param>
         /// <param name="replaceAllMetadata">Whether all metadata is being replaced.</param>
         /// <returns><c>true</c> when the item changed.</returns>
         protected virtual bool BeforeMetadataRefresh(TItemType item, bool replaceAllMetadata)
-            => item.BeforeMetadataRefresh(replaceAllMetadata, RefreshServices);
+            => ItemMetadataPreparation.Prepare(item, replaceAllMetadata, RefreshServices);
 
         /// <summary>
         /// Normalises the original language to its two-letter code, then lets the item recompute what derives

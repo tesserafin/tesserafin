@@ -84,15 +84,6 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
-        {
-            ClearCache();
-
-            var changed = base.BeforeMetadataRefresh(replaceAllMetadata, services) || PhysicalLocationsChanged;
-            PhysicalLocationsChanged = false;
-            return changed;
-        }
-
         protected override IEnumerable<BaseItem> GetNonCachedChildren(IItemResolutionService resolution, IDirectoryService directoryService, CancellationToken cancellationToken)
         {
             ClearCache();

@@ -164,28 +164,5 @@ namespace Tesserafin.Controller.Entities.Audio
 
             return SafeDirectoryLeafName.CombineWithRoot(root, validName, nameof(name));
         }
-
-        /// <summary>
-        /// This is called before any metadata refresh and returns true or false indicating if changes were made.
-        /// </summary>
-        /// <param name="replaceAllMetadata">Option to replace metadata.</param>
-        /// <param name="services">The metadata refresh services.</param>
-        /// <returns>True if metadata changed.</returns>
-        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
-        {
-            var hasChanges = base.BeforeMetadataRefresh(replaceAllMetadata, services);
-
-            if (IsAccessedByName)
-            {
-                var newPath = ItemRefreshCheck.GetRebasedByNamePath(this, services.FileSystem, services.ApplicationPaths);
-                if (!string.Equals(Path, newPath, StringComparison.Ordinal))
-                {
-                    Path = newPath;
-                    hasChanges = true;
-                }
-            }
-
-            return hasChanges;
-        }
     }
 }

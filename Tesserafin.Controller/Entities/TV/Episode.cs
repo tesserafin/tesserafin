@@ -350,30 +350,5 @@ namespace Tesserafin.Controller.Entities.TV
 
             return id;
         }
-
-        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
-        {
-            var hasChanges = base.BeforeMetadataRefresh(replaceAllMetadata, services);
-
-            if (!IsLocked)
-            {
-                if (SourceType == SourceType.Library || SourceType == SourceType.LiveTV)
-                {
-                    try
-                    {
-                        if (services.ItemNamingService.FillMissingEpisodeNumbersFromPath(this, replaceAllMetadata))
-                        {
-                            hasChanges = true;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        services.Logger.LogError(ex, "Error in FillMissingEpisodeNumbersFromPath. Episode: {Episode}", Path ?? Name ?? Id.ToString());
-                    }
-                }
-            }
-
-            return hasChanges;
-        }
     }
 }

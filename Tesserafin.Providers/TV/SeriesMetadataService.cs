@@ -94,7 +94,7 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
 
             foreach (var season in seasons)
             {
-                var hasUpdate = refreshOptions is not null && season.BeforeMetadataRefresh(refreshOptions.ReplaceAllMetadata, RefreshServices, _lookup);
+                var hasUpdate = refreshOptions is not null && ItemMetadataPreparation.PrepareSeason(season, refreshOptions.ReplaceAllMetadata, RefreshServices, _lookup);
                 if (hasUpdate)
                 {
                     await Writes.UpdateItemAsync(season, null, ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);

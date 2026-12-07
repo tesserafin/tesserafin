@@ -80,25 +80,5 @@ namespace Tesserafin.Controller.Entities
 
             return SafeDirectoryLeafName.CombineWithRoot(root, validName, nameof(name));
         }
-
-        /// <summary>
-        /// This is called before any metadata refresh and returns true or false indicating if changes were made.
-        /// </summary>
-        /// <param name="replaceAllMetadata"><c>true</c> to replace all metadata, <c>false</c> to not.</param>
-        /// <param name="services">The metadata refresh services.</param>
-        /// <returns><c>true</c> if changes were made, <c>false</c> if not.</returns>
-        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
-        {
-            var hasChanges = base.BeforeMetadataRefresh(replaceAllMetadata, services);
-
-            var newPath = ItemRefreshCheck.GetRebasedByNamePath(this, services.FileSystem, services.ApplicationPaths);
-            if (!string.Equals(Path, newPath, StringComparison.Ordinal))
-            {
-                Path = newPath;
-                hasChanges = true;
-            }
-
-            return hasChanges;
-        }
     }
 }

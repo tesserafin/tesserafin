@@ -45,41 +45,5 @@ namespace Tesserafin.Controller.Entities
 
             return info;
         }
-
-        public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
-        {
-            var hasChanges = base.BeforeMetadataRefresh(replaceAllMetadata, services);
-
-            if (!ProductionYear.HasValue)
-            {
-                var info = services.ItemNamingService.ParseName(Name);
-
-                var yearInName = info.Year;
-
-                if (yearInName.HasValue)
-                {
-                    ProductionYear = yearInName;
-                    hasChanges = true;
-                }
-                else
-                {
-                    // Try to get the year from the folder name
-                    if (!IsInMixedFolder)
-                    {
-                        info = services.ItemNamingService.ParseName(System.IO.Path.GetFileName(ContainingFolderPath));
-
-                        yearInName = info.Year;
-
-                        if (yearInName.HasValue)
-                        {
-                            ProductionYear = yearInName;
-                            hasChanges = true;
-                        }
-                    }
-                }
-            }
-
-            return hasChanges;
-        }
     }
 }
