@@ -13,9 +13,7 @@ using Tesserafin.Model.IO;
 namespace Tesserafin.Server.Core.Library;
 
 internal sealed class LibraryScanTraversal(
-    IItemWriteCommands writes,
     IItemImageService images,
-    IItemDeletionCommands deletions,
     IFolderValidationServices validation,
     ILibraryRootFolderProvider roots,
     IUserRootFolderProvider userRoots,
@@ -24,11 +22,8 @@ internal sealed class LibraryScanTraversal(
     IItemCacheStore cache,
     DotIgnoreIgnoreRule ignore) : ILibraryScanTraversal
 {
-    private readonly IItemWriteCommands _writes = writes;
-
     private readonly IItemImageService _images = images;
 
-    private readonly IItemDeletionCommands _deletions = deletions;
     private readonly IFolderValidationServices _validation = validation;
 
     public async Task RefreshTopFoldersAsync(CancellationToken cancellationToken, bool removeRoot)
@@ -36,12 +31,12 @@ internal sealed class LibraryScanTraversal(
         cancellationToken.ThrowIfCancellationRequested();
         var root = roots.GetRootFolder();
         root.Children = null;
-        await root.RefreshMetadata(_deletions, _writes, _validation.Providers, new MetadataRefreshOptions(new DirectoryService(fileSystem)), cancellationToken).ConfigureAwait(false);
+        await _validation.Providers.RefreshItemAsync(root, new MetadataRefreshOptions(new DirectoryService(fileSystem)), cancellationToken).ConfigureAwait(false);
         await root.ValidateChildren(_validation, new Progress<double>(), new MetadataRefreshOptions(new DirectoryService(fileSystem)), recursive: false, allowRemoveRoot: removeRoot, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var userRoot = userRoots.GetUserRootFolder();
         userRoot.Children = null;
-        await userRoot.RefreshMetadata(_deletions, _writes, _validation.Providers, new MetadataRefreshOptions(new DirectoryService(fileSystem)), cancellationToken).ConfigureAwait(false);
+        await _validation.Providers.RefreshItemAsync(userRoot, new MetadataRefreshOptions(new DirectoryService(fileSystem)), cancellationToken).ConfigureAwait(false);
         await userRoot.ValidateChildren(_validation, new Progress<double>(), new MetadataRefreshOptions(new DirectoryService(fileSystem)), recursive: false, allowRemoveRoot: removeRoot, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var deleted = new List<Guid>();
@@ -54,7 +49,7 @@ internal sealed class LibraryScanTraversal(
             }
             else
             {
-                await child.RefreshMetadata(_deletions, _writes, _validation.Providers, new MetadataRefreshOptions(new DirectoryService(fileSystem)), cancellationToken).ConfigureAwait(false);
+                await _validation.Providers.RefreshItemAsync(child, new MetadataRefreshOptions(new DirectoryService(fileSystem)), cancellationToken).ConfigureAwait(false);
             }
         }
 

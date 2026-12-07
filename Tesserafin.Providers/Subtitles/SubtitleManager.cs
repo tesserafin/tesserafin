@@ -29,8 +29,6 @@ namespace Tesserafin.Providers.Subtitles
 {
     public class SubtitleManager : ISubtitleManager
     {
-        private readonly IItemWriteCommands _writes;
-        private readonly IItemDeletionCommands _deletions;
         private readonly Lazy<IProviderManager> _providers;
         private readonly ILibraryItemOptions _itemOptions;
         private readonly IServerApplicationPaths _applicationPaths;
@@ -44,8 +42,6 @@ namespace Tesserafin.Providers.Subtitles
         private readonly ISubtitleProvider[] _subtitleProviders;
 
         public SubtitleManager(
-            IItemWriteCommands writes,
-            IItemDeletionCommands deletions,
             Lazy<IProviderManager> providers,
             ILibraryItemOptions itemOptions,
             IServerApplicationPaths applicationPaths,
@@ -57,8 +53,6 @@ namespace Tesserafin.Providers.Subtitles
             IEnumerable<ISubtitleProvider> subtitleProviders,
             NamingOptions namingOptions)
         {
-            _writes = writes;
-            _deletions = deletions;
             _providers = providers;
             _itemOptions = itemOptions;
             _applicationPaths = applicationPaths;
@@ -411,7 +405,7 @@ namespace Tesserafin.Providers.Subtitles
                 _monitor.ReportFileSystemChangeComplete(path, false);
             }
 
-            return item.RefreshMetadata(_deletions, _writes, _providers.Value, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), CancellationToken.None);
+            return _providers.Value.RefreshItemAsync(item, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), CancellationToken.None);
         }
 
         /// <inheritdoc />

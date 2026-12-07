@@ -34,8 +34,6 @@ namespace Tesserafin.Api.Controllers;
 [Tags("Library")]
 public class UserLibraryController : BaseTesserafinApiController
 {
-    private readonly IItemWriteCommands _writes;
-    private readonly IItemDeletionCommands _deletions;
     private readonly IPlaybackIntroService _intros;
     private readonly IProviderManager _providers;
     private readonly IUserManager _userManager;
@@ -49,8 +47,6 @@ public class UserLibraryController : BaseTesserafinApiController
     /// <summary>
     /// Initializes a new instance of the <see cref="UserLibraryController"/> class.
     /// </summary>
-    /// <param name="writes">Explicit item write/resolution ownership.</param>
-    /// <param name="deletions">Item deletion operations.</param>
     /// <param name="intros">Resolves visible playback intros.</param>
     /// <param name="providers">The provider manager for metadata refreshes.</param>
     /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
@@ -61,8 +57,6 @@ public class UserLibraryController : BaseTesserafinApiController
     /// <param name="userViewManager">Instance of the <see cref="IUserViewManager"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     public UserLibraryController(
-        IItemWriteCommands writes,
-        IItemDeletionCommands deletions,
         IPlaybackIntroService intros,
         IProviderManager providers,
         IUserManager userManager,
@@ -73,8 +67,6 @@ public class UserLibraryController : BaseTesserafinApiController
         IUserViewManager userViewManager,
         IFileSystem fileSystem)
     {
-        _writes = writes;
-        _deletions = deletions;
         _intros = intros;
         _providers = providers;
         _userManager = userManager;
@@ -676,7 +668,7 @@ public class UserLibraryController : BaseTesserafinApiController
                     ForceSave = true
                 };
 
-                await item.RefreshMetadata(_deletions, _writes, _providers, options, CancellationToken.None).ConfigureAwait(false);
+                await _providers.RefreshItemAsync(item, options, CancellationToken.None).ConfigureAwait(false);
             }
         }
     }

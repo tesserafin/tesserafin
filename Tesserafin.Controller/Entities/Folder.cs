@@ -150,7 +150,7 @@ namespace Tesserafin.Controller.Entities
         protected virtual bool FilterLinkedChildrenPerUser => false;
 
         [JsonIgnore]
-        protected override bool SupportsOwnedItems => base.SupportsOwnedItems || SupportsShortcutChildren;
+        public override bool SupportsOwnedItems => base.SupportsOwnedItems || SupportsShortcutChildren;
 
         [JsonIgnore]
         public virtual bool SupportsUserDataFromChildren
@@ -452,7 +452,7 @@ namespace Tesserafin.Controller.Entities
         {
             if (container is Series series)
             {
-                await series.RefreshMetadata(services.Deletions, services.Writes, services.Providers, refreshOptions, cancellationToken).ConfigureAwait(false);
+                await services.Providers.RefreshItemAsync(series, refreshOptions, cancellationToken).ConfigureAwait(false);
             }
 
             await container.RefreshAllMetadata(services, refreshOptions, progress, cancellationToken).ConfigureAwait(false);
@@ -468,7 +468,7 @@ namespace Tesserafin.Controller.Entities
             {
                 if (refreshOptions.RefreshItem(child))
                 {
-                    await child.RefreshMetadata(services.Deletions, services.Writes, services.Providers, refreshOptions, cancellationToken).ConfigureAwait(false);
+                    await services.Providers.RefreshItemAsync(child, refreshOptions, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (recursive && child is Folder folder)

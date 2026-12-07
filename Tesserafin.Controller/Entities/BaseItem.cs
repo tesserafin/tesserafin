@@ -714,7 +714,7 @@ namespace Tesserafin.Controller.Entities
 #pragma warning restore SA1201
 
         [JsonIgnore]
-        protected virtual bool SupportsOwnedItems => !ParentId.IsEmpty() && IsFileProtocol;
+        public virtual bool SupportsOwnedItems => !ParentId.IsEmpty() && IsFileProtocol;
 
         [JsonIgnore]
         public virtual bool SupportsPeople => false;
@@ -1239,45 +1239,6 @@ namespace Tesserafin.Controller.Entities
             return info;
         }
 
-        /// <summary>
-        /// The base implementation to refresh metadata.
-        /// </summary>
-        /// <param name="deletions">Explicit deletion operations for this refresh.</param>
-        /// <param name="writes">Explicit item write/resolution ownership.</param>
-        /// <param name="providers">The provider manager executing this refresh.</param>
-        /// <param name="options">The options.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>true if a provider reports we changed.</returns>
-        public async Task<ItemUpdateType> RefreshMetadata(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, CancellationToken cancellationToken)
-        {
-            var requiresSave = false;
-
-            if (IsFileProtocol && SupportsOwnedItems)
-            {
-                try
-                {
-                    requiresSave = await RefreshOwnedItemsAsync(deletions, writes, providers, options, cancellationToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    providers.ReportOwnedItemRefreshFailure(this, ex);
-                }
-            }
-
-            var refreshOptions = requiresSave
-                ? new MetadataRefreshOptions(options)
-                {
-                    ForceSave = true
-                }
-                : options;
-
-            return await providers.RefreshSingleItem(this, refreshOptions, cancellationToken).ConfigureAwait(false);
-        }
-
         protected bool IsVisibleStandaloneInternal(User user, bool checkFolders, IStandaloneVisibilityService scope)
         {
             if (!IsVisible(user, false, scope))
@@ -1345,7 +1306,7 @@ namespace Tesserafin.Controller.Entities
         /// <param name="options">The metadata refresh options.</param>
         /// <param name="cancellationToken">Cancellation for discovery and writes.</param>
         /// <returns>Whether the metadata provider should save after refreshing owned items.</returns>
-        protected virtual Task<bool> RefreshOwnedItemsAsync(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, CancellationToken cancellationToken)
+        public virtual Task<bool> RefreshOwnedItemsAsync(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, CancellationToken cancellationToken)
             => RefreshedOwnedItems(deletions, writes, providers, options, GetFileSystemChildren(options.DirectoryService), cancellationToken);
 
         /// <summary>

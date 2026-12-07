@@ -52,7 +52,7 @@ namespace Tesserafin.Controller.Entities.Audio
         public override bool SupportsInheritedParentImages => true;
 
         [JsonIgnore]
-        protected override bool SupportsOwnedItems => false;
+        public override bool SupportsOwnedItems => false;
 
         [JsonIgnore]
         public override Folder LatestItemsIndexContainer => AlbumEntity;

@@ -100,7 +100,7 @@ public class ArtistsValidator
 
                 if (isNew || neverRefreshed)
                 {
-                    await item.RefreshMetadata(_deletions, _writes, _providers, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
+                    await _providers.RefreshItemAsync(item, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
                     refreshed++;
                 }
             }

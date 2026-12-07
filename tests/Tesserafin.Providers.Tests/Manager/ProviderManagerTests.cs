@@ -477,6 +477,81 @@ namespace Tesserafin.Providers.Tests.Manager
             }
         }
 
+        [Fact]
+        public async Task RefreshItem_OwnedItemsChanged_ForcesTheOwnerSave()
+        {
+            var (manager, _, received) = WithCapturingService();
+            using var disposable = manager;
+            var owner = new OwnerItem { Path = "/media/owner.mkv", OwnedResult = () => Task.FromResult(true) };
+            var options = new MetadataRefreshOptions(Mock.Of<IDirectoryService>());
+
+            await manager.RefreshItemAsync(owner, options, CancellationToken.None);
+
+            Assert.Equal(1, owner.OwnedCalls);
+            Assert.True(Assert.Single(received).ForceSave);
+            Assert.False(options.ForceSave);
+        }
+
+        [Fact]
+        public async Task RefreshItem_OwnedItemsFailure_IsLogged_AndTheOwnerStillRefreshes()
+        {
+            var (manager, _, received) = WithCapturingService();
+            using var disposable = manager;
+            var owner = new OwnerItem { Path = "/media/owner.mkv", OwnedResult = () => throw new InvalidOperationException("owned failed") };
+
+            await manager.RefreshItemAsync(owner, new MetadataRefreshOptions(Mock.Of<IDirectoryService>()), CancellationToken.None);
+
+            Assert.False(Assert.Single(received).ForceSave);
+        }
+
+        [Fact]
+        public async Task RefreshItem_OwnedItemsCancellation_Propagates_WithoutRefreshingTheOwner()
+        {
+            var (manager, _, received) = WithCapturingService();
+            using var disposable = manager;
+            using var cancellation = new CancellationTokenSource();
+            await cancellation.CancelAsync();
+            var owner = new OwnerItem { Path = "/media/owner.mkv", OwnedResult = () => Task.FromCanceled<bool>(cancellation.Token) };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.RefreshItemAsync(owner, new MetadataRefreshOptions(Mock.Of<IDirectoryService>()), cancellation.Token));
+
+            Assert.Empty(received);
+        }
+
+        [Theory]
+        [InlineData(false, "/media/owner.mkv")]
+        [InlineData(true, "https://example.test/owner.mkv")]
+        public async Task RefreshItem_SkipsTheOwnedStep_ForItemsWithoutLocalOwnedItems(bool supportsOwnedItems, string path)
+        {
+            var (manager, _, received) = WithCapturingService();
+            using var disposable = manager;
+            var owner = new OwnerItem { Path = path, Supports = supportsOwnedItems, OwnedResult = () => Task.FromResult(true) };
+
+            await manager.RefreshItemAsync(owner, new MetadataRefreshOptions(Mock.Of<IDirectoryService>()), CancellationToken.None);
+
+            Assert.Equal(0, owner.OwnedCalls);
+            Assert.Single(received);
+        }
+
+        [Fact]
+        public void Entities_NoLongerRefreshThemselves()
+        {
+            Assert.Null(typeof(BaseItem).GetMethod("RefreshMetadata"));
+            Assert.Null(typeof(IItemMetadataDispatcher).GetMethod("ReportOwnedItemRefreshFailure"));
+        }
+
+        private static (ProviderManager Manager, Mock<IMetadataService> Service, List<MetadataRefreshOptions> Received) WithCapturingService()
+        {
+            var received = new List<MetadataRefreshOptions>();
+            var service = MockIMetadataService(false, true);
+            service.Setup(s => s.RefreshMetadata(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
+                .Callback((BaseItem _, MetadataRefreshOptions options, CancellationToken _) => received.Add(options))
+                .Returns(Task.FromResult(ItemUpdateType.None));
+            var manager = GetProviderManager();
+            AddParts(manager, metadataServices: [service.Object]);
+            return (manager, service, received);
+        }
+
         private static Mock<IMetadataService> MockIMetadataService(bool refreshPrimary, bool canRefresh, int order = 0)
         {
             var service = new Mock<IMetadataService>(MockBehavior.Strict);
@@ -689,6 +764,24 @@ namespace Tesserafin.Providers.Tests.Manager
             externalUrlProviders ??= Array.Empty<IExternalUrlProvider>();
 
             providerManager.AddParts(imageProviders, metadataServices, metadataProviders, externalIds, externalUrlProviders);
+        }
+
+        /// <summary>An item whose owned-items step is scripted by the test.</summary>
+        private sealed class OwnerItem : BaseItem
+        {
+            public bool Supports { get; init; } = true;
+
+            public Func<Task<bool>> OwnedResult { get; init; } = () => Task.FromResult(false);
+
+            public int OwnedCalls { get; private set; }
+
+            public override bool SupportsOwnedItems => Supports;
+
+            public override Task<bool> RefreshOwnedItemsAsync(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, CancellationToken cancellationToken)
+            {
+                OwnedCalls++;
+                return OwnedResult();
+            }
         }
 
         /// <summary>

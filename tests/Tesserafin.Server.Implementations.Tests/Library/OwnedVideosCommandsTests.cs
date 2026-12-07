@@ -74,7 +74,7 @@ public sealed class OwnedVideosCommandsTests
         context.Cache.Register(alternate);
         context.Owner.LocalAlternateVersions = [alternate.Path, "/media/missing.mkv"];
         context.Files.Setup(f => f.FileExists("/media/missing.mkv")).Returns(false);
-        context.Provider.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("refresh rejected"));
+        context.Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("refresh rejected"));
 
         await Assert.ThrowsAsync<IOException>(() => context.Commands.RefreshOwnedVideosAsync(context.Owner, context.Provider.Object, context.Deletions.Object, context.Options(), TestContext.Current.CancellationToken));
 
@@ -85,7 +85,7 @@ public sealed class OwnedVideosCommandsTests
         context.Linked.Verify(l => l.UpsertLinkedChild(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<LinkedChildType>()), Times.Never);
         context.Persistence.Verify(p => p.SaveItems(It.IsAny<IReadOnlyList<BaseItem>>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        context.Provider.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
+        context.Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
             .Returns(async (BaseItem item, MetadataRefreshOptions _, CancellationToken token) =>
             {
                 await context.Commands.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, token);
@@ -172,7 +172,7 @@ public sealed class OwnedVideosCommandsTests
         var context = new Context();
         var part = context.Candidate<Video>("/media/new-part.mkv");
         context.Owner.AdditionalParts = [part.Path];
-        context.Provider.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("provider rejected"));
+        context.Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("provider rejected"));
 
         await Assert.ThrowsAsync<IOException>(() => context.Commands.RefreshOwnedVideosAsync(context.Owner, context.Provider.Object, context.Deletions.Object, context.Options(), TestContext.Current.CancellationToken));
 
@@ -214,7 +214,7 @@ public sealed class OwnedVideosCommandsTests
         context.Owner.LocalAlternateVersions = ["/media/missing.mkv"];
         context.Files.Setup(f => f.FileExists("/media/missing.mkv")).Returns(false);
         var release = new TaskCompletionSource<ItemUpdateType>(TaskCreationOptions.RunContinuationsAsynchronously);
-        context.Provider.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).Returns(CancelAndWaitAsync);
+        context.Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).Returns(CancelAndWaitAsync);
 
         var refresh = context.Commands.RefreshOwnedVideosAsync(context.Owner, context.Provider.Object, context.Deletions.Object, context.Options(), cancellation.Token);
         Assert.False(refresh.IsCompleted);
@@ -279,7 +279,7 @@ public sealed class OwnedVideosCommandsTests
                         Persisted[item.Id] = item.CopyForWrite();
                     }
                 });
-            Provider.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
+            Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
                 .Callback((BaseItem item, MetadataRefreshOptions options, CancellationToken _) => Refreshed.Add(((Video)item, options))).ReturnsAsync(ItemUpdateType.None);
             Commands = new ItemWriteCommands(new ItemVersionGraphPlanner(Resolution.Object, itemOptions.Object, Lookup, Linked.Object), Persistence.Object, Cache, Lookup, Linked.Object, Mock.Of<IItemMetadataExporter>(), Files.Object, Mock.Of<IItemChangePublisher>(), new ActiveRecordings(), Mock.Of<INamedItemCatalog>(), new NamedItemIdentity(configuration.Object, Files.Object), Resolution.Object, Repository.Object, itemOptions.Object, new FolderChildReconciler(Lookup, LibraryWriteFixture.CreateDeletionPolicy(), NullLogger<FolderChildReconciler>.Instance), LibraryWriteFixture.CreateCollectionMembershipResolver(), Mock.Of<IItemStore>(), NullLogger<ItemWriteCommands>.Instance);
         }

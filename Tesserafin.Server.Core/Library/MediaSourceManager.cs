@@ -47,8 +47,6 @@ namespace Tesserafin.Server.Core.Library
         // Do not use a pipe here because Roku http requests to the server will fail, without any explicit error message.
         private const char LiveStreamIdDelimiter = '_';
 
-        private readonly IItemWriteCommands _writes;
-        private readonly IItemDeletionCommands _deletions;
         private readonly Lazy<IProviderManager> _providerManager;
 
         private readonly IServerApplicationHost _appHost;
@@ -75,8 +73,6 @@ namespace Tesserafin.Server.Core.Library
         private IMediaSourceProvider[] _providers;
 
         public MediaSourceManager(
-            IItemWriteCommands writes,
-            IItemDeletionCommands deletions,
             Lazy<IProviderManager> providers,
             IServerApplicationHost appHost,
             IItemRepository itemRepo,
@@ -95,8 +91,6 @@ namespace Tesserafin.Server.Core.Library
             Lazy<IChannelManager> channelManager,
             IServerConfigurationManager configuration)
         {
-            _writes = writes;
-            _deletions = deletions;
             _providerManager = providers;
             _channelManager = channelManager;
             _configuration = configuration;
@@ -207,16 +201,12 @@ namespace Tesserafin.Server.Core.Library
                     || (item.MediaType == MediaType.Video && mediaSources[0].MediaStreams.All(i => i.Type != MediaStreamType.Video))
                     || (item.MediaType == MediaType.Audio && mediaSources[0].MediaStreams.All(i => i.Type != MediaStreamType.Audio))))
             {
-                await item.RefreshMetadata(
-                    _deletions,
-                    _writes,
-                    _providerManager.Value,
-                    new MetadataRefreshOptions(_directoryService)
-                    {
-                        EnableRemoteContentProbe = true,
-                        MetadataRefreshMode = MetadataRefreshMode.FullRefresh
-                    },
-                    cancellationToken).ConfigureAwait(false);
+                var refreshOptions = new MetadataRefreshOptions(_directoryService)
+                {
+                    EnableRemoteContentProbe = true,
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh
+                };
+                await _providerManager.Value.RefreshItemAsync(item, refreshOptions, cancellationToken).ConfigureAwait(false);
 
                 mediaSources = GetStaticMediaSources(item, enablePathSubstitution, user);
                 ResolveSymlinkPaths(mediaSources, enablePathSubstitution);

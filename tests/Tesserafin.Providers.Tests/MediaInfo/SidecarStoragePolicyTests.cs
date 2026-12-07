@@ -87,8 +87,6 @@ public sealed class SidecarStoragePolicyTests
         var itemOptions = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
         itemOptions.Setup(o => o.GetLibraryOptions(upload)).Returns(new LibraryOptions { SaveLyricsWithMedia = besideMedia });
         var manager = new LyricManager(
-            Mock.Of<IItemWriteCommands>(),
-            Mock.Of<IItemDeletionCommands>(),
             new Lazy<IProviderManager>(Mock.Of<IProviderManager>),
             itemOptions.Object,
             storage.ApplicationPaths,
@@ -111,8 +109,6 @@ public sealed class SidecarStoragePolicyTests
 
     private static SubtitleManager CreateSubtitleManager(Storage storage, ILibraryItemOptions itemOptions, params ISubtitleProvider[] providers)
         => new(
-            Mock.Of<IItemWriteCommands>(),
-            Mock.Of<IItemDeletionCommands>(),
             new Lazy<IProviderManager>(Mock.Of<IProviderManager>),
             itemOptions,
             storage.ApplicationPaths,

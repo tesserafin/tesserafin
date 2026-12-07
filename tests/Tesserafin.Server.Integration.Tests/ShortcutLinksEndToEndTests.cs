@@ -86,7 +86,7 @@ public sealed class ShortcutLinksEndToEndTests(TesserafinApplicationFactory fact
                 await database.Database.ExecuteSqlRawAsync("DROP TRIGGER reject_shortcut_links;", TestContext.Current.CancellationToken);
             }
 
-            await owner.RefreshMetadata(deletions, writes, providers, Options(), TestContext.Current.CancellationToken);
+            await providers.RefreshItemAsync(owner, Options(), TestContext.Current.CancellationToken);
             Assert.Equal(first.Id, Assert.Single(links.GetLinkedChildrenIds(owner.Id, (int)LinkedChildType.Shortcut)));
             Assert.Equal(manual.Id, Assert.Single(links.GetLinkedChildrenIds(owner.Id, (int)LinkedChildType.Manual)));
             Assert.True(owner.GetLinkedChildren().Select(item => item.Id).ToHashSet().SetEquals([first.Id, manual.Id]));
@@ -104,7 +104,7 @@ public sealed class ShortcutLinksEndToEndTests(TesserafinApplicationFactory fact
             Assert.Equal(first.Id, Assert.Single(links.GetLinkedChildrenIds(owner.Id, (int)LinkedChildType.Shortcut)));
             File.Delete(bad);
             File.Delete(duplicate);
-            await owner.RefreshMetadata(deletions, writes, providers, Options(), TestContext.Current.CancellationToken);
+            await providers.RefreshItemAsync(owner, Options(), TestContext.Current.CancellationToken);
             Assert.Equal(second.Id, Assert.Single(links.GetLinkedChildrenIds(owner.Id, (int)LinkedChildType.Shortcut)));
 
             var pendingShortcut = Path.Combine(ownerPath, "pending.mblink");

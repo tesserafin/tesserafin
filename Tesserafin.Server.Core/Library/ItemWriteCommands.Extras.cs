@@ -116,6 +116,6 @@ internal sealed partial class ItemWriteCommands
             }
         }
 
-        await ownedItem.RefreshMetadata(deletions, this, metadata, newOptions, cancellationToken).ConfigureAwait(false);
+        await metadata.RefreshItemAsync(ownedItem, newOptions, cancellationToken).ConfigureAwait(false);
     }
 }

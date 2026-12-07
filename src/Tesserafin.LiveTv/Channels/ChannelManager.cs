@@ -510,15 +510,11 @@ namespace Tesserafin.LiveTv.Channels
                 _writes.CreateItem(item, null);
             }
 
-            await item.RefreshMetadata(
-                _deletions,
-                _writes,
-                _providerManager,
-                new MetadataRefreshOptions(new DirectoryService(_fileSystem))
-                {
-                    ForceSave = !isNew && forceUpdate
-                },
-                cancellationToken).ConfigureAwait(false);
+            var refreshOptions = new MetadataRefreshOptions(new DirectoryService(_fileSystem))
+            {
+                ForceSave = !isNew && forceUpdate
+            };
+            await _providerManager.RefreshItemAsync(item, refreshOptions, cancellationToken).ConfigureAwait(false);
 
             return item;
         }

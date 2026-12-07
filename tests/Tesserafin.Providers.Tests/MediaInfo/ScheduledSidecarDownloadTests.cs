@@ -78,8 +78,6 @@ public sealed class ScheduledSidecarDownloadTests
         var mediaSources = new Mock<IMediaSourceManager>(MockBehavior.Strict);
         mediaSources.Setup(s => s.GetMediaStreams(It.Is<MediaStreamQuery>(q => q.ItemId.Equals(movie.Id)))).Returns([]);
         var task = new SubtitleScheduledTask(
-            Mock.Of<IItemWriteCommands>(),
-            Mock.Of<IItemDeletionCommands>(),
             Mock.Of<IProviderManager>(),
             PhysicalRoot(folder, disabledFolder),
             options.Object,

@@ -109,7 +109,7 @@ namespace Tesserafin.Controller.Entities
             return true;
         }
 
-        protected override Task<bool> RefreshOwnedItemsAsync(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, CancellationToken cancellationToken)
+        public override Task<bool> RefreshOwnedItemsAsync(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, CancellationToken cancellationToken)
             => writes.RefreshCollectionFolderMembershipAsync(this, options.DirectoryService, cancellationToken);
 
         /// <summary>

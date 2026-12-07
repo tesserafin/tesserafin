@@ -17,7 +17,6 @@ namespace Tesserafin.Server.Core.Library.Validators;
 /// <summary>Refreshes credited people and removes unlocked unreferenced person metadata.</summary>
 public class PeopleValidator
 {
-    private readonly IItemWriteCommands _writes;
     private readonly IItemDeletionCommands _deletions;
     private readonly Lazy<IItemMetadataDispatcher> _providers;
     private readonly IItemPeopleService _people;
@@ -27,7 +26,6 @@ public class PeopleValidator
     private readonly IFileSystem _files;
 
     /// <summary>Initializes a new instance of the <see cref="PeopleValidator"/> class.</summary>
-    /// <param name="writes">Explicit item writes.</param>
     /// <param name="deletions">Unreferenced item deletion.</param>
     /// <param name="providers">Runs metadata refreshes, resolved on first use.</param>
     /// <param name="people">Credit and person reads.</param>
@@ -35,9 +33,8 @@ public class PeopleValidator
     /// <param name="configuration">Managed person root configuration.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="files">Metadata refresh directory access.</param>
-    public PeopleValidator(IItemWriteCommands writes, IItemDeletionCommands deletions, Lazy<IItemMetadataDispatcher> providers, IItemPeopleService people, IItemRepository items, IServerConfigurationManager configuration, ILogger<PeopleValidator> logger, IFileSystem files)
+    public PeopleValidator(IItemDeletionCommands deletions, Lazy<IItemMetadataDispatcher> providers, IItemPeopleService people, IItemRepository items, IServerConfigurationManager configuration, ILogger<PeopleValidator> logger, IFileSystem files)
     {
-        _writes = writes;
         _deletions = deletions;
         _providers = providers;
         _people = people;
@@ -74,7 +71,7 @@ public class PeopleValidator
                         ImageRefreshMode = MetadataRefreshMode.ValidationOnly,
                         MetadataRefreshMode = MetadataRefreshMode.ValidationOnly
                     };
-                    await person.RefreshMetadata(_deletions, _writes, _providers.Value, options, cancellationToken).ConfigureAwait(false);
+                    await _providers.Value.RefreshItemAsync(person, options, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)

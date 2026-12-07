@@ -95,7 +95,7 @@ public sealed class OwnedExtrasCommandsTests
         var context = new Context();
         var extra = new Video { Id = Guid.NewGuid(), ExtraType = ExtraType.Trailer, Overview = "saved" };
         context.Candidates = [extra];
-        context.Provider.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("refresh failed"));
+        context.Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("refresh failed"));
 
         await Assert.ThrowsAsync<IOException>(() => context.Commands.RefreshExtrasAsync(context.Owner, context.Provider.Object, context.Deletions.Object, context.Options(), [], TestContext.Current.CancellationToken));
 
@@ -127,7 +127,7 @@ public sealed class OwnedExtrasCommandsTests
         var first = new Video { Id = Guid.NewGuid(), ExtraType = ExtraType.Trailer };
         context.Candidates = [first, new Video { Id = Guid.NewGuid(), ExtraType = ExtraType.Clip }];
         var release = new TaskCompletionSource<ItemUpdateType>(TaskCreationOptions.RunContinuationsAsynchronously);
-        context.Provider.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).Returns(CancelAndWaitAsync);
+        context.Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>())).Returns(CancelAndWaitAsync);
 
         var refresh = context.Commands.RefreshExtrasAsync(context.Owner, context.Provider.Object, context.Deletions.Object, context.Options(), [], cancellation.Token);
         Assert.False(refresh.IsCompleted);
@@ -142,19 +142,6 @@ public sealed class OwnedExtrasCommandsTests
     }
 
     [Fact]
-    public async Task EntityRefresh_PropagatesOwnedRefreshCancellation_WithoutRefreshingTheOwner()
-    {
-        var context = new Context();
-        using var cancellation = new CancellationTokenSource();
-        await cancellation.CancelAsync();
-        var owner = new CancelledOwner { Path = "/Owner.mkv" };
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => owner.RefreshMetadata(context.Deletions.Object, context.Commands, context.Provider.Object, context.Options(), cancellation.Token));
-
-        context.Provider.VerifyNoOtherCalls();
-    }
-
-    [Fact]
     public void Ownership_ManagerAndEntityHaveNoBonusLifecycle_AndResolutionHasNoWriter()
     {
         Assert.DoesNotContain(typeof(ILibraryManager).GetMethods(), m => m.Name == "FindExtras");
@@ -166,14 +153,6 @@ public sealed class OwnedExtrasCommandsTests
         Assert.DoesNotContain(typeof(IProviderManager), dependencies);
     }
 
-    private sealed class CancelledOwner : BaseItem
-    {
-        protected override bool SupportsOwnedItems => true;
-
-        protected override Task<bool> RefreshedOwnedItems(IItemDeletionCommands deletions, IItemWriteCommands writes, IItemMetadataDispatcher providers, MetadataRefreshOptions options, IReadOnlyList<FileSystemMetadata> fileSystemChildren, CancellationToken cancellationToken)
-            => Task.FromCanceled<bool>(cancellationToken);
-    }
-
     private sealed class Context
     {
         public Context()
@@ -183,7 +162,7 @@ public sealed class OwnedExtrasCommandsTests
             var lookup = new ItemLookupService(Repository.Object, configuration.Object);
             Resolution.Setup(r => r.FindExtras(It.IsAny<BaseItem>(), It.IsAny<IReadOnlyList<FileSystemMetadata>>(), It.IsAny<IDirectoryService>())).Returns(() => Candidates);
             Repository.Setup(r => r.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(() => Owned);
-            Provider.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
+            Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
                 .Callback((BaseItem item, MetadataRefreshOptions options, CancellationToken _) => Refreshed.Add((item, options))).ReturnsAsync(ItemUpdateType.MetadataEdit);
             Commands = new ItemWriteCommands(new ItemVersionGraphPlanner(Resolution.Object, Mock.Of<ILibraryItemOptions>(), lookup, Mock.Of<ILinkedChildrenService>()), Mock.Of<IItemPersistenceService>(), lookup, lookup, Mock.Of<ILinkedChildrenService>(), Mock.Of<IItemMetadataExporter>(), Mock.Of<IFileSystem>(), Mock.Of<IItemChangePublisher>(), new ActiveRecordings(), Mock.Of<INamedItemCatalog>(), new NamedItemIdentity(configuration.Object, Mock.Of<IFileSystem>()), Resolution.Object, Repository.Object, Mock.Of<ILibraryItemOptions>(), new FolderChildReconciler(lookup, LibraryWriteFixture.CreateDeletionPolicy(), NullLogger<FolderChildReconciler>.Instance), LibraryWriteFixture.CreateCollectionMembershipResolver(), Mock.Of<IItemStore>(), NullLogger<ItemWriteCommands>.Instance);
         }

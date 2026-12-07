@@ -19,7 +19,6 @@ namespace Tesserafin.Server.Core.Library.Validators;
 public class MusicGenresValidator
 {
     private readonly IItemWriteCommands _writes;
-    private readonly IItemDeletionCommands _deletions;
     private readonly IProviderManager _providers;
 
     /// <summary>
@@ -38,7 +37,6 @@ public class MusicGenresValidator
     /// Initializes a new instance of the <see cref="MusicGenresValidator" /> class.
     /// </summary>
     /// <param name="writes">Explicit item write/resolution ownership.</param>
-    /// <param name="deletions">Item deletion operations.</param>
     /// <param name="providers">The provider manager for metadata refreshes.</param>
     /// <param name="libraryManager">The library manager.</param>
     /// <param name="logger">The logger.</param>
@@ -46,7 +44,6 @@ public class MusicGenresValidator
     /// <param name="fileSystem">The filesystem used to read refresh directories.</param>
     public MusicGenresValidator(
         IItemWriteCommands writes,
-        IItemDeletionCommands deletions,
         IProviderManager providers,
         ILibraryManager libraryManager,
         ILogger<MusicGenresValidator> logger,
@@ -54,7 +51,6 @@ public class MusicGenresValidator
         IFileSystem fileSystem)
     {
         _writes = writes;
-        _deletions = deletions;
         _providers = providers;
         _libraryManager = libraryManager;
         _logger = logger;
@@ -87,7 +83,7 @@ public class MusicGenresValidator
                 var item = _writes.GetOrCreateNamedItem<MusicGenre>(name, cancellationToken);
                 if (!existingMusicGenreIds.Contains(item.Id))
                 {
-                    await item.RefreshMetadata(_deletions, _writes, _providers, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
+                    await _providers.RefreshItemAsync(item, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
                     refreshed++;
                 }
             }

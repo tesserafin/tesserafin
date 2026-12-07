@@ -171,7 +171,7 @@ namespace Tesserafin.Server.Core.Playlists
                 playlist.SetMediaType(request.MediaType);
                 _writes.CreateChild(parentFolder, playlist);
 
-                await playlist.RefreshMetadata(_deletions, _writes, _providerManager, new MetadataRefreshOptions(new DirectoryService(_fileSystem)) { ForceSave = true }, CancellationToken.None)
+                await _providerManager.RefreshItemAsync(playlist, new MetadataRefreshOptions(new DirectoryService(_fileSystem)) { ForceSave = true }, CancellationToken.None)
                     .ConfigureAwait(false);
 
                 if (request.ItemIdList.Count > 0)

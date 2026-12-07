@@ -135,7 +135,10 @@ public sealed class FolderValidationTests
         var token = TestContext.Current.CancellationToken;
         var refreshed = new List<BaseItem>();
         var metadata = new Mock<IItemMetadataDispatcher>(MockBehavior.Strict);
-        metadata.Setup(dispatcher => dispatcher.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), token))
+        metadata.Setup(dispatcher => dispatcher.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), token))
+            .Callback((BaseItem item, MetadataRefreshOptions _, CancellationToken _) => refreshed.Add(item))
+            .ReturnsAsync(ItemUpdateType.None);
+        metadata.Setup(dispatcher => dispatcher.RefreshSingleItem(series, It.IsAny<MetadataRefreshOptions>(), token))
             .Callback((BaseItem item, MetadataRefreshOptions _, CancellationToken _) => refreshed.Add(item))
             .ReturnsAsync(ItemUpdateType.None);
 
@@ -195,6 +198,8 @@ public sealed class FolderValidationTests
         services.SetupGet(s => s.Store).Returns(store);
         services.SetupGet(s => s.Links).Returns(links);
         var providers = new Mock<IProviderManager>(MockBehavior.Strict);
+        providers.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((BaseItem item, MetadataRefreshOptions options, CancellationToken token) => metadata.Value.RefreshItemAsync(item, options, token));
         providers.Setup(p => p.RefreshSingleItem(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
             .Returns((BaseItem item, MetadataRefreshOptions options, CancellationToken token) => metadata.Value.RefreshSingleItem(item, options, token));
         services.SetupGet(s => s.Providers).Returns(providers.Object);

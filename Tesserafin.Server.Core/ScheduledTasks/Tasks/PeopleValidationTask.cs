@@ -25,8 +25,6 @@ namespace Tesserafin.Server.Core.ScheduledTasks.Tasks;
 /// </summary>
 public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
 {
-    private readonly IItemWriteCommands _writes;
-    private readonly IItemDeletionCommands _deletions;
     private readonly Lazy<IItemMetadataDispatcher> _providers;
     private readonly IItemLookupService _lookup;
     private readonly PeopleValidator _validator;
@@ -40,8 +38,6 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
     /// <summary>
     /// Initializes a new instance of the <see cref="PeopleValidationTask" /> class.
     /// </summary>
-    /// <param name="writes">Explicit item write/resolution ownership.</param>
-    /// <param name="deletions">Item deletion operations.</param>
     /// <param name="providers">Runs metadata refreshes, resolved on first use.</param>
     /// <param name="lookup">Item lookup for person image refresh.</param>
     /// <param name="validator">People validation ownership.</param>
@@ -52,8 +48,6 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
     /// <param name="logger">Instance of the <see cref="ILogger{PeopleValidationTask}"/> interface.</param>
     /// <param name="itemTypeLookup">Instance of the <see cref="IItemTypeLookup"/> interface.</param>
     public PeopleValidationTask(
-        IItemWriteCommands writes,
-        IItemDeletionCommands deletions,
         Lazy<IItemMetadataDispatcher> providers,
         IItemLookupService lookup,
         PeopleValidator validator,
@@ -64,8 +58,6 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
         ILogger<PeopleValidationTask> logger,
         IItemTypeLookup itemTypeLookup)
     {
-        _writes = writes;
-        _deletions = deletions;
         _providers = providers;
         _lookup = lookup;
         _validator = validator;
@@ -268,7 +260,7 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
                 MetadataRefreshMode = hasOverview ? MetadataRefreshMode.ValidationOnly : MetadataRefreshMode.Default
             };
 
-            await item.RefreshMetadata(_deletions, _writes, _providers.Value, options, cancellationToken).ConfigureAwait(false);
+            await _providers.Value.RefreshItemAsync(item, options, cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException)

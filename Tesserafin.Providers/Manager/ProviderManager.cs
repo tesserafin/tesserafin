@@ -184,9 +184,36 @@ namespace Tesserafin.Providers.Manager
             _externalUrlProviders = externalUrlProviders.OrderBy(i => i.Name).ToArray();
         }
 
-        /// <inheritdoc/>
-        public void ReportOwnedItemRefreshFailure(BaseItem item, Exception exception)
-            => _logger.LogError(exception, "Error refreshing owned items for {Path}", item.Path ?? item.Name);
+        /// <inheritdoc />
+        public async Task<ItemUpdateType> RefreshItemAsync(BaseItem item, MetadataRefreshOptions options, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            ArgumentNullException.ThrowIfNull(options);
+
+            var requiresSave = false;
+
+            if (item.IsFileProtocol && item.SupportsOwnedItems)
+            {
+                try
+                {
+                    requiresSave = await item.RefreshOwnedItemsAsync(_deletions, _writes, this, options, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error refreshing owned items for {Path}", item.Path ?? item.Name);
+                }
+            }
+
+            var refreshOptions = requiresSave
+                ? new MetadataRefreshOptions(options) { ForceSave = true }
+                : options;
+
+            return await RefreshSingleItem(item, refreshOptions, cancellationToken).ConfigureAwait(false);
+        }
 
         /// <inheritdoc />
         public async Task<ItemUpdateType> RefreshSingleItem(BaseItem item, MetadataRefreshOptions options, CancellationToken cancellationToken)
@@ -969,7 +996,7 @@ namespace Tesserafin.Providers.Manager
 
         private async Task RefreshItem(BaseItem item, MetadataRefreshOptions options, CancellationToken cancellationToken)
         {
-            await item.RefreshMetadata(_deletions, _writes, this, options, cancellationToken).ConfigureAwait(false);
+            await this.RefreshItemAsync(item, options, cancellationToken).ConfigureAwait(false);
 
             // Collection folders don't validate their children so we'll have to simulate that here
             switch (item)
@@ -987,7 +1014,7 @@ namespace Tesserafin.Providers.Manager
         {
             foreach (var child in collectionFolder.GetPhysicalFolders(_itemLookup))
             {
-                await child.RefreshMetadata(_deletions, _writes, this, options, cancellationToken).ConfigureAwait(false);
+                await this.RefreshItemAsync(child, options, cancellationToken).ConfigureAwait(false);
 
                 await child.ValidateChildren(_validation, new Progress<double>(), options, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
@@ -1018,7 +1045,7 @@ namespace Tesserafin.Providers.Manager
 
             try
             {
-                await item.RefreshMetadata(_deletions, _writes, this, options, cancellationToken).ConfigureAwait(false);
+                await this.RefreshItemAsync(item, options, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

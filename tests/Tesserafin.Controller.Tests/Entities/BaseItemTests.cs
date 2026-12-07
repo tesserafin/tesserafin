@@ -85,27 +85,6 @@ public class BaseItemTests
         Assert.Equal("the film", item.SortName);
     }
 
-    [Fact]
-    public async Task RefreshMetadata_UsesSuppliedProviderManager()
-    {
-        var item = new Movie();
-        var options = new MetadataRefreshOptions(Mock.Of<IDirectoryService>());
-        var providers = new Mock<IProviderManager>(MockBehavior.Strict);
-        var cancellationToken = TestContext.Current.CancellationToken;
-        providers.Setup(manager => manager.RefreshSingleItem(item, options, cancellationToken))
-            .ReturnsAsync(ItemUpdateType.MetadataImport);
-
-        var result = await item.RefreshMetadata(
-            Mock.Of<IItemDeletionCommands>(),
-            Mock.Of<IItemWriteCommands>(),
-            providers.Object,
-            options,
-            cancellationToken);
-
-        Assert.Equal(ItemUpdateType.MetadataImport, result);
-        providers.Verify(manager => manager.RefreshSingleItem(item, options, cancellationToken), Times.Once);
-    }
-
     [Theory]
     [InlineData("", "")]
     [InlineData("1", "0000000001")]

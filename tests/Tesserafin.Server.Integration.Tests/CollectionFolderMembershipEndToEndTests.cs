@@ -103,7 +103,7 @@ public sealed class CollectionFolderMembershipEndToEndTests(TesserafinApplicatio
             }
 
             var options = new MetadataRefreshOptions(directoryService) { MetadataRefreshMode = MetadataRefreshMode.None, ImageRefreshMode = MetadataRefreshMode.None };
-            await library.RefreshMetadata(deletions, writes, providers, options, token);
+            await providers.RefreshItemAsync(library, options, token);
             AssertMembership(library, nestedPath, nested.Id, secondMovie.Id);
             AssertMembership(Assert.IsType<CollectionFolder>(repository.RetrieveItem(library.Id)), nestedPath, nested.Id, secondMovie.Id);
             Assert.Equal(nested.Id, Assert.Single(library.GetPhysicalFolders(lookup)).Id);

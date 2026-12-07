@@ -457,7 +457,7 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
         };
 
         Writes.CreateChild(series, season);
-        await season.RefreshMetadata(_deletions, Writes, ProviderManager, new MetadataRefreshOptions(new DirectoryService(FileSystem)), cancellationToken).ConfigureAwait(false);
+        await ProviderManager.RefreshItemAsync(season, new MetadataRefreshOptions(new DirectoryService(FileSystem)), cancellationToken).ConfigureAwait(false);
 
         return season;
     }

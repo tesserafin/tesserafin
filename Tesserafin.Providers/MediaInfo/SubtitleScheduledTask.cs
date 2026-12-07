@@ -22,8 +22,6 @@ namespace Tesserafin.Providers.MediaInfo
 {
     public class SubtitleScheduledTask : IScheduledTask
     {
-        private readonly IItemWriteCommands _writes;
-        private readonly IItemDeletionCommands _deletions;
         private readonly IProviderManager _providers;
         private readonly ILibraryRootFolderProvider _roots;
         private readonly ILibraryItemOptions _libraryOptions;
@@ -36,8 +34,6 @@ namespace Tesserafin.Providers.MediaInfo
         private readonly IFileSystem _fileSystem;
 
         public SubtitleScheduledTask(
-            IItemWriteCommands writes,
-            IItemDeletionCommands deletions,
             IProviderManager providers,
             ILibraryRootFolderProvider roots,
             ILibraryItemOptions libraryOptions,
@@ -49,8 +45,6 @@ namespace Tesserafin.Providers.MediaInfo
             IMediaSourceManager mediaSourceManager,
             IFileSystem fileSystem)
         {
-            _writes = writes;
-            _deletions = deletions;
             _providers = providers;
             _roots = roots;
             _libraryOptions = libraryOptions;
@@ -197,7 +191,7 @@ namespace Tesserafin.Providers.MediaInfo
             // Rescan
             if (downloadedLanguages.Count > 0)
             {
-                await video.RefreshMetadata(_deletions, _writes, _providers, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
+                await _providers.RefreshItemAsync(video, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
                 return false;
             }
 

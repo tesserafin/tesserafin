@@ -102,7 +102,7 @@ public class GenresValidator
 
                 if (!existingGenreIds.Contains(item.Id))
                 {
-                    await item.RefreshMetadata(_deletions, _writes, _providers, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
+                    await _providers.RefreshItemAsync(item, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), cancellationToken).ConfigureAwait(false);
                     refreshed++;
                 }
             }

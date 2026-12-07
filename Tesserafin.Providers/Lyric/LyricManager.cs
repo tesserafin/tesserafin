@@ -29,8 +29,6 @@ namespace Tesserafin.Providers.Lyric;
 /// </summary>
 public class LyricManager : ILyricManager
 {
-    private readonly IItemWriteCommands _writes;
-    private readonly IItemDeletionCommands _deletions;
     private readonly Lazy<IProviderManager> _providers;
     private readonly ILibraryItemOptions _itemOptions;
     private readonly IServerApplicationPaths _applicationPaths;
@@ -45,8 +43,6 @@ public class LyricManager : ILyricManager
     /// <summary>
     /// Initializes a new instance of the <see cref="LyricManager"/> class.
     /// </summary>
-    /// <param name="writes">Explicit item write/resolution ownership.</param>
-    /// <param name="deletions">Item deletion operations.</param>
     /// <param name="providers">The provider manager for metadata refreshes.</param>
     /// <param name="itemOptions">Effective library options for lyrics.</param>
     /// <param name="applicationPaths">The internal metadata root.</param>
@@ -57,8 +53,6 @@ public class LyricManager : ILyricManager
     /// <param name="lyricProviders">The list of <see cref="ILyricProvider"/>.</param>
     /// <param name="lyricParsers">The list of <see cref="ILyricParser"/>.</param>
     public LyricManager(
-        IItemWriteCommands writes,
-        IItemDeletionCommands deletions,
         Lazy<IProviderManager> providers,
         ILibraryItemOptions itemOptions,
         IServerApplicationPaths applicationPaths,
@@ -69,8 +63,6 @@ public class LyricManager : ILyricManager
         IEnumerable<ILyricProvider> lyricProviders,
         IEnumerable<ILyricParser> lyricParsers)
     {
-        _writes = writes;
-        _deletions = deletions;
         _providers = providers;
         _itemOptions = itemOptions;
         _applicationPaths = applicationPaths;
@@ -277,7 +269,7 @@ public class LyricManager : ILyricManager
             }
         }
 
-        return audio.RefreshMetadata(_deletions, _writes, _providers.Value, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), CancellationToken.None);
+        return _providers.Value.RefreshItemAsync(audio, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), CancellationToken.None);
     }
 
     /// <inheritdoc />

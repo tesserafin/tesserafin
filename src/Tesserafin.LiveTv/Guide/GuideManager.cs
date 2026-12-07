@@ -329,15 +329,11 @@ public class GuideManager : IGuideManager
                 }
 
                 await _writes.UpdateItemAsync(currentChannel, null, ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
-                await currentChannel.RefreshMetadata(
-                    _deletions,
-                    _writes,
-                    _providers.Value,
-                    new MetadataRefreshOptions(new DirectoryService(_fileSystem))
-                    {
-                        ForceSave = true
-                    },
-                    cancellationToken).ConfigureAwait(false);
+                var refreshOptions = new MetadataRefreshOptions(new DirectoryService(_fileSystem))
+                {
+                    ForceSave = true
+                };
+                await _providers.Value.RefreshItemAsync(currentChannel, refreshOptions, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
