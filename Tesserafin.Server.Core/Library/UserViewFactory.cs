@@ -207,7 +207,7 @@ namespace Tesserafin.Server.Core.Library
 
             if (refresh)
             {
-                item.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataImport, CancellationToken.None).GetAwaiter().GetResult();
+                _writes.UpdateItemAsync(item, null, ItemUpdateType.MetadataImport, CancellationToken.None).GetAwaiter().GetResult();
                 ProviderManager.QueueRefresh(item.Id, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), RefreshPriority.Normal);
             }
 
@@ -329,7 +329,7 @@ namespace Tesserafin.Server.Core.Library
             if (viewType != item.ViewType)
             {
                 item.ViewType = viewType;
-                item.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).GetAwaiter().GetResult();
+                _writes.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, CancellationToken.None).GetAwaiter().GetResult();
             }
 
             var lastRefreshedUtc = item.DateLastRefreshed;

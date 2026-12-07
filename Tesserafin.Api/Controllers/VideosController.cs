@@ -151,12 +151,12 @@ public class VideosController : BaseTesserafinApiController
             link.SetPrimaryVersionId(null);
             link.LinkedAlternateVersions = Array.Empty<LinkedChild>();
 
-            await link.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+            await _writes.UpdateItemAsync(link, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
         }
 
         item.LinkedAlternateVersions = Array.Empty<LinkedChild>();
         item.SetPrimaryVersionId(null);
-        await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+        await _writes.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
         return NoContent();
     }
@@ -209,7 +209,7 @@ public class VideosController : BaseTesserafinApiController
         {
             item.SetPrimaryVersionId(primaryVersion.Id);
 
-            await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+            await _writes.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
             // Re-route any playlist/collection references from this item to the primary
             await _writes.RerouteLinkedChildReferencesAsync(item.Id, primaryVersion.Id, HttpContext.RequestAborted).ConfigureAwait(false);
@@ -234,12 +234,12 @@ public class VideosController : BaseTesserafinApiController
             if (item.LinkedAlternateVersions.Length > 0)
             {
                 item.LinkedAlternateVersions = Array.Empty<LinkedChild>();
-                await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
 
         primaryVersion.LinkedAlternateVersions = alternateVersionsOfPrimary.ToArray();
-        await primaryVersion.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+        await _writes.UpdateItemAsync(primaryVersion, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
         return NoContent();
     }
 }

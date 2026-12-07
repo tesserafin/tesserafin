@@ -341,7 +341,7 @@ public sealed class UserViewCatalogParityTests
             Config = ConfigMock.Object;
 
             // UserViewFactory.GetNamedView(string, CollectionType, string) - the "Folders" view's
-            // overload (RFC PR106b) - calls item.UpdateToRepositoryAsync(...) on its new-item path,
+            // overload (RFC PR106b) - makes a whole-item write (IItemWriteCommands.UpdateItemAsync) on its new-item path,
             // which reaches the static BaseItem.LibraryManager fallback (BaseItem.cs:2370):
             // pre-existing behavior, reproduced verbatim by UserViewFactory (see its type-level
             // remarks and LibraryManagerUserViewFactoryTests' identical setup for the same overload).

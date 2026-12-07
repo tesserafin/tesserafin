@@ -290,7 +290,7 @@ namespace Tesserafin.Server.Core.Collections
                 collection.LinkedChildren = newChildren;
                 collection.UpdateRatingToItems(linkedChildrenList, _localizationManager);
 
-                await collection.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(collection, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
                 refreshOptions.ForceSave = true;
                 _providerManager.QueueRefresh(collection.Id, refreshOptions, RefreshPriority.High);
@@ -338,7 +338,7 @@ namespace Tesserafin.Server.Core.Collections
                 collection.LinkedChildren = collection.LinkedChildren.Except(list).ToArray();
             }
 
-            await collection.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+            await _writes.UpdateItemAsync(collection, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             _providerManager.QueueRefresh(
                 collection.Id,
                 new MetadataRefreshOptions(new DirectoryService(_fileSystem))

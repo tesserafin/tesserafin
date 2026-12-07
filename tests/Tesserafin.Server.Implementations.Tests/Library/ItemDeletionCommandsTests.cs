@@ -45,7 +45,7 @@ public sealed class ItemDeletionCommandsTests
         Assert.True(File.Exists(item.Path));
         Assert.Equal(parent.Id, item.ParentId);
         Assert.Equal(item.Id, alternate.PrimaryVersionId);
-        Assert.False(alternate.Saved);
+        Assert.False(context.WasSaved(alternate));
         Assert.Equal(0, notifications);
         context.Persistence.Verify(p => p.DeleteItem(It.IsAny<IReadOnlyList<Guid>>()), Times.Never);
         Assert.Empty(context.Cache.Removed);
@@ -55,7 +55,7 @@ public sealed class ItemDeletionCommandsTests
         Assert.False(File.Exists(item.Path));
         Assert.True(File.Exists(alternate.Path));
         Assert.Null(alternate.PrimaryVersionId);
-        Assert.True(alternate.Saved);
+        Assert.True(context.WasSaved(alternate));
         Assert.Equal(1, notifications);
         context.Writes.Verify(w => w.RerouteLinkedChildReferencesAsync(item.Id, alternate.Id, CancellationToken.None), Times.Once);
         context.Persistence.Verify(p => p.DeleteItem(It.Is<IReadOnlyList<Guid>>(ids => ids.Contains(item.Id))), Times.Once);
@@ -118,8 +118,8 @@ public sealed class ItemDeletionCommandsTests
         Assert.Equal(Guid.Empty, survivor.OwnerId);
         Assert.Equal(survivor.Id, remaining.PrimaryVersionId);
         Assert.Equal(survivor.Id, remaining.OwnerId);
-        Assert.True(survivor.Saved);
-        Assert.True(remaining.Saved);
+        Assert.True(context.WasSaved(survivor));
+        Assert.True(context.WasSaved(remaining));
         Assert.DoesNotContain(survivor.Path, survivor.LocalAlternateVersions);
         Assert.DoesNotContain(missing.Path, survivor.LocalAlternateVersions);
         context.Writes.Verify(w => w.RerouteLinkedChildReferencesAsync(item.Id, survivor.Id, CancellationToken.None), Times.Once);
@@ -305,6 +305,12 @@ public sealed class ItemDeletionCommandsTests
 
         public ItemDeletionCommands Commands { get; }
 
+        /// <summary>Gets whether the deletion wrote <paramref name="item"/> back as a whole, with a live token.</summary>
+        public bool WasSaved(BaseItem item) => Writes.Invocations.Any(i =>
+            i.Method.Name == nameof(IItemWriteCommands.UpdateItemAsync)
+            && ReferenceEquals(i.Arguments[0], item)
+            && !((CancellationToken)i.Arguments[3]).IsCancellationRequested);
+
         public StubVideo Video()
         {
             var id = Guid.NewGuid();
@@ -359,19 +365,10 @@ public sealed class ItemDeletionCommandsTests
     {
         public override SourceType SourceType => ChannelId.Equals(Guid.Empty) ? SourceType.Library : SourceType.Channel;
 
-        public bool Saved { get; private set; }
-
         public override string GetInternalMetadataPath(string basePath) => metadata;
 
         public override IEnumerable<FileSystemMetadata> GetDeletePaths(IFileSystem fileSystem) => [new FileSystemMetadata { FullName = Path }];
 
         public override IReadOnlyList<MediaSourceInfo> GetMediaSources(bool enablePathSubstitution, IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager) => [];
-
-        public override Task UpdateToRepositoryAsync(IItemWriteCommands writes, ItemUpdateType updateReason, CancellationToken cancellationToken)
-        {
-            Assert.False(cancellationToken.IsCancellationRequested);
-            Saved = true;
-            return Task.CompletedTask;
-        }
     }
 }

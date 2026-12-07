@@ -284,7 +284,7 @@ public sealed class CollectionAccessEndToEndTests : IDisposable
             // What the library's own refresh would have recorded after a scan.
             var collectionFolder = Assert.IsType<CollectionFolder>(library.GetItemById(libraryId));
             collectionFolder.PhysicalFolderIds = [folder];
-            await collectionFolder.UpdateToRepositoryAsync(server.Services.GetRequiredService<IItemWriteCommands>(), ItemUpdateType.MetadataEdit, CancellationToken.None);
+            await server.Services.GetRequiredService<IItemWriteCommands>().UpdateItemAsync(collectionFolder, null, ItemUpdateType.MetadataEdit, CancellationToken.None);
         }
 
         var filmsMovie = Seed(server, Path.Combine(films, "col-film.mp4"), filmsFolder);

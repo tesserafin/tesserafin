@@ -699,7 +699,7 @@ namespace Tesserafin.Server.Core.Playlists
 
         private async Task UpdatePlaylistInternal(Playlist playlist)
         {
-            await playlist.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+            await _writes.UpdateItemAsync(playlist, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
             if (playlist.IsFile)
             {

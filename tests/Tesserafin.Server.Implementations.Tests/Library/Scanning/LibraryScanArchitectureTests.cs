@@ -56,7 +56,7 @@ public sealed class LibraryScanArchitectureTests
         }
 
         var root = Source("Tesserafin.Server.Core", "Library", "LibraryRootFolderProvider.cs");
-        Assert.DoesNotContain("UpdateToRepositoryAsync", root, StringComparison.Ordinal);
+        Assert.DoesNotContain("UpdateItemAsync", root, StringComparison.Ordinal);
         var task = Source("Tesserafin.Server.Core", "ScheduledTasks", "Tasks", "RefreshMediaLibraryTask.cs");
         Assert.DoesNotContain("LibraryManager", task, StringComparison.Ordinal);
         var controller = Source("Tesserafin.Api", "Controllers", "LibraryStructureController.cs");

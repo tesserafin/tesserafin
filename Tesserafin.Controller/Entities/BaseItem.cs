@@ -2048,12 +2048,6 @@ namespace Tesserafin.Controller.Entities
         /// <returns>A shallow copy; mutable child objects remain shared.</returns>
         public BaseItem CopyForWrite() => (BaseItem)MemberwiseClone();
 
-        public virtual async Task UpdateToRepositoryAsync(IItemWriteCommands writes, ItemUpdateType updateReason, CancellationToken cancellationToken)
-         => await writes.UpdateItemAsync(this, null, updateReason, cancellationToken).ConfigureAwait(false);
-
-        public async Task ReattachUserDataAsync(IItemWriteCommands writes, CancellationToken cancellationToken) =>
-            await writes.ReattachUserDataAsync(this, cancellationToken).ConfigureAwait(false);
-
         /// <summary>
         /// Validates that images within the item are still on the filesystem.
         /// </summary>

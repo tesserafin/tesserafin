@@ -393,7 +393,7 @@ public class ImageController : BaseTesserafinApiController
             // Handle image/png; charset=utf-8
             var mimeType = Request.ContentType?.Split(';').FirstOrDefault();
             await _providerManager.SaveImage(item, stream, mimeType, imageType, null, CancellationToken.None).ConfigureAwait(false);
-            await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
+            await _writes.UpdateItemAsync(item, null, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
 
             return NoContent();
         }
@@ -437,7 +437,7 @@ public class ImageController : BaseTesserafinApiController
             // Handle image/png; charset=utf-8
             var mimeType = Request.ContentType?.Split(';').FirstOrDefault();
             await _providerManager.SaveImage(item, stream, mimeType, imageType, null, CancellationToken.None).ConfigureAwait(false);
-            await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
+            await _writes.UpdateItemAsync(item, null, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
 
             return NoContent();
         }

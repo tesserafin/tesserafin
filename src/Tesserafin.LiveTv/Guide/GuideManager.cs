@@ -328,7 +328,7 @@ public class GuideManager : IGuideManager
                     currentChannel.AddTag("Kids");
                 }
 
-                await currentChannel.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(currentChannel, null, ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
                 await currentChannel.RefreshMetadata(
                     _deletions,
                     _writes,

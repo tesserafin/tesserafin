@@ -59,7 +59,7 @@ namespace Tesserafin.Server.Core.Library
     /// construction graph (I1) while still providing the real runtime dependency
     /// <see cref="GetEnabledUsers"/> needs. <b>This is not risk-free</b>: unlike the two I2
     /// exceptions already characterized and accepted in PR106b (<c>QueueRefresh</c> post-persistence;
-    /// the new-item <c>UpdateToRepositoryAsync</c> static path), <c>.Value</c> here is evaluated on
+    /// the new-item whole-item write static path), <c>.Value</c> here is evaluated on
     /// every <see cref="GetEnabledUsers"/> call, including from <c>UserViewManager.GetUserViews</c>
     /// (RFC §5's actual call site) - i.e. a real I2-relevant runtime edge into the SCC
     /// (<c>DefaultLiveTvService -&gt; ILibraryManager</c>) on the view-creation-adjacent path, not yet

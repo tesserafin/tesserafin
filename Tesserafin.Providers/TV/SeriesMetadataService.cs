@@ -97,7 +97,7 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
                 var hasUpdate = refreshOptions is not null && season.BeforeMetadataRefresh(refreshOptions.ReplaceAllMetadata, RefreshServices, _lookup);
                 if (hasUpdate)
                 {
-                    await season.UpdateToRepositoryAsync(Writes, ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+                    await Writes.UpdateItemAsync(season, null, ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -191,7 +191,7 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
 
             if (updateType > ItemUpdateType.None)
             {
-                await child.UpdateToRepositoryAsync(Writes, updateType, cancellationToken).ConfigureAwait(false);
+                await Writes.UpdateItemAsync(child, null, updateType, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -406,7 +406,7 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
                 if (episodeCount > 0)
                 {
                     existingSeason.IsVirtualItem = false;
-                    await existingSeason.UpdateToRepositoryAsync(Writes, ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+                    await Writes.UpdateItemAsync(existingSeason, null, ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -423,7 +423,7 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
             // Assign the correct season id and name to episode.
             episode.SeasonId = season.Id;
             episode.SeasonName = season.Name;
-            await episode.UpdateToRepositoryAsync(Writes, ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
+            await Writes.UpdateItemAsync(episode, null, ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
         }
     }
 

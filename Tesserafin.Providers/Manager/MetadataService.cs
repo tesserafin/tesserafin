@@ -306,10 +306,10 @@ namespace Tesserafin.Providers.Manager
 
         protected async Task SaveItemAsync(MetadataResult<TItemType> result, ItemUpdateType reason, bool reattachUserData, CancellationToken cancellationToken)
         {
-            await result.Item.UpdateToRepositoryAsync(Writes, reason, cancellationToken).ConfigureAwait(false);
+            await Writes.UpdateItemAsync(result.Item, null, reason, cancellationToken).ConfigureAwait(false);
             if (reattachUserData)
             {
-                await result.Item.ReattachUserDataAsync(Writes, cancellationToken).ConfigureAwait(false);
+                await Writes.ReattachUserDataAsync(result.Item, cancellationToken).ConfigureAwait(false);
             }
 
             if (result.Item.SupportsPeople && result.People is not null)

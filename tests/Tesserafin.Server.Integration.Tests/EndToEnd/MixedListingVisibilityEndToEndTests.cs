@@ -186,13 +186,13 @@ public sealed class MixedListingVisibilityEndToEndTests : IDisposable
             item.Tags = ["mixt-" + mark];
             item.OfficialRating = "mixr-" + mark;
             item.ProductionYear = year;
-            await item.UpdateToRepositoryAsync(server.Services.GetRequiredService<IItemWriteCommands>(), ItemUpdateType.MetadataEdit, CancellationToken.None);
+            await server.Services.GetRequiredService<IItemWriteCommands>().UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, CancellationToken.None);
 
             // As the library validators leave them: one presentation key each, or the by-name listing folds them into one.
             foreach (BaseItem byName in new BaseItem[] { server.Services.GetRequiredService<IItemWriteCommands>().GetOrCreateNamedItem<Tesserafin.Controller.Entities.Genre>("mixg-" + mark, CancellationToken.None), server.Services.GetRequiredService<IItemWriteCommands>().GetOrCreateNamedItem<Studio>("mixs-" + mark, CancellationToken.None) })
             {
                 byName.PresentationUniqueKey = byName.CreatePresentationUniqueKey();
-                await byName.UpdateToRepositoryAsync(server.Services.GetRequiredService<IItemWriteCommands>(), ItemUpdateType.MetadataEdit, CancellationToken.None);
+                await server.Services.GetRequiredService<IItemWriteCommands>().UpdateItemAsync(byName, null, ItemUpdateType.MetadataEdit, CancellationToken.None);
             }
         }
 
@@ -516,7 +516,7 @@ public sealed class MixedListingVisibilityEndToEndTests : IDisposable
         {
             var collectionFolder = Assert.IsType<CollectionFolder>(library.GetItemById(libraryId));
             collectionFolder.PhysicalFolderIds = [folder];
-            await collectionFolder.UpdateToRepositoryAsync(server.Services.GetRequiredService<IItemWriteCommands>(), ItemUpdateType.MetadataEdit, CancellationToken.None);
+            await server.Services.GetRequiredService<IItemWriteCommands>().UpdateItemAsync(collectionFolder, null, ItemUpdateType.MetadataEdit, CancellationToken.None);
         }
 
         var filmsMovie = Seed(server, Path.Combine(films, "mix-film.mp4"), filmsFolder);

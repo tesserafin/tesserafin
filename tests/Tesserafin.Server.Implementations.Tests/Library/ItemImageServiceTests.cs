@@ -446,7 +446,7 @@ public sealed class ItemImageServiceTests
 
         Assert.NotNull(directory);
         var source = File.ReadAllText(Path.Combine(directory.FullName, "Tesserafin.Server.Core/Library/ItemImageService.cs"));
-        foreach (var forbidden in new[] { "ILibraryManager", "IProviderManager", "UpdateToRepositoryAsync", "SaveItems(", "BaseItem.", "GetAwaiter()" })
+        foreach (var forbidden in new[] { "ILibraryManager", "IProviderManager", "UpdateItemAsync", "IItemWriteCommands", "SaveItems(", "BaseItem.", "GetAwaiter()" })
         {
             Assert.DoesNotContain(forbidden, source, StringComparison.Ordinal);
         }
@@ -499,7 +499,7 @@ public sealed class ItemImageServiceTests
 
         public ItemImageService Service { get; }
 
-        public NoRecursiveMovie LocalItem()
+        public Movie LocalItem()
         {
             var item = RemoteItem();
             var path = Path.Combine(Root, Guid.NewGuid() + ".png");
@@ -508,9 +508,9 @@ public sealed class ItemImageServiceTests
             return item;
         }
 
-        public NoRecursiveMovie RemoteItem() => new() { Id = Guid.NewGuid(), Name = "film", Path = Media, ImageInfos = [new ItemImageInfo { Path = "https://image.invalid/poster.png", Type = ImageType.Primary }] };
+        public Movie RemoteItem() => new() { Id = Guid.NewGuid(), Name = "film", Path = Media, ImageInfos = [new ItemImageInfo { Path = "https://image.invalid/poster.png", Type = ImageType.Primary }] };
 
-        public NoRecursiveMovie BackdropItem(params byte[][] contents)
+        public Movie BackdropItem(params byte[][] contents)
         {
             var item = RemoteItem();
             item.ImageInfos = contents.Select(bytes =>
@@ -550,11 +550,5 @@ public sealed class ItemImageServiceTests
         public void RemoveRange(IEnumerable<Guid> ids)
         {
         }
-    }
-
-    private sealed class NoRecursiveMovie : Movie
-    {
-        public override Task UpdateToRepositoryAsync(IItemWriteCommands writes, ItemUpdateType updateReason, CancellationToken cancellationToken)
-            => throw new InvalidOperationException("Image processing reentered whole-item persistence.");
     }
 }

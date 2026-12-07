@@ -317,7 +317,7 @@ internal sealed class ItemDeletionCommands : IItemDeletionCommands, IDisposable
                 newPrimary.OwnerId = Guid.Empty;
 
                 // Transfer alternate version arrays from old primary to new primary
-                // so UpdateToRepositoryAsync creates correct LinkedChildren entries
+                // so the whole-item write creates correct LinkedChildren entries
                 var missingPaths = missingAlternates.Select(alt => alt.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var missingIds = missingAlternates.Select(alt => alt.Id).ToHashSet();
                 newPrimary.LocalAlternateVersions = video.LocalAlternateVersions
@@ -327,7 +327,7 @@ internal sealed class ItemDeletionCommands : IItemDeletionCommands, IDisposable
                     .Where(lc => !lc.ItemId.HasValue || (!lc.ItemId.Value.Equals(newPrimary.Id) && !missingIds.Contains(lc.ItemId.Value)))
                     .ToArray();
 
-                await newPrimary.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(newPrimary, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
                 // Re-route playlist/collection references from deleted primary to new primary
                 await _writes.RerouteLinkedChildReferencesAsync(video.Id, newPrimary.Id, CancellationToken.None).ConfigureAwait(false);
@@ -338,7 +338,7 @@ internal sealed class ItemDeletionCommands : IItemDeletionCommands, IDisposable
                     alternate.SetPrimaryVersionId(newPrimary.Id);
                     // Only set OwnerId for local alternates; linked alternates are independent items
                     alternate.OwnerId = localAlternateIds.Contains(alternate.Id) ? newPrimary.Id : Guid.Empty;
-                    await alternate.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                    await _writes.UpdateItemAsync(alternate, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
                 }
             }
         }
@@ -353,7 +353,7 @@ internal sealed class ItemDeletionCommands : IItemDeletionCommands, IDisposable
                 primaryVideo.LinkedAlternateVersions = primaryVideo.LinkedAlternateVersions
                     .Where(lc => !lc.ItemId.HasValue || !lc.ItemId.Value.Equals(alternateVideo.Id))
                     .ToArray();
-                await primaryVideo.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(primaryVideo, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
 

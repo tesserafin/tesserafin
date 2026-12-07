@@ -55,7 +55,7 @@ internal class RemoveDuplicatePlaylistChildren : IMigrationRoutine
                             .DistinctBy(c => c.ItemId))
                         .ToArray();
                     playlist.LinkedChildren = newLinkedChildren;
-                    playlist.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).GetAwaiter().GetResult();
+                    _writes.UpdateItemAsync(playlist, null, ItemUpdateType.MetadataEdit, CancellationToken.None).GetAwaiter().GetResult();
                     _playlistManager.SavePlaylistFile(playlist);
                 }
             }

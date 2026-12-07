@@ -200,7 +200,7 @@ public class UserViewFactoryLifecycleTests
     // ---------------------------------------------------------------
     // GetNamedView(string, CollectionType, string) - the top-level, no-parentId overload
     // (ILibraryManager.cs:461/LibraryManager.cs:2801). The only one of the 5 that calls
-    // item.UpdateToRepositoryAsync(...) on its new-item path, which reaches the static
+    // a whole-item write (IItemWriteCommands.UpdateItemAsync) on its new-item path, which reaches the static
     // BaseItem.LibraryManager fallback (BaseItem.cs:2370) - pre-existing behavior, reproduced
     // identically (see the UserViewFactory type-level remarks and this PR's final report).
     // ---------------------------------------------------------------
@@ -215,7 +215,7 @@ public class UserViewFactoryLifecycleTests
         Assert.Same(view, _itemLookupService.GetItemById(view.Id));
 
         // Two SaveItems calls, exactly like the historical implementation: one from
-        // IItemStore.CreateItem (PR106a), one from the item.UpdateToRepositoryAsync(...) call
+        // IItemStore.CreateItem (PR106a), one from the whole-item write
         // this overload makes on its new-item path (LibraryManager.cs:2838 historically,
         // UserViewFactory.cs today) - reproduced identically, not "fixed" into a single save.
         _persistenceServiceMock.Verify(p => p.SaveItems(It.IsAny<IReadOnlyList<BaseItem>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));

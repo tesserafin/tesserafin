@@ -115,7 +115,7 @@ public class ItemUpdateController : BaseTesserafinApiController
 
         item.OnMetadataChanged(_localizationManager);
 
-        await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+        await _writes.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
         if (isLockedChanged && item.IsFolder)
         {
@@ -124,7 +124,7 @@ public class ItemUpdateController : BaseTesserafinApiController
             foreach (var child in folder.GetRecursiveChildren())
             {
                 child.IsLocked = newLockData;
-                await child.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(child, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
 
@@ -319,7 +319,7 @@ public class ItemUpdateController : BaseTesserafinApiController
                 }
 
                 season.OnMetadataChanged(_localizationManager);
-                await season.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(season, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
 
                 foreach (var ep in season.Children.OfType<Episode>())
                 {
@@ -336,7 +336,7 @@ public class ItemUpdateController : BaseTesserafinApiController
                     }
 
                     ep.OnMetadataChanged(_localizationManager);
-                    await ep.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                    await _writes.UpdateItemAsync(ep, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
                 }
             }
         }
@@ -357,7 +357,7 @@ public class ItemUpdateController : BaseTesserafinApiController
                 }
 
                 ep.OnMetadataChanged(_localizationManager);
-                await ep.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(ep, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
         else if (item is MusicAlbum album)
@@ -377,7 +377,7 @@ public class ItemUpdateController : BaseTesserafinApiController
                 }
 
                 track.OnMetadataChanged(_localizationManager);
-                await track.UpdateToRepositoryAsync(_writes, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(track, null, ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
 

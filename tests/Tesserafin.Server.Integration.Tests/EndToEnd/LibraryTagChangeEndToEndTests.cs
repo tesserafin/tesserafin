@@ -243,7 +243,7 @@ public sealed class LibraryTagChangeEndToEndTests : IDisposable
         {
             var collectionFolder = Assert.IsType<CollectionFolder>(library.GetItemById(libraryId));
             collectionFolder.PhysicalFolderIds = folders;
-            await collectionFolder.UpdateToRepositoryAsync(server.Services.GetRequiredService<IItemWriteCommands>(), ItemUpdateType.MetadataEdit, CancellationToken.None);
+            await server.Services.GetRequiredService<IItemWriteCommands>().UpdateItemAsync(collectionFolder, null, ItemUpdateType.MetadataEdit, CancellationToken.None);
         }
 
         var inBoth = Seed(server, Path.Combine(films, "r2-film.mp4"), filmsFolder);

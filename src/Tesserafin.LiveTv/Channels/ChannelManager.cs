@@ -1171,7 +1171,7 @@ namespace Tesserafin.LiveTv.Channels
             }
             else if (forceUpdate)
             {
-                await item.UpdateToRepositoryAsync(_writes, ItemUpdateType.None, cancellationToken).ConfigureAwait(false);
+                await _writes.UpdateItemAsync(item, null, ItemUpdateType.None, cancellationToken).ConfigureAwait(false);
             }
 
             if ((isNew || forceUpdate) && info.Type == ChannelItemType.Media)
