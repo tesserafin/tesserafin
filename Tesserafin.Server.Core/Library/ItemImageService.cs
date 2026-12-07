@@ -17,6 +17,7 @@ using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Model.Drawing;
+using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Net;
 
@@ -139,7 +140,111 @@ internal sealed class ItemImageService(
         }
     }
 
+    public async Task DeleteImageAsync(BaseItem item, ImageType type, int index, CancellationToken cancellationToken)
+    {
+        await using var update = await AdmitAsync(item, true, cancellationToken).ConfigureAwait(false);
+        var position = FindImage(update.Draft, type, index);
+        if (position < 0)
+        {
+            return;
+        }
+
+        var image = update.Draft[position];
+        update.Draft.RemoveAt(position);
+        await update.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!image.IsLocalFile || string.IsNullOrWhiteSpace(image.Path))
+        {
+            return;
+        }
+
+        try
+        {
+            files.DeleteFile(image.Path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The row is already gone: a file left behind is an orphan, never a dangling reference.
+            _logger.LogWarning(ex, "Unable to delete the removed image file of item {ItemId}", item.Id);
+        }
+    }
+
+    public async Task SwapImagesAsync(BaseItem item, ImageType type, int index1, int index2, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!item.AllowsMultipleImages(type))
+        {
+            throw new ArgumentException("The change index operation is only applicable to backdrops and screen shots", nameof(type));
+        }
+
+        await using var update = await AdmitAsync(item, true, cancellationToken).ConfigureAwait(false);
+        var first = FindImage(update.Draft, type, index1);
+        var second = FindImage(update.Draft, type, index2);
+        if (first < 0 || second < 0 || first == second)
+        {
+            return;
+        }
+
+        var image1 = update.Draft[first];
+        var image2 = update.Draft[second];
+        if (!image1.IsLocalFile || !image2.IsLocalFile)
+        {
+            // Remote images have no file to swap.
+            return;
+        }
+
+        files.SwapFiles(image1.Path, image2.Path);
+        try
+        {
+            foreach (var image in new[] { image1, image2 })
+            {
+                image.DateModified = files.GetLastWriteTimeUtc(image.Path);
+                image.Width = 0;
+                image.Height = 0;
+            }
+
+            await update.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            try
+            {
+                files.SwapFiles(image1.Path, image2.Path);
+            }
+            catch (Exception restore) when (restore is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(restore, "Unable to restore swapped image files of item {ItemId}", item.Id);
+            }
+
+            throw;
+        }
+    }
+
     public void Dispose() => _updates.Dispose();
+
+    private static int FindImage(List<ItemImageInfo> draft, ImageType type, int index)
+    {
+        if (type == ImageType.Chapter)
+        {
+            throw new ArgumentException("No image info for chapter images", nameof(type));
+        }
+
+        if (index < 0)
+        {
+            return -1;
+        }
+
+        var seen = 0;
+        for (var i = 0; i < draft.Count; i++)
+        {
+            if (draft[i].Type == type && seen++ == index)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     private static ItemImageInfo Copy(ItemImageInfo image)
         => new() { Path = image.Path, Type = image.Type, Width = image.Width, Height = image.Height, BlurHash = image.BlurHash, DateModified = image.DateModified };
@@ -279,7 +384,7 @@ internal sealed class ItemImageService(
 
         public Exception? Failure { get; set; }
 
-        public Tesserafin.Model.Entities.ImageType? SelectedType { get; set; }
+        public ImageType? SelectedType { get; set; }
 
         public int SelectedIndex { get; set; }
 

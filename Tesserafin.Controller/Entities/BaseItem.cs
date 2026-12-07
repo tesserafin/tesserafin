@@ -2029,37 +2029,6 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        /// <summary>
-        /// Deletes the image.
-        /// </summary>
-        /// <param name="writes">Explicit item write/resolution ownership.</param>
-        /// <param name="fileSystem">The filesystem used to delete local images.</param>
-        /// <param name="type">The type.</param>
-        /// <param name="index">The index.</param>
-        /// <returns>A task.</returns>
-        public async Task DeleteImageAsync(IItemWriteCommands writes, IFileSystem fileSystem, ImageType type, int index)
-        {
-            var info = GetImageInfo(type, index);
-
-            if (info is null)
-            {
-                // Nothing to do
-                return;
-            }
-
-            // Remove from file system
-            var path = info.Path;
-            if (info.IsLocalFile && !string.IsNullOrWhiteSpace(path))
-            {
-                fileSystem.DeleteFile(path);
-            }
-
-            // Remove from item
-            RemoveImage(info);
-
-            await UpdateToRepositoryAsync(writes, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
-        }
-
         public void RemoveImage(ItemImageInfo image)
         {
             RemoveImages([image]);
@@ -2254,45 +2223,6 @@ namespace Tesserafin.Controller.Entities
         public bool AllowsMultipleImages(ImageType type)
         {
             return type == ImageType.Backdrop || type == ImageType.Chapter;
-        }
-
-        public Task SwapImagesAsync(IItemWriteCommands writes, IFileSystem fileSystem, ImageType type, int index1, int index2)
-        {
-            if (!AllowsMultipleImages(type))
-            {
-                throw new ArgumentException("The change index operation is only applicable to backdrops and screen shots");
-            }
-
-            var info1 = GetImageInfo(type, index1);
-            var info2 = GetImageInfo(type, index2);
-
-            if (info1 is null || info2 is null)
-            {
-                // Nothing to do
-                return Task.CompletedTask;
-            }
-
-            if (!info1.IsLocalFile || !info2.IsLocalFile)
-            {
-                // TODO: Not supported  yet
-                return Task.CompletedTask;
-            }
-
-            var path1 = info1.Path;
-            var path2 = info2.Path;
-
-            fileSystem.SwapFiles(path1, path2);
-
-            // Refresh these values
-            info1.DateModified = fileSystem.GetLastWriteTimeUtc(info1.Path);
-            info2.DateModified = fileSystem.GetLastWriteTimeUtc(info2.Path);
-
-            info1.Width = 0;
-            info1.Height = 0;
-            info2.Width = 0;
-            info2.Height = 0;
-
-            return UpdateToRepositoryAsync(writes, ItemUpdateType.ImageUpdate, CancellationToken.None);
         }
 
         public virtual bool IsPlayed(User user, IUserDataManager userDataManager, UserItemData userItemData = null)

@@ -288,6 +288,132 @@ public sealed class ItemImageServiceTests
     }
 
     [Fact]
+    public async Task DeleteImage_RemovesTheRowBeforeTheFile_AndPublishesTheRemainingImages()
+    {
+        using var context = new Context();
+        var item = context.BackdropItem([1], [2]);
+        var removed = item.ImageInfos[1].Path;
+        var kept = item.ImageInfos[0].Path;
+        var notified = 0;
+        context.Changes.ItemUpdated += (_, _) => notified++;
+        context.Persistence.Setup(p => p.SaveImagesAsync(item.Id, It.IsAny<IReadOnlyList<ItemImageInfo>>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, IReadOnlyList<ItemImageInfo> images, CancellationToken _) =>
+            {
+                Assert.Equal(kept, Assert.Single(images).Path);
+                Assert.True(File.Exists(removed));
+            })
+            .ReturnsAsync(true);
+
+        await context.Service.DeleteImageAsync(item, ImageType.Backdrop, 1, TestContext.Current.CancellationToken);
+
+        Assert.Equal(kept, Assert.Single(item.ImageInfos).Path);
+        Assert.False(File.Exists(removed));
+        Assert.True(File.Exists(kept));
+        Assert.Equal(1, context.Cache.Registered);
+        Assert.Equal(1, notified);
+    }
+
+    [Fact]
+    public async Task DeleteImage_FailedCommit_KeepsTheFileAndThePublishedRow_AndReleasesAdmission()
+    {
+        using var context = new Context();
+        var item = context.BackdropItem([1]);
+        var original = item.ImageInfos;
+        var path = original[0].Path;
+        var failure = new IOException("image row write failed");
+        context.Persistence.Setup(p => p.SaveImagesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<ItemImageInfo>>(), It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+
+        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => context.Service.DeleteImageAsync(item, ImageType.Backdrop, 0, TestContext.Current.CancellationToken)));
+
+        Assert.Same(original, item.ImageInfos);
+        Assert.True(File.Exists(path));
+        Assert.Equal(0, context.Cache.Registered);
+        context.Persistence.Setup(p => p.SaveImagesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<ItemImageInfo>>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        await context.Service.DeleteImageAsync(item, ImageType.Backdrop, 0, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Empty(item.ImageInfos);
+        Assert.False(File.Exists(path));
+    }
+
+    [Theory]
+    [InlineData(ImageType.Backdrop, 1)]
+    [InlineData(ImageType.Backdrop, -1)]
+    [InlineData(ImageType.Primary, 0)]
+    public async Task DeleteImage_AbsentImage_IsANoOp(ImageType type, int index)
+    {
+        using var context = new Context();
+        var item = context.BackdropItem([1]);
+        var original = item.ImageInfos;
+
+        await context.Service.DeleteImageAsync(item, type, index, TestContext.Current.CancellationToken);
+
+        Assert.Same(original, item.ImageInfos);
+        Assert.True(File.Exists(original[0].Path));
+        context.Persistence.Verify(p => p.SaveImagesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<ItemImageInfo>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteImage_RemoteImage_RemovesOnlyTheRow()
+    {
+        using var context = new Context();
+        var item = context.RemoteItem();
+
+        await context.Service.DeleteImageAsync(item, ImageType.Primary, 0, TestContext.Current.CancellationToken);
+
+        Assert.Empty(item.ImageInfos);
+        Assert.True(File.Exists(context.Media));
+    }
+
+    [Fact]
+    public async Task SwapImages_SwapsTheFiles_KeepsThePaths_AndInvalidatesDimensions()
+    {
+        using var context = new Context();
+        var item = context.BackdropItem([1], [2]);
+        var paths = item.ImageInfos.Select(i => i.Path).ToArray();
+
+        await context.Service.SwapImagesAsync(item, ImageType.Backdrop, 0, 1, TestContext.Current.CancellationToken);
+
+        Assert.Equal(paths, item.ImageInfos.Select(i => i.Path));
+        Assert.Equal(new byte[] { 2 }, await File.ReadAllBytesAsync(paths[0], TestContext.Current.CancellationToken));
+        Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(paths[1], TestContext.Current.CancellationToken));
+        Assert.All(item.ImageInfos, image => Assert.Equal((0, 0), (image.Width, image.Height)));
+        Assert.Equal(1, context.Cache.Registered);
+    }
+
+    [Fact]
+    public async Task SwapImages_FailedCommit_SwapsTheFilesBack_AndKeepsThePublishedRows()
+    {
+        using var context = new Context();
+        var item = context.BackdropItem([1], [2]);
+        var original = item.ImageInfos;
+        var failure = new IOException("image row write failed");
+        context.Persistence.Setup(p => p.SaveImagesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<ItemImageInfo>>(), It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+
+        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => context.Service.SwapImagesAsync(item, ImageType.Backdrop, 0, 1, TestContext.Current.CancellationToken)));
+
+        Assert.Same(original, item.ImageInfos);
+        Assert.Equal(20, original[0].Width);
+        Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(original[0].Path, TestContext.Current.CancellationToken));
+        Assert.Equal(new byte[] { 2 }, await File.ReadAllBytesAsync(original[1].Path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SwapImages_SingleImageType_IsRefused_AndRemoteOrSameIndexIsANoOp()
+    {
+        using var context = new Context();
+        var local = context.LocalItem();
+        await Assert.ThrowsAsync<ArgumentException>(() => context.Service.SwapImagesAsync(local, ImageType.Primary, 0, 1, TestContext.Current.CancellationToken));
+
+        var item = context.BackdropItem([1], [2]);
+        await context.Service.SwapImagesAsync(item, ImageType.Backdrop, 1, 1, TestContext.Current.CancellationToken);
+        await context.Service.SwapImagesAsync(item, ImageType.Backdrop, 0, 2, TestContext.Current.CancellationToken);
+        item.ImageInfos[1].Path = "https://image.invalid/backdrop.png";
+        await context.Service.SwapImagesAsync(item, ImageType.Backdrop, 0, 1, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(item.ImageInfos[0].Path, TestContext.Current.CancellationToken));
+        context.Persistence.Verify(p => p.SaveImagesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<ItemImageInfo>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public void ImageOwner_HasNoManagerProviderOrRecursiveWriteDependency_AndOldFacadesAreGone()
     {
         var owner = typeof(ItemImageService);
@@ -300,6 +426,11 @@ public sealed class ItemImageServiceTests
         {
             Assert.Null(manager.GetMethod(method));
             Assert.Null(typeof(ILibraryManager).GetMethod(method));
+        }
+
+        foreach (var method in new[] { "DeleteImageAsync", "SwapImagesAsync" })
+        {
+            Assert.Null(typeof(BaseItem).GetMethod(method));
         }
 
         var dependencies = manager.GetConstructors().Single().GetParameters().Select(p => p.ParameterType).ToArray();
@@ -333,6 +464,14 @@ public sealed class ItemImageServiceTests
             var files = new Mock<IFileSystem>();
             files.Setup(f => f.FileExists(It.IsAny<string>())).Returns((string path) => File.Exists(path));
             files.Setup(f => f.GetLastWriteTimeUtc(It.IsAny<string>())).Returns((string path) => File.GetLastWriteTimeUtc(path));
+            files.Setup(f => f.DeleteFile(It.IsAny<string>())).Callback((string path) => File.Delete(path));
+            files.Setup(f => f.SwapFiles(It.IsAny<string>(), It.IsAny<string>())).Callback((string first, string second) =>
+            {
+                var temporary = first + ".swap";
+                File.Move(first, temporary);
+                File.Move(second, first);
+                File.Move(temporary, second);
+            });
             Processor.Setup(p => p.GetImageDimensions(It.IsAny<string>())).Returns(new ImageDimensions(20, 30));
             Processor.Setup(p => p.GetImageBlurHash(It.IsAny<string>(), It.IsAny<ImageDimensions>())).Returns("blur");
             Persistence.Setup(p => p.SaveImagesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<ItemImageInfo>>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -370,6 +509,18 @@ public sealed class ItemImageServiceTests
         }
 
         public NoRecursiveMovie RemoteItem() => new() { Id = Guid.NewGuid(), Name = "film", Path = Media, ImageInfos = [new ItemImageInfo { Path = "https://image.invalid/poster.png", Type = ImageType.Primary }] };
+
+        public NoRecursiveMovie BackdropItem(params byte[][] contents)
+        {
+            var item = RemoteItem();
+            item.ImageInfos = contents.Select(bytes =>
+            {
+                var path = Path.Combine(Root, Guid.NewGuid() + ".png");
+                File.WriteAllBytes(path, bytes);
+                return new ItemImageInfo { Path = path, Type = ImageType.Backdrop, Width = 20, Height = 30, BlurHash = "blur", DateModified = File.GetLastWriteTimeUtc(path) };
+            }).ToArray();
+            return item;
+        }
 
         public void SetDownload() => Remote.Setup(r => r.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(new RemoteImageContent("image/png", new byte[] { 1, 3, 5, 7 }));
 

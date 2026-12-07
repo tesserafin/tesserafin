@@ -325,7 +325,7 @@ public class ImageController : BaseTesserafinApiController
             return NotFound();
         }
 
-        await item.DeleteImageAsync(_writes, _fileSystem, imageType, imageIndex ?? 0).ConfigureAwait(false);
+        await _images.DeleteImageAsync(item, imageType, imageIndex ?? 0, CancellationToken.None).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -353,7 +353,7 @@ public class ImageController : BaseTesserafinApiController
             return NotFound();
         }
 
-        await item.DeleteImageAsync(_writes, _fileSystem, imageType, imageIndex).ConfigureAwait(false);
+        await _images.DeleteImageAsync(item, imageType, imageIndex, CancellationToken.None).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -469,7 +469,7 @@ public class ImageController : BaseTesserafinApiController
             return NotFound();
         }
 
-        await item.SwapImagesAsync(_writes, _fileSystem, imageType, imageIndex, newIndex).ConfigureAwait(false);
+        await _images.SwapImagesAsync(item, imageType, imageIndex, newIndex, CancellationToken.None).ConfigureAwait(false);
         return NoContent();
     }
 
