@@ -125,7 +125,7 @@ namespace Tesserafin.Providers.Manager
             if (!requiresRefresh && refreshOptions.MetadataRefreshMode != MetadataRefreshMode.None)
             {
                 // TODO: If this returns true, should we instead just change metadata refresh mode to Full?
-                requiresRefresh = item.RequiresRefresh(RefreshServices);
+                requiresRefresh = ItemRefreshCheck.RequiresRefresh(item, RefreshServices);
 
                 if (requiresRefresh)
                 {

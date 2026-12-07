@@ -54,7 +54,7 @@ public class BaseItemTests
             Mock.Of<IServerApplicationPaths>(),
             Mock.Of<IItemNamingService>(),
             NullLogger.Instance);
-        Assert.True(item.RequiresRefresh(services));
+        Assert.True(ItemRefreshCheck.RequiresRefresh(item, services));
     }
 
     [Theory]

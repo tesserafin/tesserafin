@@ -1379,18 +1379,6 @@ namespace Tesserafin.Controller.Entities
             return PresentationUniqueKey ?? CreatePresentationUniqueKey();
         }
 
-        public virtual bool RequiresRefresh(MetadataRefreshServices services)
-        {
-            if (string.IsNullOrEmpty(Path) || DateModified == DateTime.MinValue)
-            {
-                return false;
-            }
-
-            var info = services.FileSystem.GetFileSystemInfo(Path);
-
-            return info.Exists && this.HasChanged(info.LastWriteTimeUtc);
-        }
-
         public virtual List<string> GetUserDataKeys()
         {
             var list = new List<string>();

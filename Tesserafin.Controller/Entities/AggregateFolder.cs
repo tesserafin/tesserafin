@@ -31,7 +31,6 @@ namespace Tesserafin.Controller.Entities
         /// The _virtual children.
         /// </summary>
         private readonly ConcurrentBag<BaseItem> _virtualChildren = new ConcurrentBag<BaseItem>();
-        private bool _requiresRefresh;
         private Guid[] _childrenIds = null;
 
         public AggregateFolder()
@@ -56,6 +55,12 @@ namespace Tesserafin.Controller.Entities
 
         public string[] PhysicalLocationsList { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether the library locations changed since the last metadata refresh.
+        /// </summary>
+        [JsonIgnore]
+        internal bool PhysicalLocationsChanged { get; set; }
+
         protected override IReadOnlyList<BaseItem> LoadChildren(IItemRepository repository, IItemLookupService lookup)
         {
             lock (_childIdsLock)
@@ -71,7 +76,7 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        private void ClearCache()
+        internal void ClearCache()
         {
             lock (_childIdsLock)
             {
@@ -79,34 +84,12 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        public override bool RequiresRefresh(MetadataRefreshServices services)
-        {
-            var changed = base.RequiresRefresh(services) || _requiresRefresh;
-
-            if (!changed)
-            {
-                var locations = PhysicalLocations;
-
-                ClearCache();
-                var directory = services.FileSystem.GetDirectoryInfo(ContainingFolderPath);
-                var (_, newLocations) = FileData.ReadLibraryDirectory(directory, new DirectoryService(services.FileSystem), services.FileSystem, services.ApplicationPaths, services.Logger, physicalRoot: true);
-                _requiresRefresh = _requiresRefresh || !newLocations.SequenceEqual(locations);
-
-                if (!locations.SequenceEqual(newLocations))
-                {
-                    changed = true;
-                }
-            }
-
-            return changed;
-        }
-
         public override bool BeforeMetadataRefresh(bool replaceAllMetadata, MetadataRefreshServices services)
         {
             ClearCache();
 
-            var changed = base.BeforeMetadataRefresh(replaceAllMetadata, services) || _requiresRefresh;
-            _requiresRefresh = false;
+            var changed = base.BeforeMetadataRefresh(replaceAllMetadata, services) || PhysicalLocationsChanged;
+            PhysicalLocationsChanged = false;
             return changed;
         }
 
@@ -115,7 +98,7 @@ namespace Tesserafin.Controller.Entities
             ClearCache();
 
             var (entries, locations) = resolution.DiscoverPhysicalRoot(this, directoryService);
-            _requiresRefresh = _requiresRefresh || !locations.SequenceEqual(PhysicalLocations);
+            PhysicalLocationsChanged = PhysicalLocationsChanged || !locations.SequenceEqual(PhysicalLocations);
             PhysicalLocationsList = locations;
 
             return resolution.ResolveFolderChildren(

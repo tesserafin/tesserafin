@@ -195,18 +195,6 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        public override bool RequiresRefresh(MetadataRefreshServices services)
-        {
-            var baseResult = base.RequiresRefresh(services);
-
-            if (SupportsCumulativeRunTimeTicks && !RunTimeTicks.HasValue)
-            {
-                baseResult = true;
-            }
-
-            return baseResult;
-        }
-
         public override bool IsVisible(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService tagVisibility)
         {
             if (this is ICollectionFolder && this is not BasePluginFolder)

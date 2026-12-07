@@ -165,26 +165,6 @@ namespace Tesserafin.Controller.Entities.Audio
             return SafeDirectoryLeafName.CombineWithRoot(root, validName, nameof(name));
         }
 
-        private string GetRebasedPath(IFileSystem fileSystem, IServerApplicationPaths applicationPaths)
-        {
-            return GetPath(System.IO.Path.GetFileName(Path), fileSystem, applicationPaths.ArtistsPath, normalizeName: false);
-        }
-
-        public override bool RequiresRefresh(MetadataRefreshServices services)
-        {
-            if (IsAccessedByName)
-            {
-                var newPath = GetRebasedPath(services.FileSystem, services.ApplicationPaths);
-                if (!string.Equals(Path, newPath, StringComparison.Ordinal))
-                {
-                    services.Logger.LogDebug("{0} path has changed from {1} to {2}", GetType().Name, Path, newPath);
-                    return true;
-                }
-            }
-
-            return base.RequiresRefresh(services);
-        }
-
         /// <summary>
         /// This is called before any metadata refresh and returns true or false indicating if changes were made.
         /// </summary>
@@ -197,7 +177,7 @@ namespace Tesserafin.Controller.Entities.Audio
 
             if (IsAccessedByName)
             {
-                var newPath = GetRebasedPath(services.FileSystem, services.ApplicationPaths);
+                var newPath = ItemRefreshCheck.GetRebasedByNamePath(this, services.FileSystem, services.ApplicationPaths);
                 if (!string.Equals(Path, newPath, StringComparison.Ordinal))
                 {
                     Path = newPath;
