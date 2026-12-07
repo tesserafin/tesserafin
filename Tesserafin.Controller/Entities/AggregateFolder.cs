@@ -56,11 +56,6 @@ namespace Tesserafin.Controller.Entities
 
         public string[] PhysicalLocationsList { get; set; }
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return false;
-        }
-
         protected override IReadOnlyList<BaseItem> LoadChildren(IItemRepository repository, IItemLookupService lookup)
         {
             lock (_childIdsLock)

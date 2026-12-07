@@ -262,6 +262,8 @@ namespace Tesserafin.Server.Integration.Tests
                     "IUserViewCatalog -> IUserRootFolderProvider -> IItemReadServices =>(deferred) Lazy[ILibraryItemOptions]",
                     "IUserViewCatalog -> IUserRootFolderProvider -> IItemReadServices =>(deferred) Lazy[ILinkedChildrenService]",
                     "IUserViewCatalog -> IUserRootFolderProvider -> IItemReadServices =>(deferred) Lazy[LinkedChildResolver]",
+                    "IUserViewCatalog -> IUserViewFactory -> IItemWriteCommands -> FolderChildReconciler -> IItemDeletionPolicy =>(deferred) Lazy[IChannelManager]",
+                    "IUserViewCatalog -> IUserViewFactory -> IItemWriteCommands -> FolderChildReconciler -> IItemDeletionPolicy =>(deferred) Lazy[ICollectionFolderResolver]",
                     "IUserViewCatalog -> IUserViewFactory =>(deferred) Lazy[IProviderManager]",
                 ],
                 deferred);

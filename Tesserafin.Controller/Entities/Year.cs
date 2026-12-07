@@ -35,11 +35,6 @@ namespace Tesserafin.Controller.Entities
         [JsonIgnore]
         public override string ContainingFolderPath => Path;
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return false;
-        }
-
         public override List<string> GetUserDataKeys()
         {
             var list = base.GetUserDataKeys();

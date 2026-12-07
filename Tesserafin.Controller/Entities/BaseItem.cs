@@ -817,43 +817,6 @@ namespace Tesserafin.Controller.Entities
         protected IItemReadServices RequireReadServices()
             => ReadServices ?? throw new InvalidOperationException($"{GetType().Name} {Id} has no catalogue read services: it was neither loaded from nor saved to the catalogue.");
 
-        public virtual bool CanDelete(IChannelManager channels)
-        {
-            if (SourceType == SourceType.Channel)
-            {
-                return channels.CanDelete(this);
-            }
-
-            return IsFileProtocol;
-        }
-
-        public virtual bool IsAuthorizedToDelete(User user, List<Folder> allCollectionFolders)
-        {
-            if (user.HasPermission(PermissionKind.EnableContentDeletion))
-            {
-                return true;
-            }
-
-            var allowed = user.GetPreferenceValues<Guid>(PreferenceKind.EnableContentDeletionFromFolders);
-
-            if (SourceType == SourceType.Channel)
-            {
-                return allowed.Contains(ChannelId);
-            }
-
-            var collectionFolders = GetContainingLibraries(allCollectionFolders);
-
-            foreach (var folder in collectionFolders)
-            {
-                if (allowed.Contains(folder.Id))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         public BaseItem GetOwner() => GetRelatedItem(OwnerId);
 
         /// <summary>
@@ -867,16 +830,6 @@ namespace Tesserafin.Controller.Entities
 
             var ownerId = OwnerId;
             return ownerId.IsEmpty() ? null : lookup.GetItemById(ownerId);
-        }
-
-        public bool CanDelete(User user, List<Folder> allCollectionFolders, IChannelManager channels)
-        {
-            return CanDelete(channels) && IsAuthorizedToDelete(user, allCollectionFolders);
-        }
-
-        public virtual bool CanDelete(User user, IChannelManager channels)
-        {
-            return CanDelete(user, null, channels);
         }
 
         public virtual bool CanDownload()

@@ -216,11 +216,6 @@ namespace Tesserafin.Controller.LiveTv
             return System.IO.Path.Combine(basePath, "livetv", Id.ToString("N", CultureInfo.InvariantCulture));
         }
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return false;
-        }
-
         protected override string GetNameForMetadataLookup()
         {
             var name = base.GetNameForMetadataLookup();

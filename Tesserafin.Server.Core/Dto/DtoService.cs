@@ -135,6 +135,7 @@ namespace Tesserafin.Server.Core.Dto
         private readonly ITrickplayManager _trickplayManager;
         private readonly IChapterManager _chapterManager;
         private readonly IItemCountService _itemCountService;
+        private readonly IItemDeletionPolicy _deletionPolicy;
 
         public DtoService(
             ILogger<DtoService> logger,
@@ -154,8 +155,10 @@ namespace Tesserafin.Server.Core.Dto
             IItemCountService itemCountService,
             IStandaloneVisibilityService visibility,
             IItemListingServices listing,
-            IItemExtrasService extras)
+            IItemExtrasService extras,
+            IItemDeletionPolicy deletionPolicy)
         {
+            _deletionPolicy = deletionPolicy;
             _listing = listing;
             _extras = extras;
             _visibility = visibility;
@@ -407,10 +410,8 @@ namespace Tesserafin.Server.Core.Dto
             if (options.ContainsField(ItemFields.CanDelete))
             {
                 dto.CanDelete = user is null
-                    ? item.CanDelete(_channelManagerFactory.Value)
-                    : allCollectionFolders is not null
-                        ? item.CanDelete(user, allCollectionFolders, _channelManagerFactory.Value)
-                        : item.CanDelete(user, _channelManagerFactory.Value);
+                    ? _deletionPolicy.CanDelete(item)
+                    : _deletionPolicy.CanDelete(item, user, allCollectionFolders);
             }
 
             if (options.ContainsField(ItemFields.CanDownload))

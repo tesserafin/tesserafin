@@ -77,11 +77,6 @@ namespace Tesserafin.Controller.Channels
             return System.IO.Path.Combine(basePath, "channels", id.ToString("N", CultureInfo.InvariantCulture), "metadata");
         }
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return false;
-        }
-
         /// <summary>
         /// Determines if the channel of a channel item admits a given user.
         /// </summary>

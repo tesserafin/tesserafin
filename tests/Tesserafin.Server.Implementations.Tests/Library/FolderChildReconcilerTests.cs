@@ -222,7 +222,7 @@ public sealed class FolderChildReconcilerTests
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.Service.ReconcileAsync(context.Parent, [], [], context.Directory.Object, false, context.Writes.Object, context.Deletions.Object, context.Images.Object, Mock.Of<IChannelManager>(), cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.Service.ReconcileAsync(context.Parent, [], [], context.Directory.Object, false, context.Writes.Object, context.Deletions.Object, context.Images.Object, cancellation.Token));
 
         context.Lookup.VerifyNoOtherCalls();
         context.Files.VerifyNoOtherCalls();
@@ -237,7 +237,8 @@ public sealed class FolderChildReconcilerTests
             Directory.Setup(d => d.IsAccessible(It.IsAny<string>())).Returns(true);
             ImageUpdate.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
             Images.Setup(i => i.PrepareRefreshAsync(It.IsAny<BaseItem>(), false, true, It.IsAny<CancellationToken>())).ReturnsAsync(ImageUpdate.Object);
-            Service = new FolderChildReconciler(Lookup.Object, NullLogger<FolderChildReconciler>.Instance);
+            DeletionPolicy.Setup(p => p.CanDelete(It.IsAny<BaseItem>())).Returns(true);
+            Service = new FolderChildReconciler(Lookup.Object, DeletionPolicy.Object, NullLogger<FolderChildReconciler>.Instance);
         }
 
         public Folder Parent { get; } = new() { Id = Guid.NewGuid(), Path = "/library" };
@@ -256,23 +257,22 @@ public sealed class FolderChildReconcilerTests
 
         public Mock<IItemImageUpdate> ImageUpdate { get; } = new();
 
+        public Mock<IItemDeletionPolicy> DeletionPolicy { get; } = new();
+
         public FolderChildReconciler Service { get; }
 
         public BaseItem Item(string name) => new Leaf() { Id = Guid.NewGuid(), Path = "/library/" + name + ".mkv" };
 
         public Task<FolderChildReconciliationResult> RunAsync(IReadOnlyList<BaseItem> current, IReadOnlyList<BaseItem> discovered)
-            => Service.ReconcileAsync(Parent, current, discovered, Directory.Object, false, Writes.Object, Deletions.Object, Images.Object, Mock.Of<IChannelManager>(), TestContext.Current.CancellationToken);
+            => Service.ReconcileAsync(Parent, current, discovered, Directory.Object, false, Writes.Object, Deletions.Object, Images.Object, TestContext.Current.CancellationToken);
     }
 
     private sealed class Leaf : BaseItem
     {
-        public override bool CanDelete(IChannelManager channels) => true;
-
         public override List<string> GetUserDataKeys() => ["shared history key"];
     }
 
     private sealed class DeletableVideo : Video
     {
-        public override bool CanDelete(IChannelManager channels) => true;
     }
 }

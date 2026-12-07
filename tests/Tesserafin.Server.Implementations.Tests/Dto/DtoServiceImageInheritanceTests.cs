@@ -143,6 +143,7 @@ public class DtoServiceImageInheritanceTests
             itemCountService.Object,
             Mock.Of<IStandaloneVisibilityService>(),
             Mock.Of<IItemListingServices>(),
-            Mock.Of<IItemExtrasService>());
+            Mock.Of<IItemExtrasService>(),
+            Mock.Of<IItemDeletionPolicy>());
     }
 }

@@ -195,16 +195,6 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            if (IsRoot)
-            {
-                return false;
-            }
-
-            return base.CanDelete(channels);
-        }
-
         public override bool RequiresRefresh(MetadataRefreshServices services)
         {
             var baseResult = base.RequiresRefresh(services);
@@ -375,7 +365,7 @@ namespace Tesserafin.Controller.Entities
                 }
 
                 Children = null;
-                var reconciliation = await services.Writes.ReconcileFolderChildrenAsync(this, GetCatalogueChildren(services.Repository, services.Lookup).ToArray(), nonCachedChildren, directoryService, allowRemoveRoot, services.Deletions, services.Images, services.Channels, cancellationToken).ConfigureAwait(false);
+                var reconciliation = await services.Writes.ReconcileFolderChildrenAsync(this, GetCatalogueChildren(services.Repository, services.Lookup).ToArray(), nonCachedChildren, directoryService, allowRemoveRoot, services.Deletions, services.Images, cancellationToken).ConfigureAwait(false);
                 if (reconciliation.Skipped)
                 {
                     return;

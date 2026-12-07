@@ -252,8 +252,12 @@ public sealed class CollectionFolderMembershipTests
         var shows = AddLibrary("Shows", "/media/shows");
         var movie = AddMovie(Add(new Folder { Path = "/media/movies" }), "/media/movies/n.mkv");
 
-        Assert.True(movie.CanDelete(UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, movies.Id), _libraries, Mock.Of<Tesserafin.Controller.Channels.IChannelManager>()));
-        Assert.False(movie.CanDelete(UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, shows.Id), _libraries, Mock.Of<Tesserafin.Controller.Channels.IChannelManager>()));
+        var policy = new Tesserafin.Server.Core.Library.ItemDeletionPolicy(new Lazy<Tesserafin.Controller.Channels.IChannelManager>(Mock.Of<Tesserafin.Controller.Channels.IChannelManager>), new Tesserafin.Controller.LiveTv.ActiveRecordings(), new Lazy<ICollectionFolderResolver>(() => _resolver));
+
+        Assert.True(policy.CanDelete(movie, UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, movies.Id), _libraries));
+        Assert.False(policy.CanDelete(movie, UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, shows.Id), _libraries));
+        Assert.True(policy.CanDelete(movie, UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, movies.Id)));
+        Assert.False(policy.CanDelete(movie, UserWithFolders(PreferenceKind.EnableContentDeletionFromFolders, shows.Id)));
     }
 
     private static User UserWithFolders(PreferenceKind kind, Guid folderId)

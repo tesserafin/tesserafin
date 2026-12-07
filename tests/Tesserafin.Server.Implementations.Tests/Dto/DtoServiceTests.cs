@@ -57,7 +57,8 @@ public class DtoServiceTests
             new Mock<IItemCountService>().Object,
             Mock.Of<IStandaloneVisibilityService>(),
             Mock.Of<IItemListingServices>(),
-            Mock.Of<IItemExtrasService>());
+            Mock.Of<IItemExtrasService>(),
+            Mock.Of<IItemDeletionPolicy>());
     }
 
     [Fact]

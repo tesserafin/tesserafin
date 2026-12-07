@@ -607,6 +607,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<ILibraryOptionsStore, LibraryOptionsStore>();
             serviceCollection.AddSingleton<ICollectionFolderResolver, CollectionFolderResolver>();
             serviceCollection.AddSingleton<ActiveRecordings>();
+            serviceCollection.AddSingleton<IItemDeletionPolicy, ItemDeletionPolicy>();
             serviceCollection.AddSingleton<ITagVisibilityService, TagVisibilityService>();
             serviceCollection.AddSingleton<IStandaloneVisibilityService, TagVisibilityService>();
             serviceCollection.AddSingleton<IChannelCatalog, ChannelCatalog>();

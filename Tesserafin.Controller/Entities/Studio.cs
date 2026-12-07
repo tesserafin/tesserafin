@@ -59,11 +59,6 @@ namespace Tesserafin.Controller.Entities
             return value;
         }
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return false;
-        }
-
         public override bool IsSaveLocalMetadataEnabled()
         {
             return true;

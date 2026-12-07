@@ -107,11 +107,6 @@ namespace Tesserafin.Controller.Playlists
             return 1;
         }
 
-        public override bool IsAuthorizedToDelete(User user, List<Folder> allCollectionFolders)
-        {
-            return true;
-        }
-
         public override bool IsSaveLocalMetadataEnabled()
         {
             return true;
@@ -240,11 +235,6 @@ namespace Tesserafin.Controller.Playlists
             }
 
             return shares.Any(s => s.UserId.Equals(userId));
-        }
-
-        public override bool CanDelete(User user, IChannelManager channels)
-        {
-            return user.HasPermission(PermissionKind.IsAdministrator) || user.Id.Equals(OwnerUserId);
         }
 
         public override bool IsVisibleStandalone(User user, IStandaloneVisibilityService tagVisibility)

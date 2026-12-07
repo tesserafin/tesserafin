@@ -62,11 +62,6 @@ namespace Tesserafin.Controller.Entities
             return true;
         }
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return false;
-        }
-
         public bool TryApplyTaggedItemsFilter(InternalItemsQuery query)
         {
             query.GenreIds = new[] { Id };

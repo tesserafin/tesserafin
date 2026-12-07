@@ -21,11 +21,6 @@ namespace Tesserafin.Controller.Entities
         [JsonIgnore]
         public override bool SupportsPeople => false;
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return false;
-        }
-
         public override bool IsSaveLocalMetadataEnabled()
         {
             return true;

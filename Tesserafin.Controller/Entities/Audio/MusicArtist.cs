@@ -71,11 +71,6 @@ namespace Tesserafin.Controller.Entities.Audio
             return 1;
         }
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return !IsAccessedByName;
-        }
-
         public bool TryApplyTaggedItemsFilter(InternalItemsQuery query)
         {
             if (query.IncludeItemTypes.Length == 0)

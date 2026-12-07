@@ -93,11 +93,6 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
-        public override bool CanDelete(IChannelManager channels)
-        {
-            return false;
-        }
-
         public override bool IsVisible(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService tagVisibility)
         {
             var options = tagVisibility.GetLibraryOptions(this);

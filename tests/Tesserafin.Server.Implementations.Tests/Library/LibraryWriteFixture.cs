@@ -49,10 +49,15 @@ internal static class LibraryWriteFixture
         var namedItems = new NamedItemIdentity(configuration, fixture.Create<IFileSystem>());
         var catalog = new NamedItemCatalog(namedItems, fixture.Create<IItemLookupService>(), fixture.Create<ILinkedChildrenService>());
         fixture.Inject<INamedItemCatalog>(catalog);
-        var writes = new ItemWriteCommands(versions, fixture.Create<IItemPersistenceService>(), fixture.Create<IItemCacheStore>(), fixture.Create<IItemLookupService>(), fixture.Create<ILinkedChildrenService>(), fixture.Create<IItemMetadataExporter>(), fixture.Create<IFileSystem>(), fixture.Create<IItemChangePublisher>(), new ActiveRecordings(), catalog, namedItems, resolution, fixture.Create<IItemRepository>(), options, new FolderChildReconciler(fixture.Create<IItemLookupService>(), NullLogger<FolderChildReconciler>.Instance), CreateCollectionMembershipResolver(), fixture.Create<IItemStore>(), NullLogger<ItemWriteCommands>.Instance);
+        var writes = new ItemWriteCommands(versions, fixture.Create<IItemPersistenceService>(), fixture.Create<IItemCacheStore>(), fixture.Create<IItemLookupService>(), fixture.Create<ILinkedChildrenService>(), fixture.Create<IItemMetadataExporter>(), fixture.Create<IFileSystem>(), fixture.Create<IItemChangePublisher>(), new ActiveRecordings(), catalog, namedItems, resolution, fixture.Create<IItemRepository>(), options, new FolderChildReconciler(fixture.Create<IItemLookupService>(), LibraryWriteFixture.CreateDeletionPolicy(), NullLogger<FolderChildReconciler>.Instance), CreateCollectionMembershipResolver(), fixture.Create<IItemStore>(), NullLogger<ItemWriteCommands>.Instance);
         fixture.Inject<IItemWriteCommands>(writes);
         return writes;
     }
+
+    /// <summary>Creates the production deletion policy with no channel and no recording in progress.</summary>
+    /// <returns>The policy.</returns>
+    internal static ItemDeletionPolicy CreateDeletionPolicy()
+        => new(new Lazy<IChannelManager>(Mock.Of<IChannelManager>), new ActiveRecordings(), new Lazy<ICollectionFolderResolver>(Mock.Of<ICollectionFolderResolver>));
 
     internal static CollectionFolderMembershipResolver CreateCollectionMembershipResolver()
         => new(Mock.Of<ILibraryRootFolderProvider>(), Mock.Of<IItemRepository>(), Mock.Of<IItemLookupService>(), Mock.Of<IFileSystem>(), Mock.Of<IServerConfigurationManager>(c => c.ApplicationPaths == Mock.Of<IServerApplicationPaths>(p => p.VirtualDataPath == "%DataPath%" && p.DataPath == "/data" && p.VirtualInternalMetadataPath == "%MetadataPath%" && p.InternalMetadataPath == "/metadata")), NullLogger<CollectionFolderMembershipResolver>.Instance);
