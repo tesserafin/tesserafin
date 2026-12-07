@@ -93,8 +93,5 @@ public sealed class ItemReadServices(
         });
 
     /// <inheritdoc />
-    public bool IsPlayed(User user, Guid folderId) => repository.Value.GetIsPlayed(user, folderId, true);
-
-    /// <inheritdoc />
     public bool IsActiveRecording(string path) => recordings.GetActiveRecordingInfo(path) is not null;
 }

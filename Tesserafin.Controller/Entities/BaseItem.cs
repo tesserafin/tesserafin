@@ -2174,29 +2174,6 @@ namespace Tesserafin.Controller.Entities
             return type == ImageType.Backdrop || type == ImageType.Chapter;
         }
 
-        public virtual bool IsPlayed(User user, IUserDataManager userDataManager, UserItemData userItemData = null)
-        {
-            userItemData ??= userDataManager.GetUserData(user, this);
-
-            return userItemData is not null && userItemData.Played;
-        }
-
-        public bool IsFavoriteOrLiked(User user, IUserDataManager userDataManager, UserItemData userItemData = null)
-        {
-            userItemData ??= userDataManager.GetUserData(user, this);
-
-            return userItemData is not null && (userItemData.IsFavorite || (userItemData.Likes ?? false));
-        }
-
-        public virtual bool IsUnplayed(User user, IUserDataManager userDataManager, UserItemData userItemData = null)
-        {
-            ArgumentNullException.ThrowIfNull(user);
-
-            userItemData ??= userDataManager.GetUserData(user, this);
-
-            return userItemData is null || !userItemData.Played;
-        }
-
         ItemLookupInfo IHasLookupInfo<ItemLookupInfo>.GetLookupInfo()
         {
             return GetItemLookupInfo<ItemLookupInfo>();

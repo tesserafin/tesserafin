@@ -48,7 +48,7 @@ namespace Tesserafin.Server.Core.Sorting
         /// <returns>DateTime.</returns>
         private int GetValue(BaseItem x)
         {
-            return x.IsUnplayed(User, UserDataManager) ? 0 : 1;
+            return UserDataManager.IsPlayed(User, x) ? 1 : 0;
         }
     }
 }

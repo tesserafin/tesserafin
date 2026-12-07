@@ -1521,16 +1521,6 @@ namespace Tesserafin.Controller.Entities
                 ? writes.RefreshShortcutLinksAsync(this, fileSystemChildren, cancellationToken)
                 : Task.FromResult(false);
 
-        public override bool IsPlayed(User user, IUserDataManager userDataManager, UserItemData userItemData = null)
-        {
-            return RequireReadServices().IsPlayed(user, Id);
-        }
-
-        public override bool IsUnplayed(User user, IUserDataManager userDataManager, UserItemData userItemData = null)
-        {
-            return !IsPlayed(user, userDataManager, userItemData);
-        }
-
         public override void FillUserDataDtoValues(
             UserItemDataDto dto,
             UserItemData userData,

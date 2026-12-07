@@ -76,14 +76,6 @@ public interface IItemReadServices
     IReadOnlyList<BaseItem> GetChildren(Folder folder);
 
     /// <summary>
-    /// Gets a value indicating whether <paramref name="user"/> has played every playable item below a folder.
-    /// </summary>
-    /// <param name="user">The user.</param>
-    /// <param name="folderId">The folder id.</param>
-    /// <returns><c>true</c> when played.</returns>
-    bool IsPlayed(User user, Guid folderId);
-
-    /// <summary>
     /// Gets a value indicating whether a recording is in progress at <paramref name="path"/>.
     /// </summary>
     /// <param name="path">The media path.</param>

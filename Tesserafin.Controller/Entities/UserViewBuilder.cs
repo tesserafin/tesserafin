@@ -653,12 +653,12 @@ namespace Tesserafin.Controller.Entities
 
             if (query.IsPlayed.HasValue)
             {
-                // Folder.IsPlayed() hits the DB per-item (N+1 queries).
+                // A folder's played state hits the DB per item (N+1 queries).
                 // Folders are batch-filtered by the collection Filter() overload.
                 if (!item.IsFolder)
                 {
                     userData ??= GetUserData();
-                    if (item.IsPlayed(user, query.RequireListing().UserData, userData) != query.IsPlayed.Value)
+                    if ((userData is not null && userData.Played) != query.IsPlayed.Value)
                     {
                         return false;
                     }

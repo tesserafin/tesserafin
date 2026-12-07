@@ -106,5 +106,22 @@ namespace Tesserafin.Controller.Library
         /// <param name="user">The user.</param>
         /// <param name="item">The item.</param>
         void ResetPlaybackStreamSelections(User user, BaseItem item);
+
+        /// <summary>
+        /// Gets whether <paramref name="user"/> has played <paramref name="item"/>. A folder is played
+        /// when every playable, non-virtual descendant is played.
+        /// </summary>
+        /// <param name="user">The user.</param>
+        /// <param name="item">The item.</param>
+        /// <param name="userData">The item's user data when the caller already holds it; ignored for a folder.</param>
+        /// <returns><c>true</c> when played.</returns>
+        bool IsPlayed(User user, BaseItem item, UserItemData? userData = null);
+
+        /// <summary>Gets whether <paramref name="user"/> marked <paramref name="item"/> favorite or liked.</summary>
+        /// <param name="user">The user.</param>
+        /// <param name="item">The item.</param>
+        /// <param name="userData">The item's user data when the caller already holds it.</param>
+        /// <returns><c>true</c> when favorite or liked.</returns>
+        bool IsFavoriteOrLiked(User user, BaseItem item, UserItemData? userData = null);
     }
 }

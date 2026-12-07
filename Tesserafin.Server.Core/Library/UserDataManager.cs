@@ -29,6 +29,7 @@ namespace Tesserafin.Server.Core.Library
         private readonly IServerConfigurationManager _config;
         private readonly IDbContextFactory<TesserafinDbContext> _repository;
         private readonly IItemCountService _itemCountService;
+        private readonly Lazy<IItemRepository> _items;
         private readonly FastConcurrentLru<string, UserItemData> _cache;
 
         /// <summary>
@@ -37,11 +38,14 @@ namespace Tesserafin.Server.Core.Library
         /// <param name="config">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
         /// <param name="repository">Instance of the <see cref="IDbContextFactory{TesserafinDbContext}"/> interface.</param>
         /// <param name="itemCountService">Instance of the <see cref="IItemCountService"/> interface.</param>
+        /// <param name="items">The item repository, for the played state of a folder.</param>
         public UserDataManager(
             IServerConfigurationManager config,
             IDbContextFactory<TesserafinDbContext> repository,
-            IItemCountService itemCountService)
+            IItemCountService itemCountService,
+            Lazy<IItemRepository> items)
         {
+            _items = items;
             _config = config;
             _repository = repository;
             _itemCountService = itemCountService;
@@ -365,6 +369,31 @@ namespace Tesserafin.Server.Core.Library
             {
                 Key = item.GetUserDataKeys()[0],
             };
+        }
+
+        /// <inheritdoc />
+        public bool IsPlayed(User user, BaseItem item, UserItemData? userData = null)
+        {
+            ArgumentNullException.ThrowIfNull(user);
+            ArgumentNullException.ThrowIfNull(item);
+
+            if (item is Folder)
+            {
+                return _items.Value.GetIsPlayed(user, item.Id, true);
+            }
+
+            userData ??= GetUserData(user, item);
+            return userData is not null && userData.Played;
+        }
+
+        /// <inheritdoc />
+        public bool IsFavoriteOrLiked(User user, BaseItem item, UserItemData? userData = null)
+        {
+            ArgumentNullException.ThrowIfNull(user);
+            ArgumentNullException.ThrowIfNull(item);
+
+            userData ??= GetUserData(user, item);
+            return userData is not null && (userData.IsFavorite || (userData.Likes ?? false));
         }
 
         /// <inheritdoc />

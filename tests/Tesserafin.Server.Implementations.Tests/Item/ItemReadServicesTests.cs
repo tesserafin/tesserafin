@@ -56,16 +56,6 @@ public sealed class ItemReadServicesTests
     }
 
     [Fact]
-    public void IsPlayed_AsksTheRepositoryRecursively()
-    {
-        var user = new User("u", "auth", "reset") { Id = Guid.NewGuid() };
-        var folderId = Guid.NewGuid();
-        var repository = Mock.Of<IItemRepository>(r => r.GetIsPlayed(user, folderId, true) == true);
-
-        Assert.True(CreateReads(repository).IsPlayed(user, folderId));
-    }
-
-    [Fact]
     public void IsActiveRecording_NoRecordingInProgress_IsFalse()
         => Assert.False(CreateReads(Mock.Of<IItemRepository>()).IsActiveRecording("/rec/a.ts"));
 
