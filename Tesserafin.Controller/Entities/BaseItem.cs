@@ -51,24 +51,6 @@ namespace Tesserafin.Controller.Entities
         public static readonly string[] SupportedImageExtensions
             = [".png", ".jpg", ".jpeg", ".webp", ".tbn", ".gif", ".svg"];
 
-        private static readonly List<string> _supportedExtensions = new List<string>(SupportedImageExtensions)
-        {
-            ".nfo",
-            ".xml",
-            ".srt",
-            ".vtt",
-            ".sub",
-            ".sup",
-            ".idx",
-            ".txt",
-            ".edl",
-            ".bif",
-            ".smi",
-            ".ttml",
-            ".lrc",
-            ".elrc"
-        };
-
         /// <summary>
         /// Extra types that should be counted and displayed as "Special Features" in the UI.
         /// </summary>
@@ -2185,33 +2167,6 @@ namespace Tesserafin.Controller.Entities
                 Type = type,
                 DateModified = file.LastWriteTimeUtc
             };
-        }
-
-        /// <summary>
-        /// Gets the file system path to delete when the item is to be deleted.
-        /// </summary>
-        /// <param name="fileSystem">The filesystem that supplies source and sidecar metadata.</param>
-        /// <returns>The metadata for the deleted paths.</returns>
-        public virtual IEnumerable<FileSystemMetadata> GetDeletePaths(IFileSystem fileSystem)
-        {
-            return new[]
-            {
-                fileSystem.GetFileSystemInfo(Path)
-            }.Concat(GetLocalMetadataFilesToDelete(fileSystem));
-        }
-
-        protected List<FileSystemMetadata> GetLocalMetadataFilesToDelete(IFileSystem fileSystem)
-        {
-            if (IsFolder || !IsInMixedFolder)
-            {
-                return [];
-            }
-
-            var filename = System.IO.Path.GetFileNameWithoutExtension(Path);
-
-            return fileSystem.GetFiles(System.IO.Path.GetDirectoryName(Path), _supportedExtensions, false, false)
-                .Where(i => System.IO.Path.GetFileNameWithoutExtension(i.FullName).StartsWith(filename, StringComparison.OrdinalIgnoreCase))
-                .ToList();
         }
 
         public bool AllowsMultipleImages(ImageType type)

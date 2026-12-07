@@ -457,23 +457,6 @@ namespace Tesserafin.Controller.Entities
             return hasChanges || videoChanges;
         }
 
-        public override IEnumerable<FileSystemMetadata> GetDeletePaths(IFileSystem fileSystem)
-        {
-            if (!IsInMixedFolder)
-            {
-                return new[]
-                {
-                    new FileSystemMetadata
-                    {
-                        FullName = ContainingFolderPath,
-                        IsDirectory = true
-                    }
-                };
-            }
-
-            return base.GetDeletePaths(fileSystem);
-        }
-
         public virtual MediaStream GetDefaultVideoStream(IMediaSourceManager mediaSourceManager)
         {
             if (!DefaultVideoStreamIndex.HasValue)

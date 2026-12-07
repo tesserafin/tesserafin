@@ -276,6 +276,7 @@ public sealed class ItemDeletionCommandsTests
             Files.Setup(f => f.FileExists(It.IsAny<string>())).Returns((string path) => File.Exists(path));
             Files.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns((string path) => Directory.Exists(path));
             Files.Setup(f => f.DeleteFile(It.IsAny<string>())).Callback((string path) => File.Delete(path));
+            Files.Setup(f => f.GetFileSystemInfo(It.IsAny<string>())).Returns((string path) => new FileSystemMetadata { FullName = path });
             Channels = fixture.Freeze<Mock<IChannelManager>>();
             fixture.Register(() => new Lazy<IChannelManager>(() => Channels.Object));
             fixture.Register(() => new Lazy<IMediaSourceManager>(() => Mock.Of<IMediaSourceManager>()));
@@ -316,7 +317,8 @@ public sealed class ItemDeletionCommandsTests
             var id = Guid.NewGuid();
             var path = System.IO.Path.Combine(_root, id + ".mp4");
             File.WriteAllBytes(path, [1, 3, 5, 7]);
-            return new StubVideo(System.IO.Path.Combine(_root, "metadata-" + id)) { Id = id, Name = "video", Path = path };
+            // In a mixed folder, so a deletion removes the file and its sidecars, never the test root.
+            return new StubVideo(System.IO.Path.Combine(_root, "metadata-" + id)) { Id = id, Name = "video", Path = path, IsInMixedFolder = true };
         }
 
         public void Dispose()
@@ -366,8 +368,6 @@ public sealed class ItemDeletionCommandsTests
         public override SourceType SourceType => ChannelId.Equals(Guid.Empty) ? SourceType.Library : SourceType.Channel;
 
         public override string GetInternalMetadataPath(string basePath) => metadata;
-
-        public override IEnumerable<FileSystemMetadata> GetDeletePaths(IFileSystem fileSystem) => [new FileSystemMetadata { FullName = Path }];
 
         public override IReadOnlyList<MediaSourceInfo> GetMediaSources(bool enablePathSubstitution, IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager) => [];
     }
