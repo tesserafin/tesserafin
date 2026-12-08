@@ -52,6 +52,7 @@ using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.QuickConnect;
 using Tesserafin.Controller.Resolvers;
 using Tesserafin.Controller.Session;
+using Tesserafin.Controller.Session.PlayOn;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Controller.Subtitles;
 using Tesserafin.Controller.TV;
@@ -108,6 +109,7 @@ using Tesserafin.Server.Core.QuickConnect;
 using Tesserafin.Server.Core.ScheduledTasks;
 using Tesserafin.Server.Core.Serialization;
 using Tesserafin.Server.Core.Session;
+using Tesserafin.Server.Core.Session.PlayOn;
 using Tesserafin.Server.Core.Sorting;
 using Tesserafin.Server.Core.TV;
 using Tesserafin.Server.Core.Updates;
@@ -658,6 +660,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IDtoService, DtoService>();
 
             serviceCollection.AddSingleton<ISessionManager, SessionManager>();
+            serviceCollection.AddSingleton<IPlayOnReceiverRegistry, PlayOnReceiverRegistry>();
 
             serviceCollection.AddSingleton<ICollectionManager, CollectionManager>();
             serviceCollection.AddSingleton<IContentPackManager, ContentPackManager>();
