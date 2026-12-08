@@ -410,6 +410,7 @@ jobs:
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_EncodingOptionsInTheQuery_ChangeNothing
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_DeviceRevoked_EndsItsSessionJobAndOutput_AndOnlyThatDevicesOnes
           ${{ runner.os == 'Linux' && '--require Tesserafin.Server.Integration.Tests.EndToEnd.HardwareFallbackSessionEndToEndTests.SessionTranscode_HardwareFails_IsRecoveredInSoftwareByANewSession' || '' }}
+          ${{ runner.os == 'Linux' && '--require Tesserafin.Server.Integration.Tests.EndToEnd.UnrecognisedVaapiVendorFallbackEndToEndTests.SessionTranscode_HardwareFails_IsRecoveredInSoftwareByANewSession' || '' }}
 
       # Diagnosis, not enforcement. The OpenAPI equality assertion is unchanged and still
       # fails the job; this only stops a cross-machine divergence from being unreproducible.
