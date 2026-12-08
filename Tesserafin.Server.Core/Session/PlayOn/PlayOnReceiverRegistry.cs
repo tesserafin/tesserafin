@@ -201,12 +201,13 @@ public sealed class PlayOnReceiverRegistry : IPlayOnReceiverRegistry, IAsyncDisp
                 return new PlayOnResult(PlayOnOutcome.Stale, ToDto(registration, receiver));
             }
 
+            var admittedAt = _timeProvider.GetUtcNow();
             registration.Revision++;
             if (command.Kind == PlayOnCommandKind.Play)
             {
                 registration.State = PlayOnReceiverState.Starting;
                 registration.PlaySessionId = null;
-                registration.ReservationDeadline = _timeProvider.GetUtcNow() + StartReservation;
+                registration.ReservationDeadline = admittedAt + StartReservation;
             }
 
             registration.Queue.Writer.TryWrite(new AdmittedCommand(

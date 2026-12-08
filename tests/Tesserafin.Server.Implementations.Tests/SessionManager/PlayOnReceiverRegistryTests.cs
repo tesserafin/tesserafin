@@ -26,7 +26,7 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
 {
     private readonly Mock<ISessionManager> _sessionManager = new();
     private readonly Mock<IUserManager> _userManager = new();
-    private readonly ManualTime _time = new();
+    private readonly ManualTime _time;
     private readonly List<SessionInfo> _sessions = [];
     private readonly ConcurrentQueue<(string Target, object Command)> _sent = new();
     private readonly User _alice;
@@ -37,8 +37,17 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
     private readonly SessionInfo _bobPhone;
     private readonly PlayOnReceiverRegistry _registry;
 
+    /// <summary>
+    /// While a race runs, every clock read inside the admission step waits here for the other controller.
+    /// The admission reads the clock after comparing the revision and before advancing it. Without the
+    /// registration lock both admissions meet there, both having passed the comparison; with the lock the
+    /// first waits out the short timeout alone. This makes the race deterministic instead of timing-dependent.
+    /// </summary>
+    private Barrier? _rendezvous;
+
     public PlayOnReceiverRegistryTests()
     {
+        _time = new ManualTime(() => _rendezvous);
         _alice = new User("alice", "auth", "reset") { Id = Guid.NewGuid() };
         _bob = new User("bob", "auth", "reset") { Id = Guid.NewGuid() };
         _userManager.Setup(m => m.GetUserById(_alice.Id)).Returns(() => _alice);
@@ -78,7 +87,7 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
     [Fact]
     public async Task TwoControllersRacingToStartFromIdle_AdmitExactlyOne()
     {
-        for (var round = 0; round < 200; round++)
+        for (var round = 0; round < 20; round++)
         {
             var registration = Register();
             var outcomes = await RaceAsync(registration.Reference, Play(registration.Revision), Play(registration.Revision));
@@ -91,7 +100,7 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
     [Fact]
     public async Task TwoControllersRacingOnOnePlaySession_AdmitExactlyOne()
     {
-        for (var round = 0; round < 200; round++)
+        for (var round = 0; round < 20; round++)
         {
             var registration = Register();
             var active = Start(registration, "ps-" + round);
@@ -323,6 +332,8 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
     private async Task<PlayOnOutcome[]> RaceAsync(string reference, PlayOnCommandRequest first, PlayOnCommandRequest second)
     {
         using var barrier = new Barrier(2);
+        using var rendezvous = new Barrier(2);
+        _rendezvous = rendezvous;
         var a = Task.Run(() =>
         {
             barrier.SignalAndWait();
@@ -333,14 +344,25 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
             barrier.SignalAndWait();
             return _registry.TryAdmit(_tablet, reference, second).Outcome;
         });
-        return await Task.WhenAll(a, b);
+        try
+        {
+            return await Task.WhenAll(a, b);
+        }
+        finally
+        {
+            _rendezvous = null;
+        }
     }
 
-    private sealed class ManualTime : TimeProvider
+    private sealed class ManualTime(Func<Barrier?> rendezvous) : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
 
-        public override DateTimeOffset GetUtcNow() => _now;
+        public override DateTimeOffset GetUtcNow()
+        {
+            rendezvous()?.SignalAndWait(TimeSpan.FromMilliseconds(50));
+            return _now;
+        }
 
         public void Advance(TimeSpan by) => _now += by;
     }
