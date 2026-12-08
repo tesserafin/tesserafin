@@ -145,7 +145,12 @@ public sealed class PlayOnReceiverRegistry : IPlayOnReceiverRegistry, IAsyncDisp
             }
 
             var receiver = FindSession(registration.SessionId);
-            if (receiver is null || !IsAuthorized(controller, registration, receiver))
+            if (receiver is null)
+            {
+                return new PlayOnResult(PlayOnOutcome.Unknown, null);
+            }
+
+            if (!IsAuthorized(controller, registration, receiver))
             {
                 return new PlayOnResult(PlayOnOutcome.Refused, null);
             }
@@ -175,7 +180,12 @@ public sealed class PlayOnReceiverRegistry : IPlayOnReceiverRegistry, IAsyncDisp
             }
 
             var receiver = FindSession(registration.SessionId);
-            if (receiver is null || !IsAuthorized(controller, registration, receiver))
+            if (receiver is null)
+            {
+                return new PlayOnResult(PlayOnOutcome.Unknown, null);
+            }
+
+            if (!IsAuthorized(controller, registration, receiver))
             {
                 _logger.LogInformation(
                     "Play on command {Command} refused for controller session {ControllerSessionId}",
