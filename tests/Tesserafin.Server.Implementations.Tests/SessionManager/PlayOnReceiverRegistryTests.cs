@@ -251,6 +251,17 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
         Assert.Equal(active.Revision, Read(registration.Reference).Revision);
     }
 
+    [Fact]
+    public void ReceiverWhoseSessionIsGone_IsUnknownNotRefused()
+    {
+        var registration = Register();
+        _sessions.Remove(_receiver);
+
+        Assert.Equal(PlayOnOutcome.Unknown, _registry.TryAdmit(_phone, registration.Reference, Play(registration.Revision)).Outcome);
+        Assert.Equal(PlayOnOutcome.Unknown, _registry.GetReceiver(_phone, registration.Reference).Outcome);
+        Assert.Empty(_registry.GetReceivers(_phone));
+    }
+
     private static PlayOnCommandRequest Play(long revision)
         => new() { ExpectedRevision = revision, Command = new PlayOnCommand { Kind = PlayOnCommandKind.Play, ItemIds = [Guid.NewGuid()] } };
 
