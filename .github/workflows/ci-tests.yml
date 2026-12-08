@@ -409,6 +409,7 @@ jobs:
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_AlternateVersionWithdrawn_StopsServingAndCannotBePlannedAgain
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_EncodingOptionsInTheQuery_ChangeNothing
           --require Tesserafin.Server.Integration.Tests.EndToEnd.TranscodeFilmEndToEndTests.TranscodeFilm_DeviceRevoked_EndsItsSessionJobAndOutput_AndOnlyThatDevicesOnes
+          --require Tesserafin.Server.Integration.Tests.EndToEnd.PlayOnReceiverEndToEndTests.StaleCommandGuard_AdmitsOnePerRevision_RefusesOtherUsers_AndRetiresSupersededReferences
           ${{ runner.os == 'Linux' && '--require Tesserafin.Server.Integration.Tests.EndToEnd.HardwareFallbackSessionEndToEndTests.SessionTranscode_HardwareFails_IsRecoveredInSoftwareByANewSession' || '' }}
           ${{ runner.os == 'Linux' && '--require Tesserafin.Server.Integration.Tests.EndToEnd.UnrecognisedVaapiVendorFallbackEndToEndTests.SessionTranscode_HardwareFails_IsRecoveredInSoftwareByANewSession' || '' }}
 
