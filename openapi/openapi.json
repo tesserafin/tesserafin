@@ -8119,6 +8119,156 @@
         ],
         "type": "string"
       },
+      "PlayOnCommand": {
+        "additionalProperties": false,
+        "description": "A command for a Play on receiver.",
+        "properties": {
+          "ItemIds": {
+            "description": "Gets or sets the items to play. Required for Tesserafin.Model.Session.PlayOn.PlayOnCommandKind.Play.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "Kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlayOnCommandKind"
+              }
+            ],
+            "description": "Gets or sets the command.",
+            "enum": [
+              "Play",
+              "Pause",
+              "Unpause",
+              "Seek",
+              "Stop",
+              "SetVolume",
+              "SetAudioStreamIndex",
+              "SetSubtitleStreamIndex"
+            ]
+          },
+          "SeekPositionTicks": {
+            "description": "Gets or sets the target position. Required for Tesserafin.Model.Session.PlayOn.PlayOnCommandKind.Seek.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "StartPositionTicks": {
+            "description": "Gets or sets the start position for Tesserafin.Model.Session.PlayOn.PlayOnCommandKind.Play.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "StreamIndex": {
+            "description": "Gets or sets the stream index. Required for the stream selection commands.",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "Volume": {
+            "description": "Gets or sets the volume, 0 to 100. Required for Tesserafin.Model.Session.PlayOn.PlayOnCommandKind.SetVolume.",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PlayOnCommandKind": {
+        "description": "A command a controller can send to a Play on receiver (RFC-0009 \u00A74).",
+        "enum": [
+          "Play",
+          "Pause",
+          "Unpause",
+          "Seek",
+          "Stop",
+          "SetVolume",
+          "SetAudioStreamIndex",
+          "SetSubtitleStreamIndex"
+        ],
+        "type": "string"
+      },
+      "PlayOnCommandRequest": {
+        "additionalProperties": false,
+        "description": "A command together with the receiver state the controller last observed (RFC-0009 \u00A75.4).",
+        "properties": {
+          "Command": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlayOnCommand"
+              }
+            ],
+            "description": "Gets or sets the command."
+          },
+          "ExpectedPlaySessionId": {
+            "description": "Gets or sets the play session the command targets. Must be empty for Tesserafin.Model.Session.PlayOn.PlayOnCommandKind.Play\nand must name the active play session for every other command.",
+            "nullable": true,
+            "type": "string"
+          },
+          "ExpectedRevision": {
+            "description": "Gets or sets the receiver revision the controller last observed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PlayOnReceiverDto": {
+        "additionalProperties": false,
+        "description": "The current state of a registered Play on receiver.",
+        "properties": {
+          "Client": {
+            "description": "Gets or sets the client name. Display only.",
+            "nullable": true,
+            "type": "string"
+          },
+          "DeviceName": {
+            "description": "Gets or sets the device name. Display only; it is not an identity.",
+            "nullable": true,
+            "type": "string"
+          },
+          "PlaySessionId": {
+            "description": "Gets or sets the active play session, when Tesserafin.Model.Session.PlayOn.PlayOnReceiverDto.State is Tesserafin.Model.Session.PlayOn.PlayOnReceiverState.Active.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Reference": {
+            "description": "Gets or sets the opaque receiver reference. A new registration of the same receiver replaces it.",
+            "type": "string"
+          },
+          "Revision": {
+            "description": "Gets or sets the revision. It only increases for one reference.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "State": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlayOnReceiverState"
+              }
+            ],
+            "description": "Gets or sets the playback state.",
+            "enum": [
+              "Idle",
+              "Starting",
+              "Active"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "PlayOnReceiverState": {
+        "description": "The playback state of a registered Play on receiver (RFC-0009 \u00A75.4).",
+        "enum": [
+          "Idle",
+          "Starting",
+          "Active"
+        ],
+        "type": "string"
+      },
       "PlayRequest": {
         "additionalProperties": false,
         "description": "Class PlayRequest.",
@@ -41980,6 +42130,480 @@
         ]
       }
     },
+    "/PlayOn/Receivers": {
+      "get": {
+        "operationId": "GetReceivers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlayOnReceiverDto"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlayOnReceiverDto"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlayOnReceiverDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The receivers registered by the caller\u0027s user."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Lists the receivers the caller may control.",
+        "tags": [
+          "PlayOn"
+        ]
+      },
+      "post": {
+        "operationId": "RegisterReceiver",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              }
+            },
+            "description": "The receiver is registered."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The session does not accept media control: report capabilities with media control and connect its WebSocket first."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Registers the calling session as a Play on receiver. Registering again replaces the previous reference.",
+        "tags": [
+          "PlayOn"
+        ]
+      }
+    },
+    "/PlayOn/Receivers/{reference}": {
+      "get": {
+        "operationId": "GetReceiver",
+        "parameters": [
+          {
+            "description": "The receiver reference.",
+            "in": "path",
+            "name": "reference",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              }
+            },
+            "description": "The receiver state."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The caller may not control this receiver."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The reference is unknown or was superseded."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Reads a receiver\u0027s current state.",
+        "tags": [
+          "PlayOn"
+        ]
+      }
+    },
+    "/PlayOn/Receivers/{reference}/Commands": {
+      "post": {
+        "operationId": "SendCommand",
+        "parameters": [
+          {
+            "description": "The receiver reference.",
+            "in": "path",
+            "name": "reference",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PlayOnCommandRequest"
+                  }
+                ],
+                "description": "A command together with the receiver state the controller last observed (RFC-0009 \u00A75.4)."
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PlayOnCommandRequest"
+                  }
+                ],
+                "description": "A command together with the receiver state the controller last observed (RFC-0009 \u00A75.4)."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PlayOnCommandRequest"
+                  }
+                ],
+                "description": "A command together with the receiver state the controller last observed (RFC-0009 \u00A75.4)."
+              }
+            }
+          },
+          "description": "The command and the receiver state the caller last observed.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The command was admitted; the receiver\u0027s next state confirms its effect."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The command is missing a required argument."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The caller may not control this receiver. Nothing changed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The reference is unknown or was superseded."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayOnReceiverDto"
+                }
+              }
+            },
+            "description": "Stale: the revision or play session changed. The body is the current state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The receiver does not declare this command."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Sends a command to a receiver. The command is admitted only if the reference, the expected revision and the\nexpected play session still match the receiver, checked atomically with authorization.",
+        "tags": [
+          "PlayOn"
+        ]
+      }
+    },
     "/Playback/BitrateTest": {
       "get": {
         "operationId": "GetBitrateTestBytes",
@@ -59298,6 +59922,9 @@
     },
     {
       "name": "Playlist"
+    },
+    {
+      "name": "PlayOn"
     },
     {
       "name": "Session"
