@@ -366,11 +366,33 @@ namespace Tesserafin.Controller.MediaEncoding
             return _mediaEncoder.SupportsHwaccel("cuda")
                    && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.ScaleCudaFormat)
                    && _mediaEncoder.SupportsFilter("yadif_cuda")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)
                    && _mediaEncoder.SupportsFilter("overlay_cuda")
                    && _mediaEncoder.SupportsFilter("hwupload_cuda");
 
             // Let transpose_cuda optional for the time being.
+            // tonemap_cuda is checked per job: upstream FFmpeg has no such filter.
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether a job can keep its frames on CUDA surfaces.
+        /// A job that needs HDR to SDR tone mapping without tonemap_cuda is decoded to
+        /// system memory and filtered by the software chain, which tone maps with tonemapx.
+        /// This check must not depend on the selected decoder: the decoder selection calls it.
+        /// </summary>
+        private bool IsCudaFilterPipelineUsable(EncodingJobInfo state, EncodingOptions options)
+        {
+            return IsCudaFullSupported()
+                   && _mediaEncoder.SupportsFilter("alphasrc")
+                   && (_mediaEncoder.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)
+                       || !IsHdrTonemapRequested(state, options));
+        }
+
+        private bool IsHdrTonemapRequested(EncodingJobInfo state, EncodingOptions options)
+        {
+            return state.VideoStream is not null
+                   && options.EnableTonemapping
+                   && GetVideoColorBitDepth(state) >= 10
+                   && state.VideoStream.VideoRange == VideoRange.HDR;
         }
 
         private bool IsVulkanFullSupported()
@@ -3882,8 +3904,7 @@ namespace Tesserafin.Controller.MediaEncoding
             var softwareDecoder = string.IsNullOrEmpty(videoDecoder);
             var softwareEncoder = !videoEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
             if ((softwareDecoder && softwareEncoder)
-                || !IsCudaFullSupported()
-                || !_mediaEncoder.SupportsFilter("alphasrc"))
+                || !IsCudaFilterPipelineUsable(state, options))
             {
                 return RenderSoftwareFilterChain(state, options, videoEncoder);
             }
@@ -4953,7 +4974,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 return null;
             }
 
-            var hwSurface = IsCudaFullSupported() && _mediaEncoder.SupportsFilter("alphasrc");
+            var hwSurface = IsCudaFilterPipelineUsable(state, options);
             var is8bitSwFormatsNvdec = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
                                        || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
             var is8_10bitSwFormatsNvdec = is8bitSwFormatsNvdec || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
