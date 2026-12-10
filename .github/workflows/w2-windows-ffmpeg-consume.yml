@@ -61,8 +61,8 @@ env:
   # anything else, and the steps below assert that the manifest agrees with
   # these two values rather than the other way round.
   # `ci/windows/w2/ffmpeg-consume-controls.py` (F12) asserts all three agree.
-  ACCEPTED_REFERENCE: ghcr.io/tesserafin/windows-ffmpeg-runtime@sha256:99e45f154a5d72aba4185eb19b6671aa1a11c30be837deac9dd26f473593c0b9
-  ACCEPTED_RUNTIME_SHA256: f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e
+  ACCEPTED_REFERENCE: ghcr.io/tesserafin/windows-ffmpeg-runtime@sha256:5eeb0a4e9381f5d8afdfd363fdbed728cd6ae7ea410d2901c9851ebdd5a707c8
+  ACCEPTED_RUNTIME_SHA256: e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994
 
 jobs:
   ffmpeg:

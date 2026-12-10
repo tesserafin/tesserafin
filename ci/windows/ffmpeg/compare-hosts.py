@@ -230,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
         "buildRevision": provenance.get("buildRevision"),
         "buildInputs": provenance.get("buildInputs", {}).get("reference"),
         "ffmpegCommit": provenance.get("ffmpeg", {}).get("commit"),
-        "patchesApplied": provenance.get("patches", {}).get("applied"),
+        "ffmpegTree": provenance.get("ffmpeg", {}).get("tree"),
         "runtimeSha256": provenance.get("runtime", {}).get("sha256"),
         "correspondingSourceSha256":
             provenance.get("correspondingSource", {}).get("sha256"),

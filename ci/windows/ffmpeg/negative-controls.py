@@ -20,11 +20,13 @@ import argparse
 import importlib.util
 import json
 import hashlib
+import io
 import re
 import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -33,6 +35,8 @@ REPO_ROOT = HERE.parent.parent.parent
 VERIFY_RUNTIME = HERE / "verify-runtime.py"
 VERIFY_INPUTS = HERE / "verify-build-inputs.py"
 ACCEPTED = json.loads((HERE / "accepted-build-inputs.json").read_text())
+sys.path.insert(0, str(HERE))
+import gittree  # noqa: E402
 
 IMAGE_FILE_MACHINE_AMD64 = 0x8664
 IMAGE_FILE_MACHINE_ARM64 = 0xAA64
@@ -229,38 +233,49 @@ def _declared_component_patches() -> list[dict]:
     return out
 
 
-def _win_patch_decision() -> tuple[list[str], list[str], list[dict]]:
-    """The win-x64 applied/excluded split and its declared exceptions.
+# The fork's executables are not all scripts: this one has no shebang, which is
+# why the gate takes modes from the manifest and not from the archive.
+FIXTURE_SOURCE = {
+    "configure": b"#!/bin/sh\necho configure\n",
+    "libavfilter/allfilters.c": b"extern const FFFilter ff_vf_tonemapx;\n",
+    "libavfilter/vf_tonemapx.c": b"/* tonemapx */\n",
+    "tests/ref/fate/matroska-lcevc-av1-itut-t35": b"no shebang, still 100755\n",
+}
+FIXTURE_EXECUTABLES = ["configure", "tests/ref/fate/matroska-lcevc-av1-itut-t35"]
 
-    Read from ci/ffmpeg/fork-patches.json exactly as the build and the packager
-    read it, so a fixture cannot agree with a gate that has drifted away from
-    the catalogue both are supposed to obey.
-    """
-    catalogue = json.loads((REPO_ROOT / "ci/ffmpeg/fork-patches.json").read_text())
-    applied, excluded, exceptions = [], [], []
-    for entry in catalogue["patches"]:
-        taken = entry["applied"]
-        for exc in entry.get("platformExceptions", []):
-            if exc["platform"] != "win-x64":
-                continue
-            taken = exc["applied"]
-            exceptions.append({
-                "patch": entry["patch"],
-                "platform": exc["platform"],
-                "baseClassification": entry["classification"],
-                "baseApplied": entry["applied"],
-                "applied": exc["applied"],
-                "rationale": exc["rationale"],
-                "compensatingControls": list(exc["compensatingControls"]),
-            })
-        (applied if taken else excluded).append(entry["patch"])
-    return applied, excluded, exceptions
+
+def write_source(dest: Path, files: dict[str, bytes], executables: list[str] | None,
+                 ) -> None:
+    """A zstd tar laid out as package.py lays out the corresponding source."""
+    raw = dest.with_suffix("")
+    with tarfile.open(raw, "w", format=tarfile.GNU_FORMAT) as tar:
+        def add(name: str, data: bytes, mode: int = 0o644) -> None:
+            info = tarfile.TarInfo("./" + name)
+            info.size, info.mode = len(data), mode
+            tar.addfile(info, io.BytesIO(data))
+        manifest: dict = {"ffmpeg": {}}
+        if executables is not None:
+            manifest["ffmpegExecutables"] = sorted(executables)
+        add("SOURCE-MANIFEST.json", json.dumps(manifest).encode())
+        # Every mode 644, as an MSYS2 tar of a Windows checkout may record it.
+        for path, data in sorted(files.items()):
+            add("git/ffmpeg/" + path, data)
+    subprocess.run(["zstd", "-q", "-f", "--rm", str(raw), "-o", str(dest)], check=True)
+
+
+def rewrite_provenance(d: Path, edit) -> None:
+    prov = json.loads((d / "provenance.json").read_text())
+    edit(prov)
+    (d / "provenance.json").write_text(json.dumps(prov, indent=2, sort_keys=True) + "\n")
+    write_sums(d)
 
 
 def build_delivered_fixture(root: Path, *,
                             exe_imports: dict[str, list[str]] | None = None,
                             exe_delay_imports: dict[str, list[str]] | None = None,
-                            patches: dict | None = None,
+                            source_files: dict[str, bytes] | None = None,
+                            executables: list[str] | None = None,
+                            omit_executables: bool = False,
                             capability_overrides: dict | None = None,
                             configuration: str | None = None) -> Path:
     """A structurally complete delivered set that the gate accepts.
@@ -324,17 +339,22 @@ def build_delivered_fixture(root: Path, *,
 
     archive = delivered / "runtime/tesserafin-ffmpeg-win-x64.zip"
     archive.write_bytes(b"PK\x05\x06" + b"\0" * 18)
+    # The corresponding source: a few files standing in for the fork, with a
+    # components.json beside the delivered set that pins THEIR tree id, passed
+    # to the gate through --components (see Controls._pinned).
+    files = dict(FIXTURE_SOURCE)
+    execs = list(FIXTURE_EXECUTABLES)
+    pinned = dict(manifest["ffmpeg"])
+    pinned["tree"] = gittree.tree_id(
+        (path, gittree.EXECUTABLE if path in execs else gittree.REGULAR,
+         gittree.blob_id(data)) for path, data in files.items())
+    manifest["ffmpeg"] = pinned
+    (root / "components.json").write_text(json.dumps(manifest, indent=2) + "\n")
     source = delivered / "source/tesserafin-ffmpeg-win-x64-source.tar.zst"
-    source.write_bytes(b"\x28\xb5\x2f\xfd" + b"\0" * 16)
-
-    applied, excluded, exceptions = _win_patch_decision()
-    default_patches = {
-        "seriesLength": len(applied) + len(excluded),
-        "applied": len(applied),
-        "excluded": sorted(excluded),
-        "platformExceptions": exceptions,
-        "fuzz": 0,
-    }
+    write_source(source,
+                 source_files if source_files is not None else files,
+                 None if omit_executables else
+                 executables if executables is not None else execs)
 
     provenance = {
         "probe": "win-x64-provenance",
@@ -352,7 +372,7 @@ def build_delivered_fixture(root: Path, *,
             "upstreamConsulted": False,
             "tagUsed": False,
         },
-        "patches": patches if patches is not None else default_patches,
+        "ffmpeg": pinned,
         "componentPatches": _declared_component_patches(),
         "runtime": {"archive": "runtime/tesserafin-ffmpeg-win-x64.zip",
                     "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()},
@@ -420,8 +440,17 @@ class Controls:
         self.passed = 0
         self.failed = 0
 
+    @staticmethod
+    def _pinned(argv: list[str]) -> list[str]:
+        """verify-runtime runs against the fixture's own components.json."""
+        if argv[0] != str(VERIFY_RUNTIME) or "--components" in argv:
+            return argv
+        delivered = Path(argv[argv.index("--delivered") + 1])
+        return [*argv, "--components", str(delivered.parent / "components.json")]
+
     def expect_refusal(self, name: str, argv: list[str], expected: str) -> None:
-        proc = subprocess.run([sys.executable, *argv], capture_output=True, text=True)
+        proc = subprocess.run([sys.executable, *self._pinned(argv)],
+                              capture_output=True, text=True)
         output = (proc.stdout or "") + (proc.stderr or "")
         if self.verbose:
             print(f"--- {name} ---\n{output}")
@@ -437,7 +466,8 @@ class Controls:
             self.passed += 1
 
     def expect_acceptance(self, name: str, argv: list[str]) -> None:
-        proc = subprocess.run([sys.executable, *argv], capture_output=True, text=True)
+        proc = subprocess.run([sys.executable, *self._pinned(argv)],
+                              capture_output=True, text=True)
         if proc.returncode != 0:
             print(f"  CONTROL FAILED: the positive control '{name}' was REFUSED:\n"
                   f"{proc.stdout}{proc.stderr}", file=sys.stderr)
@@ -519,64 +549,73 @@ def run_controls(c: Controls, tmp: Path) -> None:
         c.expect_refusal("a build that dropped a declared component patch",
                          [verify, "--delivered", str(d)], "component patches")
 
-    # ── 1b. the fork patch decision, per platform ──────────────────────────
-    # W1-A3-R0 found the repository asserting "1 patch excluded" while win-x64
-    # excluded none. Five separate controls, because the five ways that can go
-    # wrong are five different defects and a single control that catches "some
-    # of them" is a control nobody can read.
-    win_applied, win_excluded, win_exceptions = _win_patch_decision()
-    diverging = [e["patch"] for e in win_exceptions]
+    # ── 1b. the FFmpeg source is the pinned fork tree ─────────────────────
+    # Every platform builds one commit; what win-x64 must prove is that its
+    # corresponding source is that commit, and that its provenance says so.
+    def resource(tag: str, **kwargs) -> Path:
+        root = tmp / tag
+        if root.exists():
+            shutil.rmtree(root)
+        d = build_delivered_fixture(root, **kwargs)
+        # The provenance digest is regenerated, as an attacker would: the tree
+        # id is what must catch it.
+        src = d / "source/tesserafin-ffmpeg-win-x64-source.tar.zst"
+        rewrite_provenance(d, lambda p: p["correspondingSource"].update(
+            sha256=hashlib.sha256(src.read_bytes()).hexdigest()))
+        return d
 
-    # (i) Windows silently excludes a patch its declared decision applies.
-    d = fresh("patch-silent-exclude")
-    prov = json.loads((d / "provenance.json").read_text())
-    prov["patches"]["applied"] = len(win_applied) - 1
-    prov["patches"]["excluded"] = sorted(win_excluded + [win_applied[0]])
-    (d / "provenance.json").write_text(json.dumps(prov, indent=2, sort_keys=True) + "\n")
-    write_sums(d)
-    c.expect_refusal("a win-x64 build that SILENTLY EXCLUDED a declared patch",
-                     [verify, "--delivered", str(d)], "the win-x64 decision")
+    altered = dict(FIXTURE_SOURCE)
+    altered["libavfilter/vf_tonemapx.c"] = b"/* tonemapx, edited after the pin */\n"
+    c.expect_refusal("corresponding source whose FFmpeg file DIFFERS from the pinned tree",
+                     [verify, "--delivered", str(resource("src-altered", source_files=altered))],
+                     "has tree")
 
-    # (ii) Windows applies the diverging patch with no exception declared. The
-    #      provenance then looks exactly like a platform that never diverged.
-    if diverging:
-        d = fresh("patch-undeclared-exception")
-        prov = json.loads((d / "provenance.json").read_text())
-        prov["patches"]["platformExceptions"] = []
-        (d / "provenance.json").write_text(json.dumps(prov, indent=2, sort_keys=True) + "\n")
-        write_sums(d)
-        c.expect_refusal("a win-x64 build that APPLIED 0029 WITH NO DECLARED EXCEPTION",
-                         [verify, "--delivered", str(d)],
-                         "platform exception")
+    missing = {k: v for k, v in FIXTURE_SOURCE.items() if k != "libavfilter/vf_tonemapx.c"}
+    c.expect_refusal("corresponding source MISSING a file of the pinned tree",
+                     [verify, "--delivered", str(resource("src-missing", source_files=missing))],
+                     "has tree")
 
-        # (iii) An exception that decides what the base already decided. This is
-        #       how a divergence gets recorded as if it were routine.
-        d = fresh("patch-null-exception")
-        prov = json.loads((d / "provenance.json").read_text())
-        for e in prov["patches"]["platformExceptions"]:
-            e["applied"] = e["baseApplied"]
-        (d / "provenance.json").write_text(json.dumps(prov, indent=2, sort_keys=True) + "\n")
-        write_sums(d)
-        c.expect_refusal("a platform exception that CHANGES NOTHING",
-                         [verify, "--delivered", str(d)],
-                         "decides what the base decision already decided")
+    c.expect_refusal("an executable recorded as a regular file",
+                     [verify, "--delivered",
+                      str(resource("src-mode", executables=["configure"]))],
+                     "has tree")
 
-    # (iv) The Linux side takes the patch the base decision refuses. Checked in
-    #      the catalogue itself, because no Windows artifact can show it: the
-    #      base decision IS the Linux decision.
-    catalogue = json.loads((REPO_ROOT / "ci/ffmpeg/fork-patches.json").read_text())
-    unsafe_applied_on_linux = [
-        e["patch"] for e in catalogue["patches"]
-        if e["classification"] == "unsafe" and e["applied"] is True]
-    c.assert_true(
-        "no patch classified unsafe is applied by the base (Linux) decision",
-        not unsafe_applied_on_linux,
-        f"applied anyway: {unsafe_applied_on_linux}")
+    c.expect_refusal("corresponding source with no executable list",
+                     [verify, "--delivered", str(resource("src-nomodes", omit_executables=True))],
+                     "executable paths")
 
-    # (v) FDK back in the flags, the encoders or the decoders. The exception
-    #     removes FFmpeg's own source-level guard, so these three are what is
-    #     left; a control that only checked one of them would pass a runtime
-    #     that reintroduced FDK through the other two.
+    d = fresh("prov-ffmpeg")
+    rewrite_provenance(d, lambda p: p["ffmpeg"].update(commit="5a76eb11eeb39ad3ce7253d74bea43df530ac7c8"))
+    c.expect_refusal("provenance naming a different FFmpeg commit",
+                     [verify, "--delivered", str(d)], "pins")
+
+    # The gate's tree hash is only as good as its agreement with git, so it is
+    # checked against git itself on a tree with the cases that matter: an
+    # executable without a shebang, and names that sort differently as a file
+    # and as a directory ("a.c" before "a/" in git's order).
+    git = shutil.which("git")
+    if git:
+        repo = tmp / "gittree-oracle"
+        files = {"a.c": b"1\n", "a/b.c": b"2\n", "a-b": b"3\n", "tool": b"x\n",
+                 "z/y/x.txt": b"4\n"}
+        for path, data in files.items():
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_bytes(data)
+        env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "PATH": "/usr/bin:/bin"}
+        subprocess.run([git, "init", "-q", str(repo)], check=True, env=env)
+        subprocess.run([git, "-C", str(repo), "add", "-A"], check=True, env=env)
+        subprocess.run([git, "-C", str(repo), "update-index", "--chmod=+x", "tool"],
+                       check=True, env=env)
+        expected = subprocess.run([git, "-C", str(repo), "write-tree"], check=True,
+                                  env=env, capture_output=True, text=True).stdout.strip()
+        got = gittree.tree_id((p, gittree.EXECUTABLE if p == "tool" else gittree.REGULAR,
+                               gittree.blob_id(data)) for p, data in files.items())
+        c.assert_true("gittree.py computes the tree id git computes", got == expected,
+                      f"gittree {got}, git {expected}")
+
+    # FDK back in the flags, the encoders or the decoders: three separate
+    # routes, so a control that only checked one of them would pass a runtime
+    # that reintroduced FDK through the other two.
     d = fresh_pe("fdk-flag", configuration=(
         "--prefix=/c/tesserafin-ffmpeg --enable-gpl --enable-version3 "
         "--enable-nonfree --enable-libfdk-aac --enable-schannel "
@@ -597,23 +636,15 @@ def run_controls(c: Controls, tmp: Path) -> None:
     c.expect_refusal("FDK AAC reintroduced as a DECODER",
                      [verify, "--delivered", str(d)], "fdk")
 
-    # (vi) The gate printing an exclusion that did not happen — the R0 defect
-    #      itself. Run the real component gate for win-x64 and require that its
-    #      report does not claim an exclusion the platform does not make.
+    # The component gate accepts the win-x64 flag set.
     comp_gate = subprocess.run(
         [str(REPO_ROOT / "ci/ffmpeg/verify-components.sh"),
          "--platform", "win-x64",
          "--flags", str(HERE / "ffmpeg-configure.win-x64.txt")],
         capture_output=True, text=True)
-    report = (comp_gate.stdout or "") + (comp_gate.stderr or "")
-    claims_exclusion = re.search(
-        r"win-x64: \d+ of \d+ patches applied, ([1-9]\d*) excluded", report)
-    c.assert_true(
-        "the component gate does not report an exclusion win-x64 does not make",
-        comp_gate.returncode == 0 and not claims_exclusion
-        and "win-x64: " in report,
-        f"exit {comp_gate.returncode}; report said: "
-        f"{claims_exclusion.group(0) if claims_exclusion else 'no win-x64 line at all'}")
+    c.assert_true("the component gate accepts the win-x64 configuration",
+                  comp_gate.returncode == 0,
+                  f"exit {comp_gate.returncode}: {comp_gate.stdout[-400:]}{comp_gate.stderr[-400:]}")
 
     # ── 2. wrong-architecture and non-deterministic PE ─────────────────────
     for tag, machine, label in (("arm64", IMAGE_FILE_MACHINE_ARM64, "arm64"),
