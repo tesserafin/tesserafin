@@ -143,6 +143,7 @@ namespace Tesserafin.Controller.Entities
             || MinParentalRating is not null
             || MinIndexNumber.HasValue
             || MinParentAndIndexNumber.HasValue
+            || EpisodeQueueStartId.HasValue
             || IndexNumber.HasValue
             || ParentIndexNumber.HasValue
             || AiredDuringSeason.HasValue
@@ -370,6 +371,11 @@ namespace Tesserafin.Controller.Entities
         /// </para>
         /// </remarks>
         public (int ParentIndexNumber, int IndexNumber)? MinParentAndIndexNumber { get; set; }
+
+        /// <summary>
+        /// Gets or sets the inclusive, visible episode anchor for an ordered series playback query.
+        /// </summary>
+        public Guid? EpisodeQueueStartId { get; set; }
 
         public int? AiredDuringSeason { get; set; }
 

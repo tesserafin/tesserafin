@@ -96,6 +96,21 @@ public sealed partial class BaseItemRepository
             dbQuery = ApplyNameFilters(dbQuery, filter);
         }
 
+        if (filter.EpisodeQueueStartId is { } startId)
+        {
+            // Search the same visible series for the anchor. An unavailable anchor produces no
+            // rows. The comparison follows the playback order, including its stable tie breakers.
+            var startItems = dbQuery.Where(start => start.Id == startId);
+            dbQuery = dbQuery.Where(episode => startItems.Any(start =>
+                (episode.ParentIndexNumber ?? int.MinValue) > (start.ParentIndexNumber ?? int.MinValue)
+                || (episode.ParentIndexNumber == start.ParentIndexNumber
+                    && ((episode.IndexNumber ?? int.MinValue) > (start.IndexNumber ?? int.MinValue)
+                        || (episode.IndexNumber == start.IndexNumber
+                            && ((start.SortName == null && episode.SortName != null)
+                                || (episode.SortName != null && start.SortName != null && episode.SortName.CompareTo(start.SortName) > 0)
+                                || (episode.SortName == start.SortName && episode.Id.CompareTo(start.Id) >= 0)))))));
+        }
+
         dbQuery = ApplyOrder(dbQuery, filter, context);
 
         return dbQuery;
