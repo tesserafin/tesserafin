@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,8 +19,10 @@ using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
+using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
+using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Providers;
 
@@ -35,6 +38,7 @@ public class ItemLookupController : BaseTesserafinApiController
     private readonly IProviderManager _providerManager;
     private readonly IFileSystem _fileSystem;
     private readonly ILibraryManager _libraryManager;
+    private readonly IItemWriteCommands _itemWrites;
     private readonly ILogger<ItemLookupController> _logger;
 
     /// <summary>
@@ -43,16 +47,19 @@ public class ItemLookupController : BaseTesserafinApiController
     /// <param name="providerManager">Instance of the <see cref="IProviderManager"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
+    /// <param name="itemWrites">The item write commands.</param>
     /// <param name="logger">Instance of the <see cref="ILogger{ItemLookupController}"/> interface.</param>
     public ItemLookupController(
         IProviderManager providerManager,
         IFileSystem fileSystem,
         ILibraryManager libraryManager,
+        IItemWriteCommands itemWrites,
         ILogger<ItemLookupController> logger)
     {
         _providerManager = providerManager;
         _fileSystem = fileSystem;
         _libraryManager = libraryManager;
+        _itemWrites = itemWrites;
         _logger = logger;
     }
 
@@ -233,11 +240,108 @@ public class ItemLookupController : BaseTesserafinApiController
     }
 
     /// <summary>
+    /// Preview a proposed series match against a sample of local episodes.
+    /// </summary>
+    /// <param name="itemId">The series item identifier.</param>
+    /// <param name="searchResult">The proposed series identity from remote search.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The current identity and sample episode mappings.</returns>
+    [HttpPost("Items/RemoteSearch/PreviewSeries/{itemId}")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SeriesIdentificationPreview>> PreviewSeriesIdentification(
+        [FromRoute, Required] Guid itemId,
+        [FromBody, Required] RemoteSearchResult searchResult,
+        CancellationToken cancellationToken)
+    {
+        if (_libraryManager.GetItemById<BaseItem>(itemId, User.GetUserId()) is not Series series)
+        {
+            return NotFound();
+        }
+
+        if (string.IsNullOrWhiteSpace(searchResult.SearchProviderName) || searchResult.ProviderIds is not { Count: > 0 })
+        {
+            return BadRequest("Select a series from the catalogue results.");
+        }
+
+        var revision = series.DateLastSaved;
+        var currentName = series.Name;
+        var currentIds = new Dictionary<string, string>(series.ProviderIds, StringComparer.OrdinalIgnoreCase);
+        var episodes = _libraryManager.GetItemList(new InternalItemsQuery
+        {
+            AncestorIds = [series.Id],
+            SeriesPresentationUniqueKey = series.GetPresentationUniqueKey(),
+            IncludeItemTypes = [BaseItemKind.Episode],
+            IsMissing = false,
+            OrderBy = [(ItemSortBy.ParentIndexNumber, SortOrder.Ascending), (ItemSortBy.IndexNumber, SortOrder.Ascending)],
+            Limit = 6
+        }).OfType<Episode>()
+            .Where(episode => _libraryManager.GetItemById<Episode>(episode.Id, User.GetUserId()) is not null)
+            .ToList();
+
+        var mappings = new List<SeriesIdentificationEpisode>(episodes.Count);
+        foreach (var episode in episodes)
+        {
+            var seasonNumber = episode.ParentIndexNumber;
+            var episodeNumber = episode.IndexNumber;
+            var status = SeriesIdentificationEpisodeStatus.Unresolved;
+            string? proposedName = null;
+            if (seasonNumber.HasValue && episodeNumber.HasValue)
+            {
+                var multipleLocalItems = episodes.Count(item =>
+                    item.ParentIndexNumber == seasonNumber && item.IndexNumber == episodeNumber) > 1;
+                if (multipleLocalItems || episode.IndexNumberEnd > episodeNumber)
+                {
+                    status = SeriesIdentificationEpisodeStatus.Ambiguous;
+                }
+                else
+                {
+                    var found = await _providerManager.GetRemoteSearchResults<Episode, EpisodeInfo>(
+                        new RemoteSearchQuery<EpisodeInfo>
+                        {
+                            ItemId = episode.Id,
+                            SearchProviderName = searchResult.SearchProviderName,
+                            SearchInfo = new EpisodeInfo
+                            {
+                                ParentIndexNumber = seasonNumber,
+                                IndexNumber = episodeNumber,
+                                SeriesProviderIds = searchResult.ProviderIds,
+                                SeriesDisplayOrder = series.DisplayOrder
+                            }
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var exactMatches = found.Where(match =>
+                        match.ParentIndexNumber == seasonNumber && match.IndexNumber == episodeNumber).Take(2).ToList();
+                    if (exactMatches.Count == 1)
+                    {
+                        proposedName = exactMatches[0].Name;
+                        status = SeriesIdentificationEpisodeStatus.Matched;
+                    }
+                    else if (exactMatches.Count > 1)
+                    {
+                        status = SeriesIdentificationEpisodeStatus.Ambiguous;
+                    }
+                }
+            }
+
+            mappings.Add(new SeriesIdentificationEpisode(episode.Id, episode.Name, seasonNumber, episodeNumber, proposedName, status));
+        }
+
+        return new SeriesIdentificationPreview(currentName, currentIds, revision, mappings);
+    }
+
+    /// <summary>
     /// Applies search criteria to an item and refreshes metadata.
     /// </summary>
     /// <param name="itemId">Item id.</param>
     /// <param name="searchResult">The remote search result.</param>
-    /// <param name="replaceAllImages">Optional. Whether or not to replace all images. Default: True.</param>
+    /// <param name="replaceAllImages">Whether to replace the item's artwork.</param>
+    /// <param name="replaceExistingMetadata">Whether to replace existing metadata fields. Defaults to false for series.</param>
+    /// <param name="expectedRevision">The revision returned by the series match preview.</param>
     /// <response code="204">Item metadata refreshed.</response>
     /// <response code="404">Item not found.</response>
     /// <returns>
@@ -245,19 +349,29 @@ public class ItemLookupController : BaseTesserafinApiController
     /// The task result contains an <see cref="NoContentResult"/>.
     /// </returns>
     [HttpPost("Items/RemoteSearch/Apply/{itemId}")]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> ApplySearchCriteria(
         [FromRoute, Required] Guid itemId,
         [FromBody, Required] RemoteSearchResult searchResult,
-        [FromQuery] bool replaceAllImages = true)
+        [FromQuery] bool replaceAllImages = true,
+        [FromQuery] bool? replaceExistingMetadata = null,
+        [FromQuery] DateTime? expectedRevision = null)
     {
         var item = _libraryManager.GetItemById<BaseItem>(itemId, User.GetUserId());
         if (item is null)
         {
             return NotFound();
         }
+
+        if (expectedRevision.HasValue && item.DateLastSaved != expectedRevision.Value)
+        {
+            return Conflict("The item changed after this preview. Preview the match again.");
+        }
+
+        var replaceMetadata = replaceExistingMetadata ?? item is not Series;
 
         // Issue #203 (alert #32): the shipped file sink renders `{Message}` without `j`, so a
         // destructured dictionary would print the caller's CR/LF raw. JSON escapes them.
@@ -267,20 +381,31 @@ public class ItemLookupController : BaseTesserafinApiController
             item.Name.ToSingleLogLine(),
             JsonSerializer.Serialize(searchResult.ProviderIds, JsonDefaults.Options).ToSingleLogLine());
 
-        // Since the refresh process won't erase provider Ids, we need to set this explicitly now.
         item.ProviderIds = searchResult.ProviderIds;
-        await _providerManager.RefreshFullItem(
-            item,
-            new MetadataRefreshOptions(new DirectoryService(_fileSystem))
-            {
-                MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
-                ImageRefreshMode = MetadataRefreshMode.FullRefresh,
-                ReplaceAllMetadata = true,
-                ReplaceAllImages = replaceAllImages,
-                SearchResult = searchResult,
-                RemoveOldMetadata = true
-            },
-            CancellationToken.None).ConfigureAwait(false);
+        if (item is Series && !replaceMetadata && !replaceAllImages)
+        {
+            await _itemWrites.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, HttpContext.RequestAborted).ConfigureAwait(false);
+            return NoContent();
+        }
+
+        var options = new MetadataRefreshOptions(new DirectoryService(_fileSystem))
+        {
+            MetadataRefreshMode = replaceMetadata ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.None,
+            ImageRefreshMode = replaceAllImages || item is not Series ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.None,
+            ForceSave = true,
+            ReplaceAllMetadata = replaceMetadata,
+            ReplaceAllImages = replaceAllImages,
+            SearchResult = replaceMetadata ? searchResult : null,
+            RemoveOldMetadata = replaceMetadata
+        };
+        if (item is Series)
+        {
+            await _providerManager.RefreshSingleItem(item, options, HttpContext.RequestAborted).ConfigureAwait(false);
+        }
+        else
+        {
+            await _providerManager.RefreshFullItem(item, options, CancellationToken.None).ConfigureAwait(false);
+        }
 
         return NoContent();
     }

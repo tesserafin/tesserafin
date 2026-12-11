@@ -18,6 +18,8 @@ using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.Providers;
+using Tesserafin.Model.Querying;
 using Tesserafin.Server.Integration.Tests.PlaybackCredentials;
 using Xunit;
 
@@ -101,6 +103,100 @@ public sealed class ItemPlayedStateEndToEndTests : IClassFixture<HlsIsolationApp
         {
             // Best-effort cleanup.
         }
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task WatchlistAndResumeDismissal_AreIndependentAndPrivate()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var (owner, ownerId) = await SignInAsync("shelf-owner-" + _suffix);
+        var (viewer, viewerId) = await SignInAsync("shelf-viewer-" + _suffix);
+        using (owner)
+        using (viewer)
+        {
+            await PostUserDataAsync(owner, _film, new UpdateUserItemDataDto { PlaybackPositionTicks = 50_000_000, IsFavorite = true, LastPlayedDate = ReportedDate });
+            await PostUserDataAsync(viewer, _film, new UpdateUserItemDataDto { PlaybackPositionTicks = 60_000_000, LastPlayedDate = ReportedDate });
+            await PostUserDataAsync(owner, _film, new UpdateUserItemDataDto { IsInWatchlist = true, IsResumeDismissed = true });
+            await PostUserDataAsync(owner, _series, new UpdateUserItemDataDto { IsInWatchlist = true });
+
+            const string Watchlist = "Items?recursive=true&filters=IsInWatchlist";
+            const string ContinueWatching = "UserItems/Resume?mediaTypes=Video";
+            var list = await owner.GetFromJsonAsync<QueryResult<BaseItemDto>>(Watchlist, JsonDefaults.Options, cancellationToken);
+            Assert.NotNull(list);
+            Assert.Equal(2, list.TotalRecordCount);
+            Assert.Contains(list.Items, item => item.Id.Equals(_film));
+            Assert.Contains(list.Items, item => item.Id.Equals(_series));
+
+            var otherList = await viewer.GetFromJsonAsync<QueryResult<BaseItemDto>>(Watchlist, JsonDefaults.Options, cancellationToken);
+            Assert.NotNull(otherList);
+            Assert.Empty(otherList.Items);
+            var hidden = await owner.GetFromJsonAsync<QueryResult<BaseItemDto>>(ContinueWatching, JsonDefaults.Options, cancellationToken);
+            Assert.NotNull(hidden);
+            Assert.DoesNotContain(hidden.Items, item => item.Id.Equals(_film));
+            var visible = await viewer.GetFromJsonAsync<QueryResult<BaseItemDto>>(ContinueWatching, JsonDefaults.Options, cancellationToken);
+            Assert.NotNull(visible);
+            Assert.Contains(visible.Items, item => item.Id.Equals(_film));
+
+            var ownerState = await StoredAsync(ownerId, _film);
+            Assert.NotNull(ownerState);
+            Assert.Equal(50_000_000, ownerState.PlaybackPositionTicks);
+            Assert.True(ownerState.IsFavorite);
+            Assert.False(ownerState.Played);
+            Assert.NotNull(ownerState.ResumeDismissedAt);
+            var viewerState = await StoredAsync(viewerId, _film);
+            Assert.NotNull(viewerState);
+            Assert.Equal(60_000_000, viewerState.PlaybackPositionTicks);
+            Assert.Null(viewerState.ResumeDismissedAt);
+
+            await PostUserDataAsync(owner, _film, new UpdateUserItemDataDto { PlaybackPositionTicks = 70_000_000, LastPlayedDate = ownerState.ResumeDismissedAt.Value.AddSeconds(1) });
+            var afterPlayback = await owner.GetFromJsonAsync<QueryResult<BaseItemDto>>(ContinueWatching, JsonDefaults.Options, cancellationToken);
+            Assert.NotNull(afterPlayback);
+            Assert.Contains(afterPlayback.Items, item => item.Id.Equals(_film));
+            await PostUserDataAsync(owner, _film, new UpdateUserItemDataDto { IsInWatchlist = false });
+            var finalState = await StoredAsync(ownerId, _film);
+            Assert.NotNull(finalState);
+            Assert.False(finalState.IsInWatchlist);
+            Assert.True(finalState.IsFavorite);
+            Assert.Equal(70_000_000, finalState.PlaybackPositionTicks);
+        }
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task SeriesIdentificationPreview_IsReadOnlyAndRejectsStaleApply()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var library = _factory.Services.GetRequiredService<ILibraryManager>();
+        var series = Assert.IsType<Series>(library.GetItemById(_series));
+        var originalName = series.Name;
+        var originalPath = series.Path;
+        await PostUserDataAsync(_admin, _episode1, new UpdateUserItemDataDto { PlaybackPositionTicks = 24_000_000 });
+        var proposed = new RemoteSearchResult
+        {
+            Name = "Proposed catalogue name",
+            ProviderIds = new Dictionary<string, string> { ["Fixture"] = "candidate-series" },
+            SearchProviderName = "Fixture catalogue"
+        };
+        using var remote = await _admin.PostAsJsonAsync($"Items/RemoteSearch/PreviewSeries/{_series}", proposed, JsonDefaults.Options, cancellationToken);
+        remote.EnsureSuccessStatusCode();
+        var preview = await remote.Content.ReadFromJsonAsync<SeriesIdentificationPreview>(JsonDefaults.Options, cancellationToken);
+        Assert.NotNull(preview);
+        Assert.Equal(originalName, preview.CurrentName);
+        Assert.DoesNotContain("Fixture", series.ProviderIds.Keys);
+        Assert.Equal(2, preview.Episodes.Count);
+        Assert.All(preview.Episodes, episode => Assert.Equal(SeriesIdentificationEpisodeStatus.Unresolved, episode.Status));
+
+        var route = $"Items/RemoteSearch/Apply/{_series}?replaceAllImages=false";
+        using var stale = await _admin.PostAsJsonAsync(route + "&expectedRevision=" + Uri.EscapeDataString(preview.Revision.AddSeconds(1).ToString("O", System.Globalization.CultureInfo.InvariantCulture)), proposed, JsonDefaults.Options, cancellationToken);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var applied = await _admin.PostAsJsonAsync(route + "&expectedRevision=" + Uri.EscapeDataString(preview.Revision.ToString("O", System.Globalization.CultureInfo.InvariantCulture)), proposed, JsonDefaults.Options, cancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, applied.StatusCode);
+        var updated = Assert.IsType<Series>(library.GetItemById(_series));
+        Assert.Equal(originalName, updated.Name);
+        Assert.Equal(originalPath, updated.Path);
+        Assert.Equal("candidate-series", updated.ProviderIds["Fixture"]);
+        var owner = await AuthHelper.GetUserDtoAsync(_admin);
+        var progress = await StoredAsync(owner.Id, _episode1);
+        Assert.Equal(24_000_000, progress?.PlaybackPositionTicks);
     }
 
     /// <summary>
