@@ -16,6 +16,12 @@ namespace Tesserafin.Providers.Tests.Tmdb
             Assert.Equal(expected, TmdbUtils.NormalizeLanguage(input));
         }
 
+        [Fact]
+        public static void CleanName_DecomposedAccent_KeepsWordWhole()
+        {
+            Assert.Equal("Les Ch\u00e8vres du Pentagone", TmdbUtils.CleanName("Les.Che\u0300vres.du.Pentagone"));
+        }
+
         [Theory]
         [InlineData(null, null)]
         [InlineData("", "")]

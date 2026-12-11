@@ -4,6 +4,7 @@
 
 using System;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -17,7 +18,7 @@ namespace Tesserafin.Controller.Entities.Movies
     /// <summary>
     /// Class Movie.
     /// </summary>
-    public class Movie : Video, IHasLookupInfo<MovieInfo>, ISupportsBoxSetGrouping
+    public partial class Movie : Video, IHasLookupInfo<MovieInfo>, ISupportsBoxSetGrouping
     {
         /// <summary>
         /// Gets or sets the name of the TMDb collection.
@@ -55,21 +56,37 @@ namespace Tesserafin.Controller.Entities.Movies
 
             if (!IsInMixedFolder)
             {
-                var name = System.IO.Path.GetFileName(ContainingFolderPath);
-
-                if (VideoType == VideoType.VideoFile || VideoType == VideoType.Iso)
-                {
-                    if (string.Equals(name, System.IO.Path.GetFileName(Path), StringComparison.OrdinalIgnoreCase))
-                    {
-                        // if the folder has the file extension, strip it
-                        name = System.IO.Path.GetFileNameWithoutExtension(name);
-                    }
-                }
-
-                info.Name = name;
+                info.Name = GetNameFromOwnFolder(this);
             }
 
             return info;
         }
+
+        /// <summary>
+        /// Gets the name that identifies a video with its own folder. The folder wins unless only the file carries a
+        /// release year: a folder such as "Film 14" says nothing about "Octopussy (1983).mkv".
+        /// </summary>
+        /// <param name="video">The video, alone in its folder.</param>
+        /// <returns>The folder's name, or the file's name without its extension.</returns>
+        public static string GetNameFromOwnFolder(Video video)
+        {
+            var folderName = System.IO.Path.GetFileName(video.ContainingFolderPath);
+            if (video.VideoType is not (VideoType.VideoFile or VideoType.Iso))
+            {
+                return folderName;
+            }
+
+            var fileName = System.IO.Path.GetFileNameWithoutExtension(video.Path);
+
+            // if the folder has the file extension, strip it
+            var isNamedLikeFile = string.Equals(folderName, System.IO.Path.GetFileName(video.Path), StringComparison.OrdinalIgnoreCase);
+
+            return isNamedLikeFile || (!ReleaseYearRegex().IsMatch(folderName) && ReleaseYearRegex().IsMatch(fileName))
+                ? fileName
+                : folderName;
+        }
+
+        [GeneratedRegex(@"[^\W_].*[ _.,()\[\]\-](19|20)[0-9]{2}(?![0-9])")]
+        private static partial Regex ReleaseYearRegex();
     }
 }

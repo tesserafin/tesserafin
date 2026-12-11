@@ -479,7 +479,7 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Movies
                     movie.IsInMixedFolder = false;
                     if (collectionType == CollectionType.movies || collectionType is null)
                     {
-                        movie.Name = Path.GetFileName(movie.ContainingFolderPath);
+                        movie.Name = Movie.GetNameFromOwnFolder(movie);
                     }
 
                     return movie;
