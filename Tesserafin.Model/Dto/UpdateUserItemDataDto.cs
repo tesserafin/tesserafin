@@ -44,6 +44,16 @@ namespace Tesserafin.Model.Dto
         public bool? IsFavorite { get; set; }
 
         /// <summary>
+        /// Gets or sets whether to add the item to or remove it from the watchlist.
+        /// </summary>
+        public bool? IsInWatchlist { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether to hide or restore the item in Continue Watching.
+        /// </summary>
+        public bool? IsResumeDismissed { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether this <see cref="UpdateUserItemDataDto" /> is likes.
         /// </summary>
         /// <value><c>null</c> if [likes] contains no value, <c>true</c> if [likes]; otherwise, <c>false</c>.</value>

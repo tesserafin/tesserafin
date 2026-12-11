@@ -1000,6 +1000,7 @@ public class ItemsController : BaseTesserafinApiController
         {
             OrderBy = [(ItemSortBy.DatePlayed, SortOrder.Descending)],
             IsResumable = true,
+            ExcludeDismissedResume = true,
             StartIndex = startIndex,
             Limit = limit,
             ParentId = parentIdGuid,
@@ -1148,6 +1149,7 @@ public class ItemsController : BaseTesserafinApiController
     /// <returns>Return <see cref="UserItemDataDto"/>.</returns>
     [HttpPost("UserItems/{itemId}/UserData")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Tags("UserData")]
     public ActionResult<UserItemDataDto?> UpdateItemUserData(
@@ -1171,6 +1173,11 @@ public class ItemsController : BaseTesserafinApiController
         if (item is null)
         {
             return NotFound();
+        }
+
+        if (userDataDto.IsInWatchlist.HasValue && item.GetBaseItemKind() is not (BaseItemKind.Movie or BaseItemKind.Series))
+        {
+            return BadRequest("Only movies and series can be added to the watchlist.");
         }
 
         _userDataRepository.SaveUserData(user, item, userDataDto, UserDataSaveReason.UpdateUserData);

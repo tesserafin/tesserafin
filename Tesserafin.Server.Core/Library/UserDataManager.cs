@@ -57,6 +57,17 @@ namespace Tesserafin.Server.Core.Library
 
         /// <inheritdoc />
         public void SaveUserData(User user, BaseItem item, UserItemData userData, UserDataSaveReason reason, CancellationToken cancellationToken)
+            => SaveUserData(user, item, userData, reason, cancellationToken, null, null, true);
+
+        private void SaveUserData(
+            User user,
+            BaseItem item,
+            UserItemData userData,
+            UserDataSaveReason reason,
+            CancellationToken cancellationToken,
+            bool? isInWatchlist,
+            bool? isResumeDismissed,
+            bool writePlaybackState)
         {
             ArgumentNullException.ThrowIfNull(userData);
 
@@ -69,13 +80,23 @@ namespace Tesserafin.Server.Core.Library
             using var dbContext = _repository.CreateDbContext();
             using var transaction = dbContext.Database.BeginTransaction();
 
+            var dismissedAt = isResumeDismissed is true ? DateTime.UtcNow : (DateTime?)null;
             foreach (var key in keys)
             {
                 userData.Key = key;
                 var userDataEntry = Map(userData, user.Id, item.Id);
+                userDataEntry.IsInWatchlist = isInWatchlist ?? false;
+                userDataEntry.ResumeDismissedAt = dismissedAt;
                 if (dbContext.UserData.Any(f => f.ItemId == userDataEntry.ItemId && f.UserId == userDataEntry.UserId && f.CustomDataKey == userDataEntry.CustomDataKey))
                 {
-                    dbContext.UserData.Attach(userDataEntry).State = EntityState.Modified;
+                    var entry = dbContext.UserData.Attach(userDataEntry);
+                    if (writePlaybackState)
+                    {
+                        entry.State = EntityState.Modified;
+                    }
+
+                    entry.Property(data => data.IsInWatchlist).IsModified = isInWatchlist.HasValue;
+                    entry.Property(data => data.ResumeDismissedAt).IsModified = isResumeDismissed.HasValue;
                 }
                 else
                 {
@@ -88,8 +109,14 @@ namespace Tesserafin.Server.Core.Library
 
             var userId = user.InternalId;
             var cacheKey = GetCacheKey(userId, item.Id);
+            item.UserData = dbContext.UserData.Where(e => e.ItemId == item.Id).AsNoTracking().ToArray();
+            var stored = item.UserData.FirstOrDefault(data => data.UserId == user.Id && data.CustomDataKey == userData.Key);
+            if (stored is not null)
+            {
+                userData = Map(stored);
+            }
+
             _cache.AddOrUpdate(cacheKey, userData);
-            item.UserData = dbContext.UserData.Where(e => e.ItemId == item.Id).AsNoTracking().ToArray(); // rehydrate the cached userdata
 
             UserDataSaved?.Invoke(this, new UserDataSaveEventArgs
             {
@@ -145,7 +172,24 @@ namespace Tesserafin.Server.Core.Library
                 userData.Rating = userDataDto.Rating.Value;
             }
 
-            SaveUserData(user, item, userData, reason, CancellationToken.None);
+            var hasShelfChange = userDataDto.IsInWatchlist.HasValue || userDataDto.IsResumeDismissed.HasValue;
+            var writePlaybackState = !hasShelfChange
+                || userDataDto.PlaybackPositionTicks.HasValue
+                || userDataDto.PlayCount.HasValue
+                || userDataDto.IsFavorite.HasValue
+                || userDataDto.Likes.HasValue
+                || userDataDto.Played.HasValue
+                || userDataDto.LastPlayedDate.HasValue
+                || userDataDto.Rating.HasValue;
+            SaveUserData(
+                user,
+                item,
+                userData,
+                reason,
+                CancellationToken.None,
+                userDataDto.IsInWatchlist,
+                userDataDto.IsResumeDismissed,
+                writePlaybackState);
         }
 
         private UserData Map(UserItemData dto, Guid userId, Guid itemId)
@@ -158,6 +202,8 @@ namespace Tesserafin.Server.Core.Library
                 User = null,
                 AudioStreamIndex = dto.AudioStreamIndex,
                 IsFavorite = dto.IsFavorite,
+                IsInWatchlist = dto.IsInWatchlist,
+                ResumeDismissedAt = dto.ResumeDismissedAt,
                 LastPlayedDate = dto.LastPlayedDate,
                 Likes = dto.Likes,
                 PlaybackPositionTicks = dto.PlaybackPositionTicks,
@@ -176,6 +222,8 @@ namespace Tesserafin.Server.Core.Library
                 Key = dto.CustomDataKey!,
                 AudioStreamIndex = dto.AudioStreamIndex,
                 IsFavorite = dto.IsFavorite,
+                IsInWatchlist = dto.IsInWatchlist,
+                ResumeDismissedAt = dto.ResumeDismissedAt,
                 LastPlayedDate = dto.LastPlayedDate,
                 Likes = dto.Likes,
                 PlaybackPositionTicks = dto.PlaybackPositionTicks,
@@ -433,6 +481,9 @@ namespace Tesserafin.Server.Core.Library
             return new UserItemDataDto
             {
                 IsFavorite = data.IsFavorite,
+                IsInWatchlist = data.IsInWatchlist,
+                IsResumeDismissed = data.ResumeDismissedAt is { } dismissed
+                    && (data.LastPlayedDate is null || data.LastPlayedDate <= dismissed),
                 Likes = data.Likes,
                 PlaybackPositionTicks = data.PlaybackPositionTicks,
                 PlayCount = data.PlayCount,
