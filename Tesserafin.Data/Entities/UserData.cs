@@ -38,6 +38,16 @@ public class UserData
     public bool IsFavorite { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the item is on the watchlist.
+    /// </summary>
+    public bool IsInWatchlist { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the item was last hidden from Continue Watching.
+    /// </summary>
+    public DateTime? ResumeDismissedAt { get; set; }
+
+    /// <summary>
     /// Gets or sets the last played date.
     /// </summary>
     /// <value>The last played date.</value>

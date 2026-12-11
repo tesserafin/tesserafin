@@ -444,6 +444,13 @@ public sealed partial class BaseItemRepository
             baseQuery = baseQuery.Where(e => e.UserData!.Any(ud => ud.UserId == filter.User!.Id && ud.IsFavorite) == isFavoriteOrLiked);
         }
 
+        if (filter.IsInWatchlist)
+        {
+            baseQuery = filter.User is null
+                ? baseQuery.Where(_ => false)
+                : baseQuery.Where(e => e.UserData!.Any(ud => ud.UserId == filter.User.Id && ud.IsInWatchlist));
+        }
+
         if (filter.IsFavorite.HasValue)
         {
             var isFavorite = filter.IsFavorite.Value;
@@ -520,6 +527,11 @@ public sealed partial class BaseItemRepository
             // In-progress user data rows; alternate versions track their own progress.
             var inProgress = context.UserData
                 .Where(ud => ud.UserId == userId && ud.PlaybackPositionTicks > 0);
+            if (filter.ExcludeDismissedResume)
+            {
+                inProgress = inProgress.Where(ud =>
+                    ud.ResumeDismissedAt == null || ud.LastPlayedDate > ud.ResumeDismissedAt);
+            }
 
             IQueryable<Guid>? resumableSeriesIds = null;
             if (hasSeries)

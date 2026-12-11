@@ -105,6 +105,7 @@ namespace Tesserafin.Controller.Entities
             || LinkedChildAncestorIds.Length > 0
             || AncestorIds.Length > 0
             || IsFavorite.HasValue
+            || IsInWatchlist
             || IsFavoriteOrLiked.HasValue
             || IsLiked.HasValue
             || IsPlayed.HasValue
@@ -204,6 +205,16 @@ namespace Tesserafin.Controller.Entities
         public bool? IsPlayed { get; set; }
 
         public bool? IsResumable { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the user added the item to their watchlist.
+        /// </summary>
+        public bool IsInWatchlist { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether to omit dismissed episodes and films from resume results.
+        /// </summary>
+        public bool ExcludeDismissedResume { get; set; }
 
         public bool? IncludeItemsByName { get; set; }
 
@@ -604,6 +615,9 @@ namespace Tesserafin.Controller.Entities
                         }
 
                         IsPlayed = true;
+                        break;
+                    case ItemFilter.IsInWatchlist:
+                        IsInWatchlist = true;
                         break;
                     case ItemFilter.IsFavorite:
                         IsFavorite = true;
