@@ -242,6 +242,25 @@ public class TvShowsController : BaseTesserafinApiController
             .AddAdditionalDtoOptions(enableImages, enableUserData, imageTypeLimit, enableImageTypes);
         var shouldIncludeMissingEpisodes = (user is not null && user.DisplayMissingEpisodes) || User.GetIsApiKey();
 
+        // Ordered playback requests a bounded, database-ordered page; the catalogue route
+        // below still assembles the displayed seasons, including configured special placement.
+        if (sortBy == ItemSortBy.IndexNumber && season is null && seasonId is null && isMissing is false && adjacentTo is null)
+        {
+            if (_libraryManager.GetItemById<Series>(seriesId, user) is not { } series)
+            {
+                return NotFound("Series not found");
+            }
+
+            if (series.SourceType != SourceType.Channel)
+            {
+                var page = _tvSeriesManager.GetPlaybackQueue(series, user, dtoOptions, startItemId, startIndex, limit ?? 25);
+                return new QueryResult<BaseItemDto>(
+                    page.StartIndex,
+                    page.TotalRecordCount,
+                    _dtoService.GetBaseItemDtos(page.Items, dtoOptions, user));
+            }
+        }
+
         if (seasonId.HasValue) // Season id was supplied. Get episodes by season id.
         {
             var item = _libraryManager.GetItemById<BaseItem>(seasonId.Value, user);
