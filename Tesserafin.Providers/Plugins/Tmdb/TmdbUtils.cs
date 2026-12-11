@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.RegularExpressions;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Entities;
@@ -54,7 +55,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         public static string CleanName(string name)
         {
             // TMDb expects a space separated list of words make sure that is the case
-            return NonWordRegex().Replace(name, " ");
+            // Compose accents first: a decomposed accent is a non-word character and would split the word.
+            return NonWordRegex().Replace(name.Normalize(NormalizationForm.FormC), " ");
         }
 
         /// <summary>

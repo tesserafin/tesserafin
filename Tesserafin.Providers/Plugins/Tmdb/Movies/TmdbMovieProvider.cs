@@ -162,12 +162,19 @@ namespace Tesserafin.Providers.Plugins.Tmdb.Movies
                 var parsedName = _itemNamingService.ParseName(info.Name);
                 var cleanedName = TmdbUtils.CleanName(parsedName.Name);
 
-                var searchResults = await _tmdbClientManager.SearchMovieAsync(cleanedName, info.Year ?? parsedName.Year ?? 0, info.MetadataLanguage, info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
+                var year = info.Year ?? parsedName.Year ?? 0;
 
-                if (searchResults?.Count > 0)
+                var searchResults = await _tmdbClientManager.SearchMovieAsync(cleanedName, year, info.MetadataLanguage, info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
+                var match = TmdbMovieMatcher.FindByTitle(searchResults, cleanedName);
+
+                if (match is null && year > 0)
                 {
-                    tmdbId = searchResults[0].Id.ToString(CultureInfo.InvariantCulture);
+                    // The file's year can be off by one from TMDb's release year, which hides the movie from a search by year.
+                    var anyYearResults = await _tmdbClientManager.SearchMovieAsync(cleanedName, 0, info.MetadataLanguage, info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
+                    match = TmdbMovieMatcher.FindByTitleNearYear(anyYearResults, cleanedName, year);
                 }
+
+                tmdbId = (match ?? searchResults?.FirstOrDefault())?.Id.ToString(CultureInfo.InvariantCulture);
             }
 
             if (string.IsNullOrEmpty(tmdbId) && !string.IsNullOrEmpty(imdbId))

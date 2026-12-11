@@ -10,6 +10,8 @@ namespace Tesserafin.Naming.Tests.Video
 
         [Theory]
         [InlineData("Super movie 480p.mp4", "Super movie")]
+        [InlineData("Jean.De.Florette.Version.Restauree", "Jean.De.Florette")]
+        [InlineData("Jean de Florette version restaurée", "Jean de Florette")]
         [InlineData("Super movie Multi.mp4", "Super movie")]
         [InlineData("Super movie 480p 2001.mp4", "Super movie")]
         [InlineData("Super movie [480p].mp4", "Super movie")]
