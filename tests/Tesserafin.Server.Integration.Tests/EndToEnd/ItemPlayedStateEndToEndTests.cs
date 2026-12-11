@@ -18,6 +18,7 @@ using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.Querying;
 using Tesserafin.Server.Integration.Tests.PlaybackCredentials;
 using Xunit;
 
@@ -108,6 +109,72 @@ public sealed class ItemPlayedStateEndToEndTests : IClassFixture<HlsIsolationApp
     /// recorded as is; the other user's state is untouched. Unplayed then clears all of it.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact(Timeout = 180_000)]
+    public async Task SeriesPlayback_ResumesAndPagesAcrossSeasonsWithoutRepeatingEpisodes()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var library = _factory.Services.GetRequiredService<ILibraryManager>();
+        var series = Assert.IsType<Series>(library.GetItemById(_series));
+        var premiere = DateTime.UtcNow.AddYears(-1);
+        var expected = new List<Guid> { _episode1, _episode2 };
+        for (var number = 3; number <= 130; number++)
+        {
+            var season = number <= 60 ? 1 : 2;
+            expected.Add(SeedEpisode(series, number <= 60 ? number : number - 60, virtualItem: false, premiere, season));
+        }
+
+        // A later watched episode must not displace a specific, interrupted rewatch.
+        await PostUserDataAsync(_admin, expected[92], new UpdateUserItemDataDto { Played = true, LastPlayedDate = ReportedDate });
+        const long ResumeTicks = 120_000_000;
+        await PostUserDataAsync(_admin, _episode2, new UpdateUserItemDataDto { PlaybackPositionTicks = ResumeTicks, LastPlayedDate = ReportedDate.AddDays(1) });
+        var nextUpRoute = $"Shows/NextUp?seriesId={_series}&limit=1";
+        var nextUp = await _admin.GetFromJsonAsync<QueryResult<BaseItemDto>>(nextUpRoute, JsonDefaults.Options, cancellationToken);
+        Assert.NotNull(nextUp);
+        var resume = Assert.Single(nextUp.Items);
+        Assert.Equal(_episode2, resume.Id);
+        Assert.Equal(ResumeTicks, resume.UserData?.PlaybackPositionTicks);
+
+        var route = $"Shows/{_series}/Episodes?sortBy=IndexNumber&isMissing=false";
+        var viewed = new List<Guid>();
+        var anchor = resume.Id;
+        do
+        {
+            var page = await _admin.GetFromJsonAsync<QueryResult<BaseItemDto>>($"{route}&limit=26&startItemId={anchor}", JsonDefaults.Options, cancellationToken);
+            Assert.NotNull(page);
+            Assert.InRange(page.Items.Count, 1, 26);
+            Assert.Equal(anchor, page.Items[0].Id);
+            viewed.AddRange(page.Items.Skip(viewed.Count == 0 ? 0 : 1).Select(episode => episode.Id));
+            if (page.Items.Count >= page.TotalRecordCount)
+            {
+                break;
+            }
+
+            Assert.NotEqual(anchor, page.Items[^1].Id);
+            anchor = page.Items[^1].Id;
+        }
+        while (viewed.Count < expected.Count);
+
+        Assert.Equal(expected.Skip(1), viewed);
+        var missing = await _admin.GetFromJsonAsync<QueryResult<BaseItemDto>>($"{route}&limit=26&startItemId={_missingAired}", JsonDefaults.Options, cancellationToken);
+        Assert.NotNull(missing);
+        Assert.Empty(missing.Items);
+
+        await PostUserDataAsync(_admin, _episode2, new UpdateUserItemDataDto { Played = true, PlaybackPositionTicks = 0, LastPlayedDate = ReportedDate.AddDays(2) });
+        nextUp = await _admin.GetFromJsonAsync<QueryResult<BaseItemDto>>(nextUpRoute, JsonDefaults.Options, cancellationToken);
+        Assert.NotNull(nextUp);
+        Assert.Equal(expected[2], Assert.Single(nextUp.Items).Id);
+
+        await PostUserDataAsync(_admin, expected[^1], new UpdateUserItemDataDto { Played = true, LastPlayedDate = ReportedDate.AddDays(3) });
+        nextUp = await _admin.GetFromJsonAsync<QueryResult<BaseItemDto>>(nextUpRoute, JsonDefaults.Options, cancellationToken);
+        Assert.NotNull(nextUp);
+        Assert.Empty(nextUp.Items);
+
+        var newEpisode = SeedEpisode(series, 71, virtualItem: false, premiere, season: 2);
+        nextUp = await _admin.GetFromJsonAsync<QueryResult<BaseItemDto>>(nextUpRoute, JsonDefaults.Options, cancellationToken);
+        Assert.NotNull(nextUp);
+        Assert.Equal(newEpisode, Assert.Single(nextUp.Items).Id);
+    }
+
     [Fact(Timeout = 120_000)]
     public async Task MarkPlayedWithDate_ThenUnplayed_PersistsForThatUserOnly()
     {
@@ -320,18 +387,18 @@ public sealed class ItemPlayedStateEndToEndTests : IClassFixture<HlsIsolationApp
             parentId: folder);
     }
 
-    private Guid SeedEpisode(Series series, int number, bool virtualItem, DateTime premiere)
+    private Guid SeedEpisode(Series series, int number, bool virtualItem, DateTime premiere, int season = 1)
     {
         var episode = new Episode
         {
             Id = Guid.NewGuid(),
             Name = series.Name + " e" + number,
-            Path = virtualItem ? null : Path.Combine(series.Path, series.Name + "-s01e0" + number + ".mp4"),
+            Path = virtualItem ? null : Path.Combine(series.Path, series.Name + "-s" + season + "e" + number + ".mp4"),
             ParentId = series.Id,
             SeriesId = series.Id,
             SeriesName = series.Name,
             SeriesPresentationUniqueKey = series.PresentationUniqueKey,
-            ParentIndexNumber = 1,
+            ParentIndexNumber = season,
             IndexNumber = number,
             IsVirtualItem = virtualItem,
             PremiereDate = premiere,

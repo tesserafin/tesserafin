@@ -57,19 +57,9 @@ namespace Tesserafin.Server.Core.TV
         {
             var user = query.User;
 
-            string? presentationUniqueKey = null;
             if (!query.SeriesId.IsNullOrEmpty())
             {
-                // A series its user may not see is a series that does not exist.
-                if (_libraryManager.GetItemById<BaseItem>(query.SeriesId.Value, user) is Series series)
-                {
-                    presentationUniqueKey = GetUniqueSeriesKey(series);
-                }
-            }
-
-            if (!string.IsNullOrEmpty(presentationUniqueKey))
-            {
-                return GetNextUpBatched(query, user, [presentationUniqueKey], options);
+                return GetNextUp(query, [], options);
             }
 
             BaseItem[] parents;
@@ -99,34 +89,90 @@ namespace Tesserafin.Server.Core.TV
             return GetNextUp(query, parents, options);
         }
 
+        public QueryResult<BaseItem> GetPlaybackQueue(Series series, User? user, DtoOptions options, Guid? startItemId, int? startIndex, int limit)
+        {
+            if (startItemId is { } id && _libraryManager.GetItemById<Episode>(id, user)?.PrimaryVersionId is { } primaryVersionId)
+            {
+                startItemId = primaryVersionId;
+            }
+
+            var page = CreateSeriesEpisodeQuery(series, user, options);
+            OrderPlaybackQueue(page, startItemId, startIndex, Math.Clamp(limit, 0, 100));
+            return _libraryManager.GetItemsResult(page);
+        }
+
         public QueryResult<BaseItem> GetNextUp(NextUpQuery request, BaseItem[] parentsFolders, DtoOptions options)
         {
             var user = request.User;
 
-            string? presentationUniqueKey = null;
-            int? limit = null;
             if (!request.SeriesId.IsNullOrEmpty())
             {
-                if (_libraryManager.GetItemById<BaseItem>(request.SeriesId.Value, user) is Series series)
+                if (_libraryManager.GetItemById<BaseItem>(request.SeriesId.Value, user) is not Series series)
                 {
-                    presentationUniqueKey = GetUniqueSeriesKey(series);
-                    limit = 1;
+                    return new QueryResult<BaseItem>();
                 }
+
+                if (request.EnableResumable && !request.EnableRewatching && series.SourceType != SourceType.Channel)
+                {
+                    return GetSeriesPlaybackCandidate(series, request, options);
+                }
+
+                return GetNextUpBatched(request, user, [GetUniqueSeriesKey(series)], options);
             }
 
-            if (!string.IsNullOrEmpty(presentationUniqueKey))
-            {
-                return GetNextUpBatched(request, user, [presentationUniqueKey], options);
-            }
-
-            if (limit.HasValue)
-            {
-                limit = limit.Value + 10;
-            }
-
-            var nextUpSeriesKeys = _libraryManager.GetNextUpSeriesKeys(new InternalItemsQuery(user) { Limit = limit }, parentsFolders, request.NextUpDateCutoff);
-
+            var nextUpSeriesKeys = _libraryManager.GetNextUpSeriesKeys(new InternalItemsQuery(user), parentsFolders, request.NextUpDateCutoff);
             return GetNextUpBatched(request, user, nextUpSeriesKeys, options);
+        }
+
+        private QueryResult<BaseItem> GetSeriesPlaybackCandidate(Series series, NextUpQuery request, DtoOptions options)
+        {
+            var history = CreateSeriesEpisodeQuery(series, request.User, options);
+            history.IsResumable = true;
+            history.OrderBy = [(ItemSortBy.DatePlayed, SortOrder.Descending)];
+            history.Limit = 1;
+
+            // Prefer a concrete interruption, even if later episodes are already marked played.
+            var inProgress = _libraryManager.GetItemList(history);
+            if (inProgress.Count > 0)
+            {
+                return GetResult(inProgress, request);
+            }
+
+            // Start after the last episode the viewer finished. Its chronological date matters
+            // when rewatching a series, where the highest played episode may be much later.
+            var completed = CreateSeriesEpisodeQuery(series, request.User, options);
+            completed.IsPlayed = true;
+            completed.OrderBy =
+            [
+                (ItemSortBy.DatePlayed, SortOrder.Descending),
+                (ItemSortBy.ParentIndexNumber, SortOrder.Descending),
+                (ItemSortBy.IndexNumber, SortOrder.Descending)
+            ];
+            completed.Limit = 1;
+            var lastPlayed = _libraryManager.GetItemList(completed).FirstOrDefault();
+
+            var queue = CreateSeriesEpisodeQuery(series, request.User, options);
+            OrderPlaybackQueue(queue, lastPlayed?.Id, lastPlayed is null ? null : 1, 1);
+            return GetResult(_libraryManager.GetItemList(queue), request);
+        }
+
+        private static InternalItemsQuery CreateSeriesEpisodeQuery(Series series, User? user, DtoOptions options)
+        {
+            return new InternalItemsQuery(user)
+            {
+                SeriesPresentationUniqueKey = GetUniqueSeriesKey(series),
+                IncludeItemTypes = [BaseItemKind.Episode],
+                IsMissing = false,
+                DtoOptions = options
+            };
+        }
+
+        private static void OrderPlaybackQueue(InternalItemsQuery query, Guid? startItemId, int? startIndex, int limit)
+        {
+            query.EpisodeQueueStartId = startItemId;
+            query.OrderBy = [(ItemSortBy.ParentIndexNumber, SortOrder.Ascending), (ItemSortBy.IndexNumber, SortOrder.Ascending)];
+            query.StartIndex = startIndex;
+            query.Limit = limit;
         }
 
         private QueryResult<BaseItem> GetNextUpBatched(NextUpQuery request, User user, IReadOnlyList<string> seriesKeys, DtoOptions dtoOptions)
