@@ -22,6 +22,7 @@ using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
+using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Providers;
 
@@ -37,6 +38,7 @@ public class ItemLookupController : BaseTesserafinApiController
     private readonly IProviderManager _providerManager;
     private readonly IFileSystem _fileSystem;
     private readonly ILibraryManager _libraryManager;
+    private readonly IItemWriteCommands _itemWrites;
     private readonly ILogger<ItemLookupController> _logger;
 
     /// <summary>
@@ -45,16 +47,19 @@ public class ItemLookupController : BaseTesserafinApiController
     /// <param name="providerManager">Instance of the <see cref="IProviderManager"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
+    /// <param name="itemWrites">The item write commands.</param>
     /// <param name="logger">Instance of the <see cref="ILogger{ItemLookupController}"/> interface.</param>
     public ItemLookupController(
         IProviderManager providerManager,
         IFileSystem fileSystem,
         ILibraryManager libraryManager,
+        IItemWriteCommands itemWrites,
         ILogger<ItemLookupController> logger)
     {
         _providerManager = providerManager;
         _fileSystem = fileSystem;
         _libraryManager = libraryManager;
+        _itemWrites = itemWrites;
         _logger = logger;
     }
 
@@ -256,7 +261,7 @@ public class ItemLookupController : BaseTesserafinApiController
             return NotFound();
         }
 
-        if (string.IsNullOrWhiteSpace(searchResult.SearchProviderName) || searchResult.ProviderIds.Count == 0)
+        if (string.IsNullOrWhiteSpace(searchResult.SearchProviderName) || searchResult.ProviderIds is not { Count: > 0 })
         {
             return BadRequest("Select a series from the catalogue results.");
         }
@@ -376,21 +381,31 @@ public class ItemLookupController : BaseTesserafinApiController
             item.Name.ToSingleLogLine(),
             JsonSerializer.Serialize(searchResult.ProviderIds, JsonDefaults.Options).ToSingleLogLine());
 
-        // Since the refresh process won't erase provider Ids, we need to set this explicitly now.
         item.ProviderIds = searchResult.ProviderIds;
-        await _providerManager.RefreshFullItem(
-            item,
-            new MetadataRefreshOptions(new DirectoryService(_fileSystem))
-            {
-                MetadataRefreshMode = replaceMetadata ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.None,
-                ImageRefreshMode = replaceAllImages || item is not Series ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.None,
-                ForceSave = true,
-                ReplaceAllMetadata = replaceMetadata,
-                ReplaceAllImages = replaceAllImages,
-                SearchResult = replaceMetadata ? searchResult : null,
-                RemoveOldMetadata = replaceMetadata
-            },
-            CancellationToken.None).ConfigureAwait(false);
+        if (item is Series && !replaceMetadata && !replaceAllImages)
+        {
+            await _itemWrites.UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, HttpContext.RequestAborted).ConfigureAwait(false);
+            return NoContent();
+        }
+
+        var options = new MetadataRefreshOptions(new DirectoryService(_fileSystem))
+        {
+            MetadataRefreshMode = replaceMetadata ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.None,
+            ImageRefreshMode = replaceAllImages || item is not Series ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.None,
+            ForceSave = true,
+            ReplaceAllMetadata = replaceMetadata,
+            ReplaceAllImages = replaceAllImages,
+            SearchResult = replaceMetadata ? searchResult : null,
+            RemoveOldMetadata = replaceMetadata
+        };
+        if (item is Series)
+        {
+            await _providerManager.RefreshSingleItem(item, options, HttpContext.RequestAborted).ConfigureAwait(false);
+        }
+        else
+        {
+            await _providerManager.RefreshFullItem(item, options, CancellationToken.None).ConfigureAwait(false);
+        }
 
         return NoContent();
     }

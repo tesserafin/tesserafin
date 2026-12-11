@@ -124,18 +124,18 @@ public sealed class ItemPlayedStateEndToEndTests : IClassFixture<HlsIsolationApp
             var list = await owner.GetFromJsonAsync<QueryResult<BaseItemDto>>(Watchlist, JsonDefaults.Options, cancellationToken);
             Assert.NotNull(list);
             Assert.Equal(2, list.TotalRecordCount);
-            Assert.Contains(list.Items, item => item.Id == _film);
-            Assert.Contains(list.Items, item => item.Id == _series);
+            Assert.Contains(list.Items, item => item.Id.Equals(_film));
+            Assert.Contains(list.Items, item => item.Id.Equals(_series));
 
             var otherList = await viewer.GetFromJsonAsync<QueryResult<BaseItemDto>>(Watchlist, JsonDefaults.Options, cancellationToken);
             Assert.NotNull(otherList);
             Assert.Empty(otherList.Items);
             var hidden = await owner.GetFromJsonAsync<QueryResult<BaseItemDto>>(ContinueWatching, JsonDefaults.Options, cancellationToken);
             Assert.NotNull(hidden);
-            Assert.DoesNotContain(hidden.Items, item => item.Id == _film);
+            Assert.DoesNotContain(hidden.Items, item => item.Id.Equals(_film));
             var visible = await viewer.GetFromJsonAsync<QueryResult<BaseItemDto>>(ContinueWatching, JsonDefaults.Options, cancellationToken);
             Assert.NotNull(visible);
-            Assert.Contains(visible.Items, item => item.Id == _film);
+            Assert.Contains(visible.Items, item => item.Id.Equals(_film));
 
             var ownerState = await StoredAsync(ownerId, _film);
             Assert.NotNull(ownerState);
@@ -151,7 +151,7 @@ public sealed class ItemPlayedStateEndToEndTests : IClassFixture<HlsIsolationApp
             await PostUserDataAsync(owner, _film, new UpdateUserItemDataDto { PlaybackPositionTicks = 70_000_000, LastPlayedDate = ownerState.ResumeDismissedAt.Value.AddSeconds(1) });
             var afterPlayback = await owner.GetFromJsonAsync<QueryResult<BaseItemDto>>(ContinueWatching, JsonDefaults.Options, cancellationToken);
             Assert.NotNull(afterPlayback);
-            Assert.Contains(afterPlayback.Items, item => item.Id == _film);
+            Assert.Contains(afterPlayback.Items, item => item.Id.Equals(_film));
             await PostUserDataAsync(owner, _film, new UpdateUserItemDataDto { IsInWatchlist = false });
             var finalState = await StoredAsync(ownerId, _film);
             Assert.NotNull(finalState);
@@ -186,7 +186,7 @@ public sealed class ItemPlayedStateEndToEndTests : IClassFixture<HlsIsolationApp
         Assert.All(preview.Episodes, episode => Assert.Equal(SeriesIdentificationEpisodeStatus.Unresolved, episode.Status));
 
         var route = $"Items/RemoteSearch/Apply/{_series}?replaceAllImages=false";
-        using var stale = await _admin.PostAsJsonAsync(route + "&expectedRevision=" + Uri.EscapeDataString(preview.Revision.AddSeconds(-1).ToString("O", System.Globalization.CultureInfo.InvariantCulture)), proposed, JsonDefaults.Options, cancellationToken);
+        using var stale = await _admin.PostAsJsonAsync(route + "&expectedRevision=" + Uri.EscapeDataString(preview.Revision.AddSeconds(1).ToString("O", System.Globalization.CultureInfo.InvariantCulture)), proposed, JsonDefaults.Options, cancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         using var applied = await _admin.PostAsJsonAsync(route + "&expectedRevision=" + Uri.EscapeDataString(preview.Revision.ToString("O", System.Globalization.CultureInfo.InvariantCulture)), proposed, JsonDefaults.Options, cancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, applied.StatusCode);

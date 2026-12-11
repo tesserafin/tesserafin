@@ -123,6 +123,7 @@ namespace Tesserafin.Server.Tests.LogForging
                 providers.Object,
                 Mock.Of<IFileSystem>(),
                 library.Object,
+                Mock.Of<IItemWriteCommands>(),
                 probe.LoggerFor<ItemLookupController>())
             {
                 ControllerContext = new ControllerContext
