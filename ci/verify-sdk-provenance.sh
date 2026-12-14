@@ -210,6 +210,18 @@ ACTUAL_CONTRACT_SHA="$(git -C "$SERVER_REPO" show "$SERVER_COMMIT:$LOCKED_SPEC_P
     || die_fail "canonical contract at $SERVER_COMMIT is sha256 $ACTUAL_CONTRACT_SHA but openapi/contract.lock.json records $LOCKED_SHA"
 ok "server contract matches its lock (sha256 $LOCKED_SHA)"
 
+# The pin names the pull-request commit its contract was generated from. Once that branch is
+# rebased or deleted, no branch reaches the commit and a fresh checkout lacks it, although GitHub
+# still serves it by SHA. Fetch it by SHA, anonymously and from the one expected repository, before
+# the byte proofs below decide. A commit that cannot be fetched still fails there.
+PIN_SOURCE_COMMIT="$(jq -r '.sourceCommit // empty' "$WEB/src/lib/tesserafin-sdk/spec/version.json" 2>/dev/null)"
+if [[ "$PIN_SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] \
+        && ! git -C "$SERVER_REPO" cat-file -e "$PIN_SOURCE_COMMIT^{commit}" 2>/dev/null; then
+    GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true GIT_CONFIG_GLOBAL=/dev/null \
+        git -C "$SERVER_REPO" -c credential.helper= -c http.extraheader= \
+        fetch --quiet --no-tags https://github.com/tesserafin/tesserafin.git "$PIN_SOURCE_COMMIT" 2>/dev/null || :
+fi
+
 # --------------------------------------------------------------------------
 # 4-5. Every property that is a function of the two checkouts' BYTES, delegated
 #      to ci/verify-web-provenance.sh.
