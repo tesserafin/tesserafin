@@ -22,8 +22,9 @@ Every one of those files lives inside the `/config` volume, so all three are cov
 by the A2 backup and none is part of any image. Treat them as sensitive: each carries
 a credential bound to your own account with that provider.
 
-All three keys are read once, when the provider is first resolved. **Changing a key
-requires a server restart** to take effect.
+A saved TheMovieDb key applies to the next request. The TheAudioDB and OMDb keys are
+read once, when the provider is first resolved: **changing one of those two requires a
+server restart** to take effect.
 
 ## Usage rights and paid clients
 
@@ -58,8 +59,8 @@ catalogue is distributed under [CC BY-SA](https://www.tvmaze.com/api#licensing).
 2. Request an API key from **Settings → API**. The v3 API key (a 32-character
    string) is the one Tesserafin uses.
 3. In the Tesserafin dashboard, open **Plugins → TMDb** and paste the key into
-   **TheMovieDb API key**, then **Save**.
-4. **Restart the server.**
+   **TheMovieDb API key**, then **Save**. No restart is needed.
+4. Refresh the metadata of libraries scanned before the key was saved.
 
 ### What happens without a key
 

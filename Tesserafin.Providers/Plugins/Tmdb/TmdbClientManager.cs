@@ -27,8 +27,11 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         private const int CacheDurationInHours = 1;
 
         private readonly IMemoryCache _memoryCache;
-        private readonly ILogger<TmdbClientManager> _logger;
-        private readonly TMDbClient? _tmDbClient;
+        private readonly Func<string?> _getApiKey;
+        private readonly Lock _clientLock = new();
+        private TMDbClient? _client;
+        private string? _clientApiKey;
+        private TMDbConfig? _clientConfig;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TmdbClientManager"/> class.
@@ -36,38 +39,70 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <param name="memoryCache">An instance of <see cref="IMemoryCache"/>.</param>
         /// <param name="logger">An instance of <see cref="ILogger{TmdbClientManager}"/>.</param>
         /// <remarks>
-        /// Tesserafin ships no built-in TheMovieDb API key. When the operator has not supplied one
-        /// the manager is left unconfigured: no client is constructed and every read path returns an
-        /// empty result. Constructing <see cref="TMDbClient"/> with a blank key throws, so the absence
-        /// of a key must be handled here rather than deferred to the client.
+        /// Tesserafin ships no built-in TheMovieDb API key. While the operator has not supplied one, no
+        /// client is constructed and every read path returns an empty result. Constructing
+        /// <see cref="TMDbClient"/> with a blank key throws, so the absence of a key must be handled
+        /// here rather than deferred to the client.
         /// </remarks>
         public TmdbClientManager(IMemoryCache memoryCache, ILogger<TmdbClientManager> logger)
+            : this(memoryCache, logger, ReadConfiguredApiKey)
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="TmdbClientManager"/> class.
+        /// </summary>
+        /// <param name="memoryCache">An instance of <see cref="IMemoryCache"/>.</param>
+        /// <param name="logger">An instance of <see cref="ILogger{TmdbClientManager}"/>.</param>
+        /// <param name="getApiKey">Reads the API key currently configured.</param>
+        internal TmdbClientManager(IMemoryCache memoryCache, ILogger<TmdbClientManager> logger, Func<string?> getApiKey)
         {
             _memoryCache = memoryCache;
-            _logger = logger;
+            _getApiKey = getApiKey;
 
-            var apiKey = Plugin.Instance?.Configuration.TmdbApiKey;
-            if (string.IsNullOrWhiteSpace(apiKey))
+            if (!IsConfigured)
             {
-                _logger.LogWarning(
-                    "No TheMovieDb API key is configured. TMDb metadata and images are unavailable until an API key is set on the TMDb plugin configuration page and the server is restarted.");
-                return;
+                logger.LogWarning(
+                    "No TheMovieDb API key is configured. TMDb metadata and images are unavailable until an API key is set on the TMDb plugin configuration page.");
             }
-
-            _tmDbClient = new TMDbClient(apiKey);
-
-            // Not really interested in NotFoundException
-            _tmDbClient.ThrowApiExceptions = false;
         }
 
         /// <summary>
         /// Gets a value indicating whether an operator-supplied TheMovieDb API key is available.
         /// </summary>
-        /// <remarks>
-        /// The key is read once, when this singleton is first resolved. Changing it takes effect on
-        /// the next server restart — the same lifetime the configured key has always had.
-        /// </remarks>
-        public bool IsConfigured => _tmDbClient is not null;
+        public bool IsConfigured => GetClient() is not null;
+
+        /// <summary>
+        /// Gets the client for the API key configured now, so a key saved on the configuration page
+        /// applies to the next request.
+        /// </summary>
+        /// <returns>The client, or <c>null</c> when no API key is configured.</returns>
+        internal TMDbClient? GetClient()
+        {
+            var apiKey = _getApiKey();
+            lock (_clientLock)
+            {
+                if (!string.Equals(apiKey, _clientApiKey, StringComparison.Ordinal))
+                {
+                    // TMDb's configuration does not depend on the key. Building an image URL needs it, also for
+                    // an item served from the cache. A rejected key leaves one without image settings.
+                    if (_client is { HasConfig: true, Config.Images: not null })
+                    {
+                        _clientConfig = _client.Config;
+                    }
+
+                    // The replaced client is not disposed: requests may still be running on it.
+                    _client = string.IsNullOrWhiteSpace(apiKey) ? null : new TMDbClient(apiKey) { ThrowApiExceptions = false };
+                    _clientApiKey = apiKey;
+                    if (_clientConfig is not null)
+                    {
+                        _client?.SetConfig(_clientConfig);
+                    }
+                }
+
+                return _client;
+            }
+        }
 
         /// <summary>
         /// Gets a movie from the TMDb API based on its TMDb id.
@@ -80,7 +115,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb movie or null if not found.</returns>
         public async Task<Movie?> GetMovieAsync(int tmdbId, string? language, string? imageLanguages, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -91,7 +127,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return movie;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var extraMethods = MovieMethods.Credits | MovieMethods.Releases | MovieMethods.Images | MovieMethods.Videos;
             if (!(Plugin.Instance?.Configuration.ExcludeTagsMovies).GetValueOrDefault())
@@ -99,7 +135,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 extraMethods |= MovieMethods.Keywords;
             }
 
-            movie = await _tmDbClient.GetMovieAsync(
+            movie = await client.GetMovieAsync(
                 tmdbId,
                 TmdbUtils.NormalizeLanguage(language, countryCode),
                 imageLanguages,
@@ -125,7 +161,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb collection or null if not found.</returns>
         public async Task<Collection?> GetCollectionAsync(int tmdbId, string? language, string? imageLanguages, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -136,9 +173,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return collection;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            collection = await _tmDbClient.GetCollectionAsync(
+            collection = await client.GetCollectionAsync(
                 tmdbId,
                 TmdbUtils.NormalizeLanguage(language, countryCode),
                 imageLanguages,
@@ -164,7 +201,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb tv show information or null if not found.</returns>
         public async Task<TvShow?> GetSeriesAsync(int tmdbId, string? language, string? imageLanguages, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -175,7 +213,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return series;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var extraMethods = TvShowMethods.Credits | TvShowMethods.Images | TvShowMethods.ExternalIds | TvShowMethods.Videos | TvShowMethods.ContentRatings | TvShowMethods.EpisodeGroups;
             if (!(Plugin.Instance?.Configuration.ExcludeTagsSeries).GetValueOrDefault())
@@ -183,7 +221,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 extraMethods |= TvShowMethods.Keywords;
             }
 
-            series = await _tmDbClient.GetTvShowAsync(
+            series = await client.GetTvShowAsync(
                 tmdbId,
                 language: TmdbUtils.NormalizeLanguage(language, countryCode),
                 includeImageLanguage: imageLanguages,
@@ -210,7 +248,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb tv show episode group information or null if not found.</returns>
         private async Task<TvGroupCollection?> GetSeriesGroupAsync(int tvShowId, string displayOrder, string? language, string? imageLanguages, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -236,7 +275,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return group;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var series = await GetSeriesAsync(tvShowId, language, imageLanguages, countryCode, cancellationToken).ConfigureAwait(false);
             var episodeGroupId = series?.EpisodeGroups?.Results?.Find(g => g.Type == groupType)?.Id;
@@ -246,7 +285,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return null;
             }
 
-            group = await _tmDbClient.GetTvEpisodeGroupsAsync(
+            group = await client.GetTvEpisodeGroupsAsync(
                 episodeGroupId,
                 language: TmdbUtils.NormalizeLanguage(language, countryCode),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -271,7 +310,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb tv season information or null if not found.</returns>
         public async Task<TvSeason?> GetSeasonAsync(int tvShowId, int seasonNumber, string? language, string? imageLanguages, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -282,9 +322,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return season;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            season = await _tmDbClient.GetTvSeasonAsync(
+            season = await client.GetTvSeasonAsync(
                 tvShowId,
                 seasonNumber,
                 language: TmdbUtils.NormalizeLanguage(language, countryCode),
@@ -314,7 +354,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb tv episode information or null if not found.</returns>
         public async Task<TvEpisode?> GetEpisodeAsync(int tvShowId, int seasonNumber, long episodeNumber, string displayOrder, string? language, string? imageLanguages, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -325,7 +366,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return episode;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var group = await GetSeriesGroupAsync(tvShowId, displayOrder, language, imageLanguages, countryCode, cancellationToken).ConfigureAwait(false);
             if (group is not null)
@@ -340,7 +381,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 }
             }
 
-            episode = await _tmDbClient.GetTvEpisodeAsync(
+            episode = await client.GetTvEpisodeAsync(
                 tvShowId,
                 seasonNumber,
                 episodeNumber,
@@ -367,7 +408,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb person information or null if not found.</returns>
         public async Task<Person?> GetPersonAsync(int personTmdbId, string language, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -378,9 +420,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return person;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            person = await _tmDbClient.GetPersonAsync(
+            person = await client.GetPersonAsync(
                 personTmdbId,
                 TmdbUtils.NormalizeLanguage(language, countryCode),
                 PersonMethods.TvCredits | PersonMethods.MovieCredits | PersonMethods.Images | PersonMethods.ExternalIds,
@@ -410,7 +452,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             string? countryCode,
             CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -421,9 +464,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return result;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            result = await _tmDbClient.FindAsync(
+            result = await client.FindAsync(
                 source,
                 externalId,
                 TmdbUtils.NormalizeLanguage(language, countryCode),
@@ -448,7 +491,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb tv show information.</returns>
         public async Task<IReadOnlyList<SearchTv>?> SearchSeriesAsync(string name, string language, string? countryCode, int year = 0, CancellationToken cancellationToken = default)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -459,9 +503,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return series.Results;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            var searchResults = await _tmDbClient
+            var searchResults = await client
                 .SearchTvShowAsync(name, TmdbUtils.NormalizeLanguage(language, countryCode), includeAdult: Plugin.Instance.Configuration.IncludeAdult, firstAirDateYear: year, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
@@ -481,7 +525,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb person information.</returns>
         public async Task<IReadOnlyList<SearchPerson>?> SearchPersonAsync(string name, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -492,9 +537,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return person.Results;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            var searchResults = await _tmDbClient
+            var searchResults = await client
                 .SearchPersonAsync(name, includeAdult: Plugin.Instance.Configuration.IncludeAdult, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
@@ -529,7 +574,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb movie information.</returns>
         public async Task<IReadOnlyList<SearchMovie>?> SearchMovieAsync(string name, int year, string language, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -540,9 +586,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return movies.Results;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            var searchResults = await _tmDbClient
+            var searchResults = await client
                 .SearchMovieAsync(name, TmdbUtils.NormalizeLanguage(language, countryCode), includeAdult: Plugin.Instance.Configuration.IncludeAdult, year: year, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
@@ -564,7 +610,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The TMDb collection information.</returns>
         public async Task<IReadOnlyList<SearchCollection>?> SearchCollectionAsync(string name, string language, string? countryCode, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -575,9 +622,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return collections.Results;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            var searchResults = await _tmDbClient
+            var searchResults = await client
                 .SearchCollectionAsync(name, TmdbUtils.NormalizeLanguage(language, countryCode), cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
@@ -599,14 +646,15 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>A tuple containing the list of similar movies and the total number of pages available.</returns>
         public async Task<(IReadOnlyList<SearchMovie> Results, int TotalPages)> GetMovieSimilarPageAsync(int tmdbId, int page, string? language, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return ([], 0);
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            var searchResults = await _tmDbClient
+            var searchResults = await client
                 .GetMovieSimilarAsync(tmdbId, language, page, cancellationToken)
                 .ConfigureAwait(false);
 
@@ -628,14 +676,15 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>A tuple containing the list of similar TV shows and the total number of pages available.</returns>
         public async Task<(IReadOnlyList<SearchTv> Results, int TotalPages)> GetSeriesSimilarPageAsync(int tmdbId, int page, string? language, CancellationToken cancellationToken)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return ([], 0);
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            var searchResults = await _tmDbClient
+            var searchResults = await client
                 .GetTvShowSimilarAsync(tmdbId, language, page, cancellationToken)
                 .ConfigureAwait(false);
 
@@ -655,7 +704,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The absolute URL.</returns>
         private string? GetUrl(string? size, string? path)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
@@ -668,7 +718,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             // Use "original" as default size if size is null or empty to prevent malformed URLs
             var imageSize = string.IsNullOrEmpty(size) ? "original" : size;
 
-            return _tmDbClient.GetImageUrl(imageSize, path, true).ToString();
+            return client.GetImageUrl(imageSize, path, true).ToString();
         }
 
         /// <summary>
@@ -746,7 +796,8 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The remote images.</returns>
         private IEnumerable<RemoteImageInfo> ConvertToRemoteImageInfo(IReadOnlyList<ImageData> images, string? size, ImageType type, string requestLanguage)
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 yield break;
             }
@@ -782,16 +833,14 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             }
         }
 
-        private async Task EnsureClientConfigAsync()
-        {
-            if (_tmDbClient is null)
-            {
-                return;
-            }
+        private static string? ReadConfiguredApiKey()
+            => Plugin.Instance?.Configuration.TmdbApiKey;
 
-            if (!_tmDbClient.HasConfig)
+        private static async Task EnsureClientConfigAsync(TMDbClient client)
+        {
+            if (!client.HasConfig)
             {
-                var config = await _tmDbClient.GetConfigAsync().ConfigureAwait(false);
+                var config = await client.GetConfigAsync().ConfigureAwait(false);
                 ValidatePreferences(config);
             }
         }
@@ -848,14 +897,15 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The configuration, or <c>null</c> when no TheMovieDb API key is configured.</returns>
         public async Task<TMDbConfig?> GetClientConfiguration()
         {
-            if (_tmDbClient is null)
+            var client = GetClient();
+            if (client is null)
             {
                 return null;
             }
 
-            await EnsureClientConfigAsync().ConfigureAwait(false);
+            await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
-            return _tmDbClient.Config;
+            return client.Config;
         }
 
         /// <inheritdoc />
@@ -874,7 +924,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             if (disposing)
             {
                 _memoryCache?.Dispose();
-                _tmDbClient?.Dispose();
+                _client?.Dispose();
             }
         }
     }

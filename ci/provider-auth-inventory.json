@@ -47,7 +47,7 @@
       "authBoundary": null,
       "authBoundaryNote": "The request URL is composed inside TMDbLib, not in this assembly, so there is no auth boundary literal to pin here. The credential never becomes a constant in Tesserafin.Providers.dll.",
       "credentialReaders": [
-        "Tesserafin.Providers.Plugins.Tmdb.TmdbClientManager..ctor"
+        "Tesserafin.Providers.Plugins.Tmdb.TmdbClientManager.ReadConfiguredApiKey"
       ],
       "missingKeyBehaviour": "No TMDbClient is constructed; IsConfigured is false; every read path returns null or an empty result; no request is issued; one warning names the setting."
     },

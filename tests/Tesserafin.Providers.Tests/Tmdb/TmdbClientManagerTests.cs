@@ -7,6 +7,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tesserafin.Providers.Plugins.Tmdb;
 using TMDbLib.Objects.Find;
+using TMDbLib.Objects.General;
 using Xunit;
 
 namespace Tesserafin.Providers.Tests.Tmdb
@@ -64,6 +65,63 @@ namespace Tesserafin.Providers.Tests.Tmdb
 
             Assert.Null(await manager.GetClientConfiguration());
         }
+
+        [Fact]
+        public void IsConfigured_FollowsTheConfiguredApiKey()
+        {
+            string? apiKey = null;
+            using var manager = CreateManager(() => apiKey);
+            Assert.False(manager.IsConfigured);
+
+            apiKey = "first";
+            Assert.True(manager.IsConfigured);
+
+            apiKey = " ";
+            Assert.False(manager.IsConfigured);
+        }
+
+        [Fact]
+        public void GetClient_IsReplacedOnlyWhenTheApiKeyChanges()
+        {
+            var apiKey = "first";
+            using var manager = CreateManager(() => apiKey);
+            var first = manager.GetClient();
+
+            Assert.Same(first, manager.GetClient());
+
+            apiKey = "second";
+            Assert.NotSame(first, manager.GetClient());
+        }
+
+        [Fact]
+        public void GetClient_AfterTheApiKeyChanges_KeepsTheImageConfiguration()
+        {
+            var apiKey = "first";
+            using var manager = CreateManager(() => apiKey);
+            var config = new TMDbConfig { Images = new ConfigImageTypes { SecureBaseUrl = "https://image.test/" } };
+            manager.GetClient()!.SetConfig(config);
+
+            apiKey = string.Empty;
+            Assert.Null(manager.GetClient());
+
+            apiKey = "second";
+            Assert.Same(config, manager.GetClient()!.Config);
+        }
+
+        [Fact]
+        public void GetClient_AfterARejectedApiKey_FetchesTheConfigurationAgain()
+        {
+            var apiKey = "rejected";
+            using var manager = CreateManager(() => apiKey);
+            manager.GetClient()!.SetConfig(new TMDbConfig());
+
+            apiKey = "valid";
+
+            Assert.False(manager.GetClient()!.HasConfig);
+        }
+
+        private static TmdbClientManager CreateManager(Func<string?> getApiKey)
+            => new TmdbClientManager(new MemoryCache(new MemoryCacheOptions()), NullLogger<TmdbClientManager>.Instance, getApiKey);
 
         /// <summary>
         /// Guards the disposition of the inherited upstream credential: no compile-time default may
