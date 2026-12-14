@@ -291,6 +291,18 @@ ok "web provenance verified under schema $SCHEMA (ancestry: $ANCESTRY, $BEHIND c
     || { tail -20 "$WORKDIR/npm-ci.log" >&2; die_indeterminate "npm ci failed in the web checkout"; }
 ok "web dependencies installed"
 
+# Optional: a generator jar already fetched and verified by ci/fetch-openapi-generator.sh. Placing it
+# where the npm wrapper looks avoids a download from Maven Central, which rate-limits hosted runners.
+# If the web repository pins another version, the wrapper does not find it and downloads its own.
+if [ -n "${OPENAPI_GENERATOR_JAR:-}" ]; then
+    [ -f "$OPENAPI_GENERATOR_JAR" ] || die_indeterminate "OPENAPI_GENERATOR_JAR names no file: $OPENAPI_GENERATOR_JAR"
+    GENERATOR_VERSIONS="$WEB/node_modules/@openapitools/openapi-generator-cli/versions"
+    GENERATOR_VERSION="$(basename "$OPENAPI_GENERATOR_JAR" .jar)"
+    mkdir -p "$GENERATOR_VERSIONS" && cp "$OPENAPI_GENERATOR_JAR" "$GENERATOR_VERSIONS/" \
+        || die_indeterminate "cannot place the generator jar in the web checkout"
+    ok "generator $GENERATOR_VERSION supplied, no download needed for that version"
+fi
+
 set +e
 ( cd "$WEB" && TESSERAFIN_SERVER_REPO="$SERVER_REPO" npm run --silent verify:tesserafin-sdk-fresh ) \
     >"$WORKDIR/verify.log" 2>&1
