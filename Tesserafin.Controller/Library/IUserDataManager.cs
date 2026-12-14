@@ -123,5 +123,12 @@ namespace Tesserafin.Controller.Library
         /// <param name="userData">The item's user data when the caller already holds it.</param>
         /// <returns><c>true</c> when favorite or liked.</returns>
         bool IsFavoriteOrLiked(User user, BaseItem item, UserItemData? userData = null);
+
+        /// <summary>
+        /// Forgets what is cached for every user holding a row in the item's loaded user data.
+        /// Call it after those rows changed without going through this manager.
+        /// </summary>
+        /// <param name="item">The item, with its current user data loaded.</param>
+        void ForgetCachedUserData(BaseItem item);
     }
 }

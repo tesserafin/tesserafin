@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -199,6 +200,21 @@ public sealed class FolderChildReconcilerTests
 
         Assert.Equal(new[] { "delete", "create", "history" }, order);
         context.Files.Verify(f => f.DeleteFile(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SeveralEditionsSharingARemovedHistory_AreReattachedById()
+    {
+        var context = new Context();
+        var removed = context.Item("removed");
+        var editions = new[] { "a", "b", "c", "d" }.Select(context.Item).OrderByDescending(item => item.Id).ToArray();
+        var reattached = new List<Guid>();
+        context.Writes.Setup(w => w.ReattachUserDataAsync(It.IsAny<BaseItem>(), It.IsAny<CancellationToken>()))
+            .Callback((BaseItem item, CancellationToken _) => reattached.Add(item.Id)).Returns(Task.CompletedTask);
+
+        await context.RunAsync([removed], editions);
+
+        Assert.Equal(editions.Select(item => item.Id).Order(), reattached);
     }
 
     [Fact]

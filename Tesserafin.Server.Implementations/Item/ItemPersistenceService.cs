@@ -149,22 +149,67 @@ public class ItemPersistenceService : IItemPersistenceService
             await using (transaction.ConfigureAwait(false))
             {
                 var userKeys = item.GetUserDataKeys().ToArray();
-                var retentionDate = (DateTime?)null;
                 var itemId = item.Id;
-
-                // A user who already holds a row on this item, under any of its keys, keeps it as
-                // is; that user's detached rows stay under the placeholder (subject to retention).
-                // Reattaching them would fail the UNIQUE key on the same key, or give the user a
-                // second, divergent history under another key that reads would pick at random.
-                await dbContext.UserData
+                var detachedRows = await dbContext.UserData
+                    .AsNoTracking()
                     .Where(e => e.ItemId == BaseItemRepository.PlaceholderId)
                     .Where(e => userKeys.Contains(e.CustomDataKey))
-                    .Where(e => !dbContext.UserData.Any(active => active.ItemId == itemId && active.UserId == e.UserId))
-                    .ExecuteUpdateAsync(
-                        e => e
-                            .SetProperty(f => f.ItemId, item.Id)
-                            .SetProperty(f => f.RetentionDate, retentionDate),
-                        cancellationToken).ConfigureAwait(false);
+                    .Select(e => new { e.UserId, e.CustomDataKey, e.LastPlayedDate, e.PlayCount })
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+
+                // Reads take one row per user and item, so an item must never hold two divergent
+                // histories for the same user. The most relevant one wins whole, ranked as in
+                // DeleteItems: latest LastPlayedDate, then highest PlayCount. A tie keeps the active row.
+                foreach (var detached in detachedRows.GroupBy(e => e.UserId))
+                {
+                    var userId = detached.Key;
+                    var best = detached
+                        .OrderByDescending(e => e.LastPlayedDate)
+                        .ThenByDescending(e => e.PlayCount)
+                        .First();
+
+                    var activeRows = dbContext.UserData.Where(e => e.ItemId == itemId && e.UserId == userId);
+                    var active = await activeRows
+                        .OrderByDescending(e => e.LastPlayedDate)
+                        .ThenByDescending(e => e.PlayCount)
+                        .Select(e => new { e.LastPlayedDate, e.PlayCount })
+                        .FirstOrDefaultAsync(cancellationToken)
+                        .ConfigureAwait(false);
+
+                    if (active is not null)
+                    {
+                        var byDate = Nullable.Compare(best.LastPlayedDate, active.LastPlayedDate);
+                        if (byDate < 0 || (byDate == 0 && best.PlayCount <= active.PlayCount))
+                        {
+                            continue;
+                        }
+
+                        await activeRows.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                        _logger.LogInformation(
+                            "Replaced the history of user {UserId} on item {ItemId} (last played {ActiveDate}, {ActiveCount} plays) with a more relevant detached one (last played {DetachedDate}, {DetachedCount} plays)",
+                            userId,
+                            itemId,
+                            active.LastPlayedDate,
+                            active.PlayCount,
+                            best.LastPlayedDate,
+                            best.PlayCount);
+                    }
+
+                    // One history is stored under every key the item had; an older one stays detached.
+                    var keys = detached
+                        .Where(e => e.LastPlayedDate == best.LastPlayedDate && e.PlayCount == best.PlayCount)
+                        .Select(e => e.CustomDataKey)
+                        .ToArray();
+                    await dbContext.UserData
+                        .Where(e => e.ItemId == BaseItemRepository.PlaceholderId && e.UserId == userId)
+                        .Where(e => keys.Contains(e.CustomDataKey))
+                        .ExecuteUpdateAsync(
+                            e => e
+                                .SetProperty(f => f.ItemId, itemId)
+                                .SetProperty(f => f.RetentionDate, (DateTime?)null),
+                            cancellationToken).ConfigureAwait(false);
+                }
 
                 item.UserData = await dbContext.UserData
                     .AsNoTracking()

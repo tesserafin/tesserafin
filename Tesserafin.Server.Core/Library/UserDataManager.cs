@@ -107,8 +107,7 @@ namespace Tesserafin.Server.Core.Library
             dbContext.SaveChanges();
             transaction.Commit();
 
-            var userId = user.InternalId;
-            var cacheKey = GetCacheKey(userId, item.Id);
+            var cacheKey = GetCacheKey(user.Id, item.Id);
             item.UserData = dbContext.UserData.Where(e => e.ItemId == item.Id).AsNoTracking().ToArray();
             var stored = item.UserData.FirstOrDefault(data => data.UserId == user.Id && data.CustomDataKey == userData.Key);
             if (stored is not null)
@@ -242,7 +241,7 @@ namespace Tesserafin.Server.Core.Library
 
             foreach (var item in items)
             {
-                var cacheKey = GetCacheKey(user.InternalId, item.Id);
+                var cacheKey = GetCacheKey(user.Id, item.Id);
                 if (_cache.TryGet(cacheKey, out var cachedData))
                 {
                     result[item.Id] = cachedData;
@@ -296,7 +295,7 @@ namespace Tesserafin.Server.Core.Library
                     }
 
                     result[item.Id] = userData;
-                    var cacheKey = GetCacheKey(user.InternalId, item.Id);
+                    var cacheKey = GetCacheKey(user.Id, item.Id);
                     _cache.AddOrUpdate(cacheKey, userData);
                 }
             }
@@ -405,9 +404,9 @@ namespace Tesserafin.Server.Core.Library
         /// Gets the internal key.
         /// </summary>
         /// <returns>System.String.</returns>
-        private static string GetCacheKey(long internalUserId, Guid itemId)
+        private static string GetCacheKey(Guid userId, Guid itemId)
         {
-            return internalUserId.ToString(CultureInfo.InvariantCulture) + "-" + itemId.ToString("N", CultureInfo.InvariantCulture);
+            return userId.ToString("N", CultureInfo.InvariantCulture) + "-" + itemId.ToString("N", CultureInfo.InvariantCulture);
         }
 
         /// <inheritdoc />
@@ -597,7 +596,7 @@ namespace Tesserafin.Server.Core.Library
 
             dbContext.SaveChanges();
 
-            var cacheKey = GetCacheKey(user.InternalId, item.Id);
+            var cacheKey = GetCacheKey(user.Id, item.Id);
             if (_cache.TryGet(cacheKey, out var cached))
             {
                 cached.AudioStreamIndex = null;
@@ -606,6 +605,17 @@ namespace Tesserafin.Server.Core.Library
             }
 
             item.UserData = dbContext.UserData.Where(e => e.ItemId == item.Id).AsNoTracking().ToArray();
+        }
+
+        /// <inheritdoc />
+        public void ForgetCachedUserData(BaseItem item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+
+            foreach (var userId in (item.UserData ?? []).Select(data => data.UserId).Distinct())
+            {
+                _cache.TryRemove(GetCacheKey(userId, item.Id));
+            }
         }
     }
 }

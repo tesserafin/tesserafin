@@ -241,7 +241,10 @@ internal sealed class FolderChildReconciler(IItemLookupService lookup, IItemDele
         if (actuallyRemoved.Count > 0)
         {
             var removedKeys = actuallyRemoved.SelectMany(i => i.GetUserDataKeys()).ToHashSet();
-            foreach (var child in validChildren)
+
+            // Several editions can share a key, and the first one reattached takes the history:
+            // walk them by id so that the choice does not depend on enumeration order.
+            foreach (var child in validChildren.OrderBy(i => i.Id))
             {
                 if (child.GetUserDataKeys().Any(removedKeys.Contains))
                 {

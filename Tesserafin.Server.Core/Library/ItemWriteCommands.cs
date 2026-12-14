@@ -37,6 +37,7 @@ internal sealed partial class ItemWriteCommands(
     FolderChildReconciler childReconciler,
     CollectionFolderMembershipResolver collectionMembership,
     IItemStore itemStore,
+    IUserDataManager userData,
     ILogger<ItemWriteCommands> logger) : IItemWriteCommands
 {
     private readonly IItemResolutionService _resolution = resolution;
@@ -586,8 +587,11 @@ internal sealed partial class ItemWriteCommands(
         }
     }
 
-    public Task ReattachUserDataAsync(BaseItem item, CancellationToken cancellationToken)
-        => persistence.ReattachUserDataAsync(item, cancellationToken);
+    public async Task ReattachUserDataAsync(BaseItem item, CancellationToken cancellationToken)
+    {
+        await persistence.ReattachUserDataAsync(item, cancellationToken).ConfigureAwait(false);
+        userData.ForgetCachedUserData(item);
+    }
 
     private static void CopyVersionMetadata(BaseItem source, BaseItem target)
     {

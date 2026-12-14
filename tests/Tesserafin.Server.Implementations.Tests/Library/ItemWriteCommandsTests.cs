@@ -236,6 +236,20 @@ public sealed class ItemWriteCommandsTests
     }
 
     [Fact]
+    public async Task ReattachUserDataAsync_ForgetsCachedUserData_OnlyAfterTheRowsChanged()
+    {
+        var context = new Context();
+        var movie = context.Movie();
+        var order = new List<string>();
+        context.Persistence.Setup(p => p.ReattachUserDataAsync(movie, It.IsAny<CancellationToken>())).Callback(() => order.Add("rows")).Returns(Task.CompletedTask);
+        context.UserData.Setup(u => u.ForgetCachedUserData(movie)).Callback(() => order.Add("cache"));
+
+        await context.Commands.ReattachUserDataAsync(movie, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new[] { "rows", "cache" }, order);
+    }
+
+    [Fact]
     public void Ownership_HasNoManagerOrProviderDependency_AndOldFacadesAreRemoved()
     {
         foreach (var owner in new[] { typeof(ItemWriteCommands), typeof(ItemVersionGraphPlanner), typeof(ItemResolutionService), typeof(LibraryItemOptions) })
@@ -262,10 +276,12 @@ public sealed class ItemWriteCommandsTests
         {
             Linked.Setup(l => l.GetLinkedChildrenIds(It.IsAny<Guid>(), It.IsAny<int?>())).Returns([]);
             Metadata.Setup(m => m.SaveAsync(It.IsAny<BaseItem>(), It.IsAny<ItemUpdateType>(), It.IsAny<CancellationToken>(), It.IsAny<IEnumerable<string>>())).Returns(Task.CompletedTask);
-            Commands = new ItemWriteCommands(new ItemVersionGraphPlanner(Resolution.Object, Mock.Of<ILibraryItemOptions>(), Lookup.Object, Linked.Object), Persistence.Object, Cache, Lookup.Object, Linked.Object, Metadata.Object, Files.Object, Events, new ActiveRecordings(), Mock.Of<INamedItemCatalog>(), new NamedItemIdentity(Mock.Of<IServerConfigurationManager>(), Mock.Of<IFileSystem>()), Mock.Of<IItemResolutionService>(), Mock.Of<IItemRepository>(), Mock.Of<ILibraryItemOptions>(), new FolderChildReconciler(Lookup.Object, LibraryWriteFixture.CreateDeletionPolicy(), NullLogger<FolderChildReconciler>.Instance), LibraryWriteFixture.CreateCollectionMembershipResolver(), Store.Object, NullLogger<ItemWriteCommands>.Instance);
+            Commands = new ItemWriteCommands(new ItemVersionGraphPlanner(Resolution.Object, Mock.Of<ILibraryItemOptions>(), Lookup.Object, Linked.Object), Persistence.Object, Cache, Lookup.Object, Linked.Object, Metadata.Object, Files.Object, Events, new ActiveRecordings(), Mock.Of<INamedItemCatalog>(), new NamedItemIdentity(Mock.Of<IServerConfigurationManager>(), Mock.Of<IFileSystem>()), Mock.Of<IItemResolutionService>(), Mock.Of<IItemRepository>(), Mock.Of<ILibraryItemOptions>(), new FolderChildReconciler(Lookup.Object, LibraryWriteFixture.CreateDeletionPolicy(), NullLogger<FolderChildReconciler>.Instance), LibraryWriteFixture.CreateCollectionMembershipResolver(), Store.Object, UserData.Object, NullLogger<ItemWriteCommands>.Instance);
         }
 
         public Mock<IItemStore> Store { get; } = new();
+
+        public Mock<IUserDataManager> UserData { get; } = new();
 
         public Mock<IItemResolutionService> Resolution { get; } = new();
 

@@ -81,7 +81,7 @@ always carried this deletion's date).
 
 Callers: `MetadataService.SaveItemAsync` on an item's first refresh, and
 `Folder.ValidateChildrenInternal2` after removing children, for each remaining
-child (in enumeration order) sharing a removed child's user-data key. Each call
+child sharing a removed child's user-data key, by ascending `ItemId`. Each call
 runs its own transaction.
 
 `UserDataManager.SaveUserData` writes the same row under every key the item has
@@ -89,34 +89,40 @@ at that moment, and reads take one row per user and item (`FirstOrDefault`, or
 the first row returned by the database). An item must therefore never hold two
 divergent rows for the same user.
 
-`ReattachUserDataAsync(item)` moves the placeholder rows whose key is one of the
-item's user-data keys to that item and clears their retention date, for every
-user **who holds no row on the item yet, under any key**. Such a user keeps the
-active row unchanged; their detached rows stay under the placeholder, still
-subject to retention. Before, a same-key conflict failed the UNIQUE key and
-rolled back every user's reattachment, and a conflict under another key (item
-played before its IMDb id was known) gave the user a second history that reads
-listed first.
+`ReattachUserDataAsync(item)` considers the placeholder rows whose key is one of
+the item's user-data keys. For each user it keeps one history on the item, the
+most relevant one, with the deletion ranking: greatest `LastPlayedDate` (a
+missing date ranks last), then greatest `PlayCount`. On a complete tie the
+active row stays.
 
-Reattachment is idempotent. With several candidate items for the same key, the
-first item reattached receives the detached history and later candidates receive
-nothing; no sharing policy between ambiguous media is defined here.
+- **The active row wins or ties:** it is unchanged, and the detached rows stay
+  under the placeholder, still subject to retention.
+- **A detached row wins, or the user has no active row:** the user's active rows
+  on the item are deleted under every key, and the detached rows carrying the
+  winning date and count are moved to the item with their retention date cleared.
+  An older detached history under another key stays detached. A replacement is
+  logged with both dates and counts.
 
-### Product decisions left open
+The winner is kept whole. Nothing is merged from a replaced active row, so a
+favorite or a rating set only on that row is lost with it.
 
-- **Active row versus more relevant detached row at reattachment.** Example: a
-  user watched a film to the end (2026-10-06, ×6), the file was deleted, the film
-  was re-added and started (2026-10-04, ×1) before metadata refresh reattached
-  it. Today the active row wins and the old history stays detached until retention
-  deletes it. Replacing or merging the active row is a product choice.
-- **Several candidate media.** Example: two editions with the same IMDb id are
-  added; whichever refreshes first takes the history, and after a removal the
-  folder walk reattaches in child enumeration order. Making that order stable
-  still decides which copy gets the history; assigning, copying or splitting is
-  a product choice.
-- **Fields other than `LastPlayedDate`/`PlayCount` on a complete tie.** Example:
-  same date and count, but only the losing row is a favorite. The winner is kept
-  whole; per-field merging is not done.
+`ItemWriteCommands.ReattachUserDataAsync` then drops the cached user data of the
+item, so the next read sees the stored rows.
+
+Reattachment is idempotent. One edition receives a detached history; the others
+start clean.
+
+- **After a removal**, the remaining editions of the folder are tried by ascending
+  `ItemId`. The first one without a better active row takes the history.
+- **On an item's first refresh**, that item takes it. Editions whose provider ids
+  are not known yet cannot be compared, so between new editions the first
+  refreshed one wins.
+
+### Product decisions (#351)
+
+Decided on 2026-12-15: the two rules above, for an active row against a detached
+one and for several candidate editions. Not done: merging fields between rows, or
+choosing the edition in the interface.
 
 ## Reproduction and verification of the #351 slice
 
@@ -127,7 +133,7 @@ service:
 | --- | --- | --- |
 | Placeholder more relevant than incoming row | More relevant history discarded (`500` expected, `200` kept) | Kept |
 | Complete `LastPlayedDate`/`PlayCount` ties, both storage orders | Same winner (plan order) | Same winner (explicit rule) |
-| Placeholder and active row, same user/key, at reattachment | `UNIQUE constraint failed` for every user | Active kept, detached kept, other user reattached |
+| Placeholder and active row, same user/key, at reattachment | `UNIQUE constraint failed` for every user | Most relevant history kept, other user reattached |
 | Active row under the item's own key, detached row under its IMDb key | Second, divergent history for that user, listed first | Detached row kept aside, one history |
 | Undated placeholder vs dated or undated incoming row | Incoming always kept | Date first, then count |
 | Several keys of one user, no active row | All attached | All attached |

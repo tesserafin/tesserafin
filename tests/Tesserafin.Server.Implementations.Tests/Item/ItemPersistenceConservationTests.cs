@@ -9,16 +9,20 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller;
+using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
+using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
+using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
+using Tesserafin.Server.Core.Library;
 using Tesserafin.Server.Implementations.Item;
 using Tesserafin.Server.Implementations.Tests.Library.LibraryManager;
 using Xunit;
@@ -442,28 +446,133 @@ public sealed class ItemPersistenceConservationTests : IDisposable
     }
 
     [Fact]
-    public async Task ReattachUserData_PlaceholderAndActiveRowForTheSameUserAndKey_KeepsBothAndReattachesOthers()
+    public async Task ReattachUserData_DetachedRowMoreRelevant_ReplacesTheActiveHistoryUnderEveryKey()
     {
         var movie = CandidateMovie("reattached");
+        var ownKey = movie.Id.ToString();
         var detachedAt = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
         AddHistory(movie.Id, _userId, ImdbKey, day: 4, playCount: 4, ticks: 400);
-        AddHistory(BaseItemRepository.PlaceholderId, _userId, ImdbKey, day: 6, playCount: 6, ticks: 600, retention: detachedAt);
-        AddHistory(BaseItemRepository.PlaceholderId, _otherUserId, ImdbKey, day: 2, playCount: 2, ticks: 222, retention: detachedAt);
+        AddHistory(movie.Id, _userId, ownKey, day: 4, playCount: 4, ticks: 400);
+        AddHistory(BaseItemRepository.PlaceholderId, _userId, ImdbKey, day: 6, playCount: 1, ticks: 600, retention: detachedAt);
+        AddHistory(movie.Id, _otherUserId, ImdbKey, day: 4, playCount: 4, ticks: 444);
+
+        await _service.ReattachUserDataAsync(movie, CancellationToken.None);
+        var afterFirst = Snapshot();
+        await _service.ReattachUserDataAsync(movie, CancellationToken.None);
+        Assert.Equal(afterFirst, Snapshot());
+
+        using var context = CreateContext();
+        Assert.Empty(context.UserData.Where(row => row.ItemId.Equals(BaseItemRepository.PlaceholderId)));
+        var active = context.UserData.Single(row => row.UserId.Equals(_userId));
+        Assert.Equal(movie.Id, active.ItemId);
+        Assert.Equal(600, active.PlaybackPositionTicks);
+        Assert.Null(active.RetentionDate);
+        Assert.Equal(444, context.UserData.Single(row => row.UserId.Equals(_otherUserId)).PlaybackPositionTicks);
+        Assert.Equal(2, movie.UserData!.Count);
+        AssertForeignKeys();
+    }
+
+    [Theory]
+    [InlineData(5, 9, 4, 1, true)] // Later date wins, whatever the count.
+    [InlineData(4, 1, 5, 9, false)]
+    [InlineData(4, 5, 4, 4, true)] // Same date: the count decides.
+    [InlineData(4, 4, 4, 4, false)] // A complete tie keeps the active row.
+    [InlineData(1, 1, null, 9, true)] // A missing date ranks last.
+    [InlineData(null, 9, 1, 1, false)]
+    [InlineData(null, 2, null, 1, true)]
+    [InlineData(null, 0, null, 0, false)]
+    public async Task ReattachUserData_ActiveAndDetachedRows_KeepTheMostRelevantOne(int? detachedDay, int detachedCount, int? activeDay, int activeCount, bool detachedWins)
+    {
+        var movie = CandidateMovie("ranked");
+        var detachedAt = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
+        AddHistory(movie.Id, _userId, ImdbKey, activeDay, activeCount, ticks: 100);
+        AddHistory(BaseItemRepository.PlaceholderId, _userId, ImdbKey, detachedDay, detachedCount, ticks: 200, retention: detachedAt);
 
         await _service.ReattachUserDataAsync(movie, CancellationToken.None);
 
         using var context = CreateContext();
-        var active = context.UserData.Single(row => row.ItemId.Equals(movie.Id) && row.UserId.Equals(_userId));
-        Assert.Equal(400, active.PlaybackPositionTicks);
-        Assert.Null(active.RetentionDate);
-        var stillDetached = context.UserData.Single(row => row.ItemId.Equals(BaseItemRepository.PlaceholderId) && row.UserId.Equals(_userId));
-        Assert.Equal(600, stillDetached.PlaybackPositionTicks);
-        Assert.Equal(detachedAt, stillDetached.RetentionDate);
-        var reattached = context.UserData.Single(row => row.ItemId.Equals(movie.Id) && row.UserId.Equals(_otherUserId));
-        Assert.Equal(222, reattached.PlaybackPositionTicks);
-        Assert.Null(reattached.RetentionDate);
-        Assert.Equal(2, movie.UserData!.Count);
+        Assert.Equal(detachedWins ? 200 : 100, context.UserData.Single(row => row.ItemId.Equals(movie.Id)).PlaybackPositionTicks);
+        var stillDetached = context.UserData.Where(row => row.ItemId.Equals(BaseItemRepository.PlaceholderId)).ToArray();
+        Assert.Equal(detachedWins ? 0 : 1, stillDetached.Length);
+        Assert.All(stillDetached, row => Assert.Equal(detachedAt, row.RetentionDate));
         AssertForeignKeys();
+    }
+
+    [Fact]
+    public async Task ReattachUserData_DivergentDetachedRows_AttachOnlyTheMostRelevantHistory()
+    {
+        var movie = CandidateMovie("divergent");
+        var detachedAt = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
+        AddHistory(BaseItemRepository.PlaceholderId, _userId, ImdbKey, day: 3, playCount: 3, ticks: 300, retention: detachedAt);
+        AddHistory(BaseItemRepository.PlaceholderId, _userId, movie.Id.ToString(), day: 5, playCount: 1, ticks: 500, retention: detachedAt);
+
+        await _service.ReattachUserDataAsync(movie, CancellationToken.None);
+
+        using var context = CreateContext();
+        Assert.Equal(500, context.UserData.Single(row => row.ItemId.Equals(movie.Id)).PlaybackPositionTicks);
+        Assert.Equal(300, context.UserData.Single(row => row.ItemId.Equals(BaseItemRepository.PlaceholderId)).PlaybackPositionTicks);
+        AssertForeignKeys();
+    }
+
+    [Fact]
+    public async Task ReattachUserData_FailureAfterTheActiveRowIsDeleted_RestoresTheWholeDatabase()
+    {
+        var movie = CandidateMovie("replaced");
+        AddHistory(movie.Id, _userId, ImdbKey, day: 4, playCount: 4, ticks: 400);
+        AddHistory(BaseItemRepository.PlaceholderId, _userId, ImdbKey, day: 6, playCount: 6, ticks: 600, retention: new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc));
+        using (var context = CreateContext())
+        {
+            await context.Database.ExecuteSqlRawAsync(
+                """
+                CREATE TRIGGER fail_after_active_delete BEFORE UPDATE ON UserData
+                WHEN NOT EXISTS (SELECT 1 FROM UserData WHERE ItemId = NEW.ItemId)
+                BEGIN
+                  SELECT RAISE(ABORT, 'after-active-delete');
+                END;
+                """,
+                TestContext.Current.CancellationToken);
+        }
+
+        var before = Snapshot();
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => _service.ReattachUserDataAsync(movie, CancellationToken.None));
+
+        Assert.Contains("after-active-delete", error.GetBaseException().Message, StringComparison.Ordinal);
+        Assert.Equal(before, Snapshot());
+        AssertForeignKeys();
+    }
+
+    [Fact]
+    public async Task ReattachUserData_ReplacedHistory_IsReadOnceItsCachedCopyIsForgotten()
+    {
+        var movie = CandidateMovie("cached");
+        AddHistory(movie.Id, _userId, ImdbKey, day: 4, playCount: 4, ticks: 400);
+        AddHistory(BaseItemRepository.PlaceholderId, _userId, ImdbKey, day: 6, playCount: 6, ticks: 600, retention: new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc));
+        var factory = new Mock<IDbContextFactory<TesserafinDbContext>>();
+        factory.Setup(value => value.CreateDbContext()).Returns(CreateContext);
+        var configuration = new Mock<IServerConfigurationManager>();
+        configuration.Setup(value => value.Configuration).Returns(new ServerConfiguration());
+        var manager = new UserDataManager(configuration.Object, factory.Object, Mock.Of<IItemCountService>(), new Lazy<IItemRepository>(Mock.Of<IItemRepository>));
+        User user;
+        using (var context = CreateContext())
+        {
+            user = context.Users.Single(value => value.Id.Equals(_userId));
+        }
+
+        // A fresh instance of the item, as another request would hold it: only the cache can answer stale.
+        UserItemData Read()
+        {
+            var item = new Movie { Id = movie.Id, Name = "cached" };
+            item.SetProviderId(MetadataProvider.Imdb, ImdbKey);
+            return manager.GetUserDataBatch([item], user)[item.Id];
+        }
+
+        Assert.Equal(400, Read().PlaybackPositionTicks);
+
+        await _service.ReattachUserDataAsync(movie, CancellationToken.None);
+        Assert.Equal(400, Read().PlaybackPositionTicks);
+        manager.ForgetCachedUserData(movie);
+
+        Assert.Equal(600, Read().PlaybackPositionTicks);
     }
 
     [Fact]
