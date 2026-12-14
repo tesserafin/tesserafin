@@ -53,7 +53,9 @@ fi
 
 case "$archive" in
   *.tar.gz) tar -xzf "$archive" -C "$work" ;;
-  *.zip)    unzip -q "$archive" -d "$work" ;;
+  # Not `unzip`: the windows-2025 runner image 20261207 no longer carries it,
+  # and python3 is already required above to read the lock.
+  *.zip)    python3 -I -m zipfile -e "$archive" "$work" ;;
   *) echo "W1-R TOOL HARD STOP: unsupported archive $archive" >&2; exit 1 ;;
 esac
 
