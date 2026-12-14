@@ -13,7 +13,7 @@
                         <h2>API key</h2>
                         <div class="inputContainer">
                             <input is="emby-input" type="password" id="audioDbApiKey" autocomplete="off" spellcheck="false" label="TheAudioDB API key" />
-                            <div class="fieldDescription" id="audioDbApiKeyState">Tesserafin ships no API key of its own. Register at theaudiodb.com, obtain an API key and paste it here. TheAudioDB artist and album metadata and images stay unavailable until a key is saved and the server is restarted.</div>
+                            <div class="fieldDescription" id="audioDbApiKeyState">Tesserafin ships no API key of its own. Register at theaudiodb.com, obtain an API key and paste it here. TheAudioDB artist and album metadata and images stay unavailable until a key is saved.</div>
                         </div>
                         <label class="checkboxContainer">
                             <input is="emby-checkbox" type="checkbox" id="clearAudioDbApiKey" />
@@ -47,8 +47,8 @@
                         document.querySelector('#audioDbApiKey').value = '';
                         document.querySelector('#clearAudioDbApiKey').checked = false;
                         document.querySelector('#audioDbApiKeyState').textContent = config.AudioDbApiKey
-                            ? 'An API key is stored. Leave this field empty to keep it, type a new key to replace it, or tick the box below to remove it. Changes take effect after a server restart.'
-                            : 'Tesserafin ships no API key of its own. Register at theaudiodb.com, obtain an API key and paste it here. TheAudioDB artist and album metadata and images stay unavailable until a key is saved and the server is restarted.';
+                            ? 'An API key is stored. Leave this field empty to keep it, type a new key to replace it, or tick the box below to remove it. Changes apply to the next request.'
+                            : 'Tesserafin ships no API key of its own. Register at theaudiodb.com, obtain an API key and paste it here. TheAudioDB artist and album metadata and images stay unavailable until a key is saved.';
 
                         document.querySelector('#replaceAlbumName').checked = config.ReplaceAlbumName;
 

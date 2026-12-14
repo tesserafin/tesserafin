@@ -100,7 +100,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
             }
 
             logger.LogWarning(
-                "No OMDb API key is configured. OMDb metadata and images are unavailable until an API key is set on the OMDb plugin configuration page and the server is restarted. Other metadata providers are unaffected.");
+                "No OMDb API key is configured. OMDb metadata and images are unavailable until an API key is set on the OMDb plugin configuration page. Other metadata providers are unaffected.");
         }
     }
 }

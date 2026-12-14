@@ -13,7 +13,7 @@
                         <h2>API key</h2>
                         <div class="inputContainer">
                             <input is="emby-input" type="password" id="omdbApiKey" autocomplete="off" spellcheck="false" label="OMDb API key" />
-                            <div class="fieldDescription" id="omdbApiKeyState">Tesserafin ships no API key of its own. Request a free key at omdbapi.com and paste it here. OMDb metadata and images stay unavailable until a key is saved and the server is restarted.</div>
+                            <div class="fieldDescription" id="omdbApiKeyState">Tesserafin ships no API key of its own. Request a free key at omdbapi.com and paste it here. OMDb metadata and images stay unavailable until a key is saved.</div>
                         </div>
                         <label class="checkboxContainer">
                             <input is="emby-checkbox" type="checkbox" id="clearOmdbApiKey" />
@@ -47,8 +47,8 @@
                         document.querySelector('#omdbApiKey').value = '';
                         document.querySelector('#clearOmdbApiKey').checked = false;
                         document.querySelector('#omdbApiKeyState').textContent = config.OmdbApiKey
-                            ? 'An API key is stored. Leave this field empty to keep it, type a new key to replace it, or tick the box below to remove it. Changes take effect after a server restart.'
-                            : 'Tesserafin ships no API key of its own. Request a free key at omdbapi.com and paste it here. OMDb metadata and images stay unavailable until a key is saved and the server is restarted.';
+                            ? 'An API key is stored. Leave this field empty to keep it, type a new key to replace it, or tick the box below to remove it. Changes apply to the next request.'
+                            : 'Tesserafin ships no API key of its own. Request a free key at omdbapi.com and paste it here. OMDb metadata and images stay unavailable until a key is saved.';
 
                         document.querySelector('#castAndCrew').checked = config.CastAndCrew;
                         Dashboard.hideLoadingMsg();

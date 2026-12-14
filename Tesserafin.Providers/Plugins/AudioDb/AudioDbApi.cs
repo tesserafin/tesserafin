@@ -94,7 +94,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
             }
 
             logger.LogWarning(
-                "No TheAudioDB API key is configured. TheAudioDB artist and album metadata and images are unavailable until an API key is set on the AudioDB plugin configuration page and the server is restarted. Other metadata providers are unaffected.");
+                "No TheAudioDB API key is configured. TheAudioDB artist and album metadata and images are unavailable until an API key is set on the AudioDB plugin configuration page. Other metadata providers are unaffected.");
         }
     }
 }
