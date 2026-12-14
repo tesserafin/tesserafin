@@ -38,7 +38,7 @@ public class FindExtrasTests
         configMock.Setup(c => c.Configuration).Returns(new Tesserafin.Model.Configuration.ServerConfiguration());
         var itemRepository = fixture.Freeze<Mock<IItemRepository>>();
         _itemRepositoryMock = itemRepository;
-        itemRepository.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns<BaseItem>(null);
+        itemRepository.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns((BaseItem)null!);
         _fileSystemMock = fixture.Freeze<Mock<IFileSystem>>();
         _fileSystemMock.Setup(f => f.GetFileInfo(It.IsAny<string>())).Returns<string>(path => new FileSystemMetadata { FullName = path });
 

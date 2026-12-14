@@ -357,7 +357,7 @@ public sealed class UserViewCatalogParityTests
             ItemSortService = new Tesserafin.Server.Core.Sorting.ItemSortService(Mock.Of<IUserDataManager>());
 
             var itemRepositoryMock = new Mock<IItemRepository>();
-            itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns<BaseItem>(null);
+            itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns((BaseItem)null!);
             var persistenceServiceMock = new Mock<IItemPersistenceService>();
 
             var itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(itemRepositoryMock.Object, ConfigMock.Object);

@@ -54,7 +54,7 @@ public class LibraryManagerGlobalQueryTests
         configurationManagerMock.Setup(c => c.Configuration).Returns(new ServerConfiguration());
 
         _itemRepositoryMock = fixture.Freeze<Mock<IItemRepository>>();
-        _itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns<BaseItem>(null);
+        _itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns((BaseItem)null!);
 
         fixture.Freeze<Mock<IItemPersistenceService>>();
 

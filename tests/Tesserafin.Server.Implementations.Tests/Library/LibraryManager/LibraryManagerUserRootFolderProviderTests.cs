@@ -68,7 +68,7 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
         // touched by DeepCopy<Folder, UserRootFolder>() read these process-wide statics.
 
         _itemRepositoryMock = fixture.Freeze<Mock<IItemRepository>>();
-        _itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns<BaseItem>(null);
+        _itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns((BaseItem)null!);
 
         fixture.Freeze<Mock<IItemPersistenceService>>();
 

@@ -310,7 +310,7 @@ public sealed class ItemDeletionCommandsTests
         public bool WasSaved(BaseItem item) => Writes.Invocations.Any(i =>
             i.Method.Name == nameof(IItemWriteCommands.UpdateItemAsync)
             && ReferenceEquals(i.Arguments[0], item)
-            && !((CancellationToken)i.Arguments[3]).IsCancellationRequested);
+            && !((CancellationToken)i.Arguments[3]!).IsCancellationRequested);
 
         public StubVideo Video()
         {

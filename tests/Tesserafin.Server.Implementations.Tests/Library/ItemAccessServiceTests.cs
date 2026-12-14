@@ -42,7 +42,7 @@ public class ItemAccessServiceTests
         _configurationManagerMock.Setup(c => c.Configuration).Returns(new ServerConfiguration());
 
         _itemRepositoryMock = new Mock<IItemRepository>();
-        _itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns<BaseItem>(null);
+        _itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns((BaseItem)null!);
 
         _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object, _configurationManagerMock.Object);
         // No library membership: these items live outside every library.

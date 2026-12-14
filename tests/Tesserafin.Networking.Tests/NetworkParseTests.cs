@@ -116,8 +116,8 @@ namespace Tesserafin.Networking.Tests
                 l => l.Log(
                     LogLevel.Warning,
                     It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("IPv6 prefix-only", StringComparison.Ordinal)
-                        && state.ToString()!.Contains("fd23:184f:2029:0100/56", StringComparison.Ordinal)),
+                    It.Is<It.IsAnyType>((state, _) => state!.ToString()!.Contains("IPv6 prefix-only", StringComparison.Ordinal)
+                        && state!.ToString()!.Contains("fd23:184f:2029:0100/56", StringComparison.Ordinal)),
                     It.IsAny<Exception>(),
                     It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
                 Times.Once);
@@ -127,7 +127,7 @@ namespace Tesserafin.Networking.Tests
                 l => l.Log(
                     LogLevel.Warning,
                     It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("not-an-address", StringComparison.Ordinal)),
+                    It.Is<It.IsAnyType>((state, _) => state!.ToString()!.Contains("not-an-address", StringComparison.Ordinal)),
                     It.IsAny<Exception>(),
                     It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
                 Times.Once);
