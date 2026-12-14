@@ -115,14 +115,22 @@ public class DirectStreamPumpTests
     {
         // ffmpeg exiting mid-stream closes its stdin; the write then fails. That is the normal end
         // of a consumer, and must not surface as a faulted task nobody awaits.
+        // The event is process-wide and other tests run in parallel, so only this pump's own broken
+        // pipe counts.
         var unobserved = 0;
-        void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs e) => Interlocked.Increment(ref unobserved);
+        var destination = new ClosedAfterFirstWriteStream();
+        void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            if (e.Exception.Flatten().InnerExceptions.Contains(destination.BrokenPipe))
+            {
+                Interlocked.Increment(ref unobserved);
+            }
+        }
 
         TaskScheduler.UnobservedTaskException += OnUnobserved;
         try
         {
             var source = new NeverEndingStream();
-            var destination = new ClosedAfterFirstWriteStream();
 
             var pump = DirectStreamPump.Start(source, destination, NullLogger.Instance, CancellationToken.None);
             await WithTimeout(pump.Completion);
@@ -319,6 +327,8 @@ public class DirectStreamPumpTests
     {
         private bool _closed;
 
+        public IOException BrokenPipe { get; } = new("Broken pipe");
+
         public override bool CanRead => false;
 
         public override bool CanSeek => false;
@@ -349,7 +359,7 @@ public class DirectStreamPumpTests
         {
             if (_closed)
             {
-                throw new IOException("Broken pipe");
+                throw BrokenPipe;
             }
 
             _closed = true;
