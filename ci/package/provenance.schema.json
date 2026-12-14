@@ -85,7 +85,7 @@
         "correspondingSourceSha256"
       ],
       "properties": {
-        "buildRevision": { "const": "7.1.4-tesserafin.1" },
+        "buildRevision": { "const": "9.1-tesserafin.1" },
         "upstreamRepository": { "type": "string", "format": "uri" },
         "upstreamCommit": { "$ref": "#/$defs/gitCommit" },
         "upstreamBaseline": {

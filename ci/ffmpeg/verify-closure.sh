@@ -13,6 +13,8 @@
 #   * a component in the manifest with no licence text and no recorded reason;
 #   * a SOURCE.json that names a corresponding-source archive whose digest does
 #     not match the archive actually shipped beside it;
+#   * a SOURCE.json whose FFmpeg commit is not the pinned fork commit, or an
+#     archive whose source/ffmpeg is not that commit's tree;
 #   * an SBOM that omits a component the manifest pins;
 #   * a capability manifest asserting a hardware path as working without
 #     matching physical evidence.
@@ -69,11 +71,10 @@ else
 fi
 
 echo "== every pinned component is accounted for"
-python3 - "${FF_COMPONENTS}" "${RUNTIME}" "${FF_REPO_ROOT}/ci/ffmpeg/fork-patches.json" <<'PY' || exit 1
+python3 - "${FF_COMPONENTS}" "${RUNTIME}" <<'PY' || exit 1
 import json, os, sys
-manifest, runtime, patch_catalogue = sys.argv[1:4]
+manifest, runtime = sys.argv[1:3]
 policy = json.load(open(manifest))
-catalogue = json.load(open(patch_catalogue))
 source = json.load(open(os.path.join(runtime, "SOURCE.json")))
 bom = json.load(open(os.path.join(runtime, "sbom.cdx.json")))
 notices = open(os.path.join(runtime, "THIRD_PARTY_NOTICES.md")).read()
@@ -103,30 +104,45 @@ if source["components"] != policy["components"]:
 else:
     print("  ok  : SOURCE.json reproduces the pinned component set exactly")
 
-# The provenance must also say what was done with the fork's patch series. A
-# recipient has to be able to tell an applied series from one that merely
-# shipped next to an unpatched tree.
-fp = source.get("forkPatches")
-if not fp:
-    print("  FAIL: SOURCE.json records nothing about the fork patch series"); failures += 1
+# The FFmpeg source is the fork commit itself. SOURCE.json must name exactly the
+# pinned commit and tree; the archive is checked against that tree below.
+if source.get("ffmpeg") != policy["ffmpeg"]:
+    print("  FAIL: SOURCE.json's FFmpeg source differs from ci/ffmpeg/components.json"); failures += 1
 else:
-    expected_applied = sorted(e["patch"] for e in catalogue["patches"] if e["applied"])
-    expected_excluded = sorted(e["patch"] for e in catalogue["patches"] if not e["applied"])
-    if fp.get("applied") != expected_applied:
-        print("  FAIL: SOURCE.json's applied patch list differs from the classification")
-        failures += 1
-    elif sorted(e["patch"] for e in fp.get("excluded", [])) != expected_excluded:
-        print("  FAIL: SOURCE.json's excluded patch list differs from the classification")
-        failures += 1
-    elif fp.get("seriesLength") != len(catalogue["patches"]):
-        print("  FAIL: SOURCE.json records a different series length")
-        failures += 1
-    else:
-        print(f"  ok  : SOURCE.json records {len(expected_applied)} applied and "
-              f"{len(expected_excluded)} excluded fork patches")
+    print(f"  ok  : SOURCE.json names the fork commit {policy['ffmpeg']['commit']} "
+          f"(tree {policy['ffmpeg']['tree']})")
 sys.exit(1 if failures else 0)
 PY
 [[ $? -eq 0 ]] || FAILURES=$((FAILURES + 1))
+
+echo "== the archived FFmpeg source is the pinned fork tree"
+# Recompute the git tree id of source/ffmpeg exactly as git would for the
+# pinned commit: every file, force-added past .gitignore, modes as archived.
+# An extra file (a build product), a missing one or one changed byte gives a
+# different id. The archive carries no .git, so this is the only binding from
+# the shipped source to the fork commit, and it needs no network.
+TREE_TMP="$(mktemp -d)"
+if tar --extract --zstd --file "${SRC_ARCHIVE}" --directory "${TREE_TMP}" \
+        --wildcards "*/source/ffmpeg/*" 2>/dev/null; then
+    ffdir="$(find "${TREE_TMP}" -mindepth 3 -maxdepth 3 -type d -path '*/source/ffmpeg' | head -1)"
+    if [[ -n "${ffdir}" ]]; then
+        # Explicit settings, so a host-wide autocrlf or a global excludes file
+        # cannot change what is hashed.
+        archived_tree="$(cd "${ffdir}" && git init -q . \
+            && git -c core.autocrlf=false -c core.filemode=true -c core.excludesFile=/dev/null add -A -f . \
+            && git write-tree)"
+        if [[ "${archived_tree}" == "${FF_FFMPEG_TREE}" ]]; then
+            pass "source/ffmpeg is tree ${archived_tree}, the pinned fork commit's tree"
+        else
+            fail "source/ffmpeg is tree ${archived_tree}; the pinned fork commit ${FF_FFMPEG_COMMIT} has tree ${FF_FFMPEG_TREE}"
+        fi
+    else
+        fail "the corresponding-source archive has no source/ffmpeg"
+    fi
+else
+    fail "the corresponding-source archive has no source/ffmpeg"
+fi
+rm -rf "${TREE_TMP}"
 
 echo "== no unsupported hardware claim"
 # The runtime archive may never carry an affirmative hardware claim, not even a

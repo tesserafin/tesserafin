@@ -13,7 +13,6 @@ FF_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # the control would silently test the real input and always pass.
 FF_COMPONENTS="${FF_COMPONENTS:-${FF_REPO_ROOT}/ci/ffmpeg/components.json}"
 FF_FLAGS_FILE="${FF_FLAGS_FILE:-${FF_REPO_ROOT}/ci/ffmpeg/ffmpeg-configure.txt}"
-FF_EXCLUDED_PATCHES="${FF_EXCLUDED_PATCHES:-${FF_REPO_ROOT}/ci/ffmpeg/excluded-patches.txt}"
 
 # The builder environment, pinned by digest. Debian 11 carries glibc 2.31, which
 # is below the Rocky 9 floor of 2.34, and a toolchain (gcc 10, meson 0.56,
@@ -49,17 +48,22 @@ ff_load_manifest() {
     FF_FFMPEG_COMMIT="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["ffmpeg"]["commit"])' "${FF_COMPONENTS}")"
     FF_FFMPEG_REPO="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["ffmpeg"]["repository"])' "${FF_COMPONENTS}")"
     FF_FFMPEG_BASELINE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["ffmpeg"]["baseline"])' "${FF_COMPONENTS}")"
-    export FF_BUILD_REVISION FF_FFMPEG_COMMIT FF_FFMPEG_REPO FF_FFMPEG_BASELINE
+    FF_FFMPEG_TREE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["ffmpeg"]["tree"])' "${FF_COMPONENTS}")"
+    export FF_BUILD_REVISION FF_FFMPEG_COMMIT FF_FFMPEG_REPO FF_FFMPEG_BASELINE FF_FFMPEG_TREE
 }
 
-# SOURCE_DATE_EPOCH is derived from the pinned FFmpeg baseline, never from the
-# clock and never from the server repository: the runtime's timestamps must not
-# move when an unrelated server commit lands.
+# SOURCE_DATE_EPOCH is the committer time of the pinned FFmpeg fork commit,
+# never the clock and never the server repository: the runtime's timestamps must
+# not move when an unrelated server commit lands. fetch-sources.sh refuses a pin
+# whose committer time differs, so this value moves with the pin and only then.
 #
-#   d4590e12452f94d40e413caecb34b08de608353b, committed 2026-06-06T10:56:24Z
-ff_source_date_epoch() { printf '1780743384\n'; }
+#   a268d3c5aa602dbdc252efe802b9519cb0ac83ce, committed 2026-12-04T11:27:00Z
+ff_source_date_epoch() { printf '1796383620\n'; }
 
-# One definition of "a reproducible tar of this directory".
+# One definition of "a reproducible tar of this directory". It archives what it
+# is given: callers remove .git metadata themselves. It does not drop VCS-named
+# files, because .gitignore and .gitattributes belong to the FFmpeg tree whose
+# git tree id verify-closure.sh recomputes from the corresponding source.
 ff_deterministic_tar() { # <dir> <dest> <compressor...>
     local dir="$1" dest="$2"; shift 2
     tar --create \
@@ -68,7 +72,6 @@ ff_deterministic_tar() { # <dir> <dest> <compressor...>
         --owner=0 --group=0 --numeric-owner \
         --mtime="@$(ff_source_date_epoch)" \
         --format=gnu \
-        --exclude-vcs \
         . | "$@" > "${dest}"
 }
 
@@ -98,3 +101,39 @@ ff_glibc_high() { # <elf>
 }
 
 ff_version_le() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" == "$1" ]]; }
+
+# The source is the Tesserafin fork (components.json "ffmpeg"): upstream FFmpeg
+# plus one commit per kept change, already applied. Nothing is patched at build
+# time. These are the capabilities the fork exists for, asserted on the tree
+# before configure so a pin that moved to plain upstream fails the build on
+# every platform instead of shipping without them.
+ff_assert_fork_tree() { # <ffmpeg source dir>
+    local dir="$1"
+    [[ ! -e "${dir}/.git" ]] \
+        || ff_die "${dir} still has .git: FFmpeg would take its version from git describe"
+    grep -q 'ff_vf_tonemapx;' "${dir}/libavfilter/allfilters.c" \
+        || ff_die "tonemapx is absent: the pinned commit is not the Tesserafin fork"
+    grep -q 'ff_vsrc_alphasrc;' "${dir}/libavfilter/allfilters.c" \
+        || ff_die "alphasrc is absent: the pinned commit is not the Tesserafin fork"
+    grep -q '"remove_dovi"' "${dir}/libavcodec/bsf/h265_metadata.c" \
+        || ff_die "hevc_metadata has no remove_dovi option: the pinned commit is not the Tesserafin fork"
+    # a327bc0561 (upstream since n9.1, #305): hlsenc keeps its start time in
+    # AV_TIME_BASE_Q, so a remux after a seek in MPEG-TS keeps its segment lengths.
+    grep -q 'vs->start_pts = av_rescale_q(pkt->pts, st->time_base, AV_TIME_BASE_Q);' "${dir}/libavformat/hlsenc.c" \
+        || ff_die "the hlsenc start time fix (a327bc0561) is absent from the tree"
+    # libfdk_aac must stay in FFmpeg's own nonfree list: the fork never carries a
+    # change that moves it out (jellyfin-ffmpeg's 0029 is not ported).
+    awk '/^EXTERNAL_LIBRARY_NONFREE_LIST=/,/^"/' "${dir}/configure" | grep -q 'libfdk_aac' \
+        || ff_die "libfdk_aac is no longer in FFmpeg's nonfree list"
+}
+
+# Without .git FFmpeg's version.sh reads RELEASE, so the version is
+# "<baseline>-<revision suffix>", e.g. 9.1-tesserafin.1: the shape the server's
+# EncoderValidator parses. A git-describe hash there makes the server refuse the
+# runtime at startup.
+ff_assert_ffmpeg_version() { # <configured ffmpeg source dir>
+    local dir="$1" expected="${FF_FFMPEG_BASELINE#n}-${FF_BUILD_REVISION#*-}" got
+    got="$(sed -n 's/^#define FFMPEG_VERSION "\(.*\)"$/\1/p' "${dir}/libavutil/ffversion.h")"
+    [[ "${got}" == "${expected}" ]] \
+        || ff_die "FFmpeg reports version '${got}', expected '${expected}'"
+}

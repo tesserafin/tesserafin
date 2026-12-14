@@ -14,7 +14,6 @@
 # Vulkan, the shader compiler and libplacebo (#342): linux only, because the
 # win-x64 runtime is assembled from its own MSYS2 set (ci/windows/ffmpeg).
 --enable-vulkan
---enable-libshaderc
 --enable-libplacebo
 
 # Disc images (#305): the bluray: protocol (libbluray + libudfread) for Blu-ray

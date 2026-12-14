@@ -155,7 +155,7 @@ def build_comparison(path: Path, runtime_sha: str, source_sha: str, stream_sha: 
                     "buildRevision": "0.0.0-fixture",
                     "correspondingSourceSha256": source_sha,
                     "ffmpegCommit": FIXTURE_FFMPEG,
-                    "patchesApplied": 0,
+                    "ffmpegTree": "0" * 40,
                     "repositorySha": FIXTURE_PROOF_HEAD,
                     "runtimeSha256": runtime_sha,
                 },

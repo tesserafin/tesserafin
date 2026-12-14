@@ -119,6 +119,12 @@
 --disable-vdpau
 --disable-opencl
 --disable-mediafoundation
+# FFmpeg 9.1 autodetects libcurl (an http backend, `prefer_libcurl`). The locked
+# MSYS2 set carries curl's static libraries, so the first 9.1 build linked
+# libcurl 8.21 with libssh2, OpenSSL and an LDAP client (wldap32.dll) into
+# ffmpeg.exe: four components nothing declares, licenses or notices. The
+# runtime's HTTP and TLS are FFmpeg's own, over Schannel.
+--disable-libcurl
 --disable-libxml2
 --disable-iconv
 --disable-lzma

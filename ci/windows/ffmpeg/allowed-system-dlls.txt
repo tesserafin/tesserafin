@@ -50,6 +50,10 @@ iphlpapi.dll
 secur32.dll
 crypt32.dll
 bcrypt.dll
+# CNG key storage. FFmpeg 9.1's Schannel backend generates the self-signed
+# certificate DTLS needs (NCryptCreatePersistedKey, CertCreateSelfSignCertificate):
+# configure links -lncrypt with -lsecur32 -lcrypt32. Part of Windows since Vista.
+ncrypt.dll
 
 # --- graphics and media, all shipped with Windows ---
 d3d9.dll

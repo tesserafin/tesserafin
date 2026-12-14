@@ -30,12 +30,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import gittree  # noqa: E402
 import pe  # noqa: E402
+from package import tool  # noqa: E402
 
 REPO_ROOT = HERE.parent.parent.parent
 
@@ -82,8 +86,8 @@ FORBIDDEN_CONFIGURE = (
     "--enable-nonfree", "--enable-libfdk-aac", "--enable-openssl",
     "--enable-gnutls", "--enable-lto", "--enable-vaapi", "--enable-libdrm",
 )
-# Named in Tesserafin.MediaEncoding EncoderValidator; the whole reason the
-# runtime is built from the Jellyfin fork rather than from upstream FFmpeg.
+# Named in Tesserafin.MediaEncoding EncoderValidator; tonemapx and alphasrc are
+# why the runtime is built from the Tesserafin fork rather than from upstream.
 REQUIRED_FILTERS = ("tonemapx", "zscale", "ass", "subtitles", "scale", "overlay",
                     "alphasrc")
 REQUIRED_ENCODERS = ("libx264", "libx265", "libsvtav1", "aac", "libmp3lame",
@@ -272,7 +276,52 @@ def check_capability(gate: Gate, delivered: Path) -> None:
         gate.ok("tonemapx is present — the Jellyfin fork baseline landed")
 
 
-def check_delivered_set(gate: Gate, delivered: Path) -> None:
+def check_source_tree(gate: Gate, archive: Path, pinned: dict) -> None:
+    """Recompute the git tree id of git/ffmpeg in the corresponding source."""
+    if not archive.is_file():
+        return  # already reported against the provenance digests
+    prefix = "git/ffmpeg/"
+    blobs: dict[str, bytes] = {}
+    manifest = None
+    odd = []
+    proc = subprocess.Popen([tool("zstd"), "-dc", str(archive)], stdout=subprocess.PIPE)
+    with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+        for member in tar:
+            name = member.name[2:] if member.name.startswith("./") else member.name
+            if name == "SOURCE-MANIFEST.json":
+                manifest = json.loads(tar.extractfile(member).read())
+            elif name.startswith(prefix) and not member.isdir():
+                if not member.isfile():
+                    odd.append(name)
+                    continue
+                blobs[name[len(prefix):]] = gittree.blob_id(tar.extractfile(member).read())
+    if proc.wait() != 0:
+        gate.fail(f"zstd could not decompress {archive.name}")
+        return
+    if odd:
+        gate.fail(f"the archived FFmpeg source holds non-regular entries: {odd[:5]}")
+        return
+    if manifest is None or "ffmpegExecutables" not in manifest:
+        gate.fail("the corresponding source has no SOURCE-MANIFEST.json listing the "
+                  "FFmpeg fork's executable paths")
+        return
+    executables = set(manifest["ffmpegExecutables"])
+    stray = sorted(executables - set(blobs))
+    if stray:
+        gate.fail(f"SOURCE-MANIFEST.json names executables absent from the source: {stray[:5]}")
+        return
+    got = gittree.tree_id(
+        (path, gittree.EXECUTABLE if path in executables else gittree.REGULAR, blob)
+        for path, blob in blobs.items())
+    if got != pinned["tree"]:
+        gate.fail(f"the archived FFmpeg source has tree {got}; the pinned fork "
+                  f"commit {pinned['commit'][:12]} has tree {pinned['tree']}")
+    else:
+        gate.ok(f"the archived FFmpeg source is the pinned fork tree "
+                f"({len(blobs)} files, tree {got[:12]})")
+
+
+def check_delivered_set(gate: Gate, delivered: Path, components: Path) -> None:
     sums = delivered / "SHA256SUMS"
     if not sums.is_file():
         gate.fail("SHA256SUMS is missing")
@@ -334,81 +383,17 @@ def check_delivered_set(gate: Gate, delivered: Path) -> None:
     if "@sha256:" not in str(inputs.get("reference", "")):
         gate.fail(f"the build-input reference is not digest-pinned: {inputs.get('reference')}")
 
-    # The applied set is checked against ci/ffmpeg/fork-patches.json — the base
-    # decision plus win-x64's declared exceptions — not against a literal. A
-    # runtime that quietly skipped a patch, or quietly took one the policy
-    # refuses, must be a different verdict from one that did what was declared.
-    catalogue = json.loads((REPO_ROOT / "ci/ffmpeg/fork-patches.json").read_text())
-    expected_applied, expected_excluded, expected_exceptions = [], [], []
-    for entry in catalogue["patches"]:
-        applied = entry["applied"]
-        for exc in entry.get("platformExceptions", []):
-            if exc["platform"] == "win-x64":
-                applied = exc["applied"]
-                expected_exceptions.append(entry["patch"])
-        (expected_applied if applied else expected_excluded).append(entry["patch"])
-
-    patches = prov.get("patches", {})
-    if patches.get("seriesLength") != len(catalogue["patches"]):
-        gate.fail(f"provenance records a series of {patches.get('seriesLength')} "
-                  f"patches; the catalogue classifies {len(catalogue['patches'])}")
-    elif patches.get("applied") != len(expected_applied):
-        gate.fail(f"provenance records {patches.get('applied')} patches applied; "
-                  f"the win-x64 decision is {len(expected_applied)}")
-    elif sorted(patches.get("excluded") or []) != sorted(expected_excluded):
-        gate.fail(f"provenance records excluded={sorted(patches.get('excluded') or [])}; "
-                  f"the win-x64 decision excludes {sorted(expected_excluded)}")
-    elif patches.get("fuzz") != 0:
-        gate.fail(f"provenance records fuzz={patches.get('fuzz')}")
+    # The FFmpeg source is the pinned fork commit, the one every platform
+    # builds: provenance must name exactly that pin, and the corresponding-source
+    # archive must hold exactly that commit's tree.
+    pinned = json.loads(components.read_text())["ffmpeg"]
+    if prov.get("ffmpeg") != pinned:
+        gate.fail(f"provenance records FFmpeg {prov.get('ffmpeg')}; "
+                  f"{components.name} pins {pinned}")
     else:
-        gate.ok(f"provenance binds {patches['applied']}/{patches['seriesLength']} "
-                f"patches, zero fuzz, {len(expected_excluded)} excluded")
-
-    # The exception record itself: present, closed to unknown fields, and
-    # agreeing with the catalogue. `excluded: []` alone can mean "nothing
-    # diverged" or "everything diverged and nobody said so"; this separates them.
-    recorded_exceptions = patches.get("platformExceptions")
-    exception_keys = {"patch", "platform", "baseClassification", "baseApplied",
-                      "applied", "rationale", "compensatingControls"}
-    if recorded_exceptions is None:
-        gate.fail("provenance records no patches.platformExceptions list, so a "
-                  "divergence from the base patch policy would be invisible")
-    elif sorted(e.get("patch") for e in recorded_exceptions) != sorted(expected_exceptions):
-        gate.fail(f"provenance records platform exceptions for "
-                  f"{sorted(str(e.get('patch')) for e in recorded_exceptions)}; the "
-                  f"catalogue declares {sorted(expected_exceptions)}")
-    else:
-        bad = False
-        for e in recorded_exceptions:
-            unknown = set(e) - exception_keys
-            missing = exception_keys - set(e)
-            if unknown or missing:
-                gate.fail(f"the platform exception for {e.get('patch')} has "
-                          f"unknown {sorted(unknown)} / missing {sorted(missing)} field(s)")
-                bad = True
-                continue
-            if e["platform"] != "win-x64":
-                gate.fail(f"the delivered provenance carries an exception for "
-                          f"{e['platform']}, which is not this runtime's platform")
-                bad = True
-            if e["applied"] is e["baseApplied"]:
-                gate.fail(f"the platform exception for {e['patch']} decides what "
-                          "the base decision already decided")
-                bad = True
-            if not str(e.get("rationale", "")).strip() or not e.get("compensatingControls"):
-                gate.fail(f"the platform exception for {e['patch']} carries no "
-                          "rationale or no compensating controls")
-                bad = True
-        if not bad:
-            if recorded_exceptions:
-                gate.ok(f"{len(recorded_exceptions)} declared platform exception(s), "
-                        "each with a rationale and compensating controls: "
-                        + ", ".join(f"{e['patch']} "
-                                    f"{'applied' if e['applied'] else 'excluded'}"
-                                    for e in recorded_exceptions))
-            else:
-                gate.ok("provenance declares no platform exception to the base "
-                        "patch decision")
+        gate.ok(f"provenance binds the FFmpeg fork {pinned['commit'][:12]} "
+                f"(tree {pinned['tree'][:12]})")
+    check_source_tree(gate, delivered / prov["correspondingSource"]["archive"], pinned)
 
     # Component patches: the provenance must describe exactly the series in the
     # tree, digests included. A build that applied a patch the repository does
@@ -445,7 +430,7 @@ def check_delivered_set(gate: Gate, delivered: Path) -> None:
 
     # Every win-x64 component must appear in the SBOM, in the notices, and have a
     # licence text delivered.
-    manifest = json.loads((REPO_ROOT / "ci/ffmpeg/components.json").read_text())
+    manifest = json.loads(components.read_text())
     win = [c for c in manifest["components"]
            if c.get("architectures") is None or "win-x64" in c["architectures"]]
     sbom_path = delivered / "sbom.cdx.json"
@@ -480,6 +465,10 @@ def check_delivered_set(gate: Gate, delivered: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--delivered", required=True)
+    # A test seam for negative-controls.py, whose fixture source is a handful of
+    # files rather than the 11,000 of the real fork: it pins its own tree id.
+    ap.add_argument("--components", default=str(REPO_ROOT / "ci/ffmpeg/components.json"),
+                    help=argparse.SUPPRESS)
     ap.add_argument("--stage", help="the staged runtime tree (defaults to "
                                     "<delivered>/../stage if present)")
     ap.add_argument("--workspace", action="append", default=[],
@@ -500,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
     print("== capability, read from the binaries")
     check_capability(gate, delivered)
     print("== the delivered set")
-    check_delivered_set(gate, delivered)
+    check_delivered_set(gate, delivered, Path(args.components))
 
     print()
     if gate.failures:

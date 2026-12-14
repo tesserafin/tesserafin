@@ -31,7 +31,7 @@ claim could be false.
     all.
 
 Four controls (F06-F09) reach the network, and they are the only ones that do.
-They fetch the accepted manifest -- 1851 bytes, no blob -- from ghcr.io
+They fetch only the accepted OCI manifest from ghcr.io
 anonymously, with `DOCKER_CONFIG` pointed at an empty directory so no credential
 the host happens to carry can be used, and require the frozen consumer to refuse
 the registry's honest answer because the committed identity was mutated. They
@@ -76,13 +76,13 @@ WORKFLOW = os.path.join(REPO_ROOT, ".github", "workflows", "w2-windows-ffmpeg-co
 # ---------------------------------------------------------------------------
 CANONICAL_PACKAGE = "ghcr.io/tesserafin/windows-ffmpeg-runtime"
 ACCEPTED_MANIFEST_DIGEST = \
-    "sha256:99e45f154a5d72aba4185eb19b6671aa1a11c30be837deac9dd26f473593c0b9"
+    "sha256:5eeb0a4e9381f5d8afdfd363fdbed728cd6ae7ea410d2901c9851ebdd5a707c8"
 ACCEPTED_REFERENCE = CANONICAL_PACKAGE + "@" + ACCEPTED_MANIFEST_DIGEST
 ACCEPTED_RUNTIME_SHA256 = \
-    "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e"
+    "e69f39e260fd38c9d3518ac5bee22545068666878c9501e58b419e01def46994"
 # Descriptive only, and never a trust boundary. F11 requires it to be absent
 # from the production path entirely.
-DESCRIPTIVE_TAG = "accepted-83e23b957940"
+DESCRIPTIVE_TAG = "accepted-4569cf5302c6"
 
 # Raw-byte pins. `.gitattributes` normalises this repository to LF, so a Windows
 # checkout delivers the same bytes a Linux one does and these are safe to assert
@@ -91,8 +91,8 @@ DESCRIPTIVE_TAG = "accepted-83e23b957940"
 # differing only in line endings would be called byte-identical. It is reported
 # as exactly that instead.
 CONSUMER_SHA256 = "80e3ca9aaa9323192537afafb01302869d2a58a869d1faf613048fc60dde3053"
-ACCEPTED_JSON_SHA256 = "b599c3c1a2e6130549759b2beb5701fef6a196357a8244d4f0ecd751e4d11adb"
-WORKFLOW_SHA256 = "78f2ea7f9cc5c5282edb577c9132e00d69b6c26b261df48fc006edf93a908996"
+ACCEPTED_JSON_SHA256 = "260776c21ce1b219c8ddf979a04a94ebcff0267d2630a6ebea8708d6f3fcd34c"
+WORKFLOW_SHA256 = "26c1a17efb6526bf418e8fc2257b808ee428c48c7a1e06bdace203f17758b446"
 
 # The new workflow's whole authorised shape, asserted by name rather than
 # inferred from the pin.
@@ -827,15 +827,18 @@ def run_controls(work, report, oras, only=None):
 
     # --- F06..F09: the committed identity, mutated one field at a time --------
     #
-    # These are the suite's only network-touching controls. Each fetches the
-    # accepted 1851-byte manifest and no blob, anonymously, and requires the
-    # frozen consumer to refuse the registry's honest answer.
+    # Each fetches only the accepted OCI manifest anonymously and requires
+    # the frozen consumer to refuse the registry's honest answer.
+    manifest_digest = harness.accepted["manifestDigest"]
+    changed_digit = "1" if manifest_digest.endswith("0") else "0"
+    wrong_manifest_digest = manifest_digest[:-1] + changed_digit
+    wrong_manifest_size = harness.accepted["manifestSize"] - 1
     mutations = [
         ("F06", "manifest-digest",
-         {"manifestDigest": ACCEPTED_MANIFEST_DIGEST[:-1] + "8"},
+         {"manifestDigest": wrong_manifest_digest},
          "the registry returned manifest", "a mutated manifest digest"),
-        ("F07", "manifest-size", {"manifestSize": 1850},
-         "but the committed identity records 1850", "a mutated manifest size"),
+        ("F07", "manifest-size", {"manifestSize": wrong_manifest_size},
+         f"but the committed identity records {wrong_manifest_size}", "a mutated manifest size"),
         ("F08", "config-digest",
          {"configDigest": "sha256:" + "1" * 64},
          "names a config this consumer did not accept", "a mutated config digest"),

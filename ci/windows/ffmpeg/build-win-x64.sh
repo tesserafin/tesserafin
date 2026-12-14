@@ -56,7 +56,7 @@ ff_load_manifest
 # Python on Windows translates '\n' to '\r\n' on text stdout, and `$(...)` strips
 # trailing NEWLINES but not the carriage return in front of them. So every value
 # ff_load_manifest read through a `python3 -c` command substitution arrives here
-# as "7.1.4-tesserafin.1<CR>" — which then becomes a staging directory with a
+# as "9.1-tesserafin.1<CR>" — which then becomes a staging directory with a
 # carriage return in its name, and a runtime archive nobody can find.
 #
 # Stripped here rather than in ci/ffmpeg/lib.sh: that file belongs to the Linux
@@ -67,8 +67,9 @@ FF_BUILD_REVISION="$(ff_strip_cr "${FF_BUILD_REVISION}")"
 FF_FFMPEG_COMMIT="$(ff_strip_cr "${FF_FFMPEG_COMMIT}")"
 FF_FFMPEG_REPO="$(ff_strip_cr "${FF_FFMPEG_REPO}")"
 FF_FFMPEG_BASELINE="$(ff_strip_cr "${FF_FFMPEG_BASELINE}")"
-export FF_BUILD_REVISION FF_FFMPEG_COMMIT FF_FFMPEG_REPO FF_FFMPEG_BASELINE
-for v in "${FF_BUILD_REVISION}" "${FF_FFMPEG_COMMIT}" "${FF_FFMPEG_BASELINE}"; do
+FF_FFMPEG_TREE="$(ff_strip_cr "${FF_FFMPEG_TREE}")"
+export FF_BUILD_REVISION FF_FFMPEG_COMMIT FF_FFMPEG_REPO FF_FFMPEG_BASELINE FF_FFMPEG_TREE
+for v in "${FF_BUILD_REVISION}" "${FF_FFMPEG_COMMIT}" "${FF_FFMPEG_BASELINE}" "${FF_FFMPEG_TREE}"; do
     [[ "${v}" == *$'\r'* ]] && ff_die "a manifest value still carries a carriage return: ${v@Q}"
 done
 [[ "${FF_FFMPEG_COMMIT}" =~ ^[0-9a-f]{40}$ ]] \
@@ -552,108 +553,14 @@ FFSRC="${BUILDROOT}/ffmpeg"
 mapfile -t FLAGS < <(grep -hvE '^\s*(#|$)' "${WIN_FLAGS_FILE}")
 
 if step "FFmpeg ${FF_FFMPEG_BASELINE} (${FF_BUILD_REVISION}) win-x64"; then
-rm -rf "${FFSRC}"; cp -a "${CACHE}/git/jellyfin-ffmpeg" "${FFSRC}"
-
-# The fork ships its 95 changes as a quilt series rather than pre-applied.
-# Which of them win-x64 applies is NOT decided here: it is computed from
-# ci/ffmpeg/fork-patches.json, base decision plus declared platform exceptions.
-# Hard-coding "all 95" here is what let the repository's own exclusion policy and
-# this build disagree while both looked correct in isolation.
-#
-# The two failure directions are separated deliberately. A patch this platform is
-# supposed to skip but applies, and a patch it is supposed to apply but skips,
-# are different defects and get different messages.
-# `tr -d '\r'` for the reason given at the top of this file: Python on Windows
-# writes CRLF on text stdout, and without this every patch name arrives as
-# "0001-...patch<CR>", matches nothing in the series read from the fork's own
-# file, and this build reports that the catalogue classifies none of the 95
-# patches it is about to apply.
-mapfile -t WIN_PATCH_PLAN < <(python3 - "${FF_REPO_ROOT}/ci/ffmpeg/fork-patches.json" <<'PY' | tr -d '\r'
-import json, sys
-d = json.load(open(sys.argv[1]))
-for e in d["patches"]:
-    applied = e["applied"]
-    exception = "-"
-    for exc in e.get("platformExceptions", []):
-        if exc["platform"] == "win-x64":
-            applied, exception = exc["applied"], "exception"
-    print(f"{e['patch']}\t{'apply' if applied else 'skip'}\t{exception}")
-PY
-) || ff_die "could not read the win-x64 patch decision from ci/ffmpeg/fork-patches.json"
-
-declare -A WIN_PATCH_DECISION=() WIN_PATCH_EXCEPTION=()
-WIN_PATCHES_EXPECTED=0
-for line in "${WIN_PATCH_PLAN[@]}"; do
-    IFS=$'\t' read -r p decision exception <<<"${line}"
-    WIN_PATCH_DECISION["${p}"]="${decision}"
-    WIN_PATCH_EXCEPTION["${p}"]="${exception}"
-    [[ "${decision}" == "apply" ]] && WIN_PATCHES_EXPECTED=$((WIN_PATCHES_EXPECTED + 1))
-done
-ff_log "win-x64 patch decision: ${WIN_PATCHES_EXPECTED} of ${#WIN_PATCH_PLAN[@]} to apply"
-
-(
-    cd "${FFSRC}"
-    applied=0
-    skipped=0
-    exceptions=0
-    : > "${OUT}/patch-decisions.tsv"
-    while read -r p; do
-        [[ -n "${p}" ]] || continue
-        decision="${WIN_PATCH_DECISION[${p}]:-}"
-        [[ -n "${decision}" ]] \
-            || ff_die "the fork series carries ${p}, which ci/ffmpeg/fork-patches.json does not classify"
-        exception="${WIN_PATCH_EXCEPTION[${p}]:-'-'}"
-        printf '%s\t%s\t%s\n' "${p}" "${decision}" "${exception}" >> "${OUT}/patch-decisions.tsv"
-        [[ "${exception}" == "exception" ]] && exceptions=$((exceptions + 1))
-        if [[ "${decision}" != "apply" ]]; then
-            # Skipping is a decision this platform DECLARED, not a failure. It is
-            # counted and recorded so that "win-x64 skipped a patch" can never be
-            # indistinguishable from "win-x64 applied everything".
-            ff_log "  not applying ${p}: win-x64 excludes it"
-            skipped=$((skipped + 1))
-            continue
-        fi
-        # --forward and -F0: a patch that only applies approximately is a patch
-        # applying to the wrong place. The series is pinned by the same commit as
-        # the tree, so anything but a clean apply means the pin moved.
-        # --binary: the fork's .gitattributes marks tests/ref/fate/* as -text,
-        # so several reference files legitimately contain CRLF bytes. GNU patch
-        # on MSYS2 then refuses an LF-context hunk against them with
-        #
-        #     Hunk #1 FAILED at 33 (different line endings).
-        #
-        # which stopped 0059 on the runner while all 95 applied on Linux.
-        # --binary makes patch treat both sides as bytes, which is what the
-        # attribute already says they are. Verified to be a no-op on Linux: the
-        # tree after applying all 95 with and without it hashes identically.
-        patch -p1 --binary --forward --no-backup-if-mismatch -F0 -i "debian/patches/${p}" \
-            >> "${OUT}/patches.log" 2>&1 \
-            || { tail -20 "${OUT}/patches.log" >&2; ff_die "patch ${p} did not apply cleanly"; }
-        applied=$((applied + 1))
-    done < debian/patches/series
-    series_length="$(grep -cvE '^\s*$' debian/patches/series)"
-    [[ "${series_length}" -eq "${#WIN_PATCH_PLAN[@]}" ]] \
-        || ff_die "the fork ships ${series_length} patches but ci/ffmpeg/fork-patches.json classifies ${#WIN_PATCH_PLAN[@]}"
-    # The two directions are separate failures. Applying fewer than the platform
-    # decision means a patch was dropped silently; applying more means one the
-    # policy refuses was taken anyway. Both were invisible while this asserted a
-    # literal 95.
-    [[ "${applied}" -le "${WIN_PATCHES_EXPECTED}" ]] \
-        || ff_die "applied ${applied} patches; the win-x64 decision in ci/ffmpeg/fork-patches.json is ${WIN_PATCHES_EXPECTED}"
-    [[ "${applied}" -eq "${WIN_PATCHES_EXPECTED}" ]] \
-        || ff_die "applied ${applied} of the ${WIN_PATCHES_EXPECTED} patches win-x64 declares; ${skipped} were skipped"
-    [[ "${applied}" -eq "${series_length}" || "${skipped}" -gt 0 ]] \
-        || ff_die "applied ${applied} of ${series_length} with nothing recorded as skipped"
-    ff_log "applied ${applied}/${series_length} fork patches, zero fuzz (${skipped} excluded, ${exceptions} declared platform exception(s))"
-
-    # The series having run is not the same as the series having landed.
-    grep -q 'tonemapx' libavfilter/allfilters.c \
-        || ff_die "the patch series applied but tonemapx is absent: the fork baseline did not land"
-    grep -q 'alphasrc' libavfilter/allfilters.c \
-        || ff_die "the patch series applied but alphasrc is absent: the fork baseline did not land"
-    printf '%s\n' "${applied}" > "${OUT}/patches-applied.txt"
-    printf '%s\n' "${skipped}" > "${OUT}/patches-skipped.txt"
-)
+rm -rf "${FFSRC}"; cp -a "${CACHE}/git/ffmpeg" "${FFSRC}"
+# The same source as linux-x64 and linux-arm64: the Tesserafin fork commit, with
+# every kept change already applied, so there is no per-platform patch decision
+# left to make or to drift. .git goes for the reason given in
+# ci/ffmpeg/build-in-container.sh (FFmpeg would take its version from git
+# describe, which the server cannot parse).
+rm -rf "${FFSRC}/.git"
+ff_assert_fork_tree "${FFSRC}"
 (
     cd "${FFSRC}"
     # Deliberately NOT ${CFLAGS}: FFmpeg records its configure line verbatim and
@@ -676,7 +583,7 @@ ff_log "win-x64 patch decision: ${WIN_PATCHES_EXPECTED} of ${#WIN_PATCH_PLAN[@]}
         --cc=clang --cxx=clang++ --ld=clang++ \
         --ar=llvm-ar --nm=llvm-nm --ranlib=llvm-ranlib --strip=llvm-strip \
         --windres=llvm-windres \
-        --extra-version="tesserafin.1" \
+        --extra-version="${FF_BUILD_REVISION#*-}" \
         --pkg-config-flags=--static \
         --extra-cflags="${FF_CFLAGS}" \
         --extra-cxxflags="${FF_CFLAGS}" \
@@ -713,6 +620,7 @@ ff_log "win-x64 patch decision: ${WIN_PATCHES_EXPECTED} of ${#WIN_PATCH_PLAN[@]}
         }
     make -j"${J}" > "${OUT}/make.log" 2>&1 || { tail -80 "${OUT}/make.log" >&2; ff_die "FFmpeg build failed"; }
     make install DESTDIR="${WORK}" >> "${OUT}/make.log" 2>&1
+    ff_assert_ffmpeg_version .
 )
     done_step "FFmpeg ${FF_FFMPEG_BASELINE} (${FF_BUILD_REVISION}) win-x64"
 fi

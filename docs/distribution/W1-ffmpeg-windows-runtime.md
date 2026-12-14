@@ -21,8 +21,13 @@ them stops rather than substituting something close.
 | --- | --- |
 | Server base | `688436081e0ae6d9954af38b5fe306b6b853be7b` (master, the base of #253) |
 | Proof head | the head of #253; the exact SHA every run built is recorded in the pull-request body, because a document cannot name a commit it is itself part of |
-| jellyfin-ffmpeg | `d4590e12452f94d40e413caecb34b08de608353b` (`v7.1.4-3`) |
-| Build revision | `7.1.4-tesserafin.1` |
+| FFmpeg source | the Tesserafin fork `tesserafin/ffmpeg-tesserafin` at `a268d3c5aa602dbdc252efe802b9519cb0ac83ce` (`n9.1` + Tesserafin commits, tree `b6ff7136a3f778e7fcafcd6d0e1bf76be6dcf930`), the commit the Linux runtimes build (#340) |
+| Build revision | `9.1-tesserafin.1` |
+
+The runtime W1 accepted was `7.1.4-tesserafin.1`, built from jellyfin-ffmpeg
+`v7.1.4-3` (`d4590e12452f…`) with its quilt series. That acceptance
+(`ci/windows/runtime-retention/accepted-runtime.json`) stays the delivered
+Windows runtime until the 9.1 switch is accepted on both runners (#340 phase C).
 | Build inputs | `ghcr.io/tesserafin/windows-ffmpeg-build-inputs@sha256:cff23b74…c04f0a` |
 | Layer | `sha256:03b43119…de271e` |
 | Lock | `602510cd…5abcb8`, 246 packages, 246 valid signatures |
@@ -70,74 +75,52 @@ weakened by its own explanation.
 
 ---
 
-## 3. The patch series: 95/95, and what that costs
+## 3. The source: one fork commit for every platform
 
-The fork ships its 95 changes as a quilt series rather than pre-applied.
-Configuring the checkout directly would produce plain FFmpeg 7.1.4 — no
-`tonemapx`, no `alphasrc` — while every manifest still named the fork.
+win-x64 builds the same FFmpeg commit as linux-x64 and linux-arm64: the
+Tesserafin fork pinned in `ci/ffmpeg/components.json` `"ffmpeg"`, upstream `n9.1`
+plus one commit per change Tesserafin keeps. Nothing is patched at build time, so
+there is no per-platform patch decision left to make, record or drift: the
+`fork-patches.json` catalogue, its `platformExceptions` and the 0029 exception
+are gone with the jellyfin quilt series.
 
-The Linux runtime applies **94 of 95**. It excludes
-`0029-remove-fdk-aac-from-nonfree.patch`, which deletes `libfdk_aac` from
-FFmpeg's own `EXTERNAL_LIBRARY_NONFREE_LIST`, so that FFmpeg's upstream licence
-enforcement remains a fourth independent layer beneath Tesserafin's own.
-
-**win-x64 applies all 95, as a declared platform exception.** Applying 0029 does
-not enable FDK AAC — it only stops FFmpeg from classifying it as nonfree — but it
-does remove that fourth layer, and that is a real difference from the Linux
-posture.
-
-It is not stated only in prose. `ci/ffmpeg/fork-patches.json` records the
-divergence as machine-readable data on the patch itself:
-
-```json
-"platformExceptions": [
-  { "platform": "win-x64", "applied": true,
-    "rationale": "…", "compensatingControls": [ "…", "…", "…" ] }
-]
-```
-
-That object is closed to unknown fields, its `platform` must be one of
-`components.json`'s declared platforms, and an exception whose `applied` matches
-the base decision is refused — an exception that changes nothing records nothing.
-Everything downstream reads it rather than restating it:
-
-* `ci/ffmpeg/verify-components.sh --platform <rid>` reports the **effective**
-  decision for one platform. It no longer reports one platform's exclusion count
-  while checking another platform's flags: `--platform win-x64` says
-  `95 of 95 patches applied, 0 excluded`, `--platform linux-x64` says
-  `94 of 95 patches applied, 1 excluded`, and the exception inventory is printed
-  in both.
-* `ci/windows/ffmpeg/build-win-x64.sh` computes its applied set from the same
-  file. Applying fewer patches than the decision and applying more are separate
-  failures with separate messages.
-* `provenance.json` carries `patches.platformExceptions` beside `patches.excluded`,
-  so a reader of the delivered artifact alone can see the divergence.
-  `excluded: []` on its own cannot distinguish "nothing diverged" from
-  "everything diverged and nobody said so".
-* `ci/windows/ffmpeg/verify-linux-identity.sh` compares the **decision** rather
-  than the file bytes, so recording a Windows exception cannot quietly change
-  what Linux applies.
-
-Four independent layers still keep FDK AAC out of this runtime.
+That also closes the posture difference 0029 used to open on Windows. The fork
+does not carry jellyfin's `0029-remove-fdk-aac-from-nonfree.patch`, so FFmpeg's
+own `EXTERNAL_LIBRARY_NONFREE_LIST` still classifies `libfdk_aac` as nonfree on
+every platform, and the build asserts it (`ff_assert_fork_tree` in
+`ci/ffmpeg/lib.sh`). Five independent layers keep FDK AAC out of this runtime:
 
 1. `libfdk-aac` is not a component in `ci/ffmpeg/components.json` at all, so
    its source is never fetched and never built;
-2. the flag file states `--disable-libfdk-aac` and `--disable-nonfree`
+2. FFmpeg's own configure refuses `--enable-libfdk-aac` with `--enable-gpl`
+   unless `--enable-nonfree` is also given;
+3. the flag file states `--disable-libfdk-aac` and `--disable-nonfree`
    explicitly, and `ci/ffmpeg/verify-components.sh` refuses the file if either is
    missing or if the enabling form appears;
-3. `verify-runtime.py` reads the configure line **out of the produced binary**
+4. `verify-runtime.py` reads the configure line **out of the produced binary**
    and refuses `--enable-libfdk-aac` or `--enable-nonfree` there;
-4. `capability.json` is generated by running the produced binary, and both the
+5. `capability.json` is generated by running the produced binary, and both the
    static gate and `accept-runtime.ps1` refuse any encoder or decoder whose name
    contains `fdk`.
 
-The series having run is not the same as the series having landed, so the build
-also asserts `tonemapx` and `alphasrc` in `libavfilter/allfilters.c` after
-applying, and `accept-runtime.ps1` reads `tonemapx` back out of the relocated
-binary at the end.
+Before configuring, the build drops the checkout's `.git` (FFmpeg would
+otherwise take its version from `git describe`, a hash the server cannot parse)
+and asserts what the fork exists for: `tonemapx` and `alphasrc` registered,
+`remove_dovi` in `hevc_metadata`, the hlsenc fix a327bc0561. After the build it
+asserts the version is `9.1-tesserafin.N`. `accept-runtime.ps1` reads `tonemapx`
+back out of the relocated binary at the end.
 
-Zero fuzz is enforced with `patch -F0 --forward`. The series is pinned by the
-same commit as the tree, so anything but a clean apply means a pin moved.
+**The corresponding source is the pinned tree.** `provenance.json` must carry
+exactly the `"ffmpeg"` pin of `components.json`, and `verify-runtime.py`
+recomputes the git tree id of `git/ffmpeg` in the corresponding-source archive
+and compares it with the pinned tree. It does so without git
+(`ci/windows/ffmpeg/gittree.py`): NTFS has no execute bit and MSYS2 guesses one
+from a shebang, so the archive's own modes are not git's
+(`tests/ref/fate/matroska-lcevc-av1-itut-t35` is 100755 with no shebang). The
+modes come instead from `ffmpegExecutables` in `SOURCE-MANIFEST.json`, which
+`package.py` reads from the pinned commit with `git ls-tree`. That list cannot
+fake a match: the tree id commits to content and modes together, so only the true
+list reproduces the pinned id.
 
 ---
 
@@ -189,7 +172,7 @@ tests hardware encoding.
 | Gap | Why |
 | --- | --- |
 | OpenCL and the `*_opencl` filters | Not in the win-x64 hardware surface this work was scoped to. `opencl-headers` and `opencl-icd-loader` are restricted to the Linux platforms in `components.json`. |
-| libplacebo / Vulkan tone-mapping | Deferred for the whole `7.1.4-tesserafin.1` revision, on both operating systems. See F0. |
+| libplacebo / Vulkan tone-mapping | Linux only. win-x64 is configured `--disable-vulkan` and does not build shaderc, glslang or libplacebo. |
 | MediaFoundation encoders | Disabled explicitly. FFmpeg autodetects it on Windows, so silence would have meant "whatever the environment offered". |
 | libxml2, iconv, lzma, bzlib | All present in the locked package set and all autodetected. Disabled explicitly for the same reason. |
 
@@ -223,7 +206,7 @@ with its SHA-256 — never by loosening a pin.
 
 The rule is **build system only**. No patch there may touch codec, filter or
 protocol source; a change to what the runtime computes belongs in a component pin
-or in the FFmpeg fork series, where the existing gates can see it.
+or in the FFmpeg fork, where the existing gates can see it.
 `verify-runtime.py` requires the provenance to describe exactly the series in the
 tree, digests included, so "patched" cannot come to mean "some patch, once".
 
@@ -278,9 +261,7 @@ ci/windows/ffmpeg/verify-linux-identity.sh
 python3 ci/windows/ffmpeg/negative-controls.py
 ```
 
-`--platform` is not cosmetic. Without it the report printed the base exclusion
-count while checking the Windows flag file, so a declared platform exception read
-as an exclusion that never happened.
+`--platform` checks the flag file against the components that platform builds.
 
 The PE reader is standard library only and reads delay-loaded imports as well as
 ordinary ones — a check that reads only the import directory concludes that a
@@ -345,11 +326,12 @@ x86 and PE32 images; a PE carrying a link timestamp; an embedded build-host path
 in UTF-8 and in UTF-16LE; a tagged or non-digest input reference; a wrong
 manifest, layer, lock, trust root or signer; a short package or signature count;
 every shape of live pacman resolution; one allocation compared against itself; a
-same-node comparison recorded as anything other than `dual-runner`; and five
-separate ways the fork-patch decision can go wrong — a silently excluded patch,
-0029 applied with no declared exception, an exception that changes nothing, an
-unsafe patch applied by the base decision, and FDK AAC reappearing in the
-configure line, the encoders or the decoders.
+same-node comparison recorded as anything other than `dual-runner`; a
+corresponding source whose FFmpeg tree differs from the pin (a file changed, a
+file missing, an executable recorded as a regular file, no executable list), a
+provenance naming another FFmpeg commit, `gittree.py` disagreeing with
+`git write-tree`; and FDK AAC reappearing in the configure line, the encoders or
+the decoders.
 
 ---
 
@@ -385,7 +367,7 @@ obligations cannot be met, or a claim whose limitation no longer travels with it
 | the win-x64 runtime archive | the artifact itself |
 | the corresponding-source archive | GPL obligation; see below |
 | `windows-ffmpeg-build-inputs@sha256:cff23b74…` | the 246-package MSYS2 set is the build's root of trust. Delete it and the accepted runtime stops being reproducible even if everything else here survives. |
-| `provenance.json` | binds inputs, patch decision, platform exceptions and toolchain to the bytes |
+| `provenance.json` | binds inputs, the FFmpeg fork commit and tree, and toolchain to the bytes |
 | `sbom.cdx.json`, `licenses/**`, `THIRD-PARTY-NOTICES.md`, `SHA256SUMS` | the redistribution closure |
 | `accept-runtime.json` | the behavioural acceptance. It is deliberately moved OUT of the delivered set before upload, so it lives only in the evidence bundles — the delivered set alone does not carry the encode/probe/decode proof. |
 | both evidence bundles (`winx64-evidence-a`, `winx64-evidence-b`) | one bundle is one allocation; the comparison means nothing without both |

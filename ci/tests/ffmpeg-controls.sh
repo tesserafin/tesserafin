@@ -214,8 +214,42 @@ j["hardwareRuntimeEvidence"]["nvenc"]="works on all NVIDIA GPUs"
 json.dump(j, open(p,"w"), indent=2, sort_keys=True)' "${s}"
     control "15 a hardware claim inside the archive is refused" \
             "may only say 'not runtime-tested'" closure "${s}" "${SRC_ARCHIVE}"
+
+    s="${LAB}/othercommit"; cp -a "${RUNTIME}" "${s}"
+    python3 -c '
+import json,sys
+p=sys.argv[1]+"/SOURCE.json"; j=json.load(open(p))
+j["ffmpeg"]["commit"]="5a76eb11eeb39ad3ce7253d74bea43df530ac7c8"
+json.dump(j, open(p,"w"), indent=2, sort_keys=True)' "${s}"
+    control "16 a SOURCE.json naming another fork commit is refused" \
+            "FFmpeg source differs from ci/ffmpeg/components.json" closure "${s}" "${SRC_ARCHIVE}"
+
+    # Control 13 alters the source and is caught by the archive digest. Here the
+    # provenance is regenerated to match the altered archive, as a repackager
+    # would, so only the fork-tree check can still tell that source/ffmpeg is no
+    # longer the pinned commit.
+    repackaged_source() {
+        local lab="${LAB}/repackaged" arch rt
+        rm -rf "${lab}"; mkdir -p "${lab}/x"
+        tar --use-compress-program=unzstd -xf "${SRC_ARCHIVE}" -C "${lab}/x"
+        local victim
+        victim="$(find "${lab}/x" -path '*/source/ffmpeg/libavfilter/vf_tonemapx.c' -print -quit)"
+        [[ -n "${victim}" ]] || { echo "no source/ffmpeg/libavfilter/vf_tonemapx.c in the archive"; return 0; }
+        printf '\n/* altered after provenance generation */\n' >> "${victim}"
+        arch="${lab}/$(basename "${SRC_ARCHIVE}")"
+        tar -C "${lab}/x" -cf - . | zstd -q -o "${arch}"
+        rt="${lab}/runtime"; cp -a "${RUNTIME}" "${rt}"
+        python3 -c '
+import json,sys
+p=sys.argv[1]+"/SOURCE.json"; j=json.load(open(p))
+j["correspondingSource"]["sha256"]=sys.argv[2]
+json.dump(j, open(p,"w"), indent=2, sort_keys=True)' "${rt}" "$(ff_sha256 "${arch}")"
+        "${ROOT}/ci/ffmpeg/verify-closure.sh" --runtime "${rt}" --source-archive "${arch}"
+    }
+    control "17 a repackaged source/ffmpeg that is not the fork tree is refused" \
+            "has tree" repackaged_source
 else
-    echo "  note: no --source-archive given; controls 6, 7, 13 and 15 not run"
+    echo "  note: no --source-archive given; controls 6, 7, 13, 15, 16 and 17 not run"
 fi
 
 echo "== determinism"

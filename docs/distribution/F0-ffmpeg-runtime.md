@@ -22,28 +22,26 @@ and no repository.
 
 | Input | Value |
 | --- | --- |
-| Project | `jellyfin/jellyfin-ffmpeg` |
-| Release baseline | `v7.1.4-3` |
-| Resolved commit | `d4590e12452f94d40e413caecb34b08de608353b` |
-| Commit signature | GPG **verified** |
-| Tesserafin build revision | `7.1.4-tesserafin.1` |
+| Project | `tesserafin/ffmpeg-tesserafin` (public) |
+| Upstream baseline | FFmpeg `n9.1` |
+| Branch | `tesserafin/n9.1` |
+| Resolved commit | `a268d3c5aa602dbdc252efe802b9519cb0ac83ce` |
+| Git tree of that commit | `b6ff7136a3f778e7fcafcd6d0e1bf76be6dcf930` |
+| Tesserafin build revision | `9.1-tesserafin.1` |
 
-Stable only. Jellyfin-FFmpeg 8.1 prereleases, FFmpeg 9.0, nightlies and moving
-branches are out of scope; FFmpeg 9.0 is a separate migration.
+The pin is `ci/ffmpeg/components.json` `"ffmpeg"`. `fetch-sources.sh` refuses a
+checkout whose tree differs from the pinned tree, or whose committer time differs
+from `ff_source_date_epoch` in `lib.sh`, so the epoch moves with the pin and only
+then.
 
-**`v7.1.4-3` is a lightweight tag.** The tag-object endpoint returns 404 and the
-ref points straight at a commit, so there is no signed *tag*. The immutable
-anchor is the commit SHA, and that commit is itself GPG-verified. Recorded as a
-deviation from "resolve the signed tag", not treated as a blocker: a commit SHA
-is content-addressed and cannot be moved under us.
+### Why a Tesserafin fork rather than upstream FFmpeg
 
-### Why the fork rather than upstream FFmpeg 7.1.4
-
-`Tesserafin.MediaEncoding/Encoder/EncoderValidator.cs` lists `tonemapx` among its
-required filters, and `tonemapx` exists only in the Jellyfin tree. The fork is
-therefore the baseline. The fork-versus-upstream patch delta is shipped as an
-inventory in the corresponding-source artifact rather than cherry-picked, so the
-baseline stays the named one instead of becoming something this project invented.
+`Tesserafin.MediaEncoding/Encoder/EncoderValidator.cs` requires filters and
+options upstream FFmpeg does not have: `tonemapx`, `alphasrc`,
+`hevc_metadata`/`av1_metadata` `remove_dovi`/`remove_hdr10plus`, the
+`eof_action` framesync options of the OpenCL/VAAPI/Vulkan overlays, and more.
+They came from jellyfin-ffmpeg. The fork is upstream `n9.1` plus one commit per
+change Tesserafin keeps (#340); see §3a.
 
 ### Why upstream's builder is replaced rather than reused
 
@@ -160,11 +158,18 @@ unchanged and a host without Vulkan gets a failed device creation, not a
 missing-library abort. Rehearsed on an AMD host: an HDR10 → SDR
 `libplacebo=tonemapping=bt.2390` run on a Vulkan device completed cleanly.
 
-The build revision stays `7.1.4-tesserafin.1`. It is shared with win-x64,
-whose MSYS2 lock and signed build-input bundle derive from it, and the Windows
-runtime does not change here; the linux bytes are identified by
-`ci/package/f0-accepted-digests.txt` and `F0_ACCEPTED_CI_TREE`. win-x64 has no
-Vulkan or libplacebo yet.
+FFmpeg 9.1 compiles its Vulkan filter shaders at build time
+(`libavfilter/vulkan/*.comp.glsl`): `--enable-libshaderc` no longer exists, and
+without a GLSL compiler binary configure silently disables `spirv_compiler` and
+every Vulkan filter. shaderc is therefore built with its `glslang` binary, which
+is passed to configure as `--glslc` and is not shipped in the runtime.
+
+The build revision is `9.1-tesserafin.1`, shared with win-x64, which builds the
+same fork commit (#340, [W1](W1-ffmpeg-windows-runtime.md) §3). The accepted
+identities — `ci/package/f0-accepted-digests.txt`, `ci/package/pins.env` and the
+Windows `accepted-runtime.json` — still name `7.1.4-tesserafin.1`: they are
+re-declared from hosted runs when the switch ships, and until then
+`verify-linux-identity.sh` fails this change by design.
 
 ### Disc images (linux, #305)
 
@@ -208,73 +213,42 @@ matrix. macOS paths (`aac_at`, `*_videotoolbox`, `scale_vt`) do not apply.
 
 ---
 
-## 3a. The fork's patch series
+## 3a. The fork's changes
 
-The jellyfin-ffmpeg checkout is **not pre-patched**. Its 95 changes live in
-`debian/patches` as a quilt series and are applied during upstream's own Debian
-packaging, which this build does not use. Configuring the checkout directly
-produces plain FFmpeg 7.1.4 — no `tonemapx`, no `alphasrc`, none of the fork's
-VAAPI/QSV/NVENC work — while every manifest still names the fork. The build
-therefore applies the series itself, in series order, at zero fuzz, and then
-asserts that `tonemapx` and `alphasrc` actually reached `libavfilter/allfilters.c`
-before configuring anything.
+The fork commit is the source, with every kept change already in it. Nothing is
+patched at build time: `build-in-container.sh` copies the pinned tree, drops its
+`.git` (so the version comes from `RELEASE`, as it does when rebuilding from the
+corresponding source) and asserts what the fork exists for before configuring —
+`tonemapx` and `alphasrc` registered in `libavfilter/allfilters.c`, `remove_dovi`
+in `hevc_metadata`, the hlsenc fix below, and `libfdk_aac` still in FFmpeg's own
+nonfree list. After the build it asserts the version is `9.1-tesserafin.N`, the
+shape `EncoderValidator` parses.
 
-**The whole series is applied except the unsafe class.** `v7.1.4-3` is the named
-compatibility baseline; the 95 patches are what make it that baseline rather than
-plain 7.1.4, and they are interdependent — patch 0057 (`tonemapx`) sits on
-refactors introduced earlier. A cherry-picked subset would be neither the fork
-nor upstream, which is exactly what §1 says the baseline must not become. What
-the audit changes is not *which* patches apply but whether each one was looked
-at: every patch is classified in `ci/ffmpeg/fork-patches.json`, and
-`ci/ffmpeg/verify-components.sh` refuses a series entry with no classification.
+Each fork commit names its jellyfin-ffmpeg origin (`Jellyfin-Patch:`, and
+`Reference-Commit:` on the fork's `jellyfin/v8.1.3-1` branch, which is `n8.1.3`
+plus jellyfin's series one commit per patch), and says what was resolved by hand
+against `n9.1`. The fork carries the core Linux scope only: no NVIDIA, AMF,
+Rockchip or Windows-D3D jellyfin patches until a bench validates them. Upstream
+NVENC/NVDEC (x64 and arm64) and AMF (x64) stay enabled in the configure flags;
+the CUDA filters jellyfin added (`tonemap_cuda`, the `alpha_format` option of
+`overlay_cuda`) are absent.
 
-| Class | Count | Meaning |
-| --- | --- | --- |
-| required | 50 | Tesserafin names the capability, or the patch is correctness for one it names |
-| useful | 18 | A real improvement Tesserafin does not depend on |
-| irrelevant | 26 | A platform outside the declared `linux-x64`/`linux-arm64` matrix |
-| unsafe | 1 | Weakens a Tesserafin guarantee — **not applied** |
+jellyfin's `0029-remove-fdk-aac-from-nonfree.patch` is not ported: it deletes
+`libfdk_aac` from FFmpeg's `EXTERNAL_LIBRARY_NONFREE_LIST`, which would disarm
+upstream's own licence enforcement inside the very source tree the flag policy,
+the `-buildconf` scan and the encoder-listing scan inspect.
 
-`required` is grounded in what the server source actually references, not in what
-sounds important: `tonemapx`, `alphasrc`, `sub2video`, `hwupload_vaapi`,
-`overlay_vaapi`/`_opencl`/`_cuda`, `tonemap_vaapi`/`_opencl`/`_cuda`,
-`yadif_opencl`, `bwdif_opencl`, `vpp_qsv`, `remove_dovi` and `ac4` all appear in
-`Tesserafin.MediaEncoding`.
+`SOURCE.json` names the fork commit and its git tree, and `verify-closure.sh`
+recomputes the git tree id of `source/ffmpeg` in the corresponding-source
+archive (every file, force-added, `git write-tree`): an archive whose FFmpeg
+source is not exactly the pinned commit fails, even when its digest was
+regenerated to match.
 
-`irrelevant` is almost entirely platform: `0009`, `0012`, `0013`, `0031` … are
-Windows D3D11/DXVA, macOS VideoToolbox, the Windows executable icon, and the
-Rockchip RK3588 pipeline. They are applied anyway, because they are part of the
-named baseline and skipping them buys nothing.
-
-**The one exclusion** is `0029-remove-fdk-aac-from-nonfree.patch`. It deletes
-`libfdk_aac` from FFmpeg's own `EXTERNAL_LIBRARY_NONFREE_LIST`, so
-`--enable-gpl --enable-libfdk-aac` stops being a configure-time error. Tesserafin
-excludes FDK AAC and uses the native AAC encoder; keeping this patch out leaves
-FFmpeg's upstream licence enforcement in place as a fourth independent layer
-under the flag policy, the `-buildconf` scan and the encoder-listing scan —
-rather than disarming it inside the very source tree those layers inspect. The
-build asserts after patching that `libfdk_aac` is still in the nonfree list.
-
-The exclusion set lives in `ci/ffmpeg/excluded-patches.txt` and must equal the
-`unsafe` class exactly; the gate fails if the two disagree.
-
-### Upstream backports
-
-After the fork's series, both Linux builds apply the patches named in
-`ci/ffmpeg/backports/series`, in order, at zero fuzz. win-x64 does not take them
-yet: one change does not own the Linux and Windows runtimes together
-(`verify-linux-identity.sh`), so the Windows backport follows in its own change
-and, until then, a remux after a seek on Windows keeps the defect below. A backport is a commit
-already merged into FFmpeg's own master, kept verbatim as `git format-patch`
-output named `<upstream sha>-<subject>.patch`, for a defect a Tesserafin journey
-hits on the 7.1 baseline. It is dropped when the runtime moves to an FFmpeg that
-contains it (the 9.1.x fork, #340). `SOURCE.json` lists each applied backport
-with its upstream commit, and the corresponding-source archive carries the patch
-files with the rest of `ci/ffmpeg/`.
+### Upstream fixes Tesserafin depends on
 
 | Upstream commit | Defect | Proof |
 | --- | --- | --- |
-| `a327bc0561` (2026-05-13) | `hlsenc` measured segments against a start time taken in the first packet's time base. After an input seek in an MPEG-TS source the first packet is audio, so a video-copy remux into HLS split on every keyframe and a session's segment numbers stopped matching the time they hold (#305: a Blu-ray image served 90–100 s for 126 s). FFmpeg 6.1 did not have it; 7.1.4 and 8.1.2 do. | The build asserts the fix is in `libavformat/hlsenc.c`; `verify-runtime.sh` remuxes a seeked MPEG-TS into 6 s HLS segments and fails on a short one. |
+| `a327bc0561` (2026-05-13, in `n9.1`) | `hlsenc` measured segments against a start time taken in the first packet's time base. After an input seek in an MPEG-TS source the first packet is audio, so a video-copy remux into HLS split on every keyframe and a session's segment numbers stopped matching the time they hold (#305). | The build asserts the fix is in `libavformat/hlsenc.c`; `verify-runtime.sh` remuxes a seeked MPEG-TS into 6 s HLS segments and fails on a short one. |
 
 ---
 

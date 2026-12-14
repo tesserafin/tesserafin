@@ -61,7 +61,8 @@ if [[ ! -f "${SRC_ARCHIVE}" ]]; then
     for d in "${CACHE}/git"/*; do
         [[ -d "${d}" ]] || continue
         cp -a "${d}" "${SRCDIR}/source/$(basename "${d}")"
-        find "${SRCDIR}/source/$(basename "${d}")" -name '.git' -maxdepth 2 -exec rm -rf {} + 2>/dev/null || true
+        # Every depth: a submodule checkout carries its own .git file.
+        find "${SRCDIR}/source/$(basename "${d}")" -name '.git' -prune -exec rm -rf {} +
     done
     mkdir -p "${SRCDIR}/source-archives"
     cp -a "${CACHE}/archives"/* "${SRCDIR}/source-archives/"
@@ -81,7 +82,9 @@ This archive is the complete corresponding source for the Tesserafin FFmpeg
 runtime archives of the same build revision. It contains the preferred form for
 modification of everything statically linked into them: not links, not binaries.
 
-    source/            the FFmpeg tree and every git-sourced dependency, at the pinned commit
+    source/ffmpeg/     the Tesserafin FFmpeg fork at the pinned commit; its git tree id is
+                       SOURCE.json "ffmpeg.tree" (git add -A -f, then git write-tree)
+    source/            every git-sourced dependency, at the pinned commit
     source-archives/   every release tarball, byte-identical to what the build consumed
     build/             the exact scripts, component manifest and configure flags used
     DISTRIBUTION-CONTRACT.md   what is built, under which licences, and why
@@ -236,30 +239,10 @@ fi
 "${RT}/bin/ffmpeg" -hide_banner -buildconf 2>/dev/null > "${RT}/build-configuration.txt" || true
 
 python3 - "${FF_COMPONENTS}" "${ARCH}" "${SRC_SHA}" "$(basename "${SRC_ARCHIVE}")" \
-         "${EPOCH}" "${RT}" "${FF_REPO_ROOT}/ci/ffmpeg/fork-patches.json" \
-         "${FF_REPO_ROOT}/ci/ffmpeg/backports" <<'PY'
+         "${EPOCH}" "${RT}" <<'PY'
 import json, os, sys
-manifest, arch, src_sha, src_name, epoch, rt, patch_catalogue, backport_dir = sys.argv[1:9]
+manifest, arch, src_sha, src_name, epoch, rt = sys.argv[1:7]
 policy = json.load(open(manifest))
-fork_patches = json.load(open(patch_catalogue))
-
-# Each backport is `git format-patch` output: its first line names the upstream commit and its
-# Subject line what it fixes.
-backports = []
-for line in open(os.path.join(backport_dir, "series")):
-    name = line.strip()
-    if not name or name.startswith("#"):
-        continue
-    text = open(os.path.join(backport_dir, name), encoding="utf-8").read().splitlines()
-    commit = text[0].split()[1]
-    start = next(i for i, l in enumerate(text) if l.startswith("Subject: "))
-    subject = text[start][len("Subject: "):]
-    for continuation in text[start + 1:]:
-        if not continuation.startswith(" "):
-            break
-        subject += continuation
-    subject = subject.removeprefix("[PATCH] ")
-    backports.append({"patch": name, "upstreamCommit": commit, "subject": subject})
 
 source = {
     "buildRevision": policy["buildRevision"],
@@ -276,25 +259,10 @@ source = {
                     "the exact build scripts and instructions sufficient to rebuild both "
                     "architectures.",
     },
-    # Which of the fork's changes this binary actually contains. The
-    # corresponding-source archive carries the patch files themselves; this
-    # records what was DONE with them, so a recipient can tell an applied series
-    # from a series that merely shipped alongside an unpatched tree — the exact
-    # confusion that once produced a binary branded as the fork with none of the
-    # fork's work in it.
-    "forkPatches": {
-        "seriesLength": len(fork_patches["patches"]),
-        "applied": sorted(e["patch"] for e in fork_patches["patches"] if e["applied"]),
-        "excluded": [
-            {"patch": e["patch"], "classification": e["classification"],
-             "rationale": e["rationale"]}
-            for e in fork_patches["patches"] if not e["applied"]
-        ],
-        "classificationCounts": fork_patches["counts"],
-        "$comment": "Applied in series order at zero fuzz. Only the 'unsafe' class is skipped.",
-    },
-    # Upstream FFmpeg commits applied after the fork's series (ci/ffmpeg/backports/series).
-    "upstreamBackports": backports,
+    # The FFmpeg source is the fork commit itself, with every kept change
+    # already in it: "ffmpeg" above names that commit and its git tree, and
+    # source/ffmpeg in the corresponding-source archive is that tree, which
+    # verify-closure.sh recomputes. Nothing is patched at build time.
     "$comment": "Engineering redistribution closure. Not a legal ruling.",
 }
 with open(os.path.join(rt, "SOURCE.json"), "w") as h:
@@ -323,13 +291,14 @@ bom = {
     "components": [
         {
             "type": "library",
-            "name": "jellyfin-ffmpeg",
+            "name": "ffmpeg-tesserafin",
             "version": policy["ffmpeg"]["baseline"],
             "licenses": [{"expression": "GPL-3.0-or-later"}],
             "externalReferences": [
                 {"type": "vcs", "url": policy["ffmpeg"]["repository"]},
             ],
-            "properties": [{"name": "tesserafin:commit", "value": policy["ffmpeg"]["commit"]}],
+            "properties": [{"name": "tesserafin:commit", "value": policy["ffmpeg"]["commit"]},
+                           {"name": "tesserafin:tree", "value": policy["ffmpeg"]["tree"]}],
         }
     ] + [
         {
@@ -370,7 +339,7 @@ lines = [
     "",
     "| Component | Licence | Source |",
     "| --- | --- | --- |",
-    f"| jellyfin-ffmpeg {policy['ffmpeg']['baseline']} | GPL-3.0-or-later | "
+    f"| FFmpeg {policy['ffmpeg']['baseline']}, Tesserafin fork | GPL-3.0-or-later | "
     f"{policy['ffmpeg']['repository']} @ `{policy['ffmpeg']['commit'][:12]}` |",
 ]
 for c in policy["components"]:
