@@ -13,11 +13,11 @@ public static class TmdbMovieMatcherTests
 
     [Fact]
     public static void FindByTitle_OnlyPartialMatch_ReturnsNull()
-        => Assert.Null(TmdbMovieMatcher.FindByTitle([_paprikas], "Paprika"));
+        => Assert.Null(TmdbMovieMatcher.FindByTitle([_paprikas], "Paprika", 0));
 
     [Fact]
     public static void FindByTitle_ExactMatchIsNotFirst_ReturnsExactMatch()
-        => Assert.Same(_paprika1991, TmdbMovieMatcher.FindByTitle([_paprikas, _paprika1991], "paprika"));
+        => Assert.Same(_paprika1991, TmdbMovieMatcher.FindByTitle([_paprikas, _paprika1991], "paprika", 0));
 
     [Theory]
     [InlineData("Adam a travers le temps")]
@@ -26,7 +26,23 @@ public static class TmdbMovieMatcherTests
     {
         var movie = Result(4, "Adam \u00e0 travers le temps", "The Adam Project", 2022);
 
-        Assert.Same(movie, TmdbMovieMatcher.FindByTitle([movie], name));
+        Assert.Same(movie, TmdbMovieMatcher.FindByTitle([movie], name, 2022));
+    }
+
+    [Theory]
+    [InlineData(2006, 3)]
+    [InlineData(1991, 2)]
+    [InlineData(0, 2)]
+    public static void FindByTitle_OriginalAndRemake_PrefersTheClosestYear(int year, int expectedId)
+        => Assert.Equal(expectedId, TmdbMovieMatcher.FindByTitle([_paprika1991, _paprika2006], "Paprika", year)?.Id);
+
+    [Fact]
+    public static void FindByTitle_YearOffByOne_KeepsTmdbOrder()
+    {
+        var crash = Result(5, "Collision", "Crash", 2005);
+        var namesake = Result(6, "Crash", null, 2004);
+
+        Assert.Same(crash, TmdbMovieMatcher.FindByTitle([crash, namesake], "Crash", 2004));
     }
 
     [Fact]

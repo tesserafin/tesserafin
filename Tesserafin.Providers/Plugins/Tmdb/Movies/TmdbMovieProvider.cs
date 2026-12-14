@@ -165,7 +165,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb.Movies
                 var year = info.Year ?? parsedName.Year ?? 0;
 
                 var searchResults = await _tmdbClientManager.SearchMovieAsync(cleanedName, year, info.MetadataLanguage, info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
-                var match = TmdbMovieMatcher.FindByTitle(searchResults, cleanedName);
+                var match = TmdbMovieMatcher.FindByTitle(searchResults, cleanedName, year);
 
                 if (match is null && year > 0)
                 {
