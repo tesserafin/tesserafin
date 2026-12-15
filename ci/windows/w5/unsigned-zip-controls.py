@@ -93,7 +93,9 @@ FROZEN_PINS = {
     # (Linux F0 baseline).
     # Re-pinned for #305 (hlsenc backport): only F0_ACCEPTED_CI_TREE moved
     # (Linux F0 baseline).
-    "ci/package/pins.env": "1ef7dec244140ac5c027d522785d668a1210781c22268a455f6477d18dad55ab",
+    # Re-pinned for #342 (HEVC 10-bit): only F0_ACCEPTED_CI_TREE moved
+    # (Linux F0 baseline).
+    "ci/package/pins.env": "eda48bea8905f12077c558c627ae86d961dc16300d6e5f9e1fb77e9bc0b5d2d9",
     "packaging/windows/msi/Tesserafin.wxs": "097bb7c68f62a3b15d64af0c58d947ce28377810752681407afd99f0d4b983dc",
 }
 

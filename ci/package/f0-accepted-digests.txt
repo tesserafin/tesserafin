@@ -21,6 +21,38 @@
 # reviewed commit, with every changed digest recorded. Re-pinning without listing
 # what moved converts a stale oracle into a rubber stamp.
 #
+# ── Rebaselined for #342 (HEVC 10-bit, #397), ci/ffmpeg tree 50250fc4… → adb2ace3… ──
+#
+# The tree moved because both Linux runtimes now build x265 as one static library
+# holding the 8-bit and the 10-bit encoders (ci/ffmpeg/build-x265.sh). Before, only
+# the 8-bit encoder was built, so a 10-bit HEVC request came out as 8 bits without
+# an error. 13 of fifteen slots moved:
+#
+#   corresponding-source.tar.zst       bb4c5893… → 10e73465…   carries ci/ffmpeg with build-x265.sh
+#   linux-arm64.tar.xz                 186ac0cc… → b02502e7…   contains all of the above
+#   linux-arm64/SOURCE.json            d878f158… → 4c79502d…   new source digest
+#   linux-arm64/THIRD_PARTY_NOTICES.md 739234b2… → 3e65b440…   quotes the new source digest
+#   linux-arm64/bin/ffmpeg             e2f44801… → 37bc84d8…   x265 Main + Main10 multilib
+#   linux-arm64/bin/ffprobe            bda4ac2c… → eda221a9…   links the same libx265
+#   linux-arm64/sbom.cdx.json          57f0773e… → 8b089627…   quotes the new source digest
+#   linux-x64.tar.xz                   4eefb5a6… → 8d0159c3…   contains all of the above
+#   linux-x64/SOURCE.json              575ec595… → 2278c674…   new source digest
+#   linux-x64/THIRD_PARTY_NOTICES.md   4c2368da… → ebf656a7…   quotes the new source digest
+#   linux-x64/bin/ffmpeg               cc3d0bbe… → 098a047e…   x265 Main + Main10 multilib
+#   linux-x64/bin/ffprobe              c8c7735b… → 0fe6a4d8…   links the same libx265
+#   linux-x64/sbom.cdx.json            ee65bdd5… → 7446b0dc…   quotes the new source digest
+#
+# Unchanged: linux-arm64/capability.json, linux-x64/capability.json. The encoder
+# list is the same; its bit depth is checked by ci/ffmpeg/verify-hevc-depth.sh. The
+# revision stays 7.1.4-tesserafin.1, as before: win-x64's bytes do not change.
+#
+# Measured on run 49417684809 at head 2e17184b88c34888f5ee8c6d84f2c7a9e6defc85,
+# both architectures built natively (ubuntu-24.04 and ubuntu-24.04-arm), each
+# rebuilt bit-for-bit on a second runner, both producing the identical
+# corresponding-source archive. The functional acceptance, with its Main/Main10
+# depth check, passed on both. Both artifacts downloaded from the run match the
+# logged digests; their source archive decompresses to 89b89923….
+#
 # ── Rebaselined for #305 (hlsenc backport a327bc0561), ci/ffmpeg tree 046e552e… → 50250fc4… ──
 #
 # The tree moved because both Linux runtimes now apply ci/ffmpeg/backports/series
@@ -168,22 +200,22 @@
 # they record it. The DECOMPRESSED stream is the content-level identity, so it is
 # recorded here as well:
 #
-# stream-sha256 tesserafin-ffmpeg-7.1.4-tesserafin.1-corresponding-source.tar.zst db4b6a7105dac07d0e641fcb906adddd5f1f757c0d9f2c331021f61d212ab745
+# stream-sha256 tesserafin-ffmpeg-7.1.4-tesserafin.1-corresponding-source.tar.zst 89b89923622add3f58d4d8167715892007a24cf0234635cb490a7cad2cff878f
 #
 # Hosted builds must still reproduce the compressed digests exactly: they run the
 # same runner image as the accepted run, so a difference there is a real one.
-186ac0cc750683b5ce929c367a63f92d61739b325a1713178eb4d8e2070b7361  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64.tar.xz
+098a047eaa978255882ba0072ec03d28f91ebe1fa56faf9577e39aacdd909588  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/bin/ffmpeg
+0fe6a4d8a2a59425f1fb3d87a12de9df40c5576318ed2f2a8dce8266dd97b78b  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/bin/ffprobe
+10e734653289e49be0d5498e4a9b4a36e94439ec37cf9edd4881939a5b52632d  tesserafin-ffmpeg-7.1.4-tesserafin.1-corresponding-source.tar.zst
 18a3928731f33239962e081ccb9aa49bf41efecb0af40cb4089298a11abc41a9  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/capability.json
-4c2368da69f9489c300787035d0eccbf5a324b5290d7078ce4a4bd6e48591765  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/THIRD_PARTY_NOTICES.md
-4eefb5a6217f34bbd9cefd8965084a9256e81d1e6fbf9846792eb4522103ed1c  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64.tar.xz
-575ec595ff77ff76cb76a610b5366e5abc5d943bff5eecba2f61af089d1c57de  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/SOURCE.json
-57f0773ef4d4da37b99d76bcf579e2db58a721891c34759a96a918708208db94  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/sbom.cdx.json
-739234b26823d4aa434d38310bbeaa075ce68af31cadcb798d1193108d0881ea  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/THIRD_PARTY_NOTICES.md
+2278c6748780fd057f2855353a23ef4bb8857d1cac8546a9c59b8a006ba6576e  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/SOURCE.json
+37bc84d8b16f5265b5f83c5c322439656f6a25f9adf1120858b9647be92e512d  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/bin/ffmpeg
+3e65b4402f901542a51c3977fa1c2452cc6bdb77b35d309a8547f285f3de8173  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/THIRD_PARTY_NOTICES.md
+4c79502db573172b53ea52182a60b09641a0e3824df4a209f8a0e8bcf85acbb5  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/SOURCE.json
+7446b0dc3024b3a71c4987a70df803d61eb03c91ec1c5c31ed26c87a514058fe  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/sbom.cdx.json
 7b1e11e9eede45b1dc04483a813cdb7b610642ea9f77224233f6ad05b7a7c8d0  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/capability.json
-bb4c58936657c6e048714f26a3e16ba782850d4d1064d1ff2cafe2291f2d7384  tesserafin-ffmpeg-7.1.4-tesserafin.1-corresponding-source.tar.zst
-bda4ac2c1910c758a791af3968e23e218d716283170e2ea24a5ebc6af63f2af8  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/bin/ffprobe
-c8c7735b1bd3a259455315b25256014a5bd31137558b78167fe6064e3e6de7a0  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/bin/ffprobe
-cc3d0bbe03cf1e756a6f2fd1f167be94f1ae506b00eeb9424a0e8d7b3e5928ef  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/bin/ffmpeg
-d878f158bb03bfd12feaf7ebdd3e95aed0c2b845011a4be543acd3ac78a2ab7c  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/SOURCE.json
-e2f448012f0d6997e8901b17e23a14e538fa8fc2ee3f7b4b1c6ab97d1fde6470  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/bin/ffmpeg
-ee65bdd507f8d25bbb13429074773c649d390c74f80cfdcfccbf1d9e29462f74  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/sbom.cdx.json
+8b0896273844809ef765105e31771deb2b55622d1dedd7a5dcd90bf5c7d95fd2  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/sbom.cdx.json
+8d0159c3e247a483bf0a9d1f57807bde566f8d48e52eb7c452072f02c9df010e  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64.tar.xz
+b02502e7dd008cc70018877275d87c2482ec3d1df7a114c00d0cff40f6be28ba  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64.tar.xz
+ebf656a722e397865064c9b93c7f0ab07db2502ef27a22a8baeaf528ee399354  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-x64/THIRD_PARTY_NOTICES.md
+eda221a96289bb92dc9cb2ee7eddcec260fdd108537d8913dca458ed2c4367d6  tesserafin-ffmpeg-7.1.4-tesserafin.1-linux-arm64/bin/ffprobe
