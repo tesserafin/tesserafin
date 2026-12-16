@@ -9,9 +9,11 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Tesserafin.Common.Extensions;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Session;
+using Tesserafin.Data;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Session;
@@ -441,6 +443,107 @@ public sealed class SessionRemoteControlAuthorizationTests
         Assert.Empty(second.Messages);
     }
 
+    /// <summary>
+    /// Disabling an account is a change of rights like any other: a command already being processed for it
+    /// stops at the next send, even for one of the session's own users.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Disabling_the_caller_between_two_sends_stops_the_command()
+    {
+        var target = await CreateTargetAsync();
+        var (userId, token, device) = await CreateUserAsync(remoteControlOfOthers: false);
+        target.Session.AdditionalUsers = [new SessionUserInfo { UserId = userId, UserName = "member" }];
+        target.Recorder.OnMessage = () => SetDisabledAsync(userId, true).GetAwaiter().GetResult();
+        var second = new RecordingSessionController();
+        target.Session.AddController(second);
+
+        using var client = _fixture.ClientFor(device, token);
+        using var response = await SendCommandAsync(client, target.SessionId, "Playing/Pause");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Single(target.Recorder.Messages);
+        Assert.Empty(second.Messages);
+    }
+
+    /// <summary>
+    /// A disabled account controls and changes nothing, whatever it holds: its own session, membership,
+    /// administrator rights or the remote-control permission. Its sign-in is refused, so this is asserted
+    /// at the session manager, which is where a command already being processed is decided.
+    /// </summary>
+    /// <param name="administrator">Whether the disabled caller is an administrator.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_disabled_caller_can_neither_command_nor_change_a_session(bool administrator)
+    {
+        var target = await CreateTargetAsync();
+        var (userId, _, _) = await CreateUserAsync(remoteControlOfOthers: true);
+        await SetPolicyAsync(userId, administrator, remoteControlOfOthers: true);
+        target.Session.AdditionalUsers = [new SessionUserInfo { UserId = userId, UserName = "member" }];
+        await SetDisabledAsync(userId, true);
+        var caller = new SessionCaller(userId, IsApiKey: false);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await Assert.ThrowsAsync<ResourceNotFoundException>(
+            () => Manager.SendPlaystateCommand(caller, target.SessionId, new PlaystateRequest { Command = PlaystateCommand.Pause }, cancellationToken));
+        await Assert.ThrowsAsync<ResourceNotFoundException>(
+            () => Manager.SendGeneralCommand(caller, target.SessionId, new GeneralCommand { Name = GeneralCommandType.VolumeUp }, cancellationToken));
+        Assert.Throws<ResourceNotFoundException>(
+            () => Manager.ReportCapabilities(caller, target.SessionId, new ClientCapabilities { PlayableMediaTypes = [MediaType.Audio] }));
+        Assert.Throws<ResourceNotFoundException>(() => Manager.AddAdditionalUser(caller, target.SessionId, Guid.NewGuid()));
+        Assert.Empty(target.Recorder.Messages);
+        Assert.Equal([MediaType.Video], target.Session.PlayableMediaTypes);
+
+        // Re-enabled, the same caller is accepted again: the refusal came from the disabled state alone.
+        await SetDisabledAsync(userId, false);
+        await Manager.SendPlaystateCommand(caller, target.SessionId, new PlaystateRequest { Command = PlaystateCommand.Pause }, cancellationToken);
+        Assert.Single(target.Recorder.Messages);
+    }
+
+    /// <summary>
+    /// Leaving a session is the one change an additional user may make on its own; a disabled one may not.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task A_disabled_additional_user_cannot_remove_itself_or_others()
+    {
+        var target = await CreateTargetAsync();
+        var (userId, _, _) = await CreateUserAsync(remoteControlOfOthers: false);
+        var otherMember = Guid.NewGuid();
+        target.Session.AdditionalUsers =
+        [
+            new SessionUserInfo { UserId = userId, UserName = "member" },
+            new SessionUserInfo { UserId = otherMember, UserName = "other" },
+        ];
+        await SetDisabledAsync(userId, true);
+        var caller = new SessionCaller(userId, IsApiKey: false);
+
+        Assert.Throws<ResourceNotFoundException>(() => Manager.RemoveAdditionalUser(caller, target.SessionId, userId));
+        Assert.Throws<ResourceNotFoundException>(() => Manager.RemoveAdditionalUser(caller, target.SessionId, otherMember));
+        Assert.Equal(2, target.Session.AdditionalUsers.Count);
+
+        await SetDisabledAsync(userId, false);
+        Manager.RemoveAdditionalUser(caller, target.SessionId, userId);
+        Assert.Equal([otherMember], target.Session.AdditionalUsers.Select(u => u.UserId));
+    }
+
+    /// <summary>An API key is not an account, so no account state applies to it.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task An_api_key_caller_still_commands_and_changes_a_session()
+    {
+        var target = await CreateTargetAsync();
+        var caller = new SessionCaller(Guid.Empty, IsApiKey: true);
+
+        await Manager.SendPlaystateCommand(caller, target.SessionId, new PlaystateRequest { Command = PlaystateCommand.Pause }, TestContext.Current.CancellationToken);
+        Manager.ReportCapabilities(caller, target.SessionId, new ClientCapabilities { PlayableMediaTypes = [MediaType.Audio], SupportsMediaControl = true });
+
+        Assert.Single(target.Recorder.Messages);
+        Assert.Equal([MediaType.Audio], target.Session.PlayableMediaTypes);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -638,6 +741,14 @@ public sealed class SessionRemoteControlAuthorizationTests
         var userId = Guid.Parse(user["Id"]!.GetValue<string>());
         await SetRemoteControlOfOthersAsync(userId, remoteControlOfOthers);
         return userId;
+    }
+
+    private async Task SetDisabledAsync(Guid userId, bool disabled)
+    {
+        var userManager = _fixture.Factory.Services.GetRequiredService<IUserManager>();
+        var user = userManager.GetUserById(userId)!;
+        user.SetPermission(PermissionKind.IsDisabled, disabled);
+        await userManager.UpdateUserAsync(user);
     }
 
     private Task SetRemoteControlOfOthersAsync(Guid userId, bool value)

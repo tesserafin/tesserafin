@@ -1618,6 +1618,16 @@ namespace Tesserafin.Server.Core.Session
             return CanManage(caller, session) ? session : throw SessionNotFound(sessionId);
         }
 
+        /// <summary>
+        /// Gets the caller's account as it is now, or null when it does not exist or is disabled:
+        /// a disabled account may neither control nor change a session.
+        /// </summary>
+        private User GetEnabledUser(SessionCaller caller)
+        {
+            var user = caller.UserId.IsEmpty() ? null : _userManager.GetUserById(caller.UserId);
+            return user is null || user.HasPermission(PermissionKind.IsDisabled) ? null : user;
+        }
+
         private bool CanControl(SessionCaller caller, SessionInfo session)
         {
             if (caller.IsApiKey)
@@ -1625,7 +1635,7 @@ namespace Tesserafin.Server.Core.Session
                 return true;
             }
 
-            var user = caller.UserId.IsEmpty() ? null : _userManager.GetUserById(caller.UserId);
+            var user = GetEnabledUser(caller);
             if (user is null)
             {
                 return false;
@@ -1661,7 +1671,7 @@ namespace Tesserafin.Server.Core.Session
                 return true;
             }
 
-            var user = caller.UserId.IsEmpty() ? null : _userManager.GetUserById(caller.UserId);
+            var user = GetEnabledUser(caller);
             return user is not null
                 && (session.UserId.Equals(user.Id) || user.HasPermission(PermissionKind.IsAdministrator));
         }
@@ -1727,10 +1737,10 @@ namespace Tesserafin.Server.Core.Session
 
             var session = GetSession(sessionId);
 
-            // An additional user may always leave; any other removal is a change to the session.
-            var isLeaving = !caller.UserId.IsEmpty()
-                && caller.UserId.Equals(userId)
-                && session.AdditionalUsers.Any(i => i.UserId.Equals(userId));
+            // An enabled additional user may always leave; any other removal is a change to the session.
+            var isLeaving = caller.UserId.Equals(userId)
+                && session.AdditionalUsers.Any(i => i.UserId.Equals(userId))
+                && GetEnabledUser(caller) is not null;
             if (!isLeaving && !CanManage(caller, session))
             {
                 throw SessionNotFound(sessionId);
