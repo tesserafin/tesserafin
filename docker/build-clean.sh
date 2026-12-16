@@ -82,7 +82,11 @@ echo "  registry          : ${REGISTRY}"
 echo "  ffmpeg runtime    : ${FFMPEG_RUNTIME_CONTEXT}"
 ls -1 "${FFMPEG_RUNTIME_CONTEXT}" | sed 's/^/                      /' 
 
-COMMON=( bake --builder "${BUILDER}" --no-cache
+# Name the bake file: without -f, bake also reads docker-compose.yml, whose
+# TESSERAFIN_IMAGE has no default and aborts the build. The ffmpeg-runtime
+# context lives outside the repository, so reading it needs fs.read.
+COMMON=( bake -f docker-bake.hcl --builder "${BUILDER}" --no-cache
+         --allow "fs.read=${FFMPEG_RUNTIME_CONTEXT}"
          --set "*.attest=type=provenance,disabled=true"
          --set "*.attest=type=sbom,disabled=true" )
 
