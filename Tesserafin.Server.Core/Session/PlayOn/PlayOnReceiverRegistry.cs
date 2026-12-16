@@ -510,11 +510,14 @@ public sealed class PlayOnReceiverRegistry : IPlayOnReceiverRegistry, IAsyncDisp
     private Task SendAsync(Registration registration, SessionInfo receiver, AdmittedCommand admitted, CancellationToken cancellationToken)
     {
         var command = admitted.Command;
+
+        // The controller and the receiver both belong to the registration's user (IsAuthorized).
+        var caller = new SessionCaller(registration.UserId, IsApiKey: false);
         switch (command.Kind)
         {
             case PlayOnCommandKind.Play:
                 return _sessionManager.SendPlayCommand(
-                    admitted.ControllerSessionId,
+                    caller,
                     receiver.Id,
                     new PlayRequest
                     {
@@ -529,7 +532,7 @@ public sealed class PlayOnReceiverRegistry : IPlayOnReceiverRegistry, IAsyncDisp
             case PlayOnCommandKind.Seek:
             case PlayOnCommandKind.Stop:
                 return _sessionManager.SendPlaystateCommand(
-                    admitted.ControllerSessionId,
+                    caller,
                     receiver.Id,
                     new PlaystateRequest
                     {
@@ -557,7 +560,7 @@ public sealed class PlayOnReceiverRegistry : IPlayOnReceiverRegistry, IAsyncDisp
                 general.Arguments[command.Kind == PlayOnCommandKind.SetVolume ? "Volume" : "Index"] =
                     (command.Kind == PlayOnCommandKind.SetVolume ? command.Volume!.Value : command.StreamIndex!.Value)
                         .ToString(CultureInfo.InvariantCulture);
-                return _sessionManager.SendGeneralCommand(admitted.ControllerSessionId, receiver.Id, general, cancellationToken);
+                return _sessionManager.SendGeneralCommand(caller, receiver.Id, general, cancellationToken);
         }
     }
 

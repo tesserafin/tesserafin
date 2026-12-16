@@ -60,12 +60,12 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
 
         _sessionManager.SetupGet(m => m.Sessions).Returns(() => _sessions.ToArray());
         _sessionManager
-            .Setup(m => m.SendPlayCommand(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<PlayRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, PlayRequest, CancellationToken>((_, target, command, _) => _sent.Enqueue((target, command)))
+            .Setup(m => m.SendPlayCommand(It.IsAny<SessionCaller>(), It.IsAny<string>(), It.IsAny<PlayRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<SessionCaller, string, PlayRequest, CancellationToken>((_, target, command, _) => _sent.Enqueue((target, command)))
             .Returns(Task.CompletedTask);
         _sessionManager
-            .Setup(m => m.SendPlaystateCommand(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<PlaystateRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, PlaystateRequest, CancellationToken>((_, target, command, _) => _sent.Enqueue((target, command)))
+            .Setup(m => m.SendPlaystateCommand(It.IsAny<SessionCaller>(), It.IsAny<string>(), It.IsAny<PlaystateRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<SessionCaller, string, PlaystateRequest, CancellationToken>((_, target, command, _) => _sent.Enqueue((target, command)))
             .Returns(Task.CompletedTask);
 
         _registry = new PlayOnReceiverRegistry(_sessionManager.Object, _userManager.Object, _time, NullLogger<PlayOnReceiverRegistry>.Instance);
@@ -226,7 +226,7 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
         // Superseding the registration completes its queue: an admitted command not yet delivered must not reach the receiver.
         var blocked = new TaskCompletionSource();
         _sessionManager
-            .Setup(m => m.SendPlaystateCommand(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<PlaystateRequest>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.SendPlaystateCommand(It.IsAny<SessionCaller>(), It.IsAny<string>(), It.IsAny<PlaystateRequest>(), It.IsAny<CancellationToken>()))
             .Returns(() => blocked.Task);
         var current = Read(registration.Reference);
         _registry.TryAdmit(_phone, registration.Reference, Command(PlayOnCommandKind.Unpause, current.Revision, "ps-1"));
@@ -236,7 +236,7 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
         await Task.Delay(100, TestContext.Current.CancellationToken);
 
         _sessionManager.Verify(
-            m => m.SendPlaystateCommand(It.IsAny<string>(), It.IsAny<string>(), It.Is<PlaystateRequest>(r => r.Command == PlaystateCommand.Stop), It.IsAny<CancellationToken>()),
+            m => m.SendPlaystateCommand(It.IsAny<SessionCaller>(), It.IsAny<string>(), It.Is<PlaystateRequest>(r => r.Command == PlaystateCommand.Stop), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
