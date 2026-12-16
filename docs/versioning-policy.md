@@ -19,8 +19,8 @@ is a pre-launch `0.x` build (owner ruling, 2026-11-05; tracker #386):
 
 | Pre-launch version | Published as | Commit | Status |
 | --- | --- | --- | --- |
-| `0.1.0` | `1.0.0` — Foundation, tag `1.0.0`, 2026-08-05 | `6227dbef66` | withdrawal approved 2026-11-05. Deletion pending. |
-| `0.2.0` | `1.1.0`, tag `v1.1.0`, 2026-09-13 | `bb2234aebb` | withdrawal approved 2026-11-05. Deletion pending. |
+| `0.1.0` | `1.0.0` — Foundation, tag `1.0.0`, 2026-08-05 | `6227dbef66` | withdrawn (approved 2026-11-05). Git tag, GitHub Release and container images deleted; images on 2026-12-16. |
+| `0.2.0` | `1.1.0`, tag `v1.1.0`, 2026-09-13 | `bb2234aebb` | withdrawn (approved 2026-11-05). Git tag, GitHub Release and container images deleted; images on 2026-12-16. |
 
 Neither is supported; there is no upgrade commitment from them. The canonical
 version in the tree is `0.3.0` until the launch (#389).
@@ -94,7 +94,7 @@ claim over upstream plugin binaries, and it does not silently accept them either
 
 | Package | Role | Visibility |
 |---|---|---|
-| `ghcr.io/tesserafin/server` | **public release package** — the only thing a user installs from; contains released manifests and nothing else. Its first public content is the `0.3.0` pre-release (§4.1). Its pre-launch `1.0.0` tag (now `0.1.0`) is removed before the package is made public (withdrawal approved 2026-11-05). | public from the `0.3.0` pre-release |
+| `ghcr.io/tesserafin/server` | **public release package** — the only thing a user installs from; contains released manifests and nothing else. Its first public content is the `0.3.0` pre-release (§4.1). Its pre-launch `1.0.0` tag (now `0.1.0`) was removed: the package was deleted on 2026-12-16 and recreated by the `0.3.0` promotion. | public from the `0.3.0` pre-release |
 | `ghcr.io/tesserafin/tesserafin` | **pre-v1 server archive** — every inherited `12.0.0-dev.*` image | private |
 | `ghcr.io/tesserafin/tesserafin-server` | **canonical v1+ build package** — every immutable CI build, including the ones that are never released | private |
 | `ghcr.io/tesserafin/tesserafin-web-assets` | web-assets package, spanning both epochs | private |
@@ -259,7 +259,7 @@ container. For 1.1, additionally:
   slice, workflow or pull request creates either. W5-A4 created both: Git
   tag `v1.1.0` at `bb2234aebbf0ff2c1cbe291df48f2ffa62beea46`, and the GitHub
   Release published 13 September 2026. The owner approved withdrawal of both on
-  2026-11-05. Deletion follows the documentation and website updates (#386), and that build is now the pre-launch `0.2.0` (§1).
+  2026-11-05, and both are deleted. That build is now the pre-launch `0.2.0` (§1).
 * **The unsigned `win-x64` ZIP digest is the W5-A1 pin**,
   [`ci/windows/w5/accepted-unsigned-zip.json`](../ci/windows/w5/accepted-unsigned-zip.json):
   `zipSha256` `c1f6261cb770bd3dcbf255f4dd15b287a7289adad5a619d31725c158cd20e2d8`,
