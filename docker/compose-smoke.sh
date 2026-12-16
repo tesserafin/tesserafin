@@ -71,7 +71,7 @@ mkdir -p "${WORK}/media"
 echo "hello-tesserafin" > "${WORK}/media/probe.txt"
 # Map the requested host port without editing the tracked compose file.
 printf 'TESSERAFIN_MEDIA=%s/media\n' "${WORK}" > "${WORK}/.env"
-# docker-compose.yml has no default image until the 1.0.0 launch; pass one through.
+# docker-compose.yml has no default image; pass the image under test through.
 printf 'TESSERAFIN_IMAGE=%s\n' "${TESSERAFIN_IMAGE}" >> "${WORK}/.env"
 [[ "${PORT}" != "8096" ]] && cat > "${WORK}/docker-compose.override.yml" <<YAML
 services:

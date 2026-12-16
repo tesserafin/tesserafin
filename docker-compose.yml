@@ -14,7 +14,7 @@ services:
   tesserafin:
     # Set an accessible immutable image reference in .env. See the installation
     # guide and the versioning policy before selecting or replacing an image.
-    image: ${TESSERAFIN_IMAGE:?set TESSERAFIN_IMAGE - no supported public Tesserafin image is available until the 1.0.0 launch}
+    image: ${TESSERAFIN_IMAGE:?set TESSERAFIN_IMAGE in .env - the public pre-release is ghcr.io/tesserafin/server:0.3.0}
     container_name: tesserafin
     # The image already runs as the fixed non-root identity 10000:10000; stated
     # here so the security posture is visible in the compose file itself.

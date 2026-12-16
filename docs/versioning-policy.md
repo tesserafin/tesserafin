@@ -23,7 +23,12 @@ is a pre-launch `0.x` build (owner ruling, 2026-11-05; tracker #386):
 | `0.2.0` | `1.1.0`, tag `v1.1.0`, 2026-09-13 | `bb2234aebb` | withdrawal approved 2026-11-05. Deletion pending. |
 
 Neither is supported; there is no upgrade commitment from them. The canonical
-version in the tree is `0.3.0` until the launch (#389). The reasoning below about
+version in the tree is `0.3.0` until the launch (#389).
+
+**`0.3.0` is the first public pre-release** (owner ruling, 2026-12-16). It is
+announced as a pre-release, it is published as a container only, and it carries
+no mutable tag (§4.1). It does not consume the launch number: `1.0.0` stays the
+first public launch, and nothing published as `0.x` is a launch. The reasoning below about
 the inherited `12.x` / `13.x` lines is unchanged: it is why the public line starts
 at `1`, not `12`.
 
@@ -89,7 +94,7 @@ claim over upstream plugin binaries, and it does not silently accept them either
 
 | Package | Role | Visibility |
 |---|---|---|
-| `ghcr.io/tesserafin/server` | **public release package** — the only thing a user installs from; contains released manifests and nothing else. Withdrawal of its pre-launch `1.0.0` tag (now `0.1.0`) was approved on 2026-11-05. Registry removal is a separate owner action. | pre-launch image pending withdrawal |
+| `ghcr.io/tesserafin/server` | **public release package** — the only thing a user installs from; contains released manifests and nothing else. Its first public content is the `0.3.0` pre-release (§4.1). Its pre-launch `1.0.0` tag (now `0.1.0`) is removed before the package is made public (withdrawal approved 2026-11-05). | public from the `0.3.0` pre-release |
 | `ghcr.io/tesserafin/tesserafin` | **pre-v1 server archive** — every inherited `12.0.0-dev.*` image | private |
 | `ghcr.io/tesserafin/tesserafin-server` | **canonical v1+ build package** — every immutable CI build, including the ones that are never released | private |
 | `ghcr.io/tesserafin/tesserafin-web-assets` | web-assets package, spanning both epochs | private |
@@ -172,8 +177,24 @@ at the time of writing.
 `docker/version-contract.sh` enforces that `latest` is reachable only from the
 `stable` channel, and `docker/version-contract.test.sh` asserts it.
 
-No mutable tag has been published in either package. The first public release is
-gated on [#103](https://github.com/tesserafin/tesserafin/issues/103) [E3].
+No mutable tag has been published in either package. The go/no-go criteria of
+[#103](https://github.com/tesserafin/tesserafin/issues/103) [E3] govern the
+`1.0.0` launch.
+
+### 4.1 Pre-launch releases (`0.x`)
+
+A release whose core major is `0` is a **pre-launch release**. Before `1.0.0`:
+
+* it is published under its **immutable exact tag** (`server:0.3.0`, or
+  `server:0.3.0-rc.N` for a candidate) and `sha-<commit>`, and nothing else;
+* **no mutable tag of any class exists**: no `preview`, `0.3`, `0`, `stable` or
+  `latest`. `docker/version-contract.sh` derives none for a `0.x` core, and
+  `docker/version-contract.test.sh` asserts it;
+* an operator installs it by naming that exact tag or its digest (§3, rule 1);
+* §5's post-v1 compatibility commitment does not apply to it; the upgrade path
+  from it is stated in the notes of the release that follows it;
+* it is a container image only. Native packages (§7) are not part of a `0.x`
+  pre-release.
 
 ---
 

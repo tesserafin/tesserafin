@@ -15,7 +15,10 @@ fork attribution.
 
 ## Project status
 
-**No supported public release yet.** `1.0.0` is reserved for the first public launch.
+**Public pre-release: `0.3.0`.** It is a container image only,
+`ghcr.io/tesserafin/server:0.3.0`, and it is a pre-release: expect rough edges and
+read the [changelog](CHANGELOG.md) before relying on it. `1.0.0` is reserved for the
+first public launch.
 
 Two pre-launch builds were published earlier as `1.0.0` (2026-08-05) and `1.1.0`
 (2026-09-13). They are renumbered **0.1.0** and **0.2.0**, their GitHub Releases
@@ -32,7 +35,8 @@ Authenticode-signed yet; signing starts with the launch
   development evidence and are **unsupported**.
 - Only **Stable** is planned as a public channel. No beta, preview or nightly
   public channel is promised, and no mutable tag (`latest`, `stable`, `preview`,
-  `1`, `1.0`) has been published.
+  `1`, `1.0`) has been published. A `0.x` pre-release carries its exact tag only:
+  install it by that tag or by its digest.
 
 The authoritative rules for which numbers exist, where they are published and how
 a release may be resolved are in
@@ -66,11 +70,11 @@ builds.
 | Find a guide or an engineering reference | [Documentation index](docs/README.md) |
 | Report a problem | [Support](docs/support.md) |
 
-No supported public image is available until the `1.0.0` launch. Withdrawal of
-`ghcr.io/tesserafin/server:1.0.0` (pre-launch `0.1.0`) was approved on 2026-11-05.
-Registry removal is a separate owner action. Private build packages and inherited development images are not
-installation fallbacks.
-No mutable public image channel is published.
+The public image is the `0.3.0` pre-release, `ghcr.io/tesserafin/server:0.3.0`
+(Linux amd64 and arm64). Set it as `TESSERAFIN_IMAGE` in `.env` and run
+`docker compose up -d` (see the [installation guide](docs/install.md)). Private build
+packages and inherited development images are not installation fallbacks. No
+mutable public image channel is published.
 
 **Tried an installation on your own machine?**
 [Share an installation report](docs/installation-reports.md), including successful

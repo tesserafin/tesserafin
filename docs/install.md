@@ -1,14 +1,15 @@
 # Install Tesserafin
 
-**No supported public download is available until the `1.0.0` launch.**
-Withdrawal of the pre-launch releases was approved on 2026-11-05. The procedures
-below document the historical packages and installations with an existing artifact. Each path includes Tesserafin Web, which you
+**The public `0.3.0` pre-release is a Docker image only:
+`ghcr.io/tesserafin/server:0.3.0`.** No native package is published for it.
+Withdrawal of the earlier pre-launch releases was approved on 2026-11-05; the native
+procedures below document those historical packages. Each path includes Tesserafin Web, which you
 open in a browser; there is no native desktop client to install. Mobile/TV
 foundations are tracked separately and are not a released app.
 
 | Your environment | Installation status | Instructions and limits |
 | --- | --- | --- |
-| Linux host or NAS with Docker | No supported public image. Compose requires `TESSERAFIN_IMAGE`. | [Docker/NAS guide](container/A3-guided-install.md). Unraid/DSM guidance does not certify every NAS model; [independent reports](https://github.com/tesserafin/tesserafin/issues/117) remain incomplete. |
+| Linux host or NAS with Docker | **`0.3.0` pre-release**, `ghcr.io/tesserafin/server:0.3.0`, amd64 and arm64. Compose requires `TESSERAFIN_IMAGE`. | [Docker/NAS guide](container/A3-guided-install.md). Unraid/DSM guidance does not certify every NAS model; [independent reports](https://github.com/tesserafin/tesserafin/issues/117) remain incomplete. |
 | Native Linux | `.deb`, `.rpm`, `.tar.gz` for x64 and arm64 — **no supported download** (pre-launch withdrawal approved) | [Native Linux below](#native-linux), then the [L0 platform contract](distribution/L0-linux-packages.md). Unsigned downloads, no APT/DNF repository. |
 | Windows x64 | Portable ZIP — **no supported download** (pre-launch withdrawal approved) | [Windows install guide](distribution/install-windows.md). Unsigned, no published MSI or Windows arm64 artifact; Windows hardware acceleration is not validated. |
 

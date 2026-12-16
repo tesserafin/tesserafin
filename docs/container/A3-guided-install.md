@@ -16,12 +16,14 @@ Related docs:
 
 ## The image
 
-**No supported public image is available until the `1.0.0` launch.** The
-pre-launch image `ghcr.io/tesserafin/server:1.0.0` (now `0.1.0`) is scheduled
-for withdrawal. These instructions require an immutable reference you already
-have access to. See the [versioning policy](../versioning-policy.md).
+**The public image is the `0.3.0` pre-release, `ghcr.io/tesserafin/server:0.3.0`**
+(`linux/amd64` and `linux/arm64`). `.env.example` names it: copy it to `.env`, set
+`TESSERAFIN_MEDIA`, then run `docker compose up -d`. It has no mutable tag such as
+`latest`; to pin the exact bytes, use the digest recorded in the release notes. See
+the [versioning policy](../versioning-policy.md) §4.1.
 
-Historical provenance of the old public image:
+Historical provenance of the withdrawn pre-launch image
+`ghcr.io/tesserafin/server:1.0.0` (now `0.1.0`):
 
 - Multi-arch manifest digest: `sha256:bc7587bc7d99b40d77770046d49a2931ff8162b6d1df3da8d3f108b7677d7dc3`
   (`linux/amd64` `sha256:63961ace461302693646a77e3204b1706d5cdc66a38152c910849c4a7b0912c8`,
