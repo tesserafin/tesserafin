@@ -55,6 +55,7 @@ namespace Tesserafin.Server.Core.Library
         private readonly IItemLookupService _itemLookupService;
         private readonly IItemAccessService _itemAccessService;
         private readonly ILogger<MediaSourceManager> _logger;
+        private readonly ISeriesTrackPreferences _seriesTracks;
         private readonly IUserDataManager _userDataManager;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly ILocalizationManager _localizationManager;
@@ -83,6 +84,7 @@ namespace Tesserafin.Server.Core.Library
             IItemAccessService itemAccessService,
             ILogger<MediaSourceManager> logger,
             IUserDataManager userDataManager,
+            ISeriesTrackPreferences seriesTracks,
             IMediaEncoder mediaEncoder,
             IDirectoryService directoryService,
             IMediaStreamRepository mediaStreamRepository,
@@ -100,6 +102,7 @@ namespace Tesserafin.Server.Core.Library
             _itemLookupService = itemLookupService;
             _itemAccessService = itemAccessService;
             _logger = logger;
+            _seriesTracks = seriesTracks;
             _userDataManager = userDataManager;
             _mediaEncoder = mediaEncoder;
             _localizationManager = localizationManager;
@@ -582,8 +585,29 @@ namespace Tesserafin.Server.Core.Library
 
                 var originalLanguage = item?.GetInheritedOriginalLanguage();
 
-                SetDefaultAudioStreamIndex(source, userData, user, allowRememberingSelection, originalLanguage);
-                SetDefaultSubtitleStreamIndex(source, userData, user, allowRememberingSelection);
+                // Explicit session constraints override these defaults in LocalMediaPlanner.
+                // Resolve audio first because automatic subtitles depend on the audio language.
+                (int? Audio, int? Subtitle) tracks = allowRememberingSelection && item is Episode episode
+                    ? _seriesTracks.Resolve(user, episode.SeriesId, source.MediaStreams)
+                    : default;
+                if (tracks.Audio is int audioIndex)
+                {
+                    source.DefaultAudioStreamIndex = audioIndex;
+                    source.DefaultAudioIndexSource = AudioIndexSource.User;
+                }
+                else
+                {
+                    SetDefaultAudioStreamIndex(source, userData, user, allowRememberingSelection, originalLanguage);
+                }
+
+                if (tracks.Subtitle is int subtitleIndex)
+                {
+                    source.DefaultSubtitleStreamIndex = subtitleIndex;
+                }
+                else
+                {
+                    SetDefaultSubtitleStreamIndex(source, userData, user, allowRememberingSelection);
+                }
             }
             else if (mediaType == MediaType.Audio)
             {

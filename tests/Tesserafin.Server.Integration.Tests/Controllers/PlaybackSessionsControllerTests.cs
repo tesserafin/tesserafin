@@ -9,14 +9,17 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
+using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Data.Entities;
+using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dlna;
@@ -48,6 +51,9 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
 
         /// <summary>An item with NO media source at all - the planner can produce no plan for it, whatever the constraints.</summary>
         public static readonly Guid UnplannableItemId = new("22222222-2222-2222-2222-222222222222");
+
+        private static readonly Guid EpisodeId = Guid.NewGuid();
+        private static readonly Guid SeriesId = Guid.NewGuid();
 
         private readonly PlaybackFactory _factory;
         private static string? _accessToken;
@@ -105,6 +111,28 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
             var session = await response.Content.ReadFromJsonAsync<PlaybackSessionResponse>(JsonDefaults.Options, TestContext.Current.CancellationToken);
             Assert.NotNull(session);
             return session.Id;
+        }
+
+        [Fact]
+        public async Task SeriesTrackPreference_SavesOnlyVisibleEpisodeTracksAndCanClear()
+        {
+            using var client = await CreateAuthenticatedClientAsync();
+            using var db = _factory.Services.GetRequiredService<IDbContextFactory<TesserafinDbContext>>().CreateDbContext();
+            db.BaseItems.Add(new BaseItemEntity { Id = SeriesId, Type = "Series" });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var url = $"/Playback/SeriesTrackPreferences/{EpisodeId}/Audio";
+            using var missing = await client.PutAsync($"/Playback/SeriesTrackPreferences/{Guid.NewGuid()}/Audio?index=2", null, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            using var invalid = await client.PutAsync(url + "?index=7", null, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            using var saved = await client.PutAsync(url + "?index=2", null, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            var choice = await db.SeriesTrackPreferences.AsNoTracking().SingleAsync(p => p.SeriesId.Equals(SeriesId), TestContext.Current.CancellationToken);
+            Assert.Equal("fra", choice.Language);
+            using var cleared = await client.PutAsync(url, null, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+            Assert.False(await db.SeriesTrackPreferences.AnyAsync(p => p.SeriesId.Equals(SeriesId), TestContext.Current.CancellationToken));
         }
 
         /// <summary>
@@ -268,6 +296,7 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
                     var itemLookup = new Mock<IItemLookupService>();
                     itemLookup.Setup(m => m.GetItemById<BaseItem>(PlayableItemId)).Returns(new Movie { Id = PlayableItemId, Name = "Playable" });
                     itemLookup.Setup(m => m.GetItemById<BaseItem>(UnplannableItemId)).Returns(new Movie { Id = UnplannableItemId, Name = "Unplannable" });
+                    itemLookup.Setup(m => m.GetItemById<Episode>(EpisodeId)).Returns(new Episode { Id = EpisodeId, SeriesId = SeriesId, Name = "Episode" });
                     services.AddSingleton(itemLookup.Object);
 
                     var mediaSources = new Mock<IMediaSourceManager>();
@@ -277,6 +306,7 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
                     mediaSources
                         .Setup(m => m.GetPlaybackMediaSources(It.Is<BaseItem>(i => i.Id.Equals(UnplannableItemId)), It.IsAny<User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                         .ReturnsAsync(Array.Empty<MediaSourceInfo>());
+                    mediaSources.Setup(m => m.GetMediaStreams(EpisodeId)).Returns([new MediaStream { Type = MediaStreamType.Audio, Index = 2, Language = "fra" }]);
                     services.AddSingleton(mediaSources.Object);
                 });
             }

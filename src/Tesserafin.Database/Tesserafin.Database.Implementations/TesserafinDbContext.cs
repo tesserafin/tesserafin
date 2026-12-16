@@ -103,6 +103,9 @@ public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, 
     /// </summary>
     public DbSet<UserData> UserData => Set<UserData>();
 
+    /// <summary>Gets the per-series track preferences.</summary>
+    public DbSet<SeriesTrackPreference> SeriesTrackPreferences => Set<SeriesTrackPreference>();
+
     /// <summary>
     /// Gets the <see cref="DbSet{TEntity}"/> containing the user data.
     /// </summary>
