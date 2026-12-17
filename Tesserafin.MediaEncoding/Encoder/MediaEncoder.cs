@@ -896,10 +896,8 @@ namespace Tesserafin.MediaEncoding.Encoder
                 OutputVideoCodec = "mjpeg",
                 EncoderUsage = VideoEncoderUsage.ImageExtraction
             };
-            var vidEncoder = enableHwEncoding ? encodingHelper.GetVideoEncoder(jobState, options) : jobState.OutputVideoCodec;
 
-            // Get input and filter arguments
-            var input = encodingHelper.GetInputArgument(jobState, options, container);
+            var (input, vidEncoder) = encodingHelper.BuildInput(jobState, options, container, enableHwEncoding);
             var inputArg = input.ArgumentLine.Trim();
             if (string.IsNullOrWhiteSpace(inputArg))
             {

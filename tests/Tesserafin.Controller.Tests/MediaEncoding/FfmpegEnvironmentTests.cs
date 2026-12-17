@@ -24,7 +24,7 @@ public sealed class FfmpegEnvironmentTests
         var (helper, state, options, encoder) = VaapiPipelineCharacterizationTests.Create(new("environment", Driver: driver, Hardware: hardware));
         encoder.Setup(x => x.EncoderPath).Returns("ffmpeg");
         state.OutputFilePath = "/output/movie.mp4";
-        var input = helper.GetInputArgument(state, options, "mp4");
+        var input = helper.BuildInput(state, options, "mp4").Input;
         var command = helper.GetProgressiveVideoCommand(state, options);
 
         Assert.Equal(expectedCount, input.EnvironmentVariables.Count);
@@ -53,7 +53,7 @@ public sealed class FfmpegEnvironmentTests
             {
                 var driver = index % 3 == 0 ? "i965" : index % 3 == 1 ? "amd" : "generic";
                 var (helper, state, options, _) = VaapiPipelineCharacterizationTests.Create(new("concurrent", Driver: driver));
-                return (Driver: driver, Input: helper.GetInputArgument(state, options, "mp4"));
+                return (Driver: driver, Input: helper.BuildInput(state, options, "mp4").Input);
             },
             TestContext.Current.CancellationToken)));
 

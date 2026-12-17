@@ -9,7 +9,7 @@ public enum VideoEncoderUsage
     /// <summary>
     /// A streaming or progressive transcode job, whose arguments are produced by
     /// <see cref="EncodingHelper.GetProgressiveVideoArguments"/> and friends, including the
-    /// rate-control arguments of <c>GetVideoBitrateParam</c>.
+    /// rate-control arguments of <see cref="VideoRateControlRenderer"/>.
     /// </summary>
     Transcode,
 

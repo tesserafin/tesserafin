@@ -244,6 +244,30 @@ Les tests du sélecteur simulent les capacités et vérifient les arguments par 
 Les références de filtres restent inchangées. Le scénario de repli VAAPI simule
 une panne de FFmpeg. Ces vérifications laissent la validation physique des GPU ouverte.
 
+## Encodeurs et initialisation des périphériques — consolidation, 2026-12-17
+
+`VideoEncoderSelection` représente l’encodeur retenu et le périphérique qu’il utilise.
+La sélection vérifie les capacités de FFmpeg, le type de source et les autorisations du
+serveur et de la tâche. Pour MJPEG sur VAAPI, seule l’extraction d’images sur Intel iHD
+fournit une qualité explicite. Le transcodage MJPEG reste donc logiciel sur VAAPI.
+
+`EncodingHelper.BuildInput` retourne les arguments d’entrée et le nom de l’encodeur.
+La commande HLS, la lecture progressive et l’extraction d’images reprennent chacune cette
+décision pour les filtres et la sortie. L’extraction peut conserver le décodage matériel
+quand elle désactive l’encodage matériel. Si les deux sont logiciels, aucune initialisation
+de périphérique ni variable de pilote n’est ajoutée.
+
+`HardwareDevicePlan` contient les choix propres à chaque plateforme. Le rendu commence
+par les périphériques parents, puis les périphériques dérivés, le choix du périphérique
+des filtres et les options du décodeur. Les variables i965 et AMD restent limitées au
+processus enfant. Sous Linux, la sonde et la lecture utilisent le même rendu de la
+dérivation QSV depuis VAAPI. La sonde exige un nœud de rendu existant. En lecture,
+FFmpeg peut aussi chercher le périphérique Intel par identifiant fournisseur ou pilote
+du noyau selon sa version.
+
+L’assemblage final des commandes et l’exécution restent distincts de cette extraction.
+Les tests de rendu ne remplacent pas la validation des pilotes sur les machines cibles.
+
 Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
 `MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
 

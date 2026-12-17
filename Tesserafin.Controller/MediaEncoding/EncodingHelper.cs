@@ -6,7 +6,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -55,17 +54,6 @@ namespace Tesserafin.Controller.MediaEncoding
         /// </summary>
         public const string LevelValidationRegexStr = @"-?[0-9]+(?:\.[0-9]+)?";
 
-        private const string _defaultMjpegEncoder = "mjpeg";
-
-        private const string QsvAlias = "qs";
-        private const string VaapiAlias = "va";
-        private const string D3d11vaAlias = "dx11";
-        private const string VideotoolboxAlias = "vt";
-        private const string RkmppAlias = "rk";
-        private const string OpenclAlias = "ocl";
-        private const string CudaAlias = "cu";
-        private const string DrmAlias = "dr";
-        private const string VulkanAlias = "vk";
         private readonly IApplicationPaths _appPaths;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly ISubtitleEncoder _subtitleEncoder;
@@ -146,14 +134,6 @@ namespace Tesserafin.Controller.MediaEncoding
             { "truehd", 6 },
         };
 
-        private static readonly Dictionary<HardwareAccelerationType, string> _mjpegCodecMap = new()
-        {
-            { HardwareAccelerationType.vaapi, _defaultMjpegEncoder + "_vaapi" },
-            { HardwareAccelerationType.qsv, _defaultMjpegEncoder + "_qsv" },
-            { HardwareAccelerationType.videotoolbox, _defaultMjpegEncoder + "_videotoolbox" },
-            { HardwareAccelerationType.rkmpp, _defaultMjpegEncoder + "_rkmpp" }
-        };
-
         public static readonly string[] LosslessAudioCodecs =
         [
             "alac",
@@ -206,15 +186,6 @@ namespace Tesserafin.Controller.MediaEncoding
         [GeneratedRegex(@"\s+")]
         private static partial Regex WhiteSpaceRegex();
 
-        public string GetH264Encoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-            => GetH26xOrAv1Encoder("libx264", "h264", state, encodingOptions);
-
-        public string GetH265Encoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-            => GetH26xOrAv1Encoder("libx265", "hevc", state, encodingOptions);
-
-        public string GetAv1Encoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-            => GetH26xOrAv1Encoder("libsvtav1", "av1", state, encodingOptions);
-
         /// <summary>
         /// Resolves the HEVC profile used by both the command and HLS manifest.
         /// Main10 is opt-in and currently supported only by probed software x265.
@@ -237,83 +208,6 @@ namespace Tesserafin.Controller.MediaEncoding
                 && _mediaEncoder is ISoftwareVideoEncoderCapabilities { SupportsHevcMain10: true }
                     ? "main10"
                     : "main";
-        }
-
-        private string GetH26xOrAv1Encoder(string defaultEncoder, string hwEncoder, EncodingJobInfo state, EncodingOptions encodingOptions)
-        {
-            // Only use alternative encoders for video files.
-            // When using concat with folder rips, if the mfx session fails to initialize, ffmpeg will be stuck retrying and will not exit gracefully
-            // Since transcoding of folder rips is experimental anyway, it's not worth adding additional variables such as this.
-            if (state.VideoType == VideoType.VideoFile)
-            {
-                var hwType = encodingOptions.HardwareAccelerationType;
-
-                var codecMap = new Dictionary<HardwareAccelerationType, string>()
-                {
-                    { HardwareAccelerationType.amf,                  hwEncoder + "_amf" },
-                    { HardwareAccelerationType.nvenc,                hwEncoder + "_nvenc" },
-                    { HardwareAccelerationType.qsv,                  hwEncoder + "_qsv" },
-                    { HardwareAccelerationType.vaapi,                hwEncoder + "_vaapi" },
-                    { HardwareAccelerationType.videotoolbox,         hwEncoder + "_videotoolbox" },
-                    { HardwareAccelerationType.v4l2m2m,              hwEncoder + "_v4l2m2m" },
-                    { HardwareAccelerationType.rkmpp,                hwEncoder + "_rkmpp" },
-                };
-
-                if (hwType != HardwareAccelerationType.none
-                    && encodingOptions.EnableHardwareEncoding
-                    && codecMap.TryGetValue(hwType, out var preferredEncoder)
-                    && _mediaEncoder.SupportsEncoder(preferredEncoder))
-                {
-                    return preferredEncoder;
-                }
-            }
-
-            return defaultEncoder;
-        }
-
-        private string GetMjpegEncoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-        {
-            if (state.VideoType == VideoType.VideoFile)
-            {
-                var hwType = encodingOptions.HardwareAccelerationType;
-
-                if (hwType == HardwareAccelerationType.vaapi)
-                {
-                    // Only enable VA-API MJPEG encoder on Intel iHD driver.
-                    // Legacy platforms supported ONLY by i965 do not support MJPEG encoder.
-                    if (!_mediaEncoder.IsVaapiDeviceInteliHD)
-                    {
-                        return _defaultMjpegEncoder;
-                    }
-
-                    // Issue #61: mjpeg_vaapi has no branch in VideoRateControlRenderer, so a transcode job
-                    // falls through to the catch-all and emits "-b:v 0 -maxrate 0 -bufsize 0" whenever
-                    // no target bitrate is derivable - the #55 failure mode, on a codec that has no
-                    // inter-frame rate control to begin with (MJPEG is intra-only and is driven by
-                    // quality, not bitrate). No quality target is specified anywhere in the config, so
-                    // there is nothing legitimate to emit and nothing may be invented; letting ffmpeg
-                    // or the driver pick a default silently is equally unacceptable. Transcoding
-                    // therefore falls back to the software mjpeg encoder.
-                    //
-                    // Image extraction is unaffected: it never goes through VideoRateControlRenderer and
-                    // already carries an explicit, validated -global_quality:v value
-                    // (MediaEncoder.ExtractVideoImagesOnIntervalInternal), so it keeps the VAAPI path.
-                    if (state.EncoderUsage != VideoEncoderUsage.ImageExtraction)
-                    {
-                        return _defaultMjpegEncoder;
-                    }
-                }
-
-                if (hwType != HardwareAccelerationType.none
-                    && encodingOptions.EnableHardwareEncoding
-                    && _mjpegCodecMap.TryGetValue(hwType, out var preferredEncoder)
-                    && _mediaEncoder.SupportsEncoder(preferredEncoder))
-                {
-                    return preferredEncoder;
-                }
-            }
-
-            return _defaultMjpegEncoder;
         }
 
         private bool IsVaapiSupported(EncodingJobInfo state)
@@ -523,40 +417,10 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="encodingOptions">Encoding options.</param>
         /// <returns>Encoder string.</returns>
         public string GetVideoEncoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-        {
-            var codec = state.OutputVideoCodec;
+            => SelectVideoEncoder(state, encodingOptions).Name;
 
-            if (!string.IsNullOrEmpty(codec))
-            {
-                if (string.Equals(codec, "av1", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetAv1Encoder(state, encodingOptions);
-                }
-
-                if (string.Equals(codec, "h265", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(codec, "hevc", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetH265Encoder(state, encodingOptions);
-                }
-
-                if (string.Equals(codec, "h264", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetH264Encoder(state, encodingOptions);
-                }
-
-                if (string.Equals(codec, "mjpeg", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetMjpegEncoder(state, encodingOptions);
-                }
-
-                if (ContainerValidationRegex().IsMatch(codec))
-                {
-                    return codec.ToLowerInvariant();
-                }
-            }
-
-            return "copy";
-        }
+        internal VideoEncoderSelection SelectVideoEncoder(EncodingJobInfo state, EncodingOptions options, bool allowHardwareEncoding = true)
+            => VideoEncoderSelection.Select(state, options, _mediaEncoder, allowHardwareEncoding);
 
         /// <summary>
         /// Gets the user agent param.
@@ -867,159 +731,6 @@ namespace Tesserafin.Controller.MediaEncoding
             return codec.ToLowerInvariant();
         }
 
-        private string GetRkmppDeviceArgs(string alias)
-        {
-            alias ??= RkmppAlias;
-
-            // device selection in rk is not supported.
-            return " -init_hw_device rkmpp=" + alias;
-        }
-
-        private string GetVideoToolboxDeviceArgs(string alias)
-        {
-            alias ??= VideotoolboxAlias;
-
-            // device selection in vt is not supported.
-            return " -init_hw_device videotoolbox=" + alias;
-        }
-
-        private string GetCudaDeviceArgs(int deviceIndex, string alias)
-        {
-            alias ??= CudaAlias;
-            deviceIndex = deviceIndex >= 0
-                ? deviceIndex
-                : 0;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device cuda={0}:{1}",
-                alias,
-                deviceIndex);
-        }
-
-        private string GetVulkanDeviceArgs(int deviceIndex, string deviceName, string srcDeviceAlias, string alias)
-        {
-            alias ??= VulkanAlias;
-            deviceIndex = deviceIndex >= 0
-                ? deviceIndex
-                : 0;
-            var vendorOpts = string.IsNullOrEmpty(deviceName)
-                ? ":" + deviceIndex
-                : ":" + "\"" + deviceName + "\"";
-            var options = string.IsNullOrEmpty(srcDeviceAlias)
-                ? vendorOpts
-                : "@" + srcDeviceAlias;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device vulkan={0}{1}",
-                alias,
-                options);
-        }
-
-        private string GetOpenclDeviceArgs(int deviceIndex, string deviceVendorName, string srcDeviceAlias, string alias)
-        {
-            alias ??= OpenclAlias;
-            deviceIndex = deviceIndex >= 0
-                ? deviceIndex
-                : 0;
-            var vendorOpts = string.IsNullOrEmpty(deviceVendorName)
-                ? ":0.0"
-                : ":." + deviceIndex + ",device_vendor=\"" + deviceVendorName + "\"";
-            var options = string.IsNullOrEmpty(srcDeviceAlias)
-                ? vendorOpts
-                : "@" + srcDeviceAlias;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device opencl={0}{1}",
-                alias,
-                options);
-        }
-
-        private string GetD3d11vaDeviceArgs(int deviceIndex, string deviceVendorId, string alias)
-        {
-            alias ??= D3d11vaAlias;
-            deviceIndex = deviceIndex >= 0 ? deviceIndex : 0;
-            var options = string.IsNullOrEmpty(deviceVendorId)
-                ? deviceIndex.ToString(CultureInfo.InvariantCulture)
-                : ",vendor=" + deviceVendorId;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device d3d11va={0}:{1}",
-                alias,
-                options);
-        }
-
-        private string GetVaapiDeviceArgs(string renderNodePath, string driver, string kernelDriver, string vendorId, string srcDeviceAlias, string alias)
-        {
-            alias ??= VaapiAlias;
-            var haveVendorId = !string.IsNullOrEmpty(vendorId)
-                && _mediaEncoder.EncoderVersion >= _minFFmpegVaapiDeviceVendorId;
-
-            // Priority: 'renderNodePath' > 'vendorId' > 'kernelDriver'
-            var driverOpts = File.Exists(renderNodePath)
-                ? renderNodePath
-                : (haveVendorId ? $",vendor_id={vendorId}" : (string.IsNullOrEmpty(kernelDriver) ? string.Empty : $",kernel_driver={kernelDriver}"));
-
-            // 'driver' behaves similarly to env LIBVA_DRIVER_NAME
-            driverOpts += string.IsNullOrEmpty(driver) ? string.Empty : ",driver=" + driver;
-
-            var options = string.IsNullOrEmpty(srcDeviceAlias)
-                ? (string.IsNullOrEmpty(driverOpts) ? string.Empty : ":" + driverOpts)
-                : "@" + srcDeviceAlias;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device vaapi={0}{1}",
-                alias,
-                options);
-        }
-
-        private string GetDrmDeviceArgs(string renderNodePath, string alias)
-        {
-            alias ??= DrmAlias;
-            renderNodePath = renderNodePath ?? "/dev/dri/renderD128";
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device drm={0}:{1}",
-                alias,
-                renderNodePath);
-        }
-
-        private string GetQsvDeviceArgs(string renderNodePath, string alias)
-        {
-            var arg = " -init_hw_device qsv=" + (alias ?? QsvAlias);
-            if (OperatingSystem.IsLinux())
-            {
-                // derive qsv from vaapi device
-                return GetVaapiDeviceArgs(renderNodePath, "iHD", "i915", "0x8086", null, VaapiAlias) + arg + "@" + VaapiAlias;
-            }
-
-            if (OperatingSystem.IsWindows())
-            {
-                // on Windows, the deviceIndex is an int
-                if (int.TryParse(renderNodePath, NumberStyles.Integer, CultureInfo.InvariantCulture, out int deviceIndex))
-                {
-                    return GetD3d11vaDeviceArgs(deviceIndex, string.Empty, D3d11vaAlias) + arg + "@" + D3d11vaAlias;
-                }
-
-                // derive qsv from d3d11va device
-                return GetD3d11vaDeviceArgs(0, "0x8086", D3d11vaAlias) + arg + "@" + D3d11vaAlias;
-            }
-
-            return null;
-        }
-
-        private string GetFilterHwDeviceArgs(string alias)
-        {
-            return string.IsNullOrEmpty(alias)
-                ? string.Empty
-                : " -filter_hw_device " + alias;
-        }
-
         public string GetGraphicalSubCanvasSize(EncodingJobInfo state)
         {
             // DVBSUB uses the fixed canvas size 720x576
@@ -1053,245 +764,89 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="state">Encoding state.</param>
         /// <param name="options">Encoding options.</param>
         /// <returns>Input video hwaccel arguments.</returns>
-        public FfmpegArguments GetInputVideoHwaccelArgs(EncodingJobInfo state, EncodingOptions options)
-            => GetInputVideoHwaccelArgs(state, options, out _);
+        internal FfmpegArguments GetInputVideoHwaccelArgs(EncodingJobInfo state, EncodingOptions options)
+            => GetInputVideoHwaccelArgs(state, options, SelectVideoEncoder(state, options), out _);
 
-        private FfmpegArguments GetInputVideoHwaccelArgs(EncodingJobInfo state, EncodingOptions options, out HardwareDecoderPlan vidDecoder)
+        private FfmpegArguments GetInputVideoHwaccelArgs(EncodingJobInfo state, EncodingOptions options, VideoEncoderSelection encoder, out HardwareDecoderPlan decoder)
         {
-            vidDecoder = default;
-            if (!state.IsVideoRequest)
+            decoder = default;
+            if (!state.IsVideoRequest || IsCopyCodec(encoder.Name))
             {
                 return FfmpegArguments.Empty;
             }
 
-            var vidEncoder = GetVideoEncoder(state, options) ?? string.Empty;
-            if (IsCopyCodec(vidEncoder))
+            var input = GetHardwareVideoDecoder(state, options);
+            if (input.IsSoftware && encoder.Device == HardwareAccelerationType.none)
             {
                 return FfmpegArguments.Empty;
             }
 
-            var args = new StringBuilder();
-            var environment = ImmutableDictionary.CreateBuilder<string, string>();
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
-            var isMacOS = OperatingSystem.IsMacOS();
-            var optHwaccelType = options.HardwareAccelerationType;
-            vidDecoder = GetHardwareVideoDecoder(state, options);
-            var isHwTonemapAvailable = IsHwTonemapAvailable(state, options);
-
-            if (optHwaccelType == HardwareAccelerationType.vaapi)
+            var plan = CaptureHardwareDevice(state, options, input);
+            if (plan is null)
             {
-                if (!isLinux || !_mediaEncoder.SupportsHwaccel("vaapi"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isVaapiDecoder = vidDecoder.Backend == DecoderBackend.Vaapi;
-                var isVaapiEncoder = vidEncoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                if (!isVaapiDecoder && !isVaapiEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                if (_mediaEncoder.IsVaapiDeviceInteliHD)
-                {
-                    args.Append(GetVaapiDeviceArgs(options.VaapiDevice, "iHD", null, null, null, VaapiAlias));
-                }
-                else if (_mediaEncoder.IsVaapiDeviceInteli965)
-                {
-                    // Only override i965 since it has lower priority than iHD in libva lookup.
-                    environment["LIBVA_DRIVER_NAME"] = "i965";
-                    environment["LIBVA_DRIVER_NAME_REEFIN"] = "i965";
-                    args.Append(GetVaapiDeviceArgs(options.VaapiDevice, "i965", null, null, null, VaapiAlias));
-                }
-
-                var filterDevArgs = string.Empty;
-                var doOclTonemap = isHwTonemapAvailable && IsOpenclFullSupported();
-
-                if (_mediaEncoder.IsVaapiDeviceInteliHD || _mediaEncoder.IsVaapiDeviceInteli965)
-                {
-                    if (doOclTonemap && !isVaapiDecoder)
-                    {
-                        args.Append(GetOpenclDeviceArgs(0, null, VaapiAlias, OpenclAlias));
-                        filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                    }
-                }
-                else if (_mediaEncoder.IsVaapiDeviceAmd)
-                {
-                    // Disable AMD EFC feature since it's still unstable in upstream Mesa.
-                    environment["AMD_DEBUG"] = "noefc";
-
-                    if (IsVulkanFullSupported()
-                        && _mediaEncoder.IsVaapiDeviceSupportVulkanDrmInterop
-                        && Environment.OSVersion.Version >= _minKernelVersionAmdVkFmtModifier)
-                    {
-                        args.Append(GetDrmDeviceArgs(options.VaapiDevice, DrmAlias));
-                        args.Append(GetVaapiDeviceArgs(null, null, null, null, DrmAlias, VaapiAlias));
-                        args.Append(GetVulkanDeviceArgs(0, null, DrmAlias, VulkanAlias));
-
-                        // libplacebo wants an explicitly set vulkan filter device.
-                        filterDevArgs = GetFilterHwDeviceArgs(VulkanAlias);
-                    }
-                    else
-                    {
-                        args.Append(GetVaapiDeviceArgs(options.VaapiDevice, null, null, null, null, VaapiAlias));
-                        filterDevArgs = GetFilterHwDeviceArgs(VaapiAlias);
-
-                        if (doOclTonemap)
-                        {
-                            // ROCm/ROCr OpenCL runtime
-                            args.Append(GetOpenclDeviceArgs(0, "Advanced Micro Devices", null, OpenclAlias));
-                            filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                        }
-                    }
-                }
-                else
-                {
-                    // A driver the startup probe did not recognise still gets the configured
-                    // device opened. Without it the command carries a VAAPI encoder or decoder and
-                    // no device: `hwupload=derive_device=vaapi` refuses to run, every attempt
-                    // fails, and nothing in the command says it was a hardware attempt (#563).
-                    args.Append(GetVaapiDeviceArgs(options.VaapiDevice, null, null, null, null, VaapiAlias));
-                    filterDevArgs = GetFilterHwDeviceArgs(VaapiAlias);
-
-                    if (doOclTonemap)
-                    {
-                        args.Append(GetOpenclDeviceArgs(0, null, null, OpenclAlias));
-                        filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                    }
-                }
-
-                args.Append(filterDevArgs);
-            }
-            else if (optHwaccelType == HardwareAccelerationType.qsv)
-            {
-                if ((!isLinux && !isWindows) || !_mediaEncoder.SupportsHwaccel("qsv"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isD3d11vaDecoder = vidDecoder.Backend == DecoderBackend.D3d11;
-                var isVaapiDecoder = vidDecoder.Backend == DecoderBackend.Vaapi;
-                var isQsvDecoder = vidDecoder.Backend == DecoderBackend.Qsv;
-                var isQsvEncoder = vidEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
-                var isHwDecoder = isQsvDecoder || isVaapiDecoder || isD3d11vaDecoder;
-                if (!isHwDecoder && !isQsvEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                args.Append(GetQsvDeviceArgs(options.QsvDevice, QsvAlias));
-                var filterDevArgs = GetFilterHwDeviceArgs(QsvAlias);
-                // child device used by qsv.
-                if (_mediaEncoder.SupportsHwaccel("vaapi") || _mediaEncoder.SupportsHwaccel("d3d11va"))
-                {
-                    if (isHwTonemapAvailable && IsOpenclFullSupported())
-                    {
-                        var srcAlias = isLinux ? VaapiAlias : D3d11vaAlias;
-                        args.Append(GetOpenclDeviceArgs(0, null, srcAlias, OpenclAlias));
-                        if (!isHwDecoder)
-                        {
-                            filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                        }
-                    }
-                }
-
-                args.Append(filterDevArgs);
-            }
-            else if (optHwaccelType == HardwareAccelerationType.nvenc)
-            {
-                if ((!isLinux && !isWindows) || !IsCudaFullSupported())
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isNvdecDecoder = vidDecoder.Backend == DecoderBackend.Cuda;
-                var isNvencEncoder = vidEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
-                if (!isNvdecDecoder && !isNvencEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                args.Append(GetCudaDeviceArgs(0, CudaAlias))
-                     .Append(GetFilterHwDeviceArgs(CudaAlias));
-            }
-            else if (optHwaccelType == HardwareAccelerationType.amf)
-            {
-                if (!isWindows || !_mediaEncoder.SupportsHwaccel("d3d11va"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isD3d11vaDecoder = vidDecoder.Backend == DecoderBackend.D3d11;
-                var isAmfEncoder = vidEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase);
-                if (!isD3d11vaDecoder && !isAmfEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                // no dxva video processor hw filter.
-                args.Append(GetD3d11vaDeviceArgs(0, "0x1002", D3d11vaAlias));
-                var filterDevArgs = string.Empty;
-                if (IsOpenclFullSupported())
-                {
-                    args.Append(GetOpenclDeviceArgs(0, null, D3d11vaAlias, OpenclAlias));
-                    filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                }
-
-                args.Append(filterDevArgs);
-            }
-            else if (optHwaccelType == HardwareAccelerationType.videotoolbox)
-            {
-                if (!isMacOS || !_mediaEncoder.SupportsHwaccel("videotoolbox"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isVideotoolboxDecoder = vidDecoder.Backend == DecoderBackend.VideoToolbox;
-                var isVideotoolboxEncoder = vidEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
-                if (!isVideotoolboxDecoder && !isVideotoolboxEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                // videotoolbox hw filter does not require device selection
-                args.Append(GetVideoToolboxDeviceArgs(VideotoolboxAlias));
-            }
-            else if (optHwaccelType == HardwareAccelerationType.rkmpp)
-            {
-                if (!isLinux || !_mediaEncoder.SupportsHwaccel("rkmpp"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isRkmppDecoder = vidDecoder.Backend == DecoderBackend.Rkmpp;
-                var isRkmppEncoder = vidEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
-                if (!isRkmppDecoder && !isRkmppEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                args.Append(GetRkmppDeviceArgs(RkmppAlias));
-
-                var filterDevArgs = string.Empty;
-                var doOclTonemap = isHwTonemapAvailable && IsOpenclFullSupported();
-
-                if (doOclTonemap && !isRkmppDecoder)
-                {
-                    args.Append(GetOpenclDeviceArgs(0, null, RkmppAlias, OpenclAlias));
-                    filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                }
-
-                args.Append(filterDevArgs);
+                return FfmpegArguments.Empty;
             }
 
-            if (!vidDecoder.IsSoftware)
-            {
-                args.Append(HardwareDecoderRenderer.Render(vidDecoder));
-            }
-
-            return new FfmpegArguments(args.ToString().Trim(), environment.ToImmutable());
+            decoder = input;
+            return HardwareDeviceRenderer.Render(plan, input);
         }
+
+        private HardwareDevicePlan CaptureHardwareDevice(EncodingJobInfo state, EncodingOptions options, HardwareDecoderPlan decoder)
+        {
+            var linux = OperatingSystem.IsLinux();
+            var windows = OperatingSystem.IsWindows();
+            switch (options.HardwareAccelerationType)
+            {
+                case HardwareAccelerationType.vaapi when linux && _mediaEncoder.SupportsHwaccel("vaapi"):
+                    return CaptureVaapiDevice(state, options, decoder);
+                case HardwareAccelerationType.qsv when (linux || windows) && _mediaEncoder.SupportsHwaccel("qsv"):
+                    var openCl = (_mediaEncoder.SupportsHwaccel("vaapi") || _mediaEncoder.SupportsHwaccel("d3d11va"))
+                        && IsHwTonemapAvailable(state, options) && IsOpenclFullSupported();
+                    if (linux)
+                    {
+                        return new HardwareDevicePlan.QsvLinux(
+                            File.Exists(options.QsvDevice) ? options.QsvDevice : null,
+                            _mediaEncoder.EncoderVersion >= _minFFmpegVaapiDeviceVendorId,
+                            openCl);
+                    }
+
+                    return new HardwareDevicePlan.QsvWindows(
+                        int.TryParse(options.QsvDevice, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index) ? Math.Max(0, index) : null,
+                        openCl);
+                case HardwareAccelerationType.nvenc when (linux || windows) && IsCudaFullSupported():
+                    return new HardwareDevicePlan.Cuda();
+                case HardwareAccelerationType.amf when windows && _mediaEncoder.SupportsHwaccel("d3d11va"):
+                    return new HardwareDevicePlan.Amf(IsOpenclFullSupported());
+                case HardwareAccelerationType.videotoolbox when OperatingSystem.IsMacOS() && _mediaEncoder.SupportsHwaccel("videotoolbox"):
+                    return new HardwareDevicePlan.VideoToolbox();
+                case HardwareAccelerationType.rkmpp when linux && _mediaEncoder.SupportsHwaccel("rkmpp"):
+                    return new HardwareDevicePlan.Rkmpp(decoder.IsSoftware && IsHwTonemapAvailable(state, options) && IsOpenclFullSupported());
+                default:
+                    return null;
+            }
+        }
+
+        private HardwareDevicePlan CaptureVaapiDevice(EncodingJobInfo state, EncodingOptions options, HardwareDecoderPlan decoder)
+        {
+            var driver = _mediaEncoder.IsVaapiDeviceInteliHD ? HardwareDevicePlan.VaapiDriver.IntelIhd
+                : _mediaEncoder.IsVaapiDeviceInteli965 ? HardwareDevicePlan.VaapiDriver.IntelI965
+                : _mediaEncoder.IsVaapiDeviceAmd ? HardwareDevicePlan.VaapiDriver.Amd
+                : HardwareDevicePlan.VaapiDriver.Other;
+            if (driver == HardwareDevicePlan.VaapiDriver.Amd && SupportsAmdVulkanInterop())
+            {
+                return new HardwareDevicePlan.AmdVulkan(options.VaapiDevice ?? "/dev/dri/renderD128");
+            }
+
+            var intel = driver is HardwareDevicePlan.VaapiDriver.IntelIhd or HardwareDevicePlan.VaapiDriver.IntelI965;
+            return new HardwareDevicePlan.Vaapi(
+                File.Exists(options.VaapiDevice) ? options.VaapiDevice : null,
+                driver,
+                (!intel || decoder.IsSoftware) && IsHwTonemapAvailable(state, options) && IsOpenclFullSupported());
+        }
+
+        private bool SupportsAmdVulkanInterop()
+            => IsVulkanFullSupported() && _mediaEncoder.IsVaapiDeviceSupportVulkanDrmInterop
+                && Environment.OSVersion.Version >= _minKernelVersionAmdVkFmtModifier;
 
         /// <summary>
         /// Whether ffmpeg reads this job from the server's own pipe rather than from a path or a
@@ -1314,11 +869,15 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="state">Encoding state.</param>
         /// <param name="options">Encoding options.</param>
         /// <param name="segmentContainer">Segment Container.</param>
-        /// <returns>Input arguments.</returns>
-        public FfmpegArguments GetInputArgument(EncodingJobInfo state, EncodingOptions options, string segmentContainer)
+        /// <param name="allowHardwareEncoding">Whether this job permits hardware encoding independently of decoding.</param>
+        /// <returns>Input arguments and the video encoder used to plan device initialization.</returns>
+        public (FfmpegArguments Input, string VideoEncoder) BuildInput(EncodingJobInfo state, EncodingOptions options, string segmentContainer, bool allowHardwareEncoding = true)
         {
             var arg = new StringBuilder();
-            var inputVidHwaccelArgs = GetInputVideoHwaccelArgs(state, options, out var decoder);
+            var encoder = state.IsVideoRequest
+                ? SelectVideoEncoder(state, options, allowHardwareEncoding)
+                : new VideoEncoderSelection("copy", HardwareAccelerationType.none);
+            var inputVidHwaccelArgs = GetInputVideoHwaccelArgs(state, options, encoder, out var decoder);
 
             if (!string.IsNullOrEmpty(inputVidHwaccelArgs.ArgumentLine))
             {
@@ -1429,7 +988,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 arg.Append(" -noautoscale");
             }
 
-            return new FfmpegArguments(arg.ToString(), inputVidHwaccelArgs.EnvironmentVariables);
+            return (new FfmpegArguments(arg.ToString(), inputVidHwaccelArgs.EnvironmentVariables), encoder.Name);
         }
 
         /// <summary>
@@ -3595,8 +3154,7 @@ namespace Tesserafin.Controller.MediaEncoding
             }
 
             var intel = _mediaEncoder.IsVaapiDeviceInteliHD;
-            var amd = !intel && _mediaEncoder.IsVaapiDeviceAmd && IsVulkanFullSupported()
-                && _mediaEncoder.IsVaapiDeviceSupportVulkanDrmInterop && Environment.OSVersion.Version >= _minKernelVersionAmdVkFmtModifier;
+            var amd = !intel && _mediaEncoder.IsVaapiDeviceAmd && SupportsAmdVulkanInterop();
             var mjpeg = videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase);
             var vpp = intel && vaapiInput && IsIntelVppTonemapAvailable(state, options);
             var opencl = !amd && !vpp && IsHwTonemapAvailable(state, options);
@@ -4551,9 +4109,6 @@ namespace Tesserafin.Controller.MediaEncoding
 
         public FfmpegCommand GetProgressiveVideoCommand(EncodingJobInfo state, EncodingOptions encodingOptions)
         {
-            // Get the output codec name
-            var videoCodec = GetVideoEncoder(state, encodingOptions);
-
             var format = string.Empty;
             var keyFrame = string.Empty;
             var outputPath = state.OutputFilePath;
@@ -4565,11 +4120,9 @@ namespace Tesserafin.Controller.MediaEncoding
                 format = " -f mp4 -movflags frag_keyframe+empty_moov+delay_moov";
             }
 
-            var threads = GetNumberOfThreads(state, encodingOptions, videoCodec);
-
             var inputModifier = GetInputModifier(state, encodingOptions, null);
-
-            var input = GetInputArgument(state, encodingOptions, null);
+            var (input, videoCodec) = BuildInput(state, encodingOptions, null);
+            var threads = GetNumberOfThreads(state, encodingOptions, videoCodec);
             var arguments = string.Format(
                 CultureInfo.InvariantCulture,
                 "{0} {1}{2} {3} {4} -map_metadata -1 -map_chapters -1 -threads {5} {6}{7}{8} -y \"{9}\"",
@@ -4809,7 +4362,7 @@ namespace Tesserafin.Controller.MediaEncoding
 
             var inputModifier = GetInputModifier(state, encodingOptions, null);
 
-            var input = GetInputArgument(state, encodingOptions, null);
+            var (input, _) = BuildInput(state, encodingOptions, null);
             var arguments = string.Format(
                 CultureInfo.InvariantCulture,
                 "{0} {1}{7}{8} -threads {2}{3} {4} -id3v2_version 3 -write_id3v1 1{6} -y \"{5}\"",

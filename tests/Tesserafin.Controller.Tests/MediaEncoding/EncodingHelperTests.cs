@@ -194,7 +194,7 @@ public class EncodingHelperTests
                 Path = subFile
             };
             var state = BuildState(sub, deliveryMethod);
-            var inputArgs = CreateHelper().GetInputArgument(state, new EncodingOptions(), null).ArgumentLine;
+            var inputArgs = CreateHelper().BuildInput(state, new EncodingOptions(), null).Input.ArgumentLine;
 
             Assert.Contains(expectedFilename, inputArgs, StringComparison.Ordinal);
         }

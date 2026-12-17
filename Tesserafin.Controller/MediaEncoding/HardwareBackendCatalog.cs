@@ -20,14 +20,10 @@ namespace Tesserafin.Controller.MediaEncoding;
 /// Verification status of each candidate's trial-encode arguments:
 /// - VAAPI: real syntax, confirmed working against actual AMD hardware (see
 ///   <c>VaapiHardwareProbeTests</c>), including the 320x240 minimum-size fix found by running it.
-/// - QSV (Linux): modeled on <c>EncodingHelper.GetQsvDeviceArgs</c>'s real "derive qsv from vaapi
-///   device" pattern (iHD driver, i915 kernel driver, Intel vendor ID 0x8086) - same shape as
-///   production code, not a guess, but not run against real Intel hardware here.
-/// - NVENC, AMF, VideoToolbox, RKMPP, V4L2M2M: modeled on the corresponding real
-///   <c>EncodingHelper.GetXxxDeviceArgs</c> init syntax where one exists (RKMPP, VideoToolbox), or
-///   ffmpeg's documented device-less usage (NVENC's own internal CUDA init, AMF's and V4L2M2M's
-///   device-less paths - the codebase has no dedicated device-args builder for either) where no
-///   existing builder exists to model from. None of these has been run against real hardware. Per
+/// - QSV on Linux shares device initialization with playback. The trial requires an existing
+///   render node. Playback can also ask FFmpeg to select an Intel device when no node is set.
+/// - NVENC, AMF, VideoToolbox, RKMPP and V4L2M2M use minimal trial commands. They still
+///   require validation on physical devices. Per
 ///   <see cref="HardwareBackendSelector"/>'s invariant, a wrong guess here just means that backend
 ///   is never selected - it cannot select a broken one.
 /// </remarks>
@@ -50,7 +46,7 @@ public static class HardwareBackendCatalog
                 var devicePath = string.IsNullOrEmpty(options.QsvDevice) ? options.VaapiDevice : options.QsvDevice;
                 return string.IsNullOrEmpty(devicePath)
                     ? null
-                    : $"-hide_banner -init_hw_device vaapi=va:{devicePath},driver=iHD,kernel_driver=i915 -init_hw_device qsv=qs@va -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -vf format=nv12,hwupload=derive_device=qsv -c:v h264_qsv -f null -";
+                    : $"-hide_banner {HardwareDeviceRenderer.QsvLinuxDevices(devicePath, vendorIdSupported: false)} -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -vf format=nv12,hwupload=derive_device=qsv -c:v h264_qsv -f null -";
             }),
         new(
             HardwareAccelerationType.amf,

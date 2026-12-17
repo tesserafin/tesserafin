@@ -1,5 +1,6 @@
 using System;
 using Tesserafin.Model.Configuration;
+using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Controller.MediaEncoding;
 
@@ -26,12 +27,12 @@ public static class TranscodePlanner
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(encodingOptions);
 
-        var selectedVideoEncoder = encodingHelper.GetVideoEncoder(state, encodingOptions);
+        var selectedVideoEncoder = encodingHelper.SelectVideoEncoder(state, encodingOptions);
 
         return new TranscodePlan(
             state.OutputVideoCodec,
             encodingOptions.HardwareAccelerationType,
-            selectedVideoEncoder,
-            selectedVideoEncoder.Contains('_', StringComparison.Ordinal));
+            selectedVideoEncoder.Name,
+            selectedVideoEncoder.Device != HardwareAccelerationType.none);
     }
 }

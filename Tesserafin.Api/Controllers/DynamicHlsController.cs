@@ -638,9 +638,6 @@ public partial class DynamicHlsController : BaseTesserafinApiController
 
     private FfmpegCommand BuildCommand(string outputPath, StreamState state, bool isEventPlaylist, int startNumber)
     {
-        var videoCodec = _encodingHelper.GetVideoEncoder(state, _encodingOptions);
-        var threads = EncodingHelper.GetNumberOfThreads(state, _encodingOptions, videoCodec);
-
         var mapArgs = state.IsOutputVideo ? _encodingHelper.GetMapArgs(state) : string.Empty;
 
         var directory = Path.GetDirectoryName(outputPath) ?? throw new ArgumentException($"Provided path ({outputPath}) is not valid.", nameof(outputPath));
@@ -697,7 +694,8 @@ public partial class DynamicHlsController : BaseTesserafinApiController
                 Path.GetFileNameWithoutExtension(outputPath));
         }
 
-        var input = _encodingHelper.GetInputArgument(state, _encodingOptions, segmentContainer);
+        var (input, videoCodec) = _encodingHelper.BuildInput(state, _encodingOptions, segmentContainer);
+        var threads = EncodingHelper.GetNumberOfThreads(state, _encodingOptions, videoCodec);
         var arguments = string.Format(
             CultureInfo.InvariantCulture,
             "{0} {1} -map_metadata -1 -map_chapters -1 -threads {2} {3} {4} {5} -copyts -avoid_negative_ts disabled -max_muxing_queue_size {6} -f hls -max_delay 5000000 -hls_time {7} -hls_segment_type {8} -start_number {9}{10} -hls_segment_filename \"{11}\" {12} -y \"{13}\"",
@@ -705,7 +703,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
             input.ArgumentLine,
             threads,
             mapArgs,
-            GetVideoArguments(state, startNumber, isEventPlaylist, segmentContainer),
+            GetVideoArguments(state, startNumber, isEventPlaylist, segmentContainer, videoCodec),
             GetAudioArguments(state),
             maxMuxingQueueSize,
             state.SegmentLength.ToString(CultureInfo.InvariantCulture),
@@ -790,7 +788,6 @@ public partial class DynamicHlsController : BaseTesserafinApiController
 
         if (EncodingHelper.IsCopyCodec(audioCodec))
         {
-            var videoCodec = _encodingHelper.GetVideoEncoder(state, _encodingOptions);
             var copyArgs = "-codec:a:0 copy" + bitStreamArgs + strictArgs;
 
             return copyArgs;
@@ -846,8 +843,9 @@ public partial class DynamicHlsController : BaseTesserafinApiController
     /// <param name="startNumber">The first number in the hls sequence.</param>
     /// <param name="isEventPlaylist">Whether the playlist is EVENT or VOD.</param>
     /// <param name="segmentContainer">The segment container.</param>
+    /// <param name="codec">The video encoder selected when planning input devices.</param>
     /// <returns>The command line arguments for video transcoding.</returns>
-    private string GetVideoArguments(StreamState state, int startNumber, bool isEventPlaylist, string segmentContainer)
+    private string GetVideoArguments(StreamState state, int startNumber, bool isEventPlaylist, string segmentContainer, string codec)
     {
         if (state.VideoStream is null)
         {
@@ -858,8 +856,6 @@ public partial class DynamicHlsController : BaseTesserafinApiController
         {
             return string.Empty;
         }
-
-        var codec = _encodingHelper.GetVideoEncoder(state, _encodingOptions);
 
         var args = "-codec:v:0 " + codec;
 

@@ -56,7 +56,7 @@ public class StreamState : EncodingJobInfo, IDisposable
     /// </summary>
     /// <remarks>
     /// Load-bearing, not vestigial. Its presence is what selects <c>-i pipe:0</c> in
-    /// <see cref="Tesserafin.Controller.MediaEncoding.EncodingHelper.GetInputArgument"/> and what
+    /// <see cref="Tesserafin.Controller.MediaEncoding.EncodingHelper.BuildInput"/> and what
     /// makes <c>TranscodeManager.StartFfMpeg</c> pump the stream into ffmpeg's standard input,
     /// instead of letting ffmpeg fetch the <c>[Authorize]</c>d
     /// <c>/LiveTv/LiveStreamFiles/**</c> URL it has no credential for. See
