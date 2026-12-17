@@ -87,7 +87,7 @@ public static class StreamingHelpers
 
         if (string.IsNullOrEmpty(streamingRequest.AudioCodec))
         {
-            streamingRequest.AudioCodec = encodingHelper.InferAudioCodec(url);
+            streamingRequest.AudioCodec = AudioEncodingArguments.InferCodec(url);
         }
 
         var state = new StreamState(mediaSourceManager, transcodingJobType, transcodeManager)
@@ -235,14 +235,14 @@ public static class StreamingHelpers
         var outputAudioCodec = streamingRequest.AudioCodec;
         state.OutputAudioCodec = outputAudioCodec;
         state.OutputContainer = (containerInternal ?? string.Empty).TrimStart('.');
-        state.OutputAudioChannels = encodingHelper.GetNumAudioChannelsParam(state, state.AudioStream, state.OutputAudioCodec);
-        if (EncodingHelper.LosslessAudioCodecs.Contains(outputAudioCodec))
+        state.OutputAudioChannels = AudioEncodingArguments.GetChannels(state, state.AudioStream, state.OutputAudioCodec, mediaEncoder);
+        if (AudioEncodingArguments.LosslessCodecs.Contains(outputAudioCodec))
         {
             state.OutputAudioBitrate = state.AudioStream.BitRate ?? 0;
         }
         else
         {
-            state.OutputAudioBitrate = encodingHelper.GetAudioBitrateParam(streamingRequest.AudioBitRate, streamingRequest.AudioCodec, state.AudioStream, state.OutputAudioChannels) ?? 0;
+            state.OutputAudioBitrate = AudioEncodingArguments.GetBitrate(streamingRequest.AudioBitRate, streamingRequest.AudioCodec, state.AudioStream, state.OutputAudioChannels) ?? 0;
         }
 
         if (outputAudioCodec.StartsWith("pcm_", StringComparison.Ordinal))
@@ -300,7 +300,7 @@ public static class StreamingHelpers
 
             if (state.AudioStream is not null && !EncodingHelper.IsCopyCodec(state.OutputAudioCodec) && string.Equals(state.AudioStream.Codec, state.OutputAudioCodec, StringComparison.OrdinalIgnoreCase) && state.OutputAudioBitrate.HasValue)
             {
-                state.OutputAudioCodec = state.SupportedAudioCodecs.Where(c => !EncodingHelper.LosslessAudioCodecs.Contains(c)).FirstOrDefault(mediaEncoder.CanEncodeToAudioCodec);
+                state.OutputAudioCodec = state.SupportedAudioCodecs.Where(c => !AudioEncodingArguments.LosslessCodecs.Contains(c)).FirstOrDefault(mediaEncoder.CanEncodeToAudioCodec);
             }
         }
 

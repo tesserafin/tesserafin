@@ -188,22 +188,14 @@ public sealed class FfmpegCommandAssembler
     {
         var audioTranscodeParams = new List<string>();
 
-        var bitrate = state.OutputAudioBitrate;
         var channels = state.OutputAudioChannels;
         var outputCodec = state.OutputAudioCodec;
-        var audioEncoder = _encodingHelper.GetAudioEncoder(state);
+        var audioEncoder = AudioEncodingArguments.SelectEncoder(state, _mediaEncoder);
 
-        if (bitrate.HasValue && !EncodingHelper.LosslessAudioCodecs.Contains(outputCodec, StringComparison.OrdinalIgnoreCase))
+        var rateControl = AudioEncodingArguments.GetRateControl(state, encodingOptions, audioEncoder, outputCodec);
+        if (rateControl.Length > 0)
         {
-            var vbrParam = _encodingHelper.GetAudioVbrModeParam(audioEncoder, bitrate.Value, channels ?? 2);
-            if (encodingOptions.EnableAudioVbr && state.EnableAudioVbrEncoding && vbrParam is not null)
-            {
-                audioTranscodeParams.Add(vbrParam);
-            }
-            else
-            {
-                audioTranscodeParams.Add("-ab " + bitrate.Value.ToString(CultureInfo.InvariantCulture));
-            }
+            audioTranscodeParams.Add(rateControl.TrimStart());
         }
 
         if (channels.HasValue)
@@ -385,7 +377,7 @@ public sealed class FfmpegCommandAssembler
         }
 
         // Get the output codec name
-        var codec = _encodingHelper.GetAudioEncoder(state);
+        var codec = AudioEncodingArguments.SelectEncoder(state, _mediaEncoder);
 
         var args = "-codec:a:0 " + codec;
 
@@ -404,26 +396,14 @@ public sealed class FfmpegCommandAssembler
             args += " -ac " + channels.Value;
         }
 
-        var bitrate = state.OutputAudioBitrate;
-        if (bitrate.HasValue && !EncodingHelper.LosslessAudioCodecs.Contains(codec, StringComparison.OrdinalIgnoreCase))
-        {
-            var vbrParam = _encodingHelper.GetAudioVbrModeParam(codec, bitrate.Value, channels ?? 2);
-            if (encodingOptions.EnableAudioVbr && state.EnableAudioVbrEncoding && vbrParam is not null)
-            {
-                args += vbrParam;
-            }
-            else
-            {
-                args += " -ab " + bitrate.Value.ToString(CultureInfo.InvariantCulture);
-            }
-        }
+        args += AudioEncodingArguments.GetRateControl(state, encodingOptions, codec, codec);
 
         if (state.OutputAudioSampleRate.HasValue)
         {
             args += " -ar " + state.OutputAudioSampleRate.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        args += _encodingHelper.GetAudioFilterParam(state, encodingOptions);
+        args += AudioEncodingArguments.GetFilters(state, encodingOptions);
 
         return args;
     }
@@ -435,8 +415,8 @@ public sealed class FfmpegCommandAssembler
             return string.Empty;
         }
 
-        var audioCodec = _encodingHelper.GetAudioEncoder(state);
-        var bitStreamArgs = _encodingHelper.GetAudioBitStreamArguments(state, state.Request.SegmentContainer, state.MediaSource.Container);
+        var audioCodec = AudioEncodingArguments.SelectEncoder(state, _mediaEncoder);
+        var bitStreamArgs = AudioEncodingArguments.GetBitStreamFilters(state, state.Request.SegmentContainer, state.MediaSource.Container, _mediaEncoder);
 
         // opus, dts, truehd and flac (in FFmpeg 5 and older) are experimental in mp4 muxer
         var strictArgs = string.Empty;
@@ -462,21 +442,9 @@ public sealed class FfmpegCommandAssembler
 
             audioTranscodeParams += " -acodec " + audioCodec + bitStreamArgs + strictArgs;
 
-            var audioBitrate = state.OutputAudioBitrate;
             var audioChannels = state.OutputAudioChannels;
 
-            if (audioBitrate.HasValue && !EncodingHelper.LosslessAudioCodecs.Contains(state.ActualOutputAudioCodec, StringComparison.OrdinalIgnoreCase))
-            {
-                var vbrParam = _encodingHelper.GetAudioVbrModeParam(audioCodec, audioBitrate.Value, audioChannels ?? 2);
-                if (encodingOptions.EnableAudioVbr && state.EnableAudioVbrEncoding && vbrParam is not null)
-                {
-                    audioTranscodeParams += vbrParam;
-                }
-                else
-                {
-                    audioTranscodeParams += " -ab " + audioBitrate.Value.ToString(CultureInfo.InvariantCulture);
-                }
-            }
+            audioTranscodeParams += AudioEncodingArguments.GetRateControl(state, encodingOptions, audioCodec, actualOutputAudioCodec);
 
             if (audioChannels.HasValue)
             {
@@ -509,19 +477,7 @@ public sealed class FfmpegCommandAssembler
             args += " -ac " + channels.Value;
         }
 
-        var bitrate = state.OutputAudioBitrate;
-        if (bitrate.HasValue && !EncodingHelper.LosslessAudioCodecs.Contains(actualOutputAudioCodec, StringComparison.OrdinalIgnoreCase))
-        {
-            var vbrParam = _encodingHelper.GetAudioVbrModeParam(audioCodec, bitrate.Value, channels ?? 2);
-            if (encodingOptions.EnableAudioVbr && state.EnableAudioVbrEncoding && vbrParam is not null)
-            {
-                args += vbrParam;
-            }
-            else
-            {
-                args += " -ab " + bitrate.Value.ToString(CultureInfo.InvariantCulture);
-            }
-        }
+        args += AudioEncodingArguments.GetRateControl(state, encodingOptions, audioCodec, actualOutputAudioCodec);
 
         if (state.OutputAudioSampleRate.HasValue)
         {
@@ -534,7 +490,7 @@ public sealed class FfmpegCommandAssembler
             args += " -ar 48000";
         }
 
-        args += _encodingHelper.GetAudioFilterParam(state, encodingOptions);
+        args += AudioEncodingArguments.GetFilters(state, encodingOptions);
 
         return args;
     }
