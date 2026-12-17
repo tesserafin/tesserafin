@@ -63,7 +63,7 @@ public sealed class FfmpegCommandAssembler
     /// <returns>The command.</returns>
     public FfmpegCommand BuildHls(StreamState state, EncodingOptions encodingOptions, string outputPath, bool isEventPlaylist, int startNumber)
     {
-        var mapArgs = state.IsOutputVideo ? _encodingHelper.GetMapArgs(state) : string.Empty;
+        var mapArgs = state.IsOutputVideo ? StreamMapping.Map(state) : string.Empty;
 
         var directory = Path.GetDirectoryName(outputPath) ?? throw new ArgumentException($"Provided path ({outputPath}) is not valid.", nameof(outputPath));
         var outputFileNameWithoutExtension = Path.GetFileNameWithoutExtension(outputPath);
@@ -167,7 +167,7 @@ public sealed class FfmpegCommandAssembler
             "{0} {1} {2} {3} -map_metadata -1 -map_chapters -1 -threads {4} {5}{6}{7} -y \"{8}\"",
             inputModifier,
             input.ArgumentLine,
-            _encodingHelper.GetMapArgs(state),
+            StreamMapping.Map(state),
             GetProgressiveVideoArguments(state, encodingOptions, videoCodec),
             threads,
             GetProgressiveVideoAudioArguments(state, encodingOptions),
@@ -300,7 +300,7 @@ public sealed class FfmpegCommandAssembler
             // video processing filters.
             var videoProcessParam = _encodingHelper.GetVideoProcessingFilterParam(state, encodingOptions, videoCodec);
 
-            var negativeMapArgs = _encodingHelper.GetNegativeMapArgsByFilters(state, videoProcessParam);
+            var negativeMapArgs = StreamMapping.UnmapFilteredVideo(state, videoProcessParam);
 
             args = negativeMapArgs + args + videoProcessParam;
 
@@ -570,7 +570,7 @@ public sealed class FfmpegCommandAssembler
             // video processing filters.
             var videoProcessParam = _encodingHelper.GetVideoProcessingFilterParam(state, encodingOptions, codec);
 
-            var negativeMapArgs = _encodingHelper.GetNegativeMapArgsByFilters(state, videoProcessParam);
+            var negativeMapArgs = StreamMapping.UnmapFilteredVideo(state, videoProcessParam);
 
             args = negativeMapArgs + args + videoProcessParam;
 
