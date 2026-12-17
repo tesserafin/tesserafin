@@ -253,7 +253,7 @@ public static class StreamingHelpers
         if (state.VideoRequest is not null)
         {
             state.OutputVideoCodec = state.Request.VideoCodec;
-            state.OutputVideoBitrate = encodingHelper.GetVideoBitrateParamValue(state.VideoRequest, state.VideoStream, state.OutputVideoCodec);
+            state.OutputVideoBitrate = VideoRateArguments.GetBitrate(state.VideoRequest, state.VideoStream, state.OutputVideoCodec);
 
             StreamCopyDecider.Apply(state, encodingOptions, mediaEncoder);
 
@@ -281,7 +281,7 @@ public static class StreamingHelpers
                 }
                 else
                 {
-                    var h264EquivalentBitrate = EncodingHelper.ScaleBitrate(
+                    var h264EquivalentBitrate = VideoRateArguments.ScaleBitrate(
                         state.OutputVideoBitrate.Value,
                         state.ActualOutputVideoCodec,
                         "h264");

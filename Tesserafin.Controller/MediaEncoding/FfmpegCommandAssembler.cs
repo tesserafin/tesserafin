@@ -128,7 +128,7 @@ public sealed class FfmpegCommandAssembler
             input.ArgumentLine,
             threads,
             mapArgs,
-            GetHlsVideoArguments(state, encodingOptions, startNumber, isEventPlaylist, segmentContainer, videoCodec),
+            GetHlsVideoArguments(state, encodingOptions, isEventPlaylist, segmentContainer, videoCodec),
             GetHlsAudioArguments(state, encodingOptions),
             maxMuxingQueueSize,
             state.SegmentLength.ToString(CultureInfo.InvariantCulture),
@@ -495,7 +495,7 @@ public sealed class FfmpegCommandAssembler
         return args;
     }
 
-    private string GetHlsVideoArguments(StreamState state, EncodingOptions encodingOptions, int startNumber, bool isEventPlaylist, string segmentContainer, string codec)
+    private string GetHlsVideoArguments(StreamState state, EncodingOptions encodingOptions, bool isEventPlaylist, string segmentContainer, string codec)
     {
         if (state.VideoStream is null || !state.IsOutputVideo)
         {
@@ -558,7 +558,7 @@ public sealed class FfmpegCommandAssembler
             args += _encodingHelper.GetVideoQualityParam(state, codec, encodingOptions);
 
             // Set the key frame params for video encoding to match the hls segment time.
-            args += _encodingHelper.GetHlsVideoKeyFrameArguments(state, codec, state.SegmentLength, isEventPlaylist, startNumber);
+            args += VideoRateArguments.GetHlsKeyFrameArguments(state, codec, state.SegmentLength, _mediaEncoder);
 
             // Currently b-frames in libx265 breaks the FMP4-HLS playback on iOS, disable it for now.
             if (string.Equals(codec, "libx265", StringComparison.OrdinalIgnoreCase)

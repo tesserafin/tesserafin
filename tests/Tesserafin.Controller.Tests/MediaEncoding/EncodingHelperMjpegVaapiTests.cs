@@ -161,7 +161,7 @@ public class EncodingHelperMjpegVaapiTests
             MediaPath = "/tmp/input.mkv",
             OutputVideoCodec = "mjpeg",
 
-            // Exactly what GetVideoBitrateParamValue produces when neither the request nor the
+            // Exactly what VideoRateArguments.GetBitrate produces when neither the request nor the
             // source stream carries a usable bitrate.
             OutputVideoBitrate = 0,
         };

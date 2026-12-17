@@ -25,7 +25,7 @@ namespace Tesserafin.Controller.Tests.MediaEncoding;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Root cause: <see cref="EncodingHelper.GetVideoBitrateParamValue"/> returns a non-nullable
+/// Root cause: <see cref="VideoRateArguments.GetBitrate"/> returns a non-nullable
 /// <c>int</c> and collapses "nothing to derive" to <c>0</c> (<c>Math.Min(bitrate ?? 0, ...)</c>).
 /// <c>StreamingHelpers</c> stores that <c>0</c> into <c>OutputVideoBitrate</c>, so the
 /// <c>OutputVideoBitrate is null</c> early-out in <c>GetVideoBitrateParam</c> never fires and the
@@ -57,7 +57,7 @@ public class EncodingHelperVaapiBitrateTests
     [MemberData(nameof(VaapiEncoders))]
     public void GetVideoQualityParam_Vaapi_NoDerivableBitrate_NeverEmitsZeroBitrate(string encoder)
     {
-        // OutputVideoBitrate = 0 is exactly what GetVideoBitrateParamValue produces when neither
+        // OutputVideoBitrate = 0 is exactly what VideoRateArguments.GetBitrate produces when neither
         // the request nor the source stream carries a usable bitrate.
         var param = BuildQualityParam(encoder, outputVideoBitrate: 0);
 
@@ -149,25 +149,25 @@ public class EncodingHelperVaapiBitrateTests
     }
 
     [Fact]
-    public void GetVideoBitrateParamValue_NoLimitRequested_AimsAtTheSourceQuality()
+    public void VideoBitrate_NoLimitRequested_AimsAtTheSourceQuality()
     {
         var source = new MediaStream { Codec = "mpeg2video", BitRate = 4_000_000 };
 
-        Assert.True(CreateHelper().GetVideoBitrateParamValue(new VideoRequestDto(), source, "h264") >= source.BitRate);
+        Assert.True(VideoRateArguments.GetBitrate(new VideoRequestDto(), source, "h264") >= source.BitRate);
     }
 
     [Fact]
-    public void GetVideoBitrateParamValue_RequestedLimit_StillWins()
+    public void VideoBitrate_RequestedLimit_StillWins()
     {
         var source = new MediaStream { Codec = "mpeg2video", BitRate = 40_000_000 };
 
-        Assert.Equal(3_000_000, CreateHelper().GetVideoBitrateParamValue(new VideoRequestDto { VideoBitRate = 3_000_000 }, source, "h264"));
+        Assert.Equal(3_000_000, VideoRateArguments.GetBitrate(new VideoRequestDto { VideoBitRate = 3_000_000 }, source, "h264"));
     }
 
     [Fact]
-    public void GetVideoBitrateParamValue_NothingKnown_StaysZero()
+    public void VideoBitrate_NothingKnown_StaysZero()
     {
-        Assert.Equal(0, CreateHelper().GetVideoBitrateParamValue(new VideoRequestDto(), new MediaStream { Codec = "mpeg2video" }, "h264"));
+        Assert.Equal(0, VideoRateArguments.GetBitrate(new VideoRequestDto(), new MediaStream { Codec = "mpeg2video" }, "h264"));
     }
 
     private static string BuildQualityParam(
