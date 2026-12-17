@@ -272,15 +272,9 @@ public sealed class FfmpegCommandAssembler
 
         if (EncodingHelper.IsCopyCodec(videoCodec))
         {
-            if (state.VideoStream is not null
-                && string.Equals(state.OutputContainer, "ts", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(state.VideoStream.NalLengthSize, "0", StringComparison.OrdinalIgnoreCase))
+            if (state.VideoStream is not null && string.Equals(state.OutputContainer, "ts", StringComparison.OrdinalIgnoreCase))
             {
-                string bitStreamArgs = _encodingHelper.GetBitStreamArgs(state, MediaStreamType.Video);
-                if (!string.IsNullOrEmpty(bitStreamArgs))
-                {
-                    args += " " + bitStreamArgs;
-                }
+                args += VideoBitStreamArguments.GetFilters(state.VideoStream, DynamicHdrMetadataRemoval.Resolve(state, _mediaEncoder));
             }
 
             if (state.RunTimeTicks.HasValue && state.BaseRequest.CopyTimestamps)
@@ -504,6 +498,8 @@ public sealed class FfmpegCommandAssembler
 
         var args = "-codec:v:0 " + codec;
 
+        var copy = EncodingHelper.IsCopyCodec(codec);
+        var removal = copy ? DynamicHdrMetadataRemoval.Resolve(state, _mediaEncoder) : default;
         var isActualOutputVideoCodecAv1 = string.Equals(state.ActualOutputVideoCodec, "av1", StringComparison.OrdinalIgnoreCase);
         var isActualOutputVideoCodecHevc = string.Equals(state.ActualOutputVideoCodec, "h265", StringComparison.OrdinalIgnoreCase)
                                            || string.Equals(state.ActualOutputVideoCodec, "hevc", StringComparison.OrdinalIgnoreCase);
@@ -516,9 +512,7 @@ public sealed class FfmpegCommandAssembler
             var clientSupportsDoVi = requestedRange.Contains(VideoRangeType.DOVI.ToString(), StringComparison.OrdinalIgnoreCase);
             var videoIsDoVi = EncodingHelper.IsDovi(state.VideoStream);
 
-            if (EncodingHelper.IsCopyCodec(codec)
-                && (videoIsDoVi && clientSupportsDoVi)
-                && !_encodingHelper.IsDoviRemoved(state))
+            if (copy && videoIsDoVi && clientSupportsDoVi && !removal.RemovesDovi)
             {
                 if (isActualOutputVideoCodecHevc)
                 {
@@ -538,19 +532,9 @@ public sealed class FfmpegCommandAssembler
             }
         }
 
-        // See if we can save come cpu cycles by avoiding encoding.
-        if (EncodingHelper.IsCopyCodec(codec))
+        if (copy)
         {
-            // If h264_mp4toannexb is ever added, do not use it for live tv.
-            if (!string.Equals(state.VideoStream.NalLengthSize, "0", StringComparison.OrdinalIgnoreCase))
-            {
-                string bitStreamArgs = _encodingHelper.GetBitStreamArgs(state, MediaStreamType.Video);
-                if (!string.IsNullOrEmpty(bitStreamArgs))
-                {
-                    args += " " + bitStreamArgs;
-                }
-            }
-
+            args += VideoBitStreamArguments.GetFilters(state.VideoStream, removal);
             args += " -start_at_zero";
         }
         else

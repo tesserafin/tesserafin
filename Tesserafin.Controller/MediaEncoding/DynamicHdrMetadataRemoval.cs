@@ -3,7 +3,6 @@
 using System;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Controller.MediaEncoding;
 
@@ -19,8 +18,36 @@ internal enum DynamicHdrMetadataRemovalPlan
 /// Decides which dynamic HDR metadata (Dolby Vision RPU, HDR10+) a stream copy has to remove,
 /// and whether the FFmpeg build has a bitstream filter that can remove it.
 /// </summary>
-internal static class DynamicHdrMetadataRemoval
+internal readonly record struct DynamicHdrMetadataRemoval(BitStreamFilterOptionType? Filter, bool Supported)
 {
+    internal bool RemovesDovi => Supported && Filter is BitStreamFilterOptionType.HevcMetadataRemoveDovi
+        or BitStreamFilterOptionType.Av1MetadataRemoveDovi or BitStreamFilterOptionType.DoviRpuStrip;
+
+    internal static DynamicHdrMetadataRemoval Resolve(EncodingJobInfo state, IMediaEncoder encoder)
+    {
+        var plan = Plan(state);
+        if (plan == DynamicHdrMetadataRemovalPlan.None)
+        {
+            return new(null, true);
+        }
+
+        var hevc = EncodingHelper.IsH265(state.VideoStream);
+        var av1 = EncodingHelper.IsAv1(state.VideoStream);
+        if (plan == DynamicHdrMetadataRemovalPlan.RemoveDovi)
+        {
+            var native = hevc ? BitStreamFilterOptionType.HevcMetadataRemoveDovi : BitStreamFilterOptionType.Av1MetadataRemoveDovi;
+            if ((hevc || av1) && encoder.SupportsBitStreamFilterWithOption(native))
+            {
+                return new(native, true);
+            }
+
+            return new(BitStreamFilterOptionType.DoviRpuStrip, encoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.DoviRpuStrip));
+        }
+
+        var filter = hevc ? BitStreamFilterOptionType.HevcMetadataRemoveHdr10Plus : BitStreamFilterOptionType.Av1MetadataRemoveHdr10Plus;
+        return new(filter, (hevc || av1) && encoder.SupportsBitStreamFilterWithOption(filter));
+    }
+
     /// <summary>
     /// Check if dynamic HDR metadata should be removed during stream copy.
     /// Please note this check assumes the range check has already been done
@@ -28,7 +55,7 @@ internal static class DynamicHdrMetadataRemoval
     /// </summary>
     /// <param name="state">The encoding job, whose video stream is HDR.</param>
     /// <returns>The metadata to remove.</returns>
-    internal static DynamicHdrMetadataRemovalPlan Plan(EncodingJobInfo state)
+    private static DynamicHdrMetadataRemovalPlan Plan(EncodingJobInfo state)
     {
         var videoStream = state.VideoStream;
         if (videoStream.VideoRange is not VideoRange.HDR)
@@ -72,18 +99,5 @@ internal static class DynamicHdrMetadataRemoval
         // If the client is a Dolby Vision Player, remove the HDR10+ metadata to avoid playback issues
         shouldRemoveHdr10Plus = shouldRemoveHdr10Plus || (requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVIWithHDR10Plus);
         return shouldRemoveHdr10Plus ? DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus : DynamicHdrMetadataRemovalPlan.None;
-    }
-
-    internal static bool CanEncoderRemove(DynamicHdrMetadataRemovalPlan plan, MediaStream videoStream, IMediaEncoder mediaEncoder)
-    {
-        return plan switch
-        {
-            DynamicHdrMetadataRemovalPlan.RemoveDovi => mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.DoviRpuStrip)
-                                                        || (EncodingHelper.IsH265(videoStream) && mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveDovi))
-                                                        || (EncodingHelper.IsAv1(videoStream) && mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveDovi)),
-            DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus => (EncodingHelper.IsH265(videoStream) && mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveHdr10Plus))
-                                                             || (EncodingHelper.IsAv1(videoStream) && mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveHdr10Plus)),
-            _ => true,
-        };
     }
 }

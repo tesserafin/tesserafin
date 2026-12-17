@@ -366,7 +366,7 @@ public static class AudioEncodingArguments
             && (string.Equals(mediaSourceContainer, "ts", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(mediaSourceContainer, "aac", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(mediaSourceContainer, "hls", StringComparison.OrdinalIgnoreCase))
-            && EncodingHelper.IsAAC(state.AudioStream))
+            && state.AudioStream.Codec?.Contains("aac", StringComparison.OrdinalIgnoreCase) == true)
         {
             filters.Add("aac_adtstoasc");
         }

@@ -188,8 +188,7 @@ public static class StreamCopyDecider
                 // Check complicated cases where we need to remove dynamic metadata
                 // Conservatively refuse to copy if the encoder can't remove dynamic metadata,
                 // but a removal is required for compatability reasons.
-                var dynamicHdrMetadataRemovalPlan = DynamicHdrMetadataRemoval.Plan(state);
-                if (!DynamicHdrMetadataRemoval.CanEncoderRemove(dynamicHdrMetadataRemovalPlan, videoStream, mediaEncoder))
+                if (!DynamicHdrMetadataRemoval.Resolve(state, mediaEncoder).Supported)
                 {
                     return false;
                 }

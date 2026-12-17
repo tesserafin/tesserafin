@@ -886,13 +886,6 @@ namespace Tesserafin.Controller.MediaEncoding
             return codec.Contains("av1", StringComparison.OrdinalIgnoreCase);
         }
 
-        public static bool IsAAC(MediaStream stream)
-        {
-            var codec = stream.Codec ?? string.Empty;
-
-            return codec.Contains("aac", StringComparison.OrdinalIgnoreCase);
-        }
-
         public static bool IsDoviWithHdr10Bl(MediaStream stream)
         {
             var rangeType = stream?.VideoRangeType;
@@ -921,88 +914,6 @@ namespace Tesserafin.Controller.MediaEncoding
             return rangeType is VideoRangeType.HDR10Plus
                        or VideoRangeType.DOVIWithHDR10Plus
                        or VideoRangeType.DOVIWithELHDR10Plus;
-        }
-
-        public bool IsDoviRemoved(EncodingJobInfo state)
-        {
-            return state?.VideoStream is not null && DynamicHdrMetadataRemoval.Plan(state) == DynamicHdrMetadataRemovalPlan.RemoveDovi
-                                              && DynamicHdrMetadataRemoval.CanEncoderRemove(DynamicHdrMetadataRemovalPlan.RemoveDovi, state.VideoStream, _mediaEncoder);
-        }
-
-        public bool IsHdr10PlusRemoved(EncodingJobInfo state)
-        {
-            return state?.VideoStream is not null && DynamicHdrMetadataRemoval.Plan(state) == DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus
-                                                  && DynamicHdrMetadataRemoval.CanEncoderRemove(DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus, state.VideoStream, _mediaEncoder);
-        }
-
-        public string GetBitStreamArgs(EncodingJobInfo state, MediaStreamType streamType)
-        {
-            if (state is null)
-            {
-                return null;
-            }
-
-            var stream = streamType switch
-            {
-                MediaStreamType.Audio => state.AudioStream,
-                MediaStreamType.Video => state.VideoStream,
-                _ => state.VideoStream
-            };
-            // TODO This is auto inserted into the mpegts mux so it might not be needed.
-            // https://www.ffmpeg.org/ffmpeg-bitstream-filters.html#h264_005fmp4toannexb
-            if (IsH264(stream))
-            {
-                return "-bsf:v h264_mp4toannexb";
-            }
-
-            if (IsAAC(stream))
-            {
-                // Convert adts header(mpegts) to asc header(mp4).
-                return "-bsf:a aac_adtstoasc";
-            }
-
-            if (IsH265(stream))
-            {
-                var filter = "-bsf:v hevc_mp4toannexb";
-
-                // The following checks are not complete because the copy would be rejected
-                // if the encoder cannot remove required metadata.
-                // And if bsf is used, we must already be using copy codec.
-                switch (DynamicHdrMetadataRemoval.Plan(state))
-                {
-                    default:
-                    case DynamicHdrMetadataRemovalPlan.None:
-                        break;
-                    case DynamicHdrMetadataRemovalPlan.RemoveDovi:
-                        filter += _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveDovi)
-                            ? ",hevc_metadata=remove_dovi=1"
-                            : ",dovi_rpu=strip=1";
-                        break;
-                    case DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus:
-                        filter += ",hevc_metadata=remove_hdr10plus=1";
-                        break;
-                }
-
-                return filter;
-            }
-
-            if (IsAv1(stream))
-            {
-                switch (DynamicHdrMetadataRemoval.Plan(state))
-                {
-                    default:
-                    case DynamicHdrMetadataRemovalPlan.None:
-                        return null;
-                    case DynamicHdrMetadataRemovalPlan.RemoveDovi:
-                        return _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveDovi)
-                            ? "-bsf:v av1_metadata=remove_dovi=1"
-                            : "-bsf:v dovi_rpu=strip=1";
-                    case DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus:
-                        return "-bsf:v av1_metadata=remove_hdr10plus=1";
-                }
-            }
-
-            return null;
         }
 
         public static string GetSegmentFileExtension(string segmentContainer)
