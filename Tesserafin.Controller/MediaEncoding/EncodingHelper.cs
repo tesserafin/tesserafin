@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,7 @@ using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Extensions;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.MediaEncoding.Amf;
+using Tesserafin.Controller.MediaEncoding.Filters;
 using Tesserafin.Controller.MediaEncoding.Nvidia;
 using Tesserafin.Controller.MediaEncoding.Qsv;
 using Tesserafin.Controller.MediaEncoding.Rkmpp;
@@ -65,11 +67,9 @@ namespace Tesserafin.Controller.MediaEncoding
         private readonly Version _minKernelVersionAmdVkFmtModifier = new Version(5, 15);
 
         private readonly Version _minFFmpegImplicitHwaccel = new Version(6, 0);
-        private readonly Version _minFFmpegOclCuTonemapMode = new Version(5, 1, 3);
         private readonly Version _minFFmpegSvtAv1Params = new Version(5, 1);
         private readonly Version _minFFmpegVaapiH26xEncA53CcSei = new Version(6, 0);
         private readonly Version _minFFmpegWorkingVtHwSurface = new Version(7, 0, 1);
-        private readonly Version _minFFmpegAdvancedTonemapMode = new Version(7, 0, 1);
         private readonly Version _minFFmpegAlteredVaVkInterop = new Version(7, 0, 1);
         private readonly Version _minFFmpegQsvVppTonemapOption = new Version(7, 0, 1);
         private readonly Version _minFFmpegQsvVppOutRangeOption = new Version(7, 0, 1);
@@ -101,9 +101,6 @@ namespace Tesserafin.Controller.MediaEncoding
             "High",
             "Professional",
         ];
-
-        private static readonly TonemappingMode[] _legacyTonemapModes = [TonemappingMode.max, TonemappingMode.rgb];
-        private static readonly TonemappingMode[] _advancedTonemapModes = [TonemappingMode.lum, TonemappingMode.itp];
 
         public EncodingHelper(
             IApplicationPaths appPaths,
@@ -914,437 +911,50 @@ namespace Tesserafin.Controller.MediaEncoding
             videoRequest.Height = null;
         }
 
-        public static (int? Width, int? Height) GetFixedOutputSize(
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight)
+        private static VideoGeometry CaptureGeometry(EncodingJobInfo state, bool swap, int? maxHeight)
         {
-            if (!videoWidth.HasValue && !requestedWidth.HasValue)
-            {
-                return (null, null);
-            }
-
-            if (!videoHeight.HasValue && !requestedHeight.HasValue)
-            {
-                return (null, null);
-            }
-
-            int inputWidth = Convert.ToInt32(videoWidth ?? requestedWidth, CultureInfo.InvariantCulture);
-            int inputHeight = Convert.ToInt32(videoHeight ?? requestedHeight, CultureInfo.InvariantCulture);
-            int outputWidth = requestedWidth ?? inputWidth;
-            int outputHeight = requestedHeight ?? inputHeight;
-
-            // Don't transcode video to bigger than 4k when using HW.
-            int maximumWidth = Math.Min(requestedMaxWidth ?? outputWidth, 4096);
-            int maximumHeight = Math.Min(requestedMaxHeight ?? outputHeight, 4096);
-
-            if (outputWidth > maximumWidth || outputHeight > maximumHeight)
-            {
-                var scaleW = (double)maximumWidth / outputWidth;
-                var scaleH = (double)maximumHeight / outputHeight;
-                var scale = Math.Min(scaleW, scaleH);
-                outputWidth = Math.Min(maximumWidth, Convert.ToInt32(outputWidth * scale));
-                outputHeight = Math.Min(maximumHeight, Convert.ToInt32(outputHeight * scale));
-            }
-
-            outputWidth = 2 * (outputWidth / 2);
-            outputHeight = 2 * (outputHeight / 2);
-
-            return (outputWidth, outputHeight);
+            var stream = state.VideoStream;
+            var request = state.BaseRequest;
+            return VideoGeometry.Resolve(
+                swap ? stream?.Height : stream?.Width,
+                swap ? stream?.Width : stream?.Height,
+                request.Width,
+                request.Height,
+                request.MaxWidth,
+                maxHeight);
         }
 
-        public static bool IsScaleRatioSupported(
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight,
-            double? maxScaleRatio)
+        private VideoToneMapping CaptureToneMapping(EncodingOptions options, bool fullRange)
+            => new(
+                options.TonemappingAlgorithm,
+                VideoToneMapping.SupportedMode(options.TonemappingMode, _mediaEncoder.EncoderVersion),
+                fullRange ? TonemappingRange.pc : options.TonemappingRange,
+                options.TonemappingPeak,
+                options.TonemappingDesat,
+                options.TonemappingParam);
+
+        private string CaptureDeinterlacing(EncodingJobInfo state, EncodingOptions options, DeinterlaceTarget target)
         {
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            if (!videoWidth.HasValue
-                 || !videoHeight.HasValue
-                 || !outWidth.HasValue
-                 || !outHeight.HasValue
-                 || !maxScaleRatio.HasValue
-                 || (maxScaleRatio.Value < 1.0f))
+            if (!IsDeinterlaceAvailable(state))
             {
-                return false;
+                return null;
             }
 
-            var minScaleRatio = 1.0f / maxScaleRatio;
-            var scaleRatioW = (double)outWidth / (double)videoWidth;
-            var scaleRatioH = (double)outHeight / (double)videoHeight;
-
-            if (scaleRatioW < minScaleRatio
-                || scaleRatioW > maxScaleRatio
-                || scaleRatioH < minScaleRatio
-                || scaleRatioH > maxScaleRatio)
+            var doubleRate = VideoDeinterlacing.UseDoubleRate(options.DeinterlaceDoubleRate, state.VideoStream?.ReferenceFrameRate);
+            var bwdif = options.DeinterlaceMethod == DeinterlaceMethod.bwdif;
+            var plan = new VideoDeinterlacing(doubleRate, bwdif);
+            return target switch
             {
-                return false;
-            }
-
-            return true;
-        }
-
-        public static string GetHwScaleFilter(
-            string hwScalePrefix,
-            string hwScaleSuffix,
-            string videoFormat,
-            bool swapOutputWandH,
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight)
-        {
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            var isFormatFixed = !string.IsNullOrEmpty(videoFormat);
-            var isSizeFixed = !videoWidth.HasValue
-                || outWidth.Value != videoWidth.Value
-                || !videoHeight.HasValue
-                || outHeight.Value != videoHeight.Value;
-
-            var swpOutW = swapOutputWandH ? outHeight.Value : outWidth.Value;
-            var swpOutH = swapOutputWandH ? outWidth.Value : outHeight.Value;
-
-            var arg1 = isSizeFixed ? $"=w={swpOutW}:h={swpOutH}" : string.Empty;
-            var arg2 = isFormatFixed ? $"format={videoFormat}" : string.Empty;
-            if (isFormatFixed)
-            {
-                arg2 = (isSizeFixed ? ':' : '=') + arg2;
-            }
-
-            if (!string.IsNullOrEmpty(hwScaleSuffix) && (isSizeFixed || isFormatFixed))
-            {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "{0}_{1}{2}{3}",
-                    hwScalePrefix ?? "scale",
-                    hwScaleSuffix,
-                    arg1,
-                    arg2);
-            }
-
-            return string.Empty;
-        }
-
-        public static string GetGraphicalSubPreProcessFilters(
-            int? videoWidth,
-            int? videoHeight,
-            int? subtitleWidth,
-            int? subtitleHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight)
-        {
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            if (!outWidth.HasValue
-                || !outHeight.HasValue
-                || outWidth.Value <= 0
-                || outHeight.Value <= 0)
-            {
-                return string.Empty;
-            }
-
-            // Automatically add padding based on subtitle input
-            var filters = @"scale,scale=-1:{1}:fast_bilinear,crop,pad=max({0}\,iw):max({1}\,ih):(ow-iw)/2:(oh-ih)/2:black@0,crop={0}:{1}";
-
-            if (subtitleWidth.HasValue
-                && subtitleHeight.HasValue
-                && subtitleWidth.Value > 0
-                && subtitleHeight.Value > 0)
-            {
-                var videoDar = (double)outWidth.Value / outHeight.Value;
-                var subtitleDar = (double)subtitleWidth.Value / subtitleHeight.Value;
-
-                // No need to add padding when DAR is the same -> 1080p PGSSUB on 2160p video
-                if (Math.Abs(videoDar - subtitleDar) < 0.01f)
-                {
-                    filters = @"scale,scale={0}:{1}:fast_bilinear";
-                }
-            }
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                filters,
-                outWidth.Value,
-                outHeight.Value);
-        }
-
-        public static string GetAlphaSrcFilter(
-            EncodingJobInfo state,
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight,
-            float? framerate)
-        {
-            var reqTicks = state.BaseRequest.StartTimeTicks ?? 0;
-            var startTime = TimeSpan.FromTicks(reqTicks).ToString(@"hh\\\:mm\\\:ss\\\.fff", CultureInfo.InvariantCulture);
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            if (outWidth.HasValue && outHeight.HasValue)
-            {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "alphasrc=s={0}x{1}:r={2}:start='{3}'",
-                    outWidth.Value,
-                    outHeight.Value,
-                    framerate ?? 25,
-                    reqTicks > 0 ? startTime : 0);
-            }
-
-            return string.Empty;
-        }
-
-        private static string CaptureSoftwareDeinterlacing(EncodingJobInfo state, EncodingOptions options)
-            => SoftwarePipelineRenderer.RenderDeinterlacing(
-                options.DeinterlaceMethod.ToString().ToLowerInvariant(),
-                options.DeinterlaceDoubleRate && state.VideoStream?.ReferenceFrameRate <= 30);
-
-        public string GetHwDeinterlaceFilter(EncodingJobInfo state, EncodingOptions options, string hwDeintSuffix)
-        {
-            var doubleRateDeint = options.DeinterlaceDoubleRate && (state.VideoStream?.ReferenceFrameRate ?? 60) <= 30;
-            if (hwDeintSuffix.Contains("opencl", StringComparison.OrdinalIgnoreCase))
-            {
-                var useBwdif = options.DeinterlaceMethod == DeinterlaceMethod.bwdif;
-
-                if (_mediaEncoder.SupportsFilter("yadif_opencl")
-                    && _mediaEncoder.SupportsFilter("bwdif_opencl"))
-                {
-                    return string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0}_opencl={1}:-1:0",
-                        useBwdif ? "bwdif" : "yadif",
-                        doubleRateDeint ? "1" : "0");
-                }
-            }
-
-            if (hwDeintSuffix.Contains("vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "deinterlace_vaapi=rate={0}",
-                    doubleRateDeint ? "field" : "frame");
-            }
-
-            if (hwDeintSuffix.Contains("qsv", StringComparison.OrdinalIgnoreCase))
-            {
-                return "deinterlace_qsv=mode=2";
-            }
-
-            if (hwDeintSuffix.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase))
-            {
-                var useBwdif = options.DeinterlaceMethod == DeinterlaceMethod.bwdif && _mediaEncoder.SupportsFilter("bwdif_videotoolbox");
-
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "{0}_videotoolbox={1}:-1:0",
-                    useBwdif ? "bwdif" : "yadif",
-                    doubleRateDeint ? "1" : "0");
-            }
-
-            return string.Empty;
-        }
-
-        private string GetHwTonemapFilter(EncodingOptions options, string hwTonemapSuffix, string videoFormat, bool forceFullRange)
-        {
-            if (string.IsNullOrEmpty(hwTonemapSuffix))
-            {
-                return string.Empty;
-            }
-
-            var args = string.Empty;
-            var algorithm = options.TonemappingAlgorithm.ToString().ToLowerInvariant();
-            var mode = options.TonemappingMode.ToString().ToLowerInvariant();
-            var range = forceFullRange ? TonemappingRange.pc : options.TonemappingRange;
-            var rangeString = range.ToString().ToLowerInvariant();
-
-            if (string.Equals(hwTonemapSuffix, "vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                var doVaVppProcamp = false;
-                var procampParams = string.Empty;
-                if (options.VppTonemappingBrightness != 0
-                    && options.VppTonemappingBrightness >= -100
-                    && options.VppTonemappingBrightness <= 100)
-                {
-                    procampParams += "procamp_vaapi=b={0}";
-                    doVaVppProcamp = true;
-                }
-
-                if (options.VppTonemappingContrast > 1
-                    && options.VppTonemappingContrast <= 10)
-                {
-                    procampParams += doVaVppProcamp ? ":c={1}" : "procamp_vaapi=c={1}";
-                    doVaVppProcamp = true;
-                }
-
-                args = procampParams + "{2}tonemap_vaapi=format={3}:p=bt709:t=bt709:m=bt709:extra_hw_frames=32";
-
-                return string.Format(
-                        CultureInfo.InvariantCulture,
-                        args,
-                        options.VppTonemappingBrightness,
-                        options.VppTonemappingContrast,
-                        doVaVppProcamp ? "," : string.Empty,
-                        videoFormat ?? "nv12");
-            }
-            else
-            {
-                args = "tonemap_{0}=format={1}:p=bt709:t=bt709:m=bt709:tonemap={2}:peak={3}:desat={4}";
-
-                var useLegacyTonemapModes = _mediaEncoder.EncoderVersion >= _minFFmpegOclCuTonemapMode
-                                           && _legacyTonemapModes.Contains(options.TonemappingMode);
-
-                var useAdvancedTonemapModes = _mediaEncoder.EncoderVersion >= _minFFmpegAdvancedTonemapMode
-                                              && _advancedTonemapModes.Contains(options.TonemappingMode);
-
-                if (useLegacyTonemapModes || useAdvancedTonemapModes)
-                {
-                    args += ":tonemap_mode={5}";
-                }
-
-                if (options.TonemappingParam != 0)
-                {
-                    args += ":param={6}";
-                }
-
-                if (range == TonemappingRange.tv || range == TonemappingRange.pc)
-                {
-                    args += ":range={7}";
-                }
-            }
-
-            return string.Format(
-                    CultureInfo.InvariantCulture,
-                    args,
-                    hwTonemapSuffix,
-                    videoFormat ?? "nv12",
-                    algorithm,
-                    options.TonemappingPeak,
-                    options.TonemappingDesat,
-                    mode,
-                    options.TonemappingParam,
-                    rangeString);
-        }
-
-        private string GetLibplaceboFilter(
-            EncodingOptions options,
-            string videoFormat,
-            bool doTonemap,
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight,
-            bool forceFullRange)
-        {
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            var isFormatFixed = !string.IsNullOrEmpty(videoFormat);
-            var isSizeFixed = !videoWidth.HasValue
-                || outWidth.Value != videoWidth.Value
-                || !videoHeight.HasValue
-                || outHeight.Value != videoHeight.Value;
-
-            var sizeArg = isSizeFixed ? (":w=" + outWidth.Value + ":h=" + outHeight.Value) : string.Empty;
-            var formatArg = isFormatFixed ? (":format=" + videoFormat) : string.Empty;
-            var tonemapArg = string.Empty;
-
-            if (doTonemap)
-            {
-                var algorithm = options.TonemappingAlgorithm;
-                var algorithmString = "clip";
-                var mode = options.TonemappingMode;
-                var range = forceFullRange ? TonemappingRange.pc : options.TonemappingRange;
-
-                if (algorithm == TonemappingAlgorithm.bt2390)
-                {
-                    algorithmString = "bt.2390";
-                }
-                else if (algorithm != TonemappingAlgorithm.none)
-                {
-                    algorithmString = algorithm.ToString().ToLowerInvariant();
-                }
-
-                tonemapArg = $":tonemapping={algorithmString}:peak_detect=0:color_primaries=bt709:color_trc=bt709:colorspace=bt709";
-
-                if (range == TonemappingRange.tv || range == TonemappingRange.pc)
-                {
-                    tonemapArg += ":range=" + range.ToString().ToLowerInvariant();
-                }
-            }
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                "libplacebo=upscaler=none:downscaler=none{0}{1}{2}",
-                sizeArg,
-                formatArg,
-                tonemapArg);
-        }
-
-        public string GetVideoTransposeDirection(EncodingJobInfo state)
-        {
-            return (state.VideoStream?.Rotation ?? 0) switch
-            {
-                90 => "cclock",
-                180 => "reversal",
-                -90 => "clock",
-                -180 => "reversal",
-                _ => string.Empty
+                DeinterlaceTarget.Software => SoftwarePipelineRenderer.RenderDeinterlacing(options.DeinterlaceMethod.ToString(), doubleRate),
+                DeinterlaceTarget.Cuda => NvidiaPipelineRenderer.RenderDeinterlacing(bwdif && _mediaEncoder.SupportsFilter("bwdif_cuda"), doubleRate),
+                DeinterlaceTarget.Vaapi => plan.Vaapi(),
+                DeinterlaceTarget.Qsv => VideoDeinterlacing.Qsv(),
+                DeinterlaceTarget.OpenCl => _mediaEncoder.SupportsFilter("yadif_opencl") && _mediaEncoder.SupportsFilter("bwdif_opencl")
+                    ? plan.OpenCl()
+                    : string.Empty,
+                DeinterlaceTarget.VideoToolbox => (plan with { UseBwdif = bwdif && _mediaEncoder.SupportsFilter("bwdif_videotoolbox") }).VideoToolbox(),
+                _ => throw new ArgumentOutOfRangeException(nameof(target))
             };
-        }
-
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderSoftwareFilterChain(
-            EncodingJobInfo state,
-            EncodingOptions options,
-            string videoEncoder)
-        {
-            var filters = SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, videoEncoder));
-            return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
         }
 
         // Capture once at the orchestration edge. The renderer cannot re-read the job, configuration
@@ -1385,23 +995,16 @@ namespace Tesserafin.Controller.MediaEncoding
                 }
                 else
                 {
-                    var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90;
-                    subtitles = new SoftwarePipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(
-                        swap ? state.VideoStream?.Height : state.VideoStream?.Width,
-                        swap ? state.VideoStream?.Width : state.VideoStream?.Height,
-                        state.SubtitleStream.Width,
-                        state.SubtitleStream.Height,
-                        scaling.Width,
-                        scaling.Height,
-                        scaling.MaxWidth,
-                        scaling.MaxHeight));
+                    var swap = state.VideoStream?.Rotation is 90 or -90;
+                    var geometry = CaptureGeometry(state, swap, scaling.MaxHeight);
+                    subtitles = new SoftwarePipelinePlan.Subtitle.Graphical(geometry.GraphicalSubtitle(state.SubtitleStream.Width, state.SubtitleStream.Height));
                 }
             }
 
             return new SoftwarePipelinePlan(
                 pixelFormat,
-                GetOverwriteColorPropertiesParam(state, tonemap),
-                IsDeinterlaceAvailable(state) ? CaptureSoftwareDeinterlacing(state, options) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
+                CaptureDeinterlacing(state, options, DeinterlaceTarget.Software),
                 scaling,
                 tonemap ? new SoftwarePipelinePlan.ToneMapping(
                     options.TonemappingAlgorithm.ToString(),
@@ -1420,7 +1023,7 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="options">Encoding options.</param>
         /// <param name="videoEncoder">Video encoder to use.</param>
         /// <returns>The tuple contains three lists: main, sub and overlay filters.</returns>
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderNvidiaFilterChain(
+        private (ImmutableArray<string> MainFilters, ImmutableArray<string> SubFilters, ImmutableArray<string> OverlayFilters) RenderNvidiaFilterChain(
             EncodingJobInfo state,
             EncodingOptions options,
             string videoEncoder)
@@ -1432,11 +1035,10 @@ namespace Tesserafin.Controller.MediaEncoding
                 || !IsCudaFullSupported()
                 || !_mediaEncoder.SupportsFilter("alphasrc"))
             {
-                return RenderSoftwareFilterChain(state, options, videoEncoder);
+                return SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, videoEncoder));
             }
 
-            var filters = NvidiaPipelineRenderer.Render(CaptureNvidiaPipeline(state, options, videoDecoder.Backend == DecoderBackend.Cuda, videoEncoder));
-            return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
+            return NvidiaPipelineRenderer.Render(CaptureNvidiaPipeline(state, options, videoDecoder.Backend == DecoderBackend.Cuda, videoEncoder));
         }
 
         // Resolve mutable state, hardware support and subtitle paths only at this boundary.
@@ -1445,12 +1047,11 @@ namespace Tesserafin.Controller.MediaEncoding
         {
             var nvencOutput = videoEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
             var tonemap = IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilter("transpose_cuda");
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90 && (!cudaInput || transpose);
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90 && (!cudaInput || transpose);
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var cudaFormat = tonemap ? (IsVideoStreamHevcRext(state) ? "p010" : string.Empty) : "yuv420p";
             NvidiaPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
@@ -1464,40 +1065,27 @@ namespace Tesserafin.Controller.MediaEncoding
                     subtitles = cudaOverlay
                         ? new NvidiaPipelinePlan.Subtitle.CudaText(
                             GetTextSubtitlesFilter(state, true, true),
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, frameRate),
+                            geometry.AlphaSource(request.StartTimeTicks, frameRate),
                             _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayCudaAlphaFormat))
                         : new NvidiaPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new NvidiaPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(
-                        width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight));
+                    subtitles = new NvidiaPipelinePlan.Subtitle.Graphical(geometry.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
-            var deinterlace = IsDeinterlaceAvailable(state)
-                ? (cudaInput
-                    ? NvidiaPipelineRenderer.RenderDeinterlacing(
-                        options.DeinterlaceMethod == DeinterlaceMethod.bwdif && _mediaEncoder.SupportsFilter("bwdif_cuda"),
-                        options.DeinterlaceDoubleRate && (state.VideoStream?.ReferenceFrameRate ?? 60) <= 30)
-                    : CaptureSoftwareDeinterlacing(state, options))
-                : null;
+            var deinterlace = CaptureDeinterlacing(state, options, cudaInput ? DeinterlaceTarget.Cuda : DeinterlaceTarget.Software);
             return new NvidiaPipelinePlan(
                 cudaInput,
                 nvencOutput,
-                GetOverwriteColorPropertiesParam(state, tonemap),
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
                 deinterlace,
                 cudaInput && transpose ? rotation : null,
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
-                cudaInput ? GetHwScaleFilter("scale", "cuda", cudaFormat, false, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty,
-                tonemap ? GetHwTonemapFilter(options, "cuda", "yuv420p", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)) : null,
+                cudaInput ? geometry.Scale("scale_cuda", cudaFormat) : string.Empty,
+                tonemap ? CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_cuda", "yuv420p") : null,
                 subtitles);
-        }
-
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderAmfFilterChain(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
-        {
-            var graph = AmfPipelineRenderer.Render(CaptureAmfPipeline(state, options, videoEncoder));
-            return (graph.MainFilters.ToList(), graph.SubFilters.ToList(), graph.OverlayFilters.ToList());
         }
 
         internal AmfPipelinePlan CaptureAmfPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
@@ -1517,12 +1105,11 @@ namespace Tesserafin.Controller.MediaEncoding
             var hardwareInput = decoder == DecoderBackend.D3d11;
             var hardwareOutput = videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase);
             var tonemap = IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.TransposeOpenclReversal);
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90 && (!hardwareInput || transpose);
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90 && (!hardwareInput || transpose);
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var hardwareOverlay = (hardwareInput && hardwareOutput) || (!hardwareInput && tonemap);
             AmfPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
@@ -1533,36 +1120,27 @@ namespace Tesserafin.Controller.MediaEncoding
                     var fps = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = hardwareOverlay
                         ? new AmfPipelinePlan.Subtitle.OverlayText(
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, fps),
+                            geometry.AlphaSource(request.StartTimeTicks, fps),
                             GetTextSubtitlesFilter(state, true, true),
                             _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayOpenclAlphaFormat))
                         : new AmfPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new AmfPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight));
+                    subtitles = new AmfPipelinePlan.Subtitle.Graphical(geometry.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
             return new AmfPipelinePlan.Hardware(
                 hardwareInput,
                 hardwareOutput,
-                GetOverwriteColorPropertiesParam(state, tonemap),
-                IsDeinterlaceAvailable(state) ? (hardwareInput ? GetHwDeinterlaceFilter(state, options, "opencl") : CaptureSoftwareDeinterlacing(state, options)) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
+                CaptureDeinterlacing(state, options, hardwareInput ? DeinterlaceTarget.OpenCl : DeinterlaceTarget.Software),
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
                 transpose ? rotation : null,
-                hardwareInput ? GetHwScaleFilter("scale", "opencl", tonemap ? string.Empty : "nv12", false, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty,
-                tonemap ? GetHwTonemapFilter(options, "opencl", "nv12", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)) : null,
+                hardwareInput ? geometry.Scale("scale_opencl", tonemap ? string.Empty : "nv12") : string.Empty,
+                tonemap ? CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_opencl", "nv12") : null,
                 subtitles);
-        }
-
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderQsvFilterChain(
-            EncodingJobInfo state,
-            EncodingOptions options,
-            string videoEncoder)
-        {
-            var filters = QsvPipelineRenderer.Render(CaptureQsvPipeline(state, options, videoEncoder));
-            return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
         }
 
         // Resolve the native route once. This is a capability decision, not a client/server
@@ -1594,14 +1172,13 @@ namespace Tesserafin.Controller.MediaEncoding
             var mjpeg = videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase);
             var vpp = IsIntelVppTonemapAvailable(state, options);
             var opencl = !vpp && IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0;
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90;
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90;
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var hardwareOverlay = hardwareInput && qsvOutput;
-            var overlayMaxHeight = hardwareOverlay ? 1080 : request.MaxHeight;
+            var overlay = hardwareOverlay ? CaptureGeometry(state, swap, 1080) : geometry;
             QsvPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
             {
@@ -1612,64 +1189,52 @@ namespace Tesserafin.Controller.MediaEncoding
                     var frameRate = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = hardwareOverlay
                         ? new QsvPipelinePlan.Subtitle.OverlayText(
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight, frameRate),
+                            overlay.AlphaSource(request.StartTimeTicks, frameRate),
                             GetTextSubtitlesFilter(state, true, true))
                         : new QsvPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new QsvPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(
-                        width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight));
+                    subtitles = new QsvPipelinePlan.Subtitle.Graphical(overlay.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
             var rext = IsVideoStreamHevcRext(state);
-            double? brightness = options.VppTonemappingBrightness != 0 && options.VppTonemappingBrightness >= -100 && options.VppTonemappingBrightness <= 100 ? options.VppTonemappingBrightness : null;
-            double? contrast = options.VppTonemappingContrast > 1 && options.VppTonemappingContrast <= 10 ? options.VppTonemappingContrast : null;
-            var secondPass = !vaapi && vpp && (rext || brightness.HasValue || contrast.HasValue);
+            var adjustments = VideoProcAmp.Resolve(options.VppTonemappingBrightness, options.VppTonemappingContrast);
+            var secondPass = !vaapi && vpp && (rext || adjustments.Brightness.HasValue || adjustments.Contrast.HasValue);
             var format = vaapi
                 ? (vpp || opencl ? (((surface == QsvPipelinePlan.Surface.Qsv && transpose) || rext) ? "p010" : string.Empty) : "nv12")
                 : (secondPass ? "p010" : opencl ? (transpose || rext ? "p010" : string.Empty) : "nv12");
             var nativeVaapi = vaapi && surface == QsvPipelinePlan.Surface.Vaapi;
-            var suffix = nativeVaapi ? "vaapi" : "qsv";
-            var scaling = hardwareInput ? GetHwScaleFilter(nativeVaapi ? "scale" : "vpp", suffix, format, !nativeVaapi && transpose && swap, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty;
-            var (overlayWidth, overlayHeight) = GetFixedOutputSize(width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight);
+            var deinterlaceTarget = !hardwareInput ? DeinterlaceTarget.Software : nativeVaapi ? DeinterlaceTarget.Vaapi : DeinterlaceTarget.Qsv;
+            var scaling = hardwareInput ? geometry.Scale(nativeVaapi ? "scale_vaapi" : "vpp_qsv", format, !nativeVaapi && transpose && swap) : string.Empty;
             var input = new QsvPipelinePlan.Inputs(
                 surface,
                 qsvOutput,
                 mjpeg,
-                GetOverwriteColorPropertiesParam(state, vpp || opencl),
-                IsDeinterlaceAvailable(state) ? (hardwareInput ? GetHwDeinterlaceFilter(state, options, suffix) : CaptureSoftwareDeinterlacing(state, options)) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, vpp || opencl),
+                CaptureDeinterlacing(state, options, deinterlaceTarget),
                 transpose ? rotation : null,
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
                 scaling,
                 _mediaEncoder.EncoderVersion >= _minFFmpegQsvVppOutRangeOption,
                 _mediaEncoder.EncoderVersion >= _minFFmpegQsvVppScaleModeOption,
                 subtitles,
-                overlayWidth,
-                overlayHeight);
+                geometry.Width,
+                geometry.Height);
             QsvPipelinePlan.ToneMapping tone = null;
             if (opencl)
             {
-                tone = new QsvPipelinePlan.ToneMapping.OpenCl(GetHwTonemapFilter(options, "opencl", "nv12", mjpeg));
+                tone = new QsvPipelinePlan.ToneMapping.OpenCl(CaptureToneMapping(options, mjpeg).Render("tonemap_opencl", "nv12"));
             }
             else if (vpp)
             {
                 tone = vaapi
-                    ? new QsvPipelinePlan.ToneMapping.VaapiVpp(GetHwTonemapFilter(options, "vaapi", "nv12", mjpeg))
-                    : new QsvPipelinePlan.ToneMapping.WindowsVpp(secondPass, brightness, contrast, GetOverwriteColorPropertiesParam(state, false));
+                    ? new QsvPipelinePlan.ToneMapping.VaapiVpp(adjustments.VaapiToneMap())
+                    : new QsvPipelinePlan.ToneMapping.WindowsVpp(secondPass, adjustments.Brightness, adjustments.Contrast, VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, false));
             }
 
             return vaapi ? new QsvPipelinePlan.Vaapi(input, tone) : new QsvPipelinePlan.D3d11(input, tone);
-        }
-
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderVaapiFilterChain(
-            EncodingJobInfo state,
-            EncodingOptions options,
-            string videoEncoder)
-        {
-            var filters = VaapiPipelineRenderer.Render(CaptureVaapiPipeline(state, options, videoEncoder));
-            return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
         }
 
         // Capture one strategy at the orchestration boundary. Renderers never query capabilities,
@@ -1692,14 +1257,13 @@ namespace Tesserafin.Controller.MediaEncoding
             var opencl = !amd && !vpp && IsHwTonemapAvailable(state, options);
             var vulkan = amd && IsVulkanHwTonemapAvailable(state, options);
             var tonemap = vpp || opencl || vulkan;
-            var rotation = GetVideoTransposeDirection(state);
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && (intel || (amd && vaapiInput));
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90 && (!vaapiInput || transpose);
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90 && (!vaapiInput || transpose);
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var hardwareOverlay = amd || (intel && vaapiInput && vaapiOutput);
-            var overlayMaxHeight = intel && hardwareOverlay ? 1080 : request.MaxHeight;
+            var overlay = intel && hardwareOverlay ? CaptureGeometry(state, swap, 1080) : geometry;
             VaapiPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
             {
@@ -1710,33 +1274,34 @@ namespace Tesserafin.Controller.MediaEncoding
                     var frameRate = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = hardwareOverlay
                         ? new VaapiPipelinePlan.Subtitle.OverlayText(
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight, frameRate),
+                            overlay.AlphaSource(request.StartTimeTicks, frameRate),
                             GetTextSubtitlesFilter(state, true, true))
                         : new VaapiPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new VaapiPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(
-                        width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight));
+                    subtitles = new VaapiPipelinePlan.Subtitle.Graphical(overlay.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
             var hardwareFormat = tonemap && !amd ? (intel && IsVideoStreamHevcRext(state) ? "p010" : string.Empty) : "nv12";
+            var scaleGeometry = intel || !swap ? geometry : CaptureGeometry(state, false, request.MaxHeight);
             var input = new VaapiPipelinePlan.Inputs(
                 vaapiInput,
                 vaapiOutput,
                 mjpeg,
-                GetOverwriteColorPropertiesParam(state, tonemap),
-                IsDeinterlaceAvailable(state) ? (vaapiInput ? GetHwDeinterlaceFilter(state, options, "vaapi") : CaptureSoftwareDeinterlacing(state, options)) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
+                CaptureDeinterlacing(state, options, vaapiInput ? DeinterlaceTarget.Vaapi : DeinterlaceTarget.Software),
                 transpose ? rotation : null,
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
-                vaapiInput ? GetHwScaleFilter("scale", "vaapi", hardwareFormat, false, intel ? width : state.VideoStream?.Width, intel ? height : state.VideoStream?.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty,
+                vaapiInput ? scaleGeometry.Scale("scale_vaapi", hardwareFormat) : string.Empty,
                 subtitles);
             if (intel)
             {
-                var (overlayWidth, overlayHeight) = GetFixedOutputSize(width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight);
-                var tone = vpp || opencl ? new VaapiPipelinePlan.IntelToneMapping(vpp, GetHwTonemapFilter(options, vpp ? "vaapi" : "opencl", "nv12", mjpeg)) : null;
-                return new VaapiPipelinePlan.Intel(input, tone, overlayWidth, overlayHeight);
+                var tone = vpp || opencl ? new VaapiPipelinePlan.IntelToneMapping(vpp, vpp
+                    ? VideoProcAmp.Resolve(options.VppTonemappingBrightness, options.VppTonemappingContrast).VaapiToneMap()
+                    : CaptureToneMapping(options, mjpeg).Render("tonemap_opencl", "nv12")) : null;
+                return new VaapiPipelinePlan.Intel(input, tone, geometry.Width, geometry.Height);
             }
 
             if (amd)
@@ -1747,18 +1312,12 @@ namespace Tesserafin.Controller.MediaEncoding
                         ? VaapiPipelinePlan.VulkanImport.DrmVulkanCopy
                         : transpose ? VaapiPipelinePlan.VulkanImport.DrmVulkan : VaapiPipelinePlan.VulkanImport.DrmPrime;
                 var libplacebo = vulkan || subtitles is not null
-                    ? GetLibplaceboFilter(options, "bgra", vulkan, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, mjpeg)
+                    ? CaptureToneMapping(options, mjpeg).Libplacebo(geometry, vulkan)
                     : null;
                 return new VaapiPipelinePlan.AmdVulkan(input, vulkan, libplacebo, import);
             }
 
-            return new VaapiPipelinePlan.Limited(input, _mediaEncoder.IsVaapiDeviceInteli965, opencl ? GetHwTonemapFilter(options, "opencl", "nv12", mjpeg) : null);
-        }
-
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderVideoToolboxFilterChain(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
-        {
-            var graph = VideoToolboxPipelineRenderer.Render(CaptureVideoToolboxPipeline(state, options, videoEncoder));
-            return (graph.MainFilters.ToList(), graph.SubFilters.ToList(), graph.OverlayFilters.ToList());
+            return new VaapiPipelinePlan.Limited(input, _mediaEncoder.IsVaapiDeviceInteli965, opencl ? CaptureToneMapping(options, mjpeg).Render("tonemap_opencl", "nv12") : null);
         }
 
         internal VideoToolboxPipelinePlan CaptureVideoToolboxPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
@@ -1778,12 +1337,11 @@ namespace Tesserafin.Controller.MediaEncoding
         {
             var nativeTone = IsVideoToolboxTonemapAvailable(state, options);
             var metalTone = !nativeTone && IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilter("transpose_vt");
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90 && transpose;
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90 && transpose;
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var format = string.Empty;
             if (!string.Equals(state.VideoStream.PixelFormat, "yuv420p", StringComparison.OrdinalIgnoreCase))
             {
@@ -1798,31 +1356,25 @@ namespace Tesserafin.Controller.MediaEncoding
                     var ass = string.Equals(subtitle.Codec, "ass", StringComparison.OrdinalIgnoreCase) || string.Equals(subtitle.Codec, "ssa", StringComparison.OrdinalIgnoreCase);
                     var fps = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = new VideoToolboxPipelinePlan.Subtitle.Text(
-                        GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, fps),
+                        geometry.AlphaSource(request.StartTimeTicks, fps),
                         GetTextSubtitlesFilter(state, true, true));
                 }
                 else
                 {
-                    subtitles = new VideoToolboxPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight));
+                    subtitles = new VideoToolboxPipelinePlan.Subtitle.Graphical(geometry.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
             VideoToolboxPipelinePlan.ToneMapping tone = nativeTone ? new VideoToolboxPipelinePlan.ToneMapping.Native()
-                : metalTone ? new VideoToolboxPipelinePlan.ToneMapping.Metal(GetHwTonemapFilter(options, "videotoolbox", "nv12", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase))) : null;
+                : metalTone ? new VideoToolboxPipelinePlan.ToneMapping.Metal(CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_videotoolbox", "nv12")) : null;
             return new VideoToolboxPipelinePlan.Hardware(
                 videoEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase),
                 decoder == DecoderBackend.VideoToolbox && _mediaEncoder.EncoderVersion >= _minFFmpegWorkingVtHwSurface,
-                IsDeinterlaceAvailable(state) ? GetHwDeinterlaceFilter(state, options, "videotoolbox") : null,
+                CaptureDeinterlacing(state, options, DeinterlaceTarget.VideoToolbox),
                 transpose ? rotation : null,
-                GetHwScaleFilter("scale", "vt", format, false, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
+                geometry.Scale("scale_vt", format),
                 tone,
                 subtitles);
-        }
-
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderRkmppFilterChain(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
-        {
-            var graph = RkmppPipelineRenderer.Render(CaptureRkmppPipeline(state, options, videoEncoder));
-            return (graph.MainFilters.ToList(), graph.SubFilters.ToList(), graph.OverlayFilters.ToList());
         }
 
         internal RkmppPipelinePlan CaptureRkmppPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
@@ -1842,14 +1394,13 @@ namespace Tesserafin.Controller.MediaEncoding
             var hardwareInput = decoder == DecoderBackend.Rkmpp;
             var hardwareOutput = videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
             var tonemap = IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0;
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90;
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90;
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var hardwareOverlay = hardwareInput && hardwareOutput;
-            var overlayMaxHeight = hardwareOverlay ? 1080 : request.MaxHeight;
+            var overlay = hardwareOverlay ? CaptureGeometry(state, swap, 1080) : geometry;
             RkmppPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
             {
@@ -1859,37 +1410,36 @@ namespace Tesserafin.Controller.MediaEncoding
                     var fps = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = hardwareOverlay
                         ? new RkmppPipelinePlan.Subtitle.OverlayText(
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight, fps),
+                            overlay.AlphaSource(request.StartTimeTicks, fps),
                             GetTextSubtitlesFilter(state, true, true))
                         : new RkmppPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new RkmppPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight));
+                    subtitles = new RkmppPipelinePlan.Subtitle.Graphical(overlay.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
             var swapOutput = transpose && swap;
-            var scaling = hardwareInput ? GetHwScaleFilter("vpp", "rkrga", tonemap ? "p010" : "nv12", swapOutput, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty;
-            var scalingNeeded = hardwareInput && !string.IsNullOrEmpty(GetHwScaleFilter("vpp", "rkrga", string.Empty, swapOutput, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight));
-            var singlePass = !hardwareInput || IsScaleRatioSupported(state.VideoStream?.Width, state.VideoStream?.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, 8.0f);
-            var (overlayWidth, overlayHeight) = GetFixedOutputSize(width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight);
+            var scaling = hardwareInput ? geometry.Scale("vpp_rkrga", tonemap ? "p010" : "nv12", swapOutput) : string.Empty;
+            var scalingNeeded = hardwareInput && geometry.Resizes;
+            var singlePass = !hardwareInput || (swap ? SupportsRkmppScale(state, 8) : geometry.SupportsRatio(8));
             return new RkmppPipelinePlan.Hardware(
                 hardwareInput,
                 hardwareOutput,
                 videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase),
                 hardwareOutput && (videoEncoder.Contains("h264", StringComparison.OrdinalIgnoreCase) || videoEncoder.Contains("hevc", StringComparison.OrdinalIgnoreCase)),
-                GetOverwriteColorPropertiesParam(state, tonemap),
-                !hardwareInput && IsDeinterlaceAvailable(state) ? CaptureSoftwareDeinterlacing(state, options) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
+                hardwareInput ? null : CaptureDeinterlacing(state, options, DeinterlaceTarget.Software),
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
                 transpose ? rotation : null,
                 scaling,
                 scalingNeeded,
                 singlePass,
-                tonemap ? GetHwTonemapFilter(options, "opencl", "nv12", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)) : null,
+                tonemap ? CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_opencl", "nv12") : null,
                 subtitles,
-                overlayWidth,
-                overlayHeight);
+                geometry.Width,
+                geometry.Height);
         }
 
         /// <summary>
@@ -1910,146 +1460,37 @@ namespace Tesserafin.Controller.MediaEncoding
                 return string.Empty;
             }
 
-            var hasSubs = state.SubtitleStream is not null && ShouldEncodeSubtitle(state);
-            var hasTextSubs = hasSubs && state.SubtitleStream.IsTextSubtitleStream;
-            var hasGraphicalSubs = hasSubs && !state.SubtitleStream.IsTextSubtitleStream;
-
-            List<string> mainFilters;
-            List<string> subFilters;
-            List<string> overlayFilters;
-
-            (mainFilters, subFilters, overlayFilters) = options.HardwareAccelerationType switch
+            var chains = options.HardwareAccelerationType switch
             {
-                HardwareAccelerationType.vaapi => RenderVaapiFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.amf => RenderAmfFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.qsv => RenderQsvFilterChain(state, options, outputVideoCodec),
+                HardwareAccelerationType.vaapi => VaapiPipelineRenderer.Render(CaptureVaapiPipeline(state, options, outputVideoCodec)),
+                HardwareAccelerationType.amf => AmfPipelineRenderer.Render(CaptureAmfPipeline(state, options, outputVideoCodec)),
+                HardwareAccelerationType.qsv => QsvPipelineRenderer.Render(CaptureQsvPipeline(state, options, outputVideoCodec)),
                 HardwareAccelerationType.nvenc => RenderNvidiaFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.videotoolbox => RenderVideoToolboxFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.rkmpp => RenderRkmppFilterChain(state, options, outputVideoCodec),
-                _ => RenderSoftwareFilterChain(state, options, outputVideoCodec),
+                HardwareAccelerationType.videotoolbox => VideoToolboxPipelineRenderer.Render(CaptureVideoToolboxPipeline(state, options, outputVideoCodec)),
+                HardwareAccelerationType.rkmpp => RkmppPipelineRenderer.Render(CaptureRkmppPipeline(state, options, outputVideoCodec)),
+                _ => SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, outputVideoCodec)),
             };
 
-            mainFilters?.RemoveAll(string.IsNullOrEmpty);
-            subFilters?.RemoveAll(string.IsNullOrEmpty);
-            overlayFilters?.RemoveAll(string.IsNullOrEmpty);
-
-            var framerate = VideoRateArguments.GetFramerate(state);
-            if (mainFilters is not null && framerate.HasValue)
+            int? videoIndex = null;
+            int? subtitleIndex = null;
+            var subtitle = state.SubtitleStream;
+            if (!chains.OverlayFilters.IsEmpty && subtitle is not null && ShouldEncodeSubtitle(state))
             {
-                var doDeintH2645 = IsDeinterlaceAvailable(state);
-                var fpsFilter = string.Format(CultureInfo.InvariantCulture, "fps={0}", framerate.Value);
-
-                // For filter chain containing the deinterlace filter,
-                // place the fps filter at the end to preserve temporal info.
-                if (doDeintH2645)
+                videoIndex = StreamMapping.FindInputIndex(state.MediaSource.MediaStreams, videoStream);
+                if (!subtitle.IsTextSubtitleStream)
                 {
-                    mainFilters.Add(fpsFilter);
-                }
-                else
-                {
-                    mainFilters.Insert(0, fpsFilter);
+                    subtitleIndex = StreamMapping.FindInputIndex(state.MediaSource.MediaStreams, subtitle);
                 }
             }
 
-            var mainStr = string.Empty;
-            if (mainFilters?.Count > 0)
-            {
-                mainStr = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "{0}",
-                    string.Join(',', mainFilters));
-            }
-
-            if (overlayFilters?.Count == 0)
-            {
-                // -vf "scale..."
-                return string.IsNullOrEmpty(mainStr) ? string.Empty : " -vf \"" + mainStr + "\"";
-            }
-
-            if (overlayFilters?.Count > 0
-                && subFilters?.Count > 0
-                && state.SubtitleStream is not null)
-            {
-                // overlay graphical/text subtitles
-                var subStr = string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0}",
-                        string.Join(',', subFilters));
-
-                var overlayStr = string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0}",
-                        string.Join(',', overlayFilters));
-
-                var mapPrefix = Convert.ToInt32(state.SubtitleStream.IsExternal);
-                var subtitleStreamIndex = StreamMapping.FindInputIndex(state.MediaSource.MediaStreams, state.SubtitleStream);
-                var videoStreamIndex = StreamMapping.FindInputIndex(state.MediaSource.MediaStreams, state.VideoStream);
-
-                if (hasSubs)
-                {
-                    // -filter_complex "[0:s]scale=s[sub]..."
-                    var filterStr = string.IsNullOrEmpty(mainStr)
-                        ? " -filter_complex \"[{0}:{1}]{4}[sub];[0:{2}][sub]{5}\""
-                        : " -filter_complex \"[{0}:{1}]{4}[sub];[0:{2}]{3}[main];[main][sub]{5}\"";
-
-                    if (hasTextSubs)
-                    {
-                        filterStr = string.IsNullOrEmpty(mainStr)
-                            ? " -filter_complex \"{4}[sub];[0:{2}][sub]{5}\""
-                            : " -filter_complex \"{4}[sub];[0:{2}]{3}[main];[main][sub]{5}\"";
-                    }
-
-                    return string.Format(
-                        CultureInfo.InvariantCulture,
-                        filterStr,
-                        mapPrefix,
-                        subtitleStreamIndex,
-                        videoStreamIndex,
-                        mainStr,
-                        subStr,
-                        overlayStr);
-                }
-            }
-
-            return string.Empty;
-        }
-
-        public string GetOverwriteColorPropertiesParam(EncodingJobInfo state, bool isTonemapAvailable)
-        {
-            if (isTonemapAvailable)
-            {
-                return GetInputHdrParam(state.VideoStream?.ColorTransfer);
-            }
-
-            return GetOutputSdrParam(null);
-        }
-
-        public string GetInputHdrParam(string colorTransfer)
-        {
-            if (string.Equals(colorTransfer, "arib-std-b67", StringComparison.OrdinalIgnoreCase))
-            {
-                // HLG
-                return "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc";
-            }
-
-            // HDR10
-            return "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc";
-        }
-
-        public string GetOutputSdrParam(string tonemappingRange)
-        {
-            // SDR
-            if (string.Equals(tonemappingRange, "tv", StringComparison.OrdinalIgnoreCase))
-            {
-                return "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
-            }
-
-            if (string.Equals(tonemappingRange, "pc", StringComparison.OrdinalIgnoreCase))
-            {
-                return "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=pc";
-            }
-
-            return "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709";
+            var frameRate = VideoRateArguments.GetFramerate(state);
+            return VideoFilterGraph.Render(
+                chains,
+                frameRate,
+                frameRate.HasValue && IsDeinterlaceAvailable(state),
+                videoIndex,
+                subtitleIndex,
+                subtitle?.IsExternal == true);
         }
 
         public static int GetVideoColorBitDepth(EncodingJobInfo state)
@@ -2173,8 +1614,7 @@ namespace Tesserafin.Controller.MediaEncoding
 
         private static bool SupportsRkmppScale(EncodingJobInfo state, int limit)
         {
-            var request = state.BaseRequest;
-            return IsScaleRatioSupported(state.VideoStream.Width, state.VideoStream.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, limit);
+            return CaptureGeometry(state, false, state.BaseRequest.MaxHeight).SupportsRatio(limit);
         }
 
         /// <summary>

@@ -281,6 +281,22 @@ d’analyse de la source, convertie en microsecondes sur 64 bits, prime sur la c
 du serveur. Une entrée TV fournie par le serveur utilise `pipe:0` sans options HTTP ou RTSP.
 L’extraction d’images conserve ses propres options de lecture et de positionnement.
 
+## Filtres vidéo communs — consolidation, 2026-12-17
+
+`EncodingHelper` choisit la surface de désentrelacement et vérifie les capacités du pilote.
+Les composants de `MediaEncoding/Filters` utilisent ensuite uniquement les valeurs capturées.
+
+- `VideoGeometry` calcule les dimensions paires, les contraintes de rapport de taille et
+  les dimensions des sous-titres. Si une dimension manque et que la requête ne la fournit
+  pas, le filtre peut encore convertir le format sans imposer de taille.
+- `VideoToneMapping` rend les paramètres HDR selon le filtre et les modes disponibles dans
+  FFmpeg. `VideoProcAmp` applique les mêmes bornes de luminosité et de contraste à QSV et VA-API.
+- `VideoDeinterlacing` autorise le doublement de cadence sur demande jusqu’à 30 images
+  par seconde. QSV conserve son mode fixe.
+- `VideoFilterGraph` relie les chaînes immuables des sept moteurs. Il place la conversion
+  de cadence après le désentrelacement quand celui-ci est actif. Les sous-titres graphiques
+  utilisent la piste sélectionnée, les superpositions de texte génèrent leur source alpha.
+
 Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
 `MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
 

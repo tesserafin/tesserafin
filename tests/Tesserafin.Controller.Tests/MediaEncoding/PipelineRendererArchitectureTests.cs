@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.MediaEncoding.Amf;
+using Tesserafin.Controller.MediaEncoding.Filters;
 using Tesserafin.Controller.MediaEncoding.Nvidia;
 using Tesserafin.Controller.MediaEncoding.Qsv;
 using Tesserafin.Controller.MediaEncoding.Rkmpp;
@@ -20,6 +21,7 @@ namespace Tesserafin.Controller.Tests.MediaEncoding;
 public sealed partial class PipelineRendererArchitectureTests
 {
     [Theory]
+    [InlineData("Filters")]
     [InlineData("Amf")]
     [InlineData("VideoToolbox")]
     [InlineData("Rkmpp")]
@@ -57,6 +59,7 @@ public sealed partial class PipelineRendererArchitectureTests
     }
 
     [Theory]
+    [InlineData(typeof(VideoGeometry))]
     [InlineData(typeof(AmfPipelinePlan))]
     [InlineData(typeof(VideoToolboxPipelinePlan))]
     [InlineData(typeof(RkmppPipelinePlan))]
@@ -87,6 +90,10 @@ public sealed partial class PipelineRendererArchitectureTests
     [Theory]
     [InlineData("GetAmdDx11VidFiltersPrefered")]
     [InlineData("GetAmdVidFilterChain")]
+    [InlineData("GetHwScaleFilter")]
+    [InlineData("GetHwDeinterlaceFilter")]
+    [InlineData("GetGraphicalSubPreProcessFilters")]
+    [InlineData("GetAlphaSrcFilter")]
     [InlineData("GetAppleVidFiltersPreferred")]
     [InlineData("GetAppleVidFilterChain")]
     [InlineData("GetRkmppVidFiltersPrefered")]
