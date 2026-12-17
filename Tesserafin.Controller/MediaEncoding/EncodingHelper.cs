@@ -1717,48 +1717,6 @@ namespace Tesserafin.Controller.MediaEncoding
             return ".ts";
         }
 
-        public static string NormalizeTranscodingLevel(EncodingJobInfo state, string level)
-        {
-            if (!double.TryParse(level, CultureInfo.InvariantCulture, out double requestLevel))
-            {
-                return null;
-            }
-
-            if (string.Equals(state.ActualOutputVideoCodec, "av1", StringComparison.OrdinalIgnoreCase))
-            {
-                // Transcode to level 5.3 (15) and lower for maximum compatibility.
-                // https://en.wikipedia.org/wiki/AV1#Levels
-                if (requestLevel < 0 || requestLevel >= 15)
-                {
-                    return "15";
-                }
-            }
-            else if (string.Equals(state.ActualOutputVideoCodec, "hevc", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(state.ActualOutputVideoCodec, "h265", StringComparison.OrdinalIgnoreCase))
-            {
-                // Transcode to level 5.0 and lower for maximum compatibility.
-                // Level 5.0 is suitable for up to 4k 30fps hevc encoding, otherwise let the encoder to handle it.
-                // https://en.wikipedia.org/wiki/High_Efficiency_Video_Coding_tiers_and_levels
-                // MaxLumaSampleRate = 3840*2160*30 = 248832000 < 267386880.
-                if (requestLevel < 0 || requestLevel >= 150)
-                {
-                    return "150";
-                }
-            }
-            else if (string.Equals(state.ActualOutputVideoCodec, "h264", StringComparison.OrdinalIgnoreCase))
-            {
-                // Transcode to level 5.1 and lower for maximum compatibility.
-                // h264 4k 30fps requires at least level 5.1 otherwise it will break on safari fmp4.
-                // https://en.wikipedia.org/wiki/Advanced_Video_Coding#Levels
-                if (requestLevel < 0 || requestLevel >= 51)
-                {
-                    return "51";
-                }
-            }
-
-            return level;
-        }
-
         /// <summary>
         /// Gets the text subtitle param.
         /// </summary>
@@ -1932,319 +1890,94 @@ namespace Tesserafin.Controller.MediaEncoding
         }
 
         /// <summary>
-        /// Gets the video bitrate to specify on the command line.
+        /// Builds video quality arguments shared by HLS and progressive output.
         /// </summary>
         /// <param name="state">Encoding state.</param>
-        /// <param name="videoEncoder">Video encoder to use.</param>
+        /// <param name="videoEncoder">Selected FFmpeg encoder.</param>
         /// <param name="encodingOptions">Encoding options.</param>
-        /// <returns>Video bitrate.</returns>
+        /// <returns>Ordered FFmpeg arguments.</returns>
         public string GetVideoQualityParam(EncodingJobInfo state, string videoEncoder, EncodingOptions encodingOptions)
+            => VideoQualityRenderer.Render(CaptureVideoQuality(state, videoEncoder, encodingOptions));
+
+        private VideoQualityPlan CaptureVideoQuality(EncodingJobInfo state, string videoEncoder, EncodingOptions options)
         {
-            var param = string.Empty;
-
-            // Tutorials: Enable Intel GuC / HuC firmware loading for Low Power Encoding.
-            // https://01.org/group/43/downloads/firmware
-            // https://wiki.archlinux.org/title/intel_graphics#Enable_GuC_/_HuC_firmware_loading
-            // Intel Low Power Encoding can save unnecessary CPU-GPU synchronization,
-            // which will reduce overhead in performance intensive tasks such as 4k transcoding and tonemapping.
-            var intelLowPowerHwEncoding = false;
-
-            // Workaround for linux 5.18 to 6.1.3 i915 hang at cost of performance.
-            // https://github.com/intel/media-driver/issues/1456
-            var enableWaFori915Hang = false;
-
-            var hardwareAccelerationType = encodingOptions.HardwareAccelerationType;
-
-            if (hardwareAccelerationType == HardwareAccelerationType.vaapi)
+            var encoder = videoEncoder.ToUpperInvariant();
+            var vaapi = encoder is "H264_VAAPI" or "HEVC_VAAPI" or "AV1_VAAPI";
+            var ihd = vaapi && _mediaEncoder.IsVaapiDeviceInteliHD;
+            var i965 = vaapi && _mediaEncoder.IsVaapiDeviceInteli965;
+            var intelLowPower = options.HardwareAccelerationType switch
             {
-                var isIntelVaapiDriver = _mediaEncoder.IsVaapiDeviceInteliHD || _mediaEncoder.IsVaapiDeviceInteli965;
-
-                if (string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase))
+                HardwareAccelerationType.vaapi when ihd || i965 => encoder switch
                 {
-                    intelLowPowerHwEncoding = encodingOptions.EnableIntelLowPowerH264HwEncoder && isIntelVaapiDriver;
-                }
-                else if (string.Equals(videoEncoder, "hevc_vaapi", StringComparison.OrdinalIgnoreCase))
+                    "H264_VAAPI" => options.EnableIntelLowPowerH264HwEncoder,
+                    "HEVC_VAAPI" => options.EnableIntelLowPowerHevcHwEncoder,
+                    _ => false
+                },
+                HardwareAccelerationType.qsv => encoder switch
                 {
-                    intelLowPowerHwEncoding = encodingOptions.EnableIntelLowPowerHevcHwEncoder && isIntelVaapiDriver;
-                }
-            }
-            else if (hardwareAccelerationType == HardwareAccelerationType.qsv)
+                    "H264_QSV" => options.EnableIntelLowPowerH264HwEncoder,
+                    "HEVC_QSV" => options.EnableIntelLowPowerHevcHwEncoder,
+                    _ => false
+                },
+                _ => false
+            };
+
+            var workaround = options.HardwareAccelerationType == HardwareAccelerationType.qsv
+                && encoder is "H264_QSV" or "HEVC_QSV"
+                && NeedsI915Workaround(state, options);
+            var codec = state.ActualOutputVideoCodec?.ToUpperInvariant() switch
             {
-                if (OperatingSystem.IsLinux())
-                {
-                    var ver = Environment.OSVersion.Version;
-                    var isFixedKernel60 = ver.Major == 6 && ver.Minor == 0 && ver >= _minFixedKernel60i915Hang;
-                    var isUnaffectedKernel = ver < _minKerneli915Hang || ver > _maxKerneli915Hang;
+                "H265" or "HEVC" => "hevc",
+                _ => state.ActualOutputVideoCodec
+            };
+            var profile = string.Equals(codec, "hevc", StringComparison.Ordinal)
+                ? GetHevcOutputProfile(state, videoEncoder)
+                : WhiteSpaceRegex().Replace(state.GetRequestedProfiles(codec).FirstOrDefault() ?? string.Empty, string.Empty).ToLowerInvariant();
+            var level = state.GetRequestedLevel(codec);
+            var strictBuffer = string.Equals(codec, "h264", StringComparison.OrdinalIgnoreCase)
+                && double.TryParse(level, CultureInfo.InvariantCulture, out var requestedLevel)
+                && requestedLevel < 51;
+            var rateControl = new VideoRateControlPlan(
+                encoder,
+                options.EncoderPreset,
+                encoder == "LIBX265" ? options.H265Crf : options.H264Crf,
+                state.OutputVideoBitrate,
+                strictBuffer,
+                ihd,
+                i965);
+            return new VideoQualityPlan(
+                rateControl,
+                intelLowPower,
+                workaround,
+                GetFramerateParam(state),
+                GetVideoProfileScore(codec, profile) < 0 ? string.Empty : profile,
+                VideoQualityPlan.NormalizeLevel(codec, level),
+                encoder == "LIBSVTAV1" && _mediaEncoder.EncoderVersion >= _minFFmpegSvtAv1Params,
+                encoder is "H264_VAAPI" or "HEVC_VAAPI" && _mediaEncoder.EncoderVersion >= _minFFmpegVaapiH26xEncA53CcSei);
+        }
 
-                    if (!(isUnaffectedKernel || isFixedKernel60))
-                    {
-                        var vidDecoder = GetHardwareVideoDecoder(state, encodingOptions) ?? string.Empty;
-                        var isIntelDecoder = vidDecoder.Contains("qsv", StringComparison.OrdinalIgnoreCase)
-                                             || vidDecoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                        var doOclTonemap = _mediaEncoder.SupportsHwaccel("qsv")
-                            && IsVaapiSupported(state)
-                            && IsOpenclFullSupported()
-                            && !IsIntelVppTonemapAvailable(state, encodingOptions)
-                            && IsHwTonemapAvailable(state, encodingOptions);
-
-                        enableWaFori915Hang = isIntelDecoder && doOclTonemap;
-                    }
-                }
-
-                if (string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase))
-                {
-                    intelLowPowerHwEncoding = encodingOptions.EnableIntelLowPowerH264HwEncoder;
-                }
-                else if (string.Equals(videoEncoder, "hevc_qsv", StringComparison.OrdinalIgnoreCase))
-                {
-                    intelLowPowerHwEncoding = encodingOptions.EnableIntelLowPowerHevcHwEncoder;
-                }
-                else
-                {
-                    enableWaFori915Hang = false;
-                }
-            }
-
-            if (intelLowPowerHwEncoding)
+        // Linux i915 hang with OpenCL tone mapping (intel/media-driver#1456).
+        private bool NeedsI915Workaround(EncodingJobInfo state, EncodingOptions options)
+        {
+            if (!OperatingSystem.IsLinux())
             {
-                param += " -low_power 1";
+                return false;
             }
 
-            if (enableWaFori915Hang)
+            var ver = Environment.OSVersion.Version;
+            var fixedKernel60 = ver.Major == 6 && ver.Minor == 0 && ver >= _minFixedKernel60i915Hang;
+            if (fixedKernel60 || ver < _minKerneli915Hang || ver > _maxKerneli915Hang)
             {
-                param += " -async_depth 1";
+                return false;
             }
 
-            param += VideoRateControlRenderer.Render(CaptureRateControl(state, videoEncoder, encodingOptions));
-
-            var framerate = GetFramerateParam(state);
-            if (framerate.HasValue)
-            {
-                param += string.Format(CultureInfo.InvariantCulture, " -r {0}", framerate.Value.ToString(CultureInfo.InvariantCulture));
-            }
-
-            var targetVideoCodec = state.ActualOutputVideoCodec;
-            if (string.Equals(targetVideoCodec, "h265", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(targetVideoCodec, "hevc", StringComparison.OrdinalIgnoreCase))
-            {
-                targetVideoCodec = "hevc";
-            }
-
-            var profile = state.GetRequestedProfiles(targetVideoCodec).FirstOrDefault() ?? string.Empty;
-            profile = WhiteSpaceRegex().Replace(profile, string.Empty).ToLowerInvariant();
-
-            var videoProfiles = Array.Empty<string>();
-            if (string.Equals("h264", targetVideoCodec, StringComparison.OrdinalIgnoreCase))
-            {
-                videoProfiles = _videoProfilesH264;
-            }
-            else if (string.Equals("hevc", targetVideoCodec, StringComparison.OrdinalIgnoreCase))
-            {
-                videoProfiles = _videoProfilesH265;
-            }
-            else if (string.Equals("av1", targetVideoCodec, StringComparison.OrdinalIgnoreCase))
-            {
-                videoProfiles = _videoProfilesAv1;
-            }
-
-            if (!videoProfiles.Contains(profile, StringComparison.OrdinalIgnoreCase))
-            {
-                profile = string.Empty;
-            }
-
-            if (string.Equals(targetVideoCodec, "hevc", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = GetHevcOutputProfile(state, videoEncoder);
-            }
-            else if (profile.Contains("main10", StringComparison.OrdinalIgnoreCase)
-                || profile.Contains("mainstill", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "main";
-            }
-
-            // Extended Profile is not supported by any known h264 encoders, force Main Profile.
-            if (profile.Contains("extended", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "main";
-            }
-
-            // Only libx264 support encoding H264 High 10 Profile, otherwise force High Profile.
-            if (!string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("high10", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "high";
-            }
-
-            // We only need Main profile of AV1 encoders.
-            if (videoEncoder.Contains("av1", StringComparison.OrdinalIgnoreCase)
-                && (profile.Contains("high", StringComparison.OrdinalIgnoreCase)
-                    || profile.Contains("professional", StringComparison.OrdinalIgnoreCase)))
-            {
-                profile = "main";
-            }
-
-            // h264_vaapi does not support Baseline profile, force Constrained Baseline in this case,
-            // which is compatible (and ugly).
-            if (string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("baseline", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_baseline";
-            }
-
-            // libx264, h264_{qsv,nvenc,rkmpp} does not support Constrained Baseline profile, force Baseline in this case.
-            if ((string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_rkmpp", StringComparison.OrdinalIgnoreCase))
-                && profile.Contains("baseline", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "baseline";
-            }
-
-            // libx264, h264_{qsv,nvenc,vaapi,rkmpp} does not support Constrained High profile, force High in this case.
-            if ((string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_rkmpp", StringComparison.OrdinalIgnoreCase))
-                && profile.Contains("high", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "high";
-            }
-
-            if (string.Equals(videoEncoder, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("baseline", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_baseline";
-            }
-
-            if (string.Equals(videoEncoder, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("constrainedhigh", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_high";
-            }
-
-            if (string.Equals(videoEncoder, "h264_videotoolbox", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("constrainedbaseline", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_baseline";
-            }
-
-            if (string.Equals(videoEncoder, "h264_videotoolbox", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("constrainedhigh", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_high";
-            }
-
-            if (!string.IsNullOrEmpty(profile))
-            {
-                // Currently there's no profile option in av1_nvenc encoder
-                if (!(string.Equals(videoEncoder, "av1_nvenc", StringComparison.OrdinalIgnoreCase)
-                      || string.Equals(videoEncoder, "h264_v4l2m2m", StringComparison.OrdinalIgnoreCase)))
-                {
-                    param += " -profile:v:0 " + profile;
-                }
-            }
-
-            var level = NormalizeTranscodingLevel(state, state.GetRequestedLevel(targetVideoCodec));
-
-            if (!string.IsNullOrEmpty(level))
-            {
-                // libx264, QSV, AMF can adjust the given level to match the output.
-                if (string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -level " + level;
-                }
-                else if (string.Equals(videoEncoder, "hevc_qsv", StringComparison.OrdinalIgnoreCase))
-                {
-                    // hevc_qsv use -level 51 instead of -level 153.
-                    if (double.TryParse(level, CultureInfo.InvariantCulture, out double hevcLevel))
-                    {
-                        param += " -level " + (hevcLevel / 3);
-                    }
-                }
-                else if (string.Equals(videoEncoder, "av1_qsv", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "libsvtav1", StringComparison.OrdinalIgnoreCase))
-                {
-                    // libsvtav1 and av1_qsv use -level 60 instead of -level 16
-                    // https://aomedia.org/av1/specification/annex-a/
-                    if (int.TryParse(level, NumberStyles.Any, CultureInfo.InvariantCulture, out int av1Level))
-                    {
-                        var x = 2 + (av1Level >> 2);
-                        var y = av1Level & 3;
-                        var res = (x * 10) + y;
-                        param += " -level " + res;
-                    }
-                }
-                else if (string.Equals(videoEncoder, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "hevc_amf", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "av1_amf", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -level " + level;
-                }
-                else if (string.Equals(videoEncoder, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "hevc_nvenc", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "av1_nvenc", StringComparison.OrdinalIgnoreCase))
-                {
-                    // level option may cause NVENC to fail.
-                    // NVENC cannot adjust the given level, just throw an error.
-                }
-                else if (string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "av1_vaapi", StringComparison.OrdinalIgnoreCase))
-                {
-                    // level option may cause corrupted frames on AMD VAAPI.
-                    if (_mediaEncoder.IsVaapiDeviceInteliHD || _mediaEncoder.IsVaapiDeviceInteli965)
-                    {
-                        param += " -level " + level;
-                    }
-                }
-                else if (string.Equals(videoEncoder, "h264_rkmpp", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "hevc_rkmpp", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -level " + level;
-                }
-                else if (!string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -level " + level;
-                }
-            }
-
-            if (string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase))
-            {
-                param += " -x264opts:0 subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0";
-            }
-
-            if (string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase))
-            {
-                // libx265 only accept level option in -x265-params.
-                // level option may cause libx265 to fail.
-                // libx265 cannot adjust the given level, just throw an error.
-                param += " -x265-params:0 no-scenecut=1:no-open-gop=1:no-info=1";
-
-                if (encodingOptions.EncoderPreset < EncoderPreset.ultrafast)
-                {
-                    // The following params are slower than the ultrafast preset, don't use when ultrafast is selected.
-                    param += ":subme=3:merange=25:rc-lookahead=10:me=star:ctu=32:max-tu-size=32:min-cu-size=16:rskip=2:rskip-edge-threshold=2:no-sao=1:no-strong-intra-smoothing=1";
-                }
-            }
-
-            if (string.Equals(videoEncoder, "libsvtav1", StringComparison.OrdinalIgnoreCase)
-                && _mediaEncoder.EncoderVersion >= _minFFmpegSvtAv1Params)
-            {
-                param += " -svtav1-params:0 rc=1:tune=0:film-grain=0:enable-overlays=1:enable-tf=0";
-            }
-
-            /* Access unit too large: 8192 < 20880 error */
-            if ((string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(videoEncoder, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)) &&
-                 _mediaEncoder.EncoderVersion >= _minFFmpegVaapiH26xEncA53CcSei)
-            {
-                param += " -sei -a53_cc";
-            }
-
-            return param;
+            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
+            return (decoder.Contains("qsv", StringComparison.OrdinalIgnoreCase) || decoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase))
+                && _mediaEncoder.SupportsHwaccel("qsv")
+                && IsVaapiSupported(state)
+                && IsOpenclFullSupported()
+                && !IsIntelVppTonemapAvailable(state, options)
+                && IsHwTonemapAvailable(state, options);
         }
 
         public bool CanStreamCopyVideo(EncodingJobInfo state, MediaStream videoStream)
@@ -2462,25 +2195,6 @@ namespace Tesserafin.Controller.MediaEncoding
 
         public bool CanStreamCopyAudio(EncodingJobInfo state, MediaStream audioStream, IEnumerable<string> supportedAudioCodecs)
             => CanStreamCopyAudio(state, audioStream, supportedAudioCodecs, out _);
-
-        private VideoRateControlPlan CaptureRateControl(EncodingJobInfo state, string videoEncoder, EncodingOptions encodingOptions)
-        {
-            var encoder = videoEncoder.ToUpperInvariant();
-            var vaapi = encoder is "H264_VAAPI" or "HEVC_VAAPI" or "AV1_VAAPI";
-            var qsv = encoder is "H264_QSV" or "HEVC_QSV" or "AV1_QSV";
-            var strictBuffer = qsv && state.OutputVideoBitrate.HasValue
-                && string.Equals(state.ActualOutputVideoCodec, "h264", StringComparison.OrdinalIgnoreCase)
-                && double.TryParse(state.GetRequestedLevel(state.ActualOutputVideoCodec), CultureInfo.InvariantCulture, out var level)
-                && level < 51;
-            return new VideoRateControlPlan(
-                encoder,
-                encodingOptions.EncoderPreset,
-                encoder == "LIBX265" ? encodingOptions.H265Crf : encodingOptions.H264Crf,
-                state.OutputVideoBitrate,
-                strictBuffer,
-                vaapi && _mediaEncoder.IsVaapiDeviceInteliHD,
-                vaapi && state.OutputVideoBitrate > 0 && _mediaEncoder.IsVaapiDeviceInteli965);
-        }
 
         /// <summary>
         /// Determines whether the given audio stream can be stream-copied and, regardless of the outcome,

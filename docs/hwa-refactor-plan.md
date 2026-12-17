@@ -200,16 +200,24 @@ reste ouverte pour ces responsabilités et le découpage des services de bibliot
 
 ## Préréglages et contrôle du débit vidéo — consolidation, 2026-12-17
 
-Pour HLS et le téléchargement progressif, `EncodingHelper.CaptureRateControl` relève le
-nom de l’encodeur, le préréglage configuré, le CRF, le débit demandé et les contraintes
-du pilote VAAPI ou du tampon QSV. `VideoRateControlRenderer` traduit ce plan immuable
-en arguments FFmpeg, dans l’ordre préréglage puis débit. Le préréglage de configuration
-est non nullable. Les contrôleurs ne transmettent donc plus de valeur de secours.
+Pour HLS et la lecture progressive, `EncodingHelper.CaptureVideoQuality` rassemble les
+décisions qui dépendent du flux, du pilote, du noyau et de la version de FFmpeg. Le plan
+immuable `VideoQualityPlan` contient notamment le profil validé, le niveau plafonné, la
+cadence et le plan de débit `VideoRateControlPlan`. La configuration fournit toujours
+un préréglage, ce qui a permis de supprimer la valeur de secours des contrôleurs.
 
-Les tests de rendu vérifient les arguments des encodeurs logiciels et matériels, les
-bornes du CRF, les débits absents et la saturation des tampons QSV. Ils ne valident pas
-le démarrage sur matériel. La sélection des périphériques et des codecs, le profil,
-le niveau, la cadence et l’assemblage final restent à traiter dans l’étape 5 de #129.
+`VideoQualityRenderer` produit les options dans l’ordre attendu par les commandes
+existantes. Les options Intel précèdent le préréglage et le débit, délégués à
+`VideoRateControlRenderer`. Suivent la cadence, le profil, le niveau et les paramètres
+propres à l’encodeur. Les deux moteurs de rendu fonctionnent sans accès aux services.
+Les niveaux non finis sont ignorés et la conversion HEVC QSV utilise un point décimal
+quelle que soit la langue du serveur.
+
+Les tests couvrent les arguments logiciels et matériels, les bornes du CRF, les débits
+absents, la saturation des tampons QSV et les restrictions de profil et de niveau.
+Les tests de lecture progressive et de transcodage vérifient séparément les parcours
+sur serveur. Le démarrage sur matériel reste à valider. La sélection des périphériques
+et des codecs et l’assemblage final restent à traiter dans l’étape 5 de #129.
 
 Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
 `MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
