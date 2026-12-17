@@ -7,11 +7,12 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.Globalization;
 
 namespace Tesserafin.Server.Core.Library;
 
 /// <inheritdoc/>
-public sealed class SeriesTrackPreferences(IDbContextFactory<TesserafinDbContext> factory) : ISeriesTrackPreferences
+public sealed class SeriesTrackPreferences(IDbContextFactory<TesserafinDbContext> factory, ILocalizationManager localization) : ISeriesTrackPreferences
 {
     /// <inheritdoc/>
     public bool Set(User user, Guid seriesId, MediaStreamType type, int? index, IReadOnlyList<MediaStream> streams)
@@ -92,11 +93,22 @@ public sealed class SeriesTrackPreferences(IDbContextFactory<TesserafinDbContext
         return (audio, subtitle);
     }
 
-    private static int? Match(SeriesTrackPreference choice, MediaStreamType type, IReadOnlyList<MediaStream> streams)
-        => streams.Where(s => s.Type == type && s.Index >= 0
-                && string.Equals(s.Language?.Trim(), choice.Language, StringComparison.OrdinalIgnoreCase)
+    private int? Match(SeriesTrackPreference choice, MediaStreamType type, IReadOnlyList<MediaStream> streams)
+    {
+        var language = LanguageKey(choice.Language);
+        return streams.Where(s => s.Type == type && s.Index >= 0
+                && string.Equals(LanguageKey(s.Language), language, StringComparison.OrdinalIgnoreCase)
                 && s.IsForced == choice.IsForced && s.IsHearingImpaired == choice.IsHearingImpaired)
             .OrderByDescending(s => !string.IsNullOrEmpty(choice.Title) && s.Title == choice.Title)
             .Select(s => (int?)s.Index)
             .FirstOrDefault();
+    }
+
+    // Match ISO 639 aliases (fr/fra/fre) without collapsing regional or script tags.
+    // Keep the original value in storage so existing choices use the same lookup.
+    private string? LanguageKey(string? language)
+    {
+        var code = language?.Trim();
+        return code?.Length is 2 or 3 ? localization.FindLanguageInfo(code)?.Name ?? code : code;
+    }
 }

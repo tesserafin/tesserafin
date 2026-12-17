@@ -9,6 +9,7 @@ using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.Globalization;
 using Tesserafin.Server.Core.Library;
 using Xunit;
 
@@ -16,6 +17,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library;
 
 public sealed class SeriesTrackPreferencesTests : IDisposable
 {
+    private readonly Mock<ILocalizationManager> _localization = new();
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly User _viewer = new("viewer", "auth", "reset");
     private readonly User _other = new("other", "auth", "reset");
@@ -45,12 +47,12 @@ public sealed class SeriesTrackPreferencesTests : IDisposable
     [Fact]
     public void ChoicesSurviveReloadAndMissingTracksWithoutLeakingAcrossViewersOrSeries()
     {
-        var store = new SeriesTrackPreferences(_factory);
+        var store = new SeriesTrackPreferences(_factory, _localization.Object);
         MediaStream[] original = [new() { Index = 8, Language = "fra", Type = MediaStreamType.Audio }];
         Assert.True(store.Set(_viewer, _series, MediaStreamType.Audio, 8, original));
         Assert.True(store.Set(_viewer, _series, MediaStreamType.Subtitle, -1, original));
 
-        var reloaded = new SeriesTrackPreferences(_factory);
+        var reloaded = new SeriesTrackPreferences(_factory, _localization.Object);
         MediaStream[] missing = [new() { Index = 8, Language = "eng", Type = MediaStreamType.Audio }];
         Assert.Null(reloaded.Resolve(_viewer, _series, missing).Audio);
         MediaStream[] next = [new() { Index = 0, Language = "FRA", Type = MediaStreamType.Audio }];
@@ -69,7 +71,7 @@ public sealed class SeriesTrackPreferencesTests : IDisposable
     [Fact]
     public void InvalidSelectionsDoNotOverwriteTheSavedRoleAndClearingIsIdempotent()
     {
-        var store = new SeriesTrackPreferences(_factory);
+        var store = new SeriesTrackPreferences(_factory, _localization.Object);
         const MediaStreamType subtitle = MediaStreamType.Subtitle;
         MediaStream[] streams =
         [
@@ -91,6 +93,27 @@ public sealed class SeriesTrackPreferencesTests : IDisposable
         Assert.True(store.Set(_viewer, _series, subtitle, null, next));
         Assert.True(store.Set(_viewer, _series, subtitle, null, next));
         Assert.Null(store.Resolve(_viewer, _series, next).Subtitle);
+    }
+
+    [Fact]
+    public void AudioMatchesLanguageAliasesButKeepsRegionalAndUnknownCodesDistinct()
+    {
+        var french = new CultureDto("French", "French", "fr", ["fra", "fre"]);
+        foreach (var code in new[] { "fr", "fra", "fre" })
+        {
+            _localization.Setup(manager => manager.FindLanguageInfo(code)).Returns(french);
+        }
+
+        var store = new SeriesTrackPreferences(_factory, _localization.Object);
+        static MediaStream Audio(int index, string language) => new() { Type = MediaStreamType.Audio, Index = index, Language = language };
+
+        Assert.True(store.Set(_viewer, _series, MediaStreamType.Audio, 1, [Audio(1, " fr ")]));
+        Assert.Equal(7, store.Resolve(_viewer, _series, [Audio(1, "eng"), Audio(7, "fre")]).Audio);
+        Assert.Equal(4, store.Resolve(_viewer, _series, [Audio(4, "fra")]).Audio);
+        Assert.True(store.Set(_viewer, _series, MediaStreamType.Audio, 1, [Audio(1, "pt-BR")]));
+        Assert.Null(store.Resolve(_viewer, _series, [Audio(1, "pt-PT"), Audio(2, "por")]).Audio);
+        Assert.True(store.Set(_viewer, _series, MediaStreamType.Audio, 1, [Audio(1, "qaa")]));
+        Assert.Equal(5, store.Resolve(_viewer, _series, [Audio(1, "qab"), Audio(5, "QAA")]).Audio);
     }
 
     public void Dispose() => _connection.Dispose();
