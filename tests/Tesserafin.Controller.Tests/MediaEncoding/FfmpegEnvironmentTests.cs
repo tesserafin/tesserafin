@@ -25,7 +25,7 @@ public sealed class FfmpegEnvironmentTests
         encoder.Setup(x => x.EncoderPath).Returns("ffmpeg");
         state.OutputFilePath = "/output/movie.mp4";
         var input = helper.GetInputArgument(state, options, "mp4");
-        var command = helper.GetProgressiveVideoCommand(state, options, EncoderPreset.ultrafast);
+        var command = helper.GetProgressiveVideoCommand(state, options);
 
         Assert.Equal(expectedCount, input.EnvironmentVariables.Count);
         Assert.Equal(input.EnvironmentVariables, command.EnvironmentVariables);

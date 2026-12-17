@@ -52,8 +52,6 @@ public partial class DynamicHlsController : BaseTesserafinApiController
     /// </summary>
     internal const string PlaybackRecoveryHeader = "X-Tesserafin-Playback-Recovery";
 
-    private const EncoderPreset DefaultVodEncoderPreset = EncoderPreset.veryfast;
-    private const EncoderPreset DefaultEventEncoderPreset = EncoderPreset.superfast;
     private const TranscodingJobType TranscodingJobType = Tesserafin.Controller.MediaEncoding.TranscodingJobType.Hls;
 
     private readonly Version _minFFmpegFlacInMp4 = new Version(6, 0);
@@ -921,7 +919,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
         }
         else
         {
-            args += _encodingHelper.GetVideoQualityParam(state, codec, _encodingOptions, isEventPlaylist ? DefaultEventEncoderPreset : DefaultVodEncoderPreset);
+            args += _encodingHelper.GetVideoQualityParam(state, codec, _encodingOptions);
 
             // Set the key frame params for video encoding to match the hls segment time.
             args += _encodingHelper.GetHlsVideoKeyFrameArguments(state, codec, state.SegmentLength, isEventPlaylist, startNumber);

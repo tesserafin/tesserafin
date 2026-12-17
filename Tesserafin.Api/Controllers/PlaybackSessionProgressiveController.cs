@@ -172,7 +172,7 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
         var encodingOptions = _transcodeManager.GetEffectiveEncodingOptions(request.MediaSourceId)
             ?? _serverConfigurationManager.GetEncodingOptions();
         var command = request is VideoRequestDto
-            ? _encodingHelper.GetProgressiveVideoCommand(state, encodingOptions, EncoderPreset.superfast)
+            ? _encodingHelper.GetProgressiveVideoCommand(state, encodingOptions)
             : _encodingHelper.GetProgressiveAudioCommand(state, encodingOptions, state.OutputFilePath);
         return await FileStreamResponseHelpers.GetTranscodedFile(
             state,

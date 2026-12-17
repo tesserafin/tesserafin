@@ -127,7 +127,7 @@ public class EncodingHelperMjpegVaapiTests
         var options = VaapiOptions();
         var videoCodec = helper.GetVideoEncoder(state, options);
 
-        return helper.GetProgressiveVideoArguments(state, options, videoCodec, EncoderPreset.veryfast);
+        return helper.GetProgressiveVideoArguments(state, options, videoCodec);
     }
 
     private static EncodingOptions VaapiOptions()

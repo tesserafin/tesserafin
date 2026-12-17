@@ -198,6 +198,19 @@ lancement de FFmpeg restent aux étages existants. Le diagnostic `TranscodePlan`
 un diagnostic ; le plan d'exécution Sessions conservé reste autoritaire. L'étape 5 de #129
 reste ouverte pour ces responsabilités et le découpage des services de bibliothèque.
 
+## Préréglages et contrôle du débit vidéo — consolidation, 2026-12-17
+
+Pour HLS et le téléchargement progressif, `EncodingHelper.CaptureRateControl` relève le
+nom de l’encodeur, le préréglage configuré, le CRF, le débit demandé et les contraintes
+du pilote VAAPI ou du tampon QSV. `VideoRateControlRenderer` traduit ce plan immuable
+en arguments FFmpeg, dans l’ordre préréglage puis débit. Le préréglage de configuration
+est non nullable. Les contrôleurs ne transmettent donc plus de valeur de secours.
+
+Les tests de rendu vérifient les arguments des encodeurs logiciels et matériels, les
+bornes du CRF, les débits absents et la saturation des tampons QSV. Ils ne valident pas
+le démarrage sur matériel. La sélection des périphériques et des codecs, le profil,
+le niveau, la cadence et l’assemblage final restent à traiter dans l’étape 5 de #129.
+
 Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
 `MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
 

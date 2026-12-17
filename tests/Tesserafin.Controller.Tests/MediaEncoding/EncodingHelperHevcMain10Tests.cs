@@ -38,7 +38,7 @@ public class EncodingHelperHevcMain10Tests
         var helper = CreateHelper(probed);
         var state = State(profile, maxDepth);
         Assert.Equal(expected, helper.GetHevcOutputProfile(state, encoder));
-        var quality = helper.GetVideoQualityParam(state, encoder, Options(), EncoderPreset.ultrafast);
+        var quality = helper.GetVideoQualityParam(state, encoder, Options());
         Assert.Contains(" -profile:v:0 " + expected, quality, StringComparison.Ordinal);
 
         if (encoder == "libx265")

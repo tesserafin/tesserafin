@@ -288,7 +288,7 @@ namespace Tesserafin.Controller.MediaEncoding
                         return _defaultMjpegEncoder;
                     }
 
-                    // Issue #61: mjpeg_vaapi has no branch in GetVideoBitrateParam, so a transcode job
+                    // Issue #61: mjpeg_vaapi has no branch in VideoRateControlRenderer, so a transcode job
                     // falls through to the catch-all and emits "-b:v 0 -maxrate 0 -bufsize 0" whenever
                     // no target bitrate is derivable - the #55 failure mode, on a codec that has no
                     // inter-frame rate control to begin with (MJPEG is intra-only and is driven by
@@ -297,7 +297,7 @@ namespace Tesserafin.Controller.MediaEncoding
                     // or the driver pick a default silently is equally unacceptable. Transcoding
                     // therefore falls back to the software mjpeg encoder.
                     //
-                    // Image extraction is unaffected: it never goes through GetVideoBitrateParam and
+                    // Image extraction is unaffected: it never goes through VideoRateControlRenderer and
                     // already carries an explicit, validated -global_quality:v value
                     // (MediaEncoder.ExtractVideoImagesOnIntervalInternal), so it keeps the VAAPI path.
                     if (state.EncoderUsage != VideoEncoderUsage.ImageExtraction)
@@ -1717,273 +1717,6 @@ namespace Tesserafin.Controller.MediaEncoding
             return ".ts";
         }
 
-        private string GetVideoBitrateParam(EncodingJobInfo state, string videoCodec)
-        {
-            if (state.OutputVideoBitrate is null)
-            {
-                return string.Empty;
-            }
-
-            int bitrate = state.OutputVideoBitrate.Value;
-
-            // Bit rate under 1000k is not allowed in h264_qsv.
-            if (string.Equals(videoCodec, "h264_qsv", StringComparison.OrdinalIgnoreCase))
-            {
-                bitrate = Math.Max(bitrate, 1000);
-            }
-
-            // Currently use the same buffer size for all non-QSV encoders.
-            // Use long arithmetic to prevent int32 overflow for very high bitrate values.
-            int bufsize = (int)Math.Min((long)bitrate * 2, int.MaxValue);
-
-            if (string.Equals(videoCodec, "libsvtav1", StringComparison.OrdinalIgnoreCase))
-            {
-                return FormattableString.Invariant($" -b:v {bitrate} -bufsize {bufsize}");
-            }
-
-            if (string.Equals(videoCodec, "libx264", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "libx265", StringComparison.OrdinalIgnoreCase))
-            {
-                return FormattableString.Invariant($" -maxrate {bitrate} -bufsize {bufsize}");
-            }
-
-            if (string.Equals(videoCodec, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "hevc_qsv", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "av1_qsv", StringComparison.OrdinalIgnoreCase))
-            {
-                // TODO: probe QSV encoders' capabilities and enable more tuning options
-                // See also https://github.com/intel/media-delivery/blob/master/doc/quality.rst
-
-                // Enable MacroBlock level bitrate control for better subjective visual quality
-                var mbbrcOpt = string.Empty;
-                if (string.Equals(videoCodec, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoCodec, "hevc_qsv", StringComparison.OrdinalIgnoreCase))
-                {
-                    mbbrcOpt = " -mbbrc 1";
-                }
-
-                // Some less powerful H.264 HW decoders require strict CPB size
-                // So bufsize optimizations should not be applied to them
-                int factor = 2;
-                var codec = state.ActualOutputVideoCodec;
-                var level = state.GetRequestedLevel(codec);
-                if (string.Equals(codec, "h264", StringComparison.OrdinalIgnoreCase)
-                    && double.TryParse(level, CultureInfo.InvariantCulture, out double requestedLevel)
-                    && requestedLevel < 51)
-                {
-                    factor = 1;
-                }
-
-                // Set (maxrate == bitrate + 1) to trigger VBR for better bitrate allocation
-                // Set (rc_init_occupancy == 2 * bitrate) and (bufsize == 4 * bitrate) to deal with drastic scene changes
-                // Use long arithmetic and clamp to int.MaxValue to prevent int32 overflow
-                // (e.g. bitrate * 4 wraps to a negative value for bitrates above ~537 million)
-                int qsvMaxrate = (int)Math.Min((long)bitrate + 1, int.MaxValue);
-                int qsvInitOcc = (int)Math.Min((long)bitrate * 1 * factor, int.MaxValue);
-                int qsvBufsize = (int)Math.Min((long)bitrate * 2 * factor, int.MaxValue);
-
-                return FormattableString.Invariant($"{mbbrcOpt} -b:v {bitrate} -maxrate {qsvMaxrate} -rc_init_occupancy {qsvInitOcc} -bufsize {qsvBufsize}");
-            }
-
-            if (string.Equals(videoCodec, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "hevc_amf", StringComparison.OrdinalIgnoreCase))
-            {
-                // Override the too high default qmin 18 in transcoding preset in legacy h26x_amf
-                return FormattableString.Invariant($" -rc cbr -qmin 0 -qmax 32 -b:v {bitrate} -maxrate {bitrate} -bufsize {bufsize}");
-            }
-
-            if (string.Equals(videoCodec, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "av1_vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                // No usable target bitrate could be derived for this job
-                // (GetVideoBitrateParamValue returns 0 when neither the request nor the
-                // source stream carries a bitrate, unlike the null case handled above).
-                // VAAPI rate control rejects a zero bitrate in both VBR and CBR mode, which
-                // makes every hardware transcode fail. Emit no rate-control arguments at all
-                // and let the encoder fall back to its native constant-QP default, which is
-                // the same policy the `OutputVideoBitrate is null` branch above already applies.
-                // Deliberately not substituting an invented bitrate or an explicit -rc_mode CQP
-                // with a hand-picked QP: no quality target is specified anywhere in the config.
-                if (bitrate <= 0)
-                {
-                    return string.Empty;
-                }
-
-                // VBR in i965 driver may result in pixelated output.
-                if (_mediaEncoder.IsVaapiDeviceInteli965)
-                {
-                    return FormattableString.Invariant($" -rc_mode CBR -b:v {bitrate} -maxrate {bitrate} -bufsize {bufsize}");
-                }
-
-                return FormattableString.Invariant($" -rc_mode VBR -b:v {bitrate} -maxrate {bitrate} -bufsize {bufsize}");
-            }
-
-            if (string.Equals(videoCodec, "h264_videotoolbox", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "hevc_videotoolbox", StringComparison.OrdinalIgnoreCase))
-            {
-                // The `maxrate` and `bufsize` options can potentially lead to performance regression
-                // and even encoder hangs, especially when the value is very high.
-                return FormattableString.Invariant($" -b:v {bitrate} -qmin -1 -qmax -1");
-            }
-
-            // MJPEG is intra-only: it has no inter-frame rate control and is driven natively by
-            // quality, not by a bitrate. Issue #61: with no derivable target bitrate the catch-all
-            // below emitted "-b:v 0 -maxrate 0 -bufsize 0", which is meaningless for this codec.
-            // Emit no rate-control arguments at all and let the encoder use its native quality
-            // default - the same policy the "OutputVideoBitrate is null" branch above already
-            // applies. Deliberately not substituting an invented bitrate or a hand-picked
-            // -global_quality / -qscale: no quality target is specified anywhere in the config.
-            if (videoCodec.StartsWith("mjpeg", StringComparison.OrdinalIgnoreCase) && bitrate <= 0)
-            {
-                return string.Empty;
-            }
-
-            return FormattableString.Invariant($" -b:v {bitrate} -maxrate {bitrate} -bufsize {bufsize}");
-        }
-
-        private string GetEncoderParam(EncoderPreset? preset, EncoderPreset defaultPreset, EncodingOptions encodingOptions, string videoEncoder, bool isLibX265)
-        {
-            var param = string.Empty;
-            var encoderPreset = preset ?? defaultPreset;
-            if (string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase) || isLibX265)
-            {
-                var presetString = encoderPreset switch
-                {
-                    EncoderPreset.auto => EncoderPreset.veryfast.ToString().ToLowerInvariant(),
-                    _ => encoderPreset.ToString().ToLowerInvariant()
-                };
-
-                param += " -preset " + presetString;
-
-                int encodeCrf = encodingOptions.H264Crf;
-                if (isLibX265)
-                {
-                    encodeCrf = encodingOptions.H265Crf;
-                }
-
-                if (encodeCrf >= 0 && encodeCrf <= 51)
-                {
-                    param += " -crf " + encodeCrf.ToString(CultureInfo.InvariantCulture);
-                }
-                else
-                {
-                    string defaultCrf = "23";
-                    if (isLibX265)
-                    {
-                        defaultCrf = "28";
-                    }
-
-                    param += " -crf " + defaultCrf;
-                }
-            }
-            else if (string.Equals(videoEncoder, "libsvtav1", StringComparison.OrdinalIgnoreCase))
-            {
-                // Default to use the recommended preset 10.
-                // Omit presets < 5, which are too slow for on the fly encoding.
-                // https://gitlab.com/AOMediaCodec/SVT-AV1/-/blob/master/Docs/Ffmpeg.md
-                param += encoderPreset switch
-                {
-                    EncoderPreset.veryslow => " -preset 5",
-                    EncoderPreset.slower => " -preset 6",
-                    EncoderPreset.slow => " -preset 7",
-                    EncoderPreset.medium => " -preset 8",
-                    EncoderPreset.fast => " -preset 9",
-                    EncoderPreset.faster => " -preset 10",
-                    EncoderPreset.veryfast => " -preset 11",
-                    EncoderPreset.superfast => " -preset 12",
-                    EncoderPreset.ultrafast => " -preset 13",
-                    _ => " -preset 10"
-                };
-            }
-            else if (string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(videoEncoder, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(videoEncoder, "av1_vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                // -compression_level is not reliable on AMD.
-                if (_mediaEncoder.IsVaapiDeviceInteliHD)
-                {
-                    param += encoderPreset switch
-                    {
-                        EncoderPreset.veryslow => " -compression_level 1",
-                        EncoderPreset.slower => " -compression_level 2",
-                        EncoderPreset.slow => " -compression_level 3",
-                        EncoderPreset.medium => " -compression_level 4",
-                        EncoderPreset.fast => " -compression_level 5",
-                        EncoderPreset.faster => " -compression_level 6",
-                        EncoderPreset.veryfast => " -compression_level 7",
-                        EncoderPreset.superfast => " -compression_level 7",
-                        EncoderPreset.ultrafast => " -compression_level 7",
-                        _ => string.Empty
-                    };
-                }
-            }
-            else if (string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase) // h264 (h264_qsv)
-                     || string.Equals(videoEncoder, "hevc_qsv", StringComparison.OrdinalIgnoreCase) // hevc (hevc_qsv)
-                     || string.Equals(videoEncoder, "av1_qsv", StringComparison.OrdinalIgnoreCase)) // av1 (av1_qsv)
-            {
-                EncoderPreset[] valid_presets = [EncoderPreset.veryslow, EncoderPreset.slower, EncoderPreset.slow, EncoderPreset.medium, EncoderPreset.fast, EncoderPreset.faster, EncoderPreset.veryfast];
-
-                param += " -preset " + (valid_presets.Contains(encoderPreset) ? encoderPreset : EncoderPreset.veryfast).ToString().ToLowerInvariant();
-            }
-            else if (string.Equals(videoEncoder, "h264_nvenc", StringComparison.OrdinalIgnoreCase) // h264 (h264_nvenc)
-                        || string.Equals(videoEncoder, "hevc_nvenc", StringComparison.OrdinalIgnoreCase) // hevc (hevc_nvenc)
-                        || string.Equals(videoEncoder, "av1_nvenc", StringComparison.OrdinalIgnoreCase) // av1 (av1_nvenc)
-            )
-            {
-                param += encoderPreset switch
-                {
-                    EncoderPreset.veryslow => " -preset p7",
-                    EncoderPreset.slower => " -preset p6",
-                    EncoderPreset.slow => " -preset p5",
-                    EncoderPreset.medium => " -preset p4",
-                    EncoderPreset.fast => " -preset p3",
-                    EncoderPreset.faster => " -preset p2",
-                    _ => " -preset p1"
-                };
-            }
-            else if (string.Equals(videoEncoder, "h264_amf", StringComparison.OrdinalIgnoreCase) // h264 (h264_amf)
-                        || string.Equals(videoEncoder, "hevc_amf", StringComparison.OrdinalIgnoreCase) // hevc (hevc_amf)
-                        || string.Equals(videoEncoder, "av1_amf", StringComparison.OrdinalIgnoreCase) // av1 (av1_amf)
-            )
-            {
-                param += encoderPreset switch
-                {
-                    EncoderPreset.veryslow => " -quality quality",
-                    EncoderPreset.slower => " -quality quality",
-                    EncoderPreset.slow => " -quality quality",
-                    EncoderPreset.medium => " -quality balanced",
-                    _ => " -quality speed"
-                };
-
-                if (string.Equals(videoEncoder, "hevc_amf", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoEncoder, "av1_amf", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -header_insertion_mode gop";
-                }
-
-                if (string.Equals(videoEncoder, "hevc_amf", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -gops_per_idr 1";
-                }
-            }
-            else if (string.Equals(videoEncoder, "h264_videotoolbox", StringComparison.OrdinalIgnoreCase) // h264 (h264_videotoolbox)
-                        || string.Equals(videoEncoder, "hevc_videotoolbox", StringComparison.OrdinalIgnoreCase) // hevc (hevc_videotoolbox)
-            )
-            {
-                param += encoderPreset switch
-                {
-                    EncoderPreset.veryslow => " -prio_speed 0",
-                    EncoderPreset.slower => " -prio_speed 0",
-                    EncoderPreset.slow => " -prio_speed 0",
-                    EncoderPreset.medium => " -prio_speed 0",
-                    _ => " -prio_speed 1"
-                };
-            }
-
-            return param;
-        }
-
         public static string NormalizeTranscodingLevel(EncodingJobInfo state, string level)
         {
             if (!double.TryParse(level, CultureInfo.InvariantCulture, out double requestLevel))
@@ -2204,9 +1937,8 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="state">Encoding state.</param>
         /// <param name="videoEncoder">Video encoder to use.</param>
         /// <param name="encodingOptions">Encoding options.</param>
-        /// <param name="defaultPreset">Default present to use for encoding.</param>
         /// <returns>Video bitrate.</returns>
-        public string GetVideoQualityParam(EncodingJobInfo state, string videoEncoder, EncodingOptions encodingOptions, EncoderPreset defaultPreset)
+        public string GetVideoQualityParam(EncodingJobInfo state, string videoEncoder, EncodingOptions encodingOptions)
         {
             var param = string.Empty;
 
@@ -2283,11 +2015,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 param += " -async_depth 1";
             }
 
-            var isLibX265 = string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase);
-            var encodingPreset = encodingOptions.EncoderPreset;
-
-            param += GetEncoderParam(encodingPreset, defaultPreset, encodingOptions, videoEncoder, isLibX265);
-            param += GetVideoBitrateParam(state, videoEncoder);
+            param += VideoRateControlRenderer.Render(CaptureRateControl(state, videoEncoder, encodingOptions));
 
             var framerate = GetFramerateParam(state);
             if (framerate.HasValue)
@@ -2734,6 +2462,25 @@ namespace Tesserafin.Controller.MediaEncoding
 
         public bool CanStreamCopyAudio(EncodingJobInfo state, MediaStream audioStream, IEnumerable<string> supportedAudioCodecs)
             => CanStreamCopyAudio(state, audioStream, supportedAudioCodecs, out _);
+
+        private VideoRateControlPlan CaptureRateControl(EncodingJobInfo state, string videoEncoder, EncodingOptions encodingOptions)
+        {
+            var encoder = videoEncoder.ToUpperInvariant();
+            var vaapi = encoder is "H264_VAAPI" or "HEVC_VAAPI" or "AV1_VAAPI";
+            var qsv = encoder is "H264_QSV" or "HEVC_QSV" or "AV1_QSV";
+            var strictBuffer = qsv && state.OutputVideoBitrate.HasValue
+                && string.Equals(state.ActualOutputVideoCodec, "h264", StringComparison.OrdinalIgnoreCase)
+                && double.TryParse(state.GetRequestedLevel(state.ActualOutputVideoCodec), CultureInfo.InvariantCulture, out var level)
+                && level < 51;
+            return new VideoRateControlPlan(
+                encoder,
+                encodingOptions.EncoderPreset,
+                encoder == "LIBX265" ? encodingOptions.H265Crf : encodingOptions.H264Crf,
+                state.OutputVideoBitrate,
+                strictBuffer,
+                vaapi && _mediaEncoder.IsVaapiDeviceInteliHD,
+                vaapi && state.OutputVideoBitrate > 0 && _mediaEncoder.IsVaapiDeviceInteli965);
+        }
 
         /// <summary>
         /// Determines whether the given audio stream can be stream-copied and, regardless of the outcome,
@@ -5771,7 +5518,7 @@ namespace Tesserafin.Controller.MediaEncoding
             return " -codec:s:0 " + codec + " -disposition:s:0 default";
         }
 
-        public FfmpegCommand GetProgressiveVideoCommand(EncodingJobInfo state, EncodingOptions encodingOptions, EncoderPreset defaultPreset)
+        public FfmpegCommand GetProgressiveVideoCommand(EncodingJobInfo state, EncodingOptions encodingOptions)
         {
             // Get the output codec name
             var videoCodec = GetVideoEncoder(state, encodingOptions);
@@ -5799,7 +5546,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 input.ArgumentLine,
                 keyFrame,
                 GetMapArgs(state),
-                GetProgressiveVideoArguments(state, encodingOptions, videoCodec, defaultPreset),
+                GetProgressiveVideoArguments(state, encodingOptions, videoCodec),
                 threads,
                 GetProgressiveVideoAudioArguments(state, encodingOptions),
                 GetSubtitleEmbedArguments(state),
@@ -5824,7 +5571,7 @@ namespace Tesserafin.Controller.MediaEncoding
             return string.Empty;
         }
 
-        public string GetProgressiveVideoArguments(EncodingJobInfo state, EncodingOptions encodingOptions, string videoCodec, EncoderPreset defaultPreset)
+        public string GetProgressiveVideoArguments(EncodingJobInfo state, EncodingOptions encodingOptions, string videoCodec)
         {
             var args = "-codec:v:0 " + videoCodec;
 
@@ -5893,7 +5640,7 @@ namespace Tesserafin.Controller.MediaEncoding
                     }
                 }
 
-                var qualityParam = GetVideoQualityParam(state, videoCodec, encodingOptions, defaultPreset);
+                var qualityParam = GetVideoQualityParam(state, videoCodec, encodingOptions);
 
                 if (!string.IsNullOrEmpty(qualityParam))
                 {
