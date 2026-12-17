@@ -255,7 +255,7 @@ public static class StreamingHelpers
             state.OutputVideoCodec = state.Request.VideoCodec;
             state.OutputVideoBitrate = encodingHelper.GetVideoBitrateParamValue(state.VideoRequest, state.VideoStream, state.OutputVideoCodec);
 
-            encodingHelper.TryStreamCopy(state, encodingOptions);
+            StreamCopyDecider.Apply(state, encodingOptions, mediaEncoder);
 
             // No bitrate limit requested means no reason to reduce the resolution either.
             if (!EncodingHelper.IsCopyCodec(state.OutputVideoCodec) && state.OutputVideoBitrate.HasValue && state.VideoRequest.VideoBitRate.HasValue)

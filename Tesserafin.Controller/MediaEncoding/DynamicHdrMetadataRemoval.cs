@@ -1,0 +1,89 @@
+#nullable disable
+
+using System;
+using Tesserafin.Data.Enums;
+using Tesserafin.Extensions;
+using Tesserafin.Model.Entities;
+
+namespace Tesserafin.Controller.MediaEncoding;
+
+/// <summary>Which dynamic HDR metadata a stream copy must strip for the client.</summary>
+internal enum DynamicHdrMetadataRemovalPlan
+{
+    None,
+    RemoveDovi,
+    RemoveHdr10Plus,
+}
+
+/// <summary>
+/// Decides which dynamic HDR metadata (Dolby Vision RPU, HDR10+) a stream copy has to remove,
+/// and whether the FFmpeg build has a bitstream filter that can remove it.
+/// </summary>
+internal static class DynamicHdrMetadataRemoval
+{
+    /// <summary>
+    /// Check if dynamic HDR metadata should be removed during stream copy.
+    /// Please note this check assumes the range check has already been done
+    /// and trivial fallbacks like HDR10+ to HDR10, DOVIWithHDR10 to HDR10 is already checked.
+    /// </summary>
+    /// <param name="state">The encoding job, whose video stream is HDR.</param>
+    /// <returns>The metadata to remove.</returns>
+    internal static DynamicHdrMetadataRemovalPlan Plan(EncodingJobInfo state)
+    {
+        var videoStream = state.VideoStream;
+        if (videoStream.VideoRange is not VideoRange.HDR)
+        {
+            return DynamicHdrMetadataRemovalPlan.None;
+        }
+
+        var requestedRangeTypes = state.GetRequestedRangeTypes(state.VideoStream.Codec);
+        if (requestedRangeTypes.Length == 0)
+        {
+            return DynamicHdrMetadataRemovalPlan.None;
+        }
+
+        var requestHasHDR10 = requestedRangeTypes.Contains(VideoRangeType.HDR10.ToString(), StringComparison.OrdinalIgnoreCase);
+        var requestHasDOVI = requestedRangeTypes.Contains(VideoRangeType.DOVI.ToString(), StringComparison.OrdinalIgnoreCase);
+        var requestHasDOVIwithEL = requestedRangeTypes.Contains(VideoRangeType.DOVIWithEL.ToString(), StringComparison.OrdinalIgnoreCase);
+        var requestHasDOVIwithELHDR10plus = requestedRangeTypes.Contains(VideoRangeType.DOVIWithELHDR10Plus.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        var shouldRemoveHdr10Plus = false;
+        // Case 1: Client supports HDR10, does not support DOVI with EL but EL presets
+        var shouldRemoveDovi = (!requestHasDOVIwithEL && requestHasHDR10) && videoStream.VideoRangeType == VideoRangeType.DOVIWithEL;
+
+        // Case 2: Client supports DOVI, does not support broken DOVI config
+        // Client does not report DOVI support should be allowed to copy bad data for remuxing as HDR10 players would not crash
+        shouldRemoveDovi = shouldRemoveDovi || (requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVIInvalid);
+
+        // Special case: we have a video with both EL and HDR10+
+        // If the client supports EL but not in the case of coexistence with HDR10+, remove HDR10+ for compatibility reasons.
+        // Otherwise, remove DOVI if the client is not a DOVI player
+        if (videoStream.VideoRangeType == VideoRangeType.DOVIWithELHDR10Plus)
+        {
+            shouldRemoveHdr10Plus = requestHasDOVIwithEL && !requestHasDOVIwithELHDR10plus;
+            shouldRemoveDovi = shouldRemoveDovi || !shouldRemoveHdr10Plus;
+        }
+
+        if (shouldRemoveDovi)
+        {
+            return DynamicHdrMetadataRemovalPlan.RemoveDovi;
+        }
+
+        // If the client is a Dolby Vision Player, remove the HDR10+ metadata to avoid playback issues
+        shouldRemoveHdr10Plus = shouldRemoveHdr10Plus || (requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVIWithHDR10Plus);
+        return shouldRemoveHdr10Plus ? DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus : DynamicHdrMetadataRemovalPlan.None;
+    }
+
+    internal static bool CanEncoderRemove(DynamicHdrMetadataRemovalPlan plan, MediaStream videoStream, IMediaEncoder mediaEncoder)
+    {
+        return plan switch
+        {
+            DynamicHdrMetadataRemovalPlan.RemoveDovi => mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.DoviRpuStrip)
+                                                        || (EncodingHelper.IsH265(videoStream) && mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveDovi))
+                                                        || (EncodingHelper.IsAv1(videoStream) && mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveDovi)),
+            DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus => (EncodingHelper.IsH265(videoStream) && mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveHdr10Plus))
+                                                             || (EncodingHelper.IsAv1(videoStream) && mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveHdr10Plus)),
+            _ => true,
+        };
+    }
+}

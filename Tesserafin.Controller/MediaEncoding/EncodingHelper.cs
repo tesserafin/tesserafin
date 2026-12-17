@@ -150,13 +150,6 @@ namespace Tesserafin.Controller.MediaEncoding
             _pathManager = pathManager;
         }
 
-        private enum DynamicHdrMetadataRemovalPlan
-        {
-            None,
-            RemoveDovi,
-            RemoveHdr10Plus,
-        }
-
         /// <summary>
         /// The codec validation regex.
         /// This regular expression matches strings that consist of alphanumeric characters, hyphens,
@@ -631,7 +624,7 @@ namespace Tesserafin.Controller.MediaEncoding
             return "copy";
         }
 
-        public int GetVideoProfileScore(string videoCodec, string videoProfile)
+        public static int GetVideoProfileScore(string videoCodec, string videoProfile)
         {
             // strip spaces because they may be stripped out on the query string
             string profile = videoProfile.Replace(" ", string.Empty, StringComparison.Ordinal);
@@ -1046,80 +1039,16 @@ namespace Tesserafin.Controller.MediaEncoding
                        or VideoRangeType.DOVIWithELHDR10Plus;
         }
 
-        /// <summary>
-        /// Check if dynamic HDR metadata should be removed during stream copy.
-        /// Please note this check assumes the range check has already been done
-        /// and trivial fallbacks like HDR10+ to HDR10, DOVIWithHDR10 to HDR10 is already checked.
-        /// </summary>
-        private static DynamicHdrMetadataRemovalPlan ShouldRemoveDynamicHdrMetadata(EncodingJobInfo state)
-        {
-            var videoStream = state.VideoStream;
-            if (videoStream.VideoRange is not VideoRange.HDR)
-            {
-                return DynamicHdrMetadataRemovalPlan.None;
-            }
-
-            var requestedRangeTypes = state.GetRequestedRangeTypes(state.VideoStream.Codec);
-            if (requestedRangeTypes.Length == 0)
-            {
-                return DynamicHdrMetadataRemovalPlan.None;
-            }
-
-            var requestHasHDR10 = requestedRangeTypes.Contains(VideoRangeType.HDR10.ToString(), StringComparison.OrdinalIgnoreCase);
-            var requestHasDOVI = requestedRangeTypes.Contains(VideoRangeType.DOVI.ToString(), StringComparison.OrdinalIgnoreCase);
-            var requestHasDOVIwithEL = requestedRangeTypes.Contains(VideoRangeType.DOVIWithEL.ToString(), StringComparison.OrdinalIgnoreCase);
-            var requestHasDOVIwithELHDR10plus = requestedRangeTypes.Contains(VideoRangeType.DOVIWithELHDR10Plus.ToString(), StringComparison.OrdinalIgnoreCase);
-
-            var shouldRemoveHdr10Plus = false;
-            // Case 1: Client supports HDR10, does not support DOVI with EL but EL presets
-            var shouldRemoveDovi = (!requestHasDOVIwithEL && requestHasHDR10) && videoStream.VideoRangeType == VideoRangeType.DOVIWithEL;
-
-            // Case 2: Client supports DOVI, does not support broken DOVI config
-            // Client does not report DOVI support should be allowed to copy bad data for remuxing as HDR10 players would not crash
-            shouldRemoveDovi = shouldRemoveDovi || (requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVIInvalid);
-
-            // Special case: we have a video with both EL and HDR10+
-            // If the client supports EL but not in the case of coexistence with HDR10+, remove HDR10+ for compatibility reasons.
-            // Otherwise, remove DOVI if the client is not a DOVI player
-            if (videoStream.VideoRangeType == VideoRangeType.DOVIWithELHDR10Plus)
-            {
-                shouldRemoveHdr10Plus = requestHasDOVIwithEL && !requestHasDOVIwithELHDR10plus;
-                shouldRemoveDovi = shouldRemoveDovi || !shouldRemoveHdr10Plus;
-            }
-
-            if (shouldRemoveDovi)
-            {
-                return DynamicHdrMetadataRemovalPlan.RemoveDovi;
-            }
-
-            // If the client is a Dolby Vision Player, remove the HDR10+ metadata to avoid playback issues
-            shouldRemoveHdr10Plus = shouldRemoveHdr10Plus || (requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVIWithHDR10Plus);
-            return shouldRemoveHdr10Plus ? DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus : DynamicHdrMetadataRemovalPlan.None;
-        }
-
-        private bool CanEncoderRemoveDynamicHdrMetadata(DynamicHdrMetadataRemovalPlan plan, MediaStream videoStream)
-        {
-            return plan switch
-            {
-                DynamicHdrMetadataRemovalPlan.RemoveDovi => _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.DoviRpuStrip)
-                                                            || (IsH265(videoStream) && _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveDovi))
-                                                            || (IsAv1(videoStream) && _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveDovi)),
-                DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus => (IsH265(videoStream) && _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveHdr10Plus))
-                                                                 || (IsAv1(videoStream) && _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveHdr10Plus)),
-                _ => true,
-            };
-        }
-
         public bool IsDoviRemoved(EncodingJobInfo state)
         {
-            return state?.VideoStream is not null && ShouldRemoveDynamicHdrMetadata(state) == DynamicHdrMetadataRemovalPlan.RemoveDovi
-                                              && CanEncoderRemoveDynamicHdrMetadata(DynamicHdrMetadataRemovalPlan.RemoveDovi, state.VideoStream);
+            return state?.VideoStream is not null && DynamicHdrMetadataRemoval.Plan(state) == DynamicHdrMetadataRemovalPlan.RemoveDovi
+                                              && DynamicHdrMetadataRemoval.CanEncoderRemove(DynamicHdrMetadataRemovalPlan.RemoveDovi, state.VideoStream, _mediaEncoder);
         }
 
         public bool IsHdr10PlusRemoved(EncodingJobInfo state)
         {
-            return state?.VideoStream is not null && ShouldRemoveDynamicHdrMetadata(state) == DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus
-                                                  && CanEncoderRemoveDynamicHdrMetadata(DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus, state.VideoStream);
+            return state?.VideoStream is not null && DynamicHdrMetadataRemoval.Plan(state) == DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus
+                                                  && DynamicHdrMetadataRemoval.CanEncoderRemove(DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus, state.VideoStream, _mediaEncoder);
         }
 
         public string GetBitStreamArgs(EncodingJobInfo state, MediaStreamType streamType)
@@ -1155,7 +1084,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 // The following checks are not complete because the copy would be rejected
                 // if the encoder cannot remove required metadata.
                 // And if bsf is used, we must already be using copy codec.
-                switch (ShouldRemoveDynamicHdrMetadata(state))
+                switch (DynamicHdrMetadataRemoval.Plan(state))
                 {
                     default:
                     case DynamicHdrMetadataRemovalPlan.None:
@@ -1175,7 +1104,7 @@ namespace Tesserafin.Controller.MediaEncoding
 
             if (IsAv1(stream))
             {
-                switch (ShouldRemoveDynamicHdrMetadata(state))
+                switch (DynamicHdrMetadataRemoval.Plan(state))
                 {
                     default:
                     case DynamicHdrMetadataRemovalPlan.None:
@@ -1522,293 +1451,6 @@ namespace Tesserafin.Controller.MediaEncoding
                 && IsOpenclFullSupported()
                 && !IsIntelVppTonemapAvailable(state, options)
                 && IsHwTonemapAvailable(state, options);
-        }
-
-        public bool CanStreamCopyVideo(EncodingJobInfo state, MediaStream videoStream)
-        {
-            var request = state.BaseRequest;
-
-            if (!request.AllowVideoStreamCopy)
-            {
-                return false;
-            }
-
-            if (videoStream.IsInterlaced
-                && state.DeInterlace(videoStream.Codec, false))
-            {
-                return false;
-            }
-
-            if (videoStream.IsAnamorphic ?? false)
-            {
-                if (request.RequireNonAnamorphic)
-                {
-                    return false;
-                }
-            }
-
-            // Can't stream copy if we're burning in subtitles
-            if (request.SubtitleStreamIndex.HasValue
-                && request.SubtitleStreamIndex.Value >= 0
-                && state.SubtitleDeliveryMethod == SubtitleDeliveryMethod.Encode)
-            {
-                return false;
-            }
-
-            if (string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                && videoStream.IsAVC.HasValue
-                && !videoStream.IsAVC.Value
-                && request.RequireAvc)
-            {
-                return false;
-            }
-
-            // Source and target codecs must match
-            if (string.IsNullOrEmpty(videoStream.Codec)
-                || (state.SupportedVideoCodecs.Length != 0
-                    && !state.SupportedVideoCodecs.Contains(videoStream.Codec, StringComparison.OrdinalIgnoreCase)))
-            {
-                return false;
-            }
-
-            var requestedProfiles = state.GetRequestedProfiles(videoStream.Codec);
-
-            // If client is requesting a specific video profile, it must match the source
-            if (requestedProfiles.Length > 0)
-            {
-                if (string.IsNullOrEmpty(videoStream.Profile))
-                {
-                    // return false;
-                }
-
-                var requestedProfile = requestedProfiles[0];
-                // strip spaces because they may be stripped out on the query string as well
-                if (!string.IsNullOrEmpty(videoStream.Profile)
-                    && !requestedProfiles.Contains(videoStream.Profile.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase))
-                {
-                    var currentScore = GetVideoProfileScore(videoStream.Codec, videoStream.Profile);
-                    var requestedScore = GetVideoProfileScore(videoStream.Codec, requestedProfile);
-
-                    if (currentScore == -1 || currentScore > requestedScore)
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            var requestedRangeTypes = state.GetRequestedRangeTypes(videoStream.Codec);
-            if (requestedRangeTypes.Length > 0)
-            {
-                if (videoStream.VideoRangeType == VideoRangeType.Unknown)
-                {
-                    return false;
-                }
-
-                // DOVIWithHDR10 should be compatible with HDR10 supporting players. Same goes with HLG and of course SDR. So allow copy of those formats
-                var requestHasHDR10 = requestedRangeTypes.Contains(VideoRangeType.HDR10.ToString(), StringComparison.OrdinalIgnoreCase);
-                var requestHasHLG = requestedRangeTypes.Contains(VideoRangeType.HLG.ToString(), StringComparison.OrdinalIgnoreCase);
-                var requestHasSDR = requestedRangeTypes.Contains(VideoRangeType.SDR.ToString(), StringComparison.OrdinalIgnoreCase);
-                var requestHasDOVI = requestedRangeTypes.Contains(VideoRangeType.DOVI.ToString(), StringComparison.OrdinalIgnoreCase);
-
-                // If SDR is the only supported range, we should not copy any of the HDR streams.
-                // All the following copy check assumes at least one HDR format is supported.
-                if (requestedRangeTypes.Length == 1 && requestHasSDR && videoStream.VideoRangeType != VideoRangeType.SDR)
-                {
-                    return false;
-                }
-
-                // If the client does not support DOVI and the video stream is DOVI without fallback, we should not copy it.
-                if (!requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVI)
-                {
-                    return false;
-                }
-
-                if (!requestedRangeTypes.Contains(videoStream.VideoRangeType.ToString(), StringComparison.OrdinalIgnoreCase)
-                     && !((requestHasHDR10 && videoStream.VideoRangeType == VideoRangeType.DOVIWithHDR10)
-                            || (requestHasHLG && videoStream.VideoRangeType == VideoRangeType.DOVIWithHLG)
-                            || (requestHasSDR && videoStream.VideoRangeType == VideoRangeType.DOVIWithSDR)
-                            || (requestHasHDR10 && videoStream.VideoRangeType == VideoRangeType.HDR10Plus)))
-                {
-                    // If the video stream is in HDR10+ or a static HDR format, don't allow copy if the client does not support HDR10 or HLG.
-                    if (videoStream.VideoRangeType is VideoRangeType.HDR10Plus or VideoRangeType.HDR10 or VideoRangeType.HLG)
-                    {
-                        return false;
-                    }
-
-                    // Check complicated cases where we need to remove dynamic metadata
-                    // Conservatively refuse to copy if the encoder can't remove dynamic metadata,
-                    // but a removal is required for compatability reasons.
-                    var dynamicHdrMetadataRemovalPlan = ShouldRemoveDynamicHdrMetadata(state);
-                    if (!CanEncoderRemoveDynamicHdrMetadata(dynamicHdrMetadataRemovalPlan, videoStream))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            var requestedRotations = state.GetRequestedRotations(videoStream.Codec);
-            if (requestedRotations.Length > 0)
-            {
-                var rotation = state.VideoStream?.Rotation ?? 0;
-                if (rotation != 0
-                    && !requestedRotations.Contains(rotation.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
-                {
-                    return false;
-                }
-            }
-
-            // Video width must fall within requested value
-            if (request.MaxWidth.HasValue
-                && (!videoStream.Width.HasValue || videoStream.Width.Value > request.MaxWidth.Value))
-            {
-                return false;
-            }
-
-            // Video height must fall within requested value
-            if (request.MaxHeight.HasValue
-                && (!videoStream.Height.HasValue || videoStream.Height.Value > request.MaxHeight.Value))
-            {
-                return false;
-            }
-
-            // Video framerate must fall within requested value
-            var requestedFramerate = request.MaxFramerate ?? request.Framerate;
-            if (requestedFramerate.HasValue)
-            {
-                var videoFrameRate = videoStream.ReferenceFrameRate;
-
-                // Add a little tolerance to the framerate check because some videos might record a framerate
-                // that is slightly greater than the intended framerate, but the device can still play it correctly.
-                // 0.05 fps tolerance should be safe enough.
-                if (!videoFrameRate.HasValue || videoFrameRate.Value > requestedFramerate.Value + 0.05f)
-                {
-                    return false;
-                }
-            }
-
-            // Video bitrate must fall within requested value
-            if (request.VideoBitRate.HasValue
-                && (!videoStream.BitRate.HasValue || videoStream.BitRate.Value > request.VideoBitRate.Value))
-            {
-                // For LiveTV that has no bitrate, let's try copy if other conditions are met
-                if (string.IsNullOrWhiteSpace(request.LiveStreamId) || videoStream.BitRate.HasValue)
-                {
-                    return false;
-                }
-            }
-
-            var maxBitDepth = state.GetRequestedVideoBitDepth(videoStream.Codec);
-            if (maxBitDepth.HasValue)
-            {
-                if (videoStream.BitDepth.HasValue && videoStream.BitDepth.Value > maxBitDepth.Value)
-                {
-                    return false;
-                }
-            }
-
-            var maxRefFrames = state.GetRequestedMaxRefFrames(videoStream.Codec);
-            if (maxRefFrames.HasValue
-                && videoStream.RefFrames.HasValue && videoStream.RefFrames.Value > maxRefFrames.Value)
-            {
-                return false;
-            }
-
-            // If a specific level was requested, the source must match or be less than
-            var level = state.GetRequestedLevel(videoStream.Codec);
-            if (double.TryParse(level, CultureInfo.InvariantCulture, out var requestLevel))
-            {
-                if (!videoStream.Level.HasValue)
-                {
-                    // return false;
-                }
-
-                if (videoStream.Level.HasValue && videoStream.Level.Value > requestLevel)
-                {
-                    return false;
-                }
-            }
-
-            if (StreamCopyRules.IsAnnexBH264InAvi(state.InputContainer, videoStream.Codec, videoStream.IsAVC))
-            {
-                // see Coach S01E01 - Kelly and the Professor(0).avi
-                return false;
-            }
-
-            return true;
-        }
-
-        public bool CanStreamCopyAudio(EncodingJobInfo state, MediaStream audioStream, IEnumerable<string> supportedAudioCodecs)
-            => CanStreamCopyAudio(state, audioStream, supportedAudioCodecs, out _);
-
-        /// <summary>
-        /// Determines whether the given audio stream can be stream-copied and, regardless of the outcome,
-        /// reports the codec/parameter incompatibilities that would force a re-encode via <paramref name="failureReasons"/>.
-        /// </summary>
-        /// <param name="state">The encoding job state.</param>
-        /// <param name="audioStream">The source audio stream.</param>
-        /// <param name="supportedAudioCodecs">The audio codecs the target supports.</param>
-        /// <param name="failureReasons">The codec/parameter incompatibilities preventing a copy, or <c>0</c> if the stream is copy-compatible.</param>
-        /// <returns><c>true</c> if the audio stream can be stream-copied; otherwise, <c>false</c>.</returns>
-        public bool CanStreamCopyAudio(EncodingJobInfo state, MediaStream audioStream, IEnumerable<string> supportedAudioCodecs, out TranscodeReason failureReasons)
-        {
-            var request = state.BaseRequest;
-
-            // Policy-independent compatibility check, so the reasons are reported even when a policy gate is what ultimately prevents the copy.
-            failureReasons = GetAudioStreamCopyFailureReasons(state, audioStream, supportedAudioCodecs);
-
-            return request.AllowAudioStreamCopy
-                && request.EnableAutoStreamCopy
-                && failureReasons == 0;
-        }
-
-        private static TranscodeReason GetAudioStreamCopyFailureReasons(EncodingJobInfo state, MediaStream audioStream, IEnumerable<string> supportedAudioCodecs)
-        {
-            var request = state.BaseRequest;
-            TranscodeReason reasons = 0;
-
-            var maxBitDepth = state.GetRequestedAudioBitDepth(audioStream.Codec);
-            if (maxBitDepth.HasValue
-                && audioStream.BitDepth.HasValue
-                && audioStream.BitDepth.Value > maxBitDepth.Value)
-            {
-                reasons |= TranscodeReason.AudioBitDepthNotSupported;
-            }
-
-            // Source and target codecs must match
-            if (string.IsNullOrEmpty(audioStream.Codec)
-                || !supportedAudioCodecs.Contains(audioStream.Codec, StringComparison.OrdinalIgnoreCase))
-            {
-                reasons |= TranscodeReason.AudioCodecNotSupported;
-            }
-
-            // Channels must fall within requested value
-            var channels = state.GetRequestedAudioChannels(audioStream.Codec);
-            if (channels.HasValue
-                && (!audioStream.Channels.HasValue
-                    || audioStream.Channels.Value <= 0
-                    || audioStream.Channels.Value > channels.Value))
-            {
-                reasons |= TranscodeReason.AudioChannelsNotSupported;
-            }
-
-            // Sample rate must fall within requested value
-            if (request.AudioSampleRate.HasValue
-                && (!audioStream.SampleRate.HasValue
-                    || audioStream.SampleRate.Value <= 0
-                    || audioStream.SampleRate.Value > request.AudioSampleRate.Value))
-            {
-                reasons |= TranscodeReason.AudioSampleRateNotSupported;
-            }
-
-            // Audio bitrate must fall within requested value
-            if (request.AudioBitRate.HasValue
-                && audioStream.BitRate.HasValue
-                && audioStream.BitRate.Value > request.AudioBitRate.Value)
-            {
-                reasons |= TranscodeReason.AudioBitrateNotSupported;
-            }
-
-            return reasons;
         }
 
         public int GetVideoBitrateParamValue(BaseEncodingJobOptions request, MediaStream videoStream, string outputVideoCodec)
@@ -3657,54 +3299,6 @@ namespace Tesserafin.Controller.MediaEncoding
         }
 
 #nullable disable
-        public void TryStreamCopy(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is not null && CanStreamCopyVideo(state, state.VideoStream))
-            {
-                state.OutputVideoCodec = "copy";
-            }
-            else
-            {
-                var user = state.User;
-
-                // If the user doesn't have access to transcoding, then force stream copy, regardless of whether it will be compatible or not
-                if (user is not null && !user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding))
-                {
-                    state.OutputVideoCodec = "copy";
-                }
-            }
-
-            var preventHlsAudioCopy = state.TranscodingType is TranscodingJobType.Hls
-                && state.VideoStream is not null
-                && !IsCopyCodec(state.OutputVideoCodec)
-                && options.HlsAudioSeekStrategy is HlsAudioSeekStrategy.TranscodeAudio;
-
-            TranscodeReason audioCopyFailureReasons = 0;
-            if (state.AudioStream is not null
-                && CanStreamCopyAudio(state, state.AudioStream, state.SupportedAudioCodecs, out audioCopyFailureReasons)
-                && !preventHlsAudioCopy)
-            {
-                state.OutputAudioCodec = "copy";
-            }
-            else
-            {
-                var user = state.User;
-
-                // If the user doesn't have access to transcoding, then force stream copy, regardless of whether it will be compatible or not
-                if (user is not null && !user.HasPermission(PermissionKind.EnableAudioPlaybackTranscoding))
-                {
-                    state.OutputAudioCodec = "copy";
-                }
-                else if (state.AudioStream is not null && !IsCopyCodec(state.OutputAudioCodec))
-                {
-                    // Audio is actually being re-encoded although the playback determination may have considered the source copyable.
-                    // Only carry the primary "cannot be passed through" cause - the codec mismatch.
-                    // Bitrate/channels/sample-rate/bit-depth copy refusals are consequences of the chosen transcode target.
-                    state.AddTranscodeReason(audioCopyFailureReasons & TranscodeReason.AudioCodecNotSupported);
-                }
-            }
-        }
-
         private string GetFfmpegAnalyzeDurationArg(EncodingJobInfo state)
         {
             var analyzeDurationArgument = string.Empty;
