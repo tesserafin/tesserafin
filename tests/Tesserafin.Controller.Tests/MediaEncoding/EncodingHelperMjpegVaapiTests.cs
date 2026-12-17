@@ -45,7 +45,7 @@ public class EncodingHelperMjpegVaapiTests
         var helper = CreateHelper(out var mediaEncoder);
         StubInteliHDWithMjpegVaapi(mediaEncoder);
 
-        var args = BuildProgressiveVideoArguments(helper);
+        var args = BuildProgressiveVideoArguments(helper, mediaEncoder);
 
         // The transcode job must be handed to the software MJPEG encoder.
         Assert.Contains("-codec:v:0 mjpeg ", args, StringComparison.Ordinal);
@@ -63,7 +63,7 @@ public class EncodingHelperMjpegVaapiTests
         var helper = CreateHelper(out var mediaEncoder);
         StubInteliHDWithMjpegVaapi(mediaEncoder);
 
-        var args = BuildProgressiveVideoArguments(helper);
+        var args = BuildProgressiveVideoArguments(helper, mediaEncoder);
 
         // No quality target is specified anywhere in the configuration, so none may be invented.
         Assert.DoesNotContain("global_quality", args, StringComparison.OrdinalIgnoreCase);
@@ -121,13 +121,14 @@ public class EncodingHelperMjpegVaapiTests
         }
     }
 
-    private static string BuildProgressiveVideoArguments(EncodingHelper helper)
+    private static string BuildProgressiveVideoArguments(EncodingHelper helper, Mock<IMediaEncoder> mediaEncoder)
     {
         var state = BuildMjpegState();
         var options = VaapiOptions();
         var videoCodec = helper.GetVideoEncoder(state, options);
 
-        return helper.GetProgressiveVideoArguments(state, options, videoCodec);
+        return new FfmpegCommandAssembler(helper, mediaEncoder.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<FfmpegCommandAssembler>.Instance)
+            .GetProgressiveVideoArguments(state, options, videoCodec);
     }
 
     private static EncodingOptions VaapiOptions()

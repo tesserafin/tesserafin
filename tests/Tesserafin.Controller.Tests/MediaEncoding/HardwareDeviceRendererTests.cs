@@ -117,7 +117,7 @@ public sealed class HardwareDeviceRendererTests
         state.OutputVideoCodec = "h264";
         state.OutputFilePath = "/output/movie.mp4";
         options.EnableHardwareEncoding = true;
-        var command = helper.GetProgressiveVideoCommand(state, options);
+        var command = new FfmpegCommandAssembler(helper, encoder.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<FfmpegCommandAssembler>.Instance).BuildProgressiveVideo(state, options);
         Assert.Contains("-init_hw_device vaapi=", command.ArgumentLine, StringComparison.Ordinal);
         Assert.Contains("h264_vaapi", command.ArgumentLine, StringComparison.Ordinal);
         encoder.Verify(x => x.SupportsEncoder("h264_vaapi"), Times.Once());

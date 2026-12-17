@@ -832,6 +832,7 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
             gated,
             NullLogger<DynamicHlsController>.Instance,
             encodingHelper,
+            new FfmpegCommandAssembler(encodingHelper, mediaEncoder.Object, NullLogger<FfmpegCommandAssembler>.Instance),
             Mock.Of<IDynamicHlsPlaylistGenerator>(),
             authorizer);
     }

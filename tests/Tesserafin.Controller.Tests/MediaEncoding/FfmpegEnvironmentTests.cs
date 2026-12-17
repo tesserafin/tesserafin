@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Model.Entities;
 using Xunit;
 
@@ -25,7 +26,7 @@ public sealed class FfmpegEnvironmentTests
         encoder.Setup(x => x.EncoderPath).Returns("ffmpeg");
         state.OutputFilePath = "/output/movie.mp4";
         var input = helper.BuildInput(state, options, "mp4").Input;
-        var command = helper.GetProgressiveVideoCommand(state, options);
+        var command = new FfmpegCommandAssembler(helper, encoder.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<FfmpegCommandAssembler>.Instance).BuildProgressiveVideo(state, options);
 
         Assert.Equal(expectedCount, input.EnvironmentVariables.Count);
         Assert.Equal(input.EnvironmentVariables, command.EnvironmentVariables);

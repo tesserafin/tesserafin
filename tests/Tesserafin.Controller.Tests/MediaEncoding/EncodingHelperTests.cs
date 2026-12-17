@@ -218,7 +218,9 @@ public class EncodingHelperTests
         int expectedSampleRate)
     {
         var state = BuildAudioState(audioCodec, requestedSampleRate);
-        var args = CreateHelper().GetProgressiveAudioCommand(state, new EncodingOptions(), "/tmp/out").ArgumentLine;
+        var mediaEncoder = new Mock<IMediaEncoder>();
+        var assembler = new FfmpegCommandAssembler(CreateHelper(), mediaEncoder.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<FfmpegCommandAssembler>.Instance);
+        var args = assembler.BuildProgressiveAudio(state, new EncodingOptions(), "/tmp/out").ArgumentLine;
 
         Assert.Contains("-ar " + expectedSampleRate, args, StringComparison.Ordinal);
     }
