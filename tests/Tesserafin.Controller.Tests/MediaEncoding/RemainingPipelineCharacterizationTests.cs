@@ -40,7 +40,7 @@ public sealed class RemainingPipelineCharacterizationTests
         Assert.SkipUnless(OperatingSystem.IsLinux(), "RKMPP production routing requires Linux");
         var scenario = Scenarios().Single(value => value.Name == name);
         var (helper, state, options, _) = Create(scenario);
-        Assert.Equal(ReadFixture()[name].LinuxProduction, helper.GetVideoProcessingFilterParam(state, options, scenario.Encoder));
+        Assert.Equal(ReadFixture()[name].LinuxProduction, helper.GetVideoProcessingFilterParam(state, options, new VideoInputPlan(scenario.Encoder, helper.Hardware.SelectDecoder(state, options))));
     }
 
     internal static Graph Render(EncodingHelper helper, EncodingJobInfo state, EncodingOptions options, Scenario scenario)

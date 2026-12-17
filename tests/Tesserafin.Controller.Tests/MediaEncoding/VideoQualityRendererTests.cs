@@ -29,7 +29,7 @@ public sealed class VideoQualityRendererTests
         state.OutputVideoCodec = codec;
         state.OutputVideoBitrate = null;
         state.BaseRequest.Level = level;
-        Assert.Equal(expected, helper.GetVideoQualityParam(state, encoder, new EncodingOptions()));
+        Assert.Equal(expected, helper.GetVideoQualityParam(state, new VideoInputPlan(encoder), new EncodingOptions()));
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class VideoQualityRendererTests
             state.BaseRequest.Framerate = 23.5f;
             state.OutputVideoBitrate = null;
             var expected = " -preset veryfast -r 23.5 -profile:v:0 main -level " + (121d / 3).ToString(CultureInfo.InvariantCulture);
-            Assert.Equal(expected, helper.GetVideoQualityParam(state, "hevc_qsv", new EncodingOptions()));
+            Assert.Equal(expected, helper.GetVideoQualityParam(state, new VideoInputPlan("hevc_qsv"), new EncodingOptions()));
         }
         finally
         {
@@ -67,7 +67,7 @@ public sealed class VideoQualityRendererTests
         var helper = EncodingHelperHevcMain10Tests.CreateHelper(true);
         var state = EncodingHelperHevcMain10Tests.State("main10", 10);
         state.BaseRequest.Level = "150";
-        var args = helper.GetVideoQualityParam(state, "libx265", new EncodingOptions { EncoderPreset = EncoderPreset.ultrafast });
+        var args = helper.GetVideoQualityParam(state, new VideoInputPlan("libx265"), new EncodingOptions { EncoderPreset = EncoderPreset.ultrafast });
         Assert.Contains(" -profile:v:0 main10 -x265-params:0 no-scenecut=1:no-open-gop=1:no-info=1", args, StringComparison.Ordinal);
         Assert.DoesNotContain("subme", args, StringComparison.Ordinal);
         Assert.DoesNotContain(" -level ", args, StringComparison.Ordinal);

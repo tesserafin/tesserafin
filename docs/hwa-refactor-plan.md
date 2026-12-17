@@ -221,7 +221,7 @@ et des codecs et l’assemblage final restent à traiter dans l’étape 5 de #1
 
 ## Sélection du décodeur matériel — consolidation, 2026-12-17
 
-`EncodingHelper.GetHardwareVideoDecoder` rassemble les capacités du système et de FFmpeg
+`HardwareInputPlanner.SelectDecoder` rassemble les capacités du système et de FFmpeg
 pour le périphérique configuré. `HardwareDecoderSelector` valide les formats acceptés par
 chaque famille et construit un `HardwareDecoderPlan`. Ce plan distingue le décodeur
 d’entrée de l’encodeur de sortie. Par exemple, QSV peut utiliser VAAPI sous Linux ou
@@ -251,19 +251,26 @@ La sélection vérifie les capacités de FFmpeg, le type de source et les autori
 serveur et de la tâche. Pour MJPEG sur VAAPI, seule l’extraction d’images sur Intel iHD
 fournit une qualité explicite. Le transcodage MJPEG reste donc logiciel sur VAAPI.
 
-`EncodingHelper.BuildInput` retourne les arguments d’entrée et le nom de l’encodeur.
-La commande HLS, la lecture progressive et l’extraction d’images reprennent chacune cette
-décision pour les filtres et la sortie. L’extraction peut conserver le décodage matériel
+`HardwareInputPlanner.Plan` choisit l’encodeur, le décodeur et le périphérique pour
+une invocation de FFmpeg. `EncodingHelper.BuildInput` retourne les arguments d’entrée
+et ce `VideoInputPlan`. La commande HLS, la lecture progressive et l’extraction d’images
+réutilisent le décodeur retenu pour les filtres. Les réglages de qualité QSV utilisent
+également ce choix pour le contournement i915. L’extraction peut conserver le décodage matériel
 quand elle désactive l’encodage matériel. Si les deux sont logiciels, aucune initialisation
 de périphérique ni variable de pilote n’est ajoutée.
 
 `HardwareDevicePlan` contient les choix propres à chaque plateforme. Le rendu commence
 par les périphériques parents, puis les périphériques dérivés, le choix du périphérique
 des filtres et les options du décodeur. Les variables i965 et AMD restent limitées au
-processus enfant. Sous Linux, la sonde et la lecture utilisent le même rendu de la
-dérivation QSV depuis VAAPI. La sonde exige un nœud de rendu existant. En lecture,
-FFmpeg peut aussi chercher le périphérique Intel par identifiant fournisseur ou pilote
-du noyau selon sa version.
+processus enfant. Les essais de démarrage utilisent le même rendu pour initialiser
+les périphériques. Ils gardent une source synthétique et leurs propres filtres de transfert.
+L’essai AMF initialise désormais le périphérique D3D11 du fournisseur AMD.
+
+Sous Linux, la sonde et la lecture choisissent le nœud de rendu QSV dans le même ordre.
+Si `QsvDevice` est vide, elles consultent `VaapiDevice`. Un chemin QSV explicite absent
+ne déclenche pas ce repli. La sonde exige un fichier existant. En lecture, sans nœud
+utilisable, FFmpeg peut chercher le périphérique Intel par identifiant fournisseur ou
+pilote du noyau selon sa version.
 
 L’assemblage final des commandes et l’exécution restent distincts de cette extraction.
 Les tests de rendu ne remplacent pas la validation des pilotes sur les machines cibles.

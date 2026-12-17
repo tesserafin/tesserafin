@@ -30,7 +30,7 @@ public sealed class VaapiPipelineCharacterizationTests
         Assert.SkipUnless(scenario.Driver != "amd" || Environment.OSVersion.Version >= new Version(5, 15), "AMD Vulkan production routing requires kernel 5.15 or newer");
         var (helper, state, options, _) = Create(scenario);
         var expected = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FixturePath()))!;
-        Assert.Equal(expected[name], helper.GetVideoProcessingFilterParam(state, options, scenario.Encoder));
+        Assert.Equal(expected[name], helper.GetVideoProcessingFilterParam(state, options, new VideoInputPlan(scenario.Encoder, helper.Hardware.SelectDecoder(state, options))));
     }
 
     internal static string FixturePath()

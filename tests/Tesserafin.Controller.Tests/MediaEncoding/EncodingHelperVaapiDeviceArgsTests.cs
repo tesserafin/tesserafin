@@ -33,7 +33,7 @@ public sealed class EncodingHelperVaapiDeviceArgsTests : IDisposable
         var helper = CreateHelper(out _);
         var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.vaapi, EnableHardwareEncoding = true, VaapiDevice = _device };
 
-        var args = helper.GetInputVideoHwaccelArgs(BuildState(), options);
+        var args = helper.Hardware.Plan(BuildState(), options).HardwareArguments;
 
         Assert.Contains(FormattableString.Invariant($"-init_hw_device vaapi=va:{_device}"), args.ArgumentLine, StringComparison.Ordinal);
         Assert.EndsWith(" -filter_hw_device va", args.ArgumentLine, StringComparison.Ordinal);
@@ -48,7 +48,7 @@ public sealed class EncodingHelperVaapiDeviceArgsTests : IDisposable
         mediaEncoder.Setup(m => m.IsVaapiDeviceAmd).Returns(true);
         var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.vaapi, EnableHardwareEncoding = true, VaapiDevice = _device };
 
-        var args = helper.GetInputVideoHwaccelArgs(BuildState(), options);
+        var args = helper.Hardware.Plan(BuildState(), options).HardwareArguments;
 
         Assert.Contains(FormattableString.Invariant($"-init_hw_device vaapi=va:{_device}"), args.ArgumentLine, StringComparison.Ordinal);
         Assert.Equal("noefc", args.EnvironmentVariables["AMD_DEBUG"]);

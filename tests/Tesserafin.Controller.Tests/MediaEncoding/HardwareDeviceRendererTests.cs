@@ -37,7 +37,7 @@ public sealed class HardwareDeviceRendererTests
             var expected = $"-init_hw_device vaapi=va:{node},driver=iHD -init_hw_device qsv=qs@va";
             var probe = HardwareBackendCatalog.CandidatesInPriorityOrder.Single(c => c.Type == HardwareAccelerationType.qsv);
             Assert.Contains(expected, probe.BuildTrialEncodeArguments(options), StringComparison.Ordinal);
-            Assert.Equal(expected + " -filter_hw_device qs", helper.GetInputVideoHwaccelArgs(state, options).ArgumentLine);
+            Assert.Equal(expected + " -filter_hw_device qs", helper.Hardware.Plan(state, options).HardwareArguments.ArgumentLine);
         }
         finally
         {
@@ -67,11 +67,11 @@ public sealed class HardwareDeviceRendererTests
         options.VaapiDevice = string.Empty;
         state.OutputVideoCodec = "h264";
         Assert.Equal("libx264", helper.GetVideoEncoder(state, options));
-        var input = helper.GetInputVideoHwaccelArgs(state, options);
+        var input = helper.Hardware.Plan(state, options).HardwareArguments;
         Assert.StartsWith("-init_hw_device vaapi=va:,driver=i965 -hwaccel vaapi", input.ArgumentLine, StringComparison.Ordinal);
         Assert.Equal("i965", input.EnvironmentVariables["LIBVA_DRIVER_NAME"]);
         state.OutputVideoCodec = "copy";
-        Assert.Equal(FfmpegArguments.Empty, helper.GetInputVideoHwaccelArgs(state, options));
+        Assert.Equal(FfmpegArguments.Empty, helper.Hardware.Plan(state, options).HardwareArguments);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class HardwareDeviceRendererTests
         state.OutputVideoCodec = "av1";
         encoder.Setup(x => x.SupportsEncoder("av1_vaapi")).Returns(false);
         Assert.Equal("libsvtav1", helper.GetVideoEncoder(state, options));
-        Assert.Equal(FfmpegArguments.Empty, helper.GetInputVideoHwaccelArgs(state, options));
+        Assert.Equal(FfmpegArguments.Empty, helper.Hardware.Plan(state, options).HardwareArguments);
     }
 
     [Theory]
@@ -100,7 +100,7 @@ public sealed class HardwareDeviceRendererTests
         state.EncoderUsage = VideoEncoderUsage.ImageExtraction;
         encoder.Setup(x => x.SupportsEncoder("mjpeg_vaapi")).Returns(true);
         var (input, selected) = helper.BuildInput(state, options, encode);
-        Assert.Equal(encode ? "mjpeg_vaapi" : "mjpeg", selected);
+        Assert.Equal(encode ? "mjpeg_vaapi" : "mjpeg", selected.Encoder);
         Assert.Equal(decode || encode, input.ArgumentLine.Contains("-init_hw_device vaapi=", StringComparison.Ordinal));
         Assert.Equal(decode, input.ArgumentLine.Contains("-hwaccel vaapi", StringComparison.Ordinal));
         encoder.Verify(x => x.SupportsEncoder("mjpeg_vaapi"), encode ? Times.Once() : Times.Never());

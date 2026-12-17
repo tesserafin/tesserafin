@@ -38,7 +38,7 @@ public sealed class QsvPipelineCharacterizationTests
         Assert.SkipUnless(OperatingSystem.IsLinux(), "The production fixture was captured on Linux");
         var scenario = Scenarios().Single(value => value.Name == name);
         var (helper, state, options, _) = Create(scenario);
-        Assert.Equal(ReadFixture()[name].LinuxProduction, helper.GetVideoProcessingFilterParam(state, options, scenario.Encoder));
+        Assert.Equal(ReadFixture()[name].LinuxProduction, helper.GetVideoProcessingFilterParam(state, options, new VideoInputPlan(scenario.Encoder, helper.Hardware.SelectDecoder(state, options))));
     }
 
     internal static Dictionary<string, Graph> ReadFixture()

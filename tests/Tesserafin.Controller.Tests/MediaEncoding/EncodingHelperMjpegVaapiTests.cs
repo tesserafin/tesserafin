@@ -125,10 +125,10 @@ public class EncodingHelperMjpegVaapiTests
     {
         var state = BuildMjpegState();
         var options = VaapiOptions();
-        var videoCodec = helper.GetVideoEncoder(state, options);
+        var video = helper.Hardware.Plan(state, options);
 
         return new FfmpegCommandAssembler(helper, mediaEncoder.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<FfmpegCommandAssembler>.Instance)
-            .GetProgressiveVideoArguments(state, options, videoCodec);
+            .GetProgressiveVideoArguments(state, options, video);
     }
 
     private static EncodingOptions VaapiOptions()

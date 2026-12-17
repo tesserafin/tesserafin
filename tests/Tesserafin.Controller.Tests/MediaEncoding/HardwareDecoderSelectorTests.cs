@@ -83,11 +83,11 @@ public sealed class HardwareDecoderSelectorTests
             PreferSystemNativeHwDecoder = false,
             EnableEnhancedNvdecDecoder = false
         };
-        Assert.True(helper.GetHardwareVideoDecoder(state, options).IsSoftware);
+        Assert.True(helper.Hardware.SelectDecoder(state, options).IsSoftware);
         options.EnableDecodingColorDepth12HevcRext = true;
-        Assert.Equal(name, helper.GetHardwareVideoDecoder(state, options).DecoderName);
+        Assert.Equal(name, helper.Hardware.SelectDecoder(state, options).DecoderName);
         encoder.Setup(m => m.SupportsHwaccel(It.IsAny<string>())).Returns(false);
-        Assert.True(helper.GetHardwareVideoDecoder(state, options).IsSoftware);
+        Assert.True(helper.Hardware.SelectDecoder(state, options).IsSoftware);
     }
 
     [Theory]
@@ -111,12 +111,12 @@ public sealed class HardwareDecoderSelectorTests
             EnableDecodingColorDepth10Hevc = false,
             EnableDecodingColorDepth10Vp9 = false
         };
-        Assert.True(helper.GetHardwareVideoDecoder(state, options).IsSoftware);
+        Assert.True(helper.Hardware.SelectDecoder(state, options).IsSoftware);
         options.EnableDecodingColorDepth10Hevc = true;
         options.EnableDecodingColorDepth10Vp9 = true;
         options.EnableDecodingColorDepth10HevcRext = true;
         options.EnableDecodingColorDepth12HevcRext = true;
-        Assert.Equal(DecoderBackend.Qsv, helper.GetHardwareVideoDecoder(state, options).Backend);
+        Assert.Equal(DecoderBackend.Qsv, helper.Hardware.SelectDecoder(state, options).Backend);
     }
 
     [Fact]
@@ -129,13 +129,13 @@ public sealed class HardwareDecoderSelectorTests
         state.VideoStream.PixelFormat = "yuv420p";
         state.VideoStream.BitDepth = 8;
         var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.qsv, HardwareDecodingCodecs = ["mpeg2video"] };
-        Assert.Equal(OperatingSystem.IsLinux() ? DecoderBackend.Vaapi : DecoderBackend.D3d11, helper.GetHardwareVideoDecoder(state, options).Backend);
+        Assert.Equal(OperatingSystem.IsLinux() ? DecoderBackend.Vaapi : DecoderBackend.D3d11, helper.Hardware.SelectDecoder(state, options).Backend);
         options.PreferSystemNativeHwDecoder = false;
-        Assert.Equal(" -hwaccel qsv -hwaccel_output_format qsv -noautorotate -c:v mpeg2_qsv", HardwareDecoderRenderer.Render(helper.GetHardwareVideoDecoder(state, options)));
+        Assert.Equal(" -hwaccel qsv -hwaccel_output_format qsv -noautorotate -c:v mpeg2_qsv", HardwareDecoderRenderer.Render(helper.Hardware.SelectDecoder(state, options)));
         encoder.Setup(m => m.SupportsDecoder("mpeg2_qsv")).Returns(false);
-        Assert.Equal(" -hwaccel qsv -hwaccel_output_format qsv -noautorotate", HardwareDecoderRenderer.Render(helper.GetHardwareVideoDecoder(state, options)));
+        Assert.Equal(" -hwaccel qsv -hwaccel_output_format qsv -noautorotate", HardwareDecoderRenderer.Render(helper.Hardware.SelectDecoder(state, options)));
         state.OutputVideoCodec = "copy";
-        Assert.True(helper.GetHardwareVideoDecoder(state, options).IsSoftware);
+        Assert.True(helper.Hardware.SelectDecoder(state, options).IsSoftware);
     }
 
     [Fact]
@@ -147,11 +147,11 @@ public sealed class HardwareDecoderSelectorTests
         state.VideoStream.Codec = "av1";
         var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.nvenc, HardwareDecodingCodecs = ["av1"] };
         const string Prefix = " -hwaccel cuda -hwaccel_output_format cuda -noautorotate";
-        Assert.Equal(Prefix + " -hwaccel_flags +unsafe_output -threads 1", HardwareDecoderRenderer.Render(helper.GetHardwareVideoDecoder(state, options)));
+        Assert.Equal(Prefix + " -hwaccel_flags +unsafe_output -threads 1", HardwareDecoderRenderer.Render(helper.Hardware.SelectDecoder(state, options)));
         encoder.SetupGet(m => m.EncoderVersion).Returns(new Version(5, 1));
-        Assert.Equal(Prefix + " -threads 1 -c:v av1", HardwareDecoderRenderer.Render(helper.GetHardwareVideoDecoder(state, options)));
+        Assert.Equal(Prefix + " -threads 1 -c:v av1", HardwareDecoderRenderer.Render(helper.Hardware.SelectDecoder(state, options)));
         options.HardwareDecodingCodecs = [];
-        Assert.Empty(HardwareDecoderRenderer.Render(helper.GetHardwareVideoDecoder(state, options)));
+        Assert.Empty(HardwareDecoderRenderer.Render(helper.Hardware.SelectDecoder(state, options)));
     }
 
     private static EncodingHelper CreateHelper(out Mock<IMediaEncoder> encoder)

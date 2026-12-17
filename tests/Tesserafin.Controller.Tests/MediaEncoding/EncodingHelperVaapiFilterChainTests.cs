@@ -45,7 +45,7 @@ public class EncodingHelperVaapiFilterChainTests
         var state = BuildState();
         var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.vaapi, EnableHardwareEncoding = true };
 
-        var (mainFilters, subFilters, overlayFilters) = VaapiPipelineRenderer.Render(CreateHelper().CaptureVaapiPipeline(state, options, "h264_vaapi"));
+        var (mainFilters, subFilters, overlayFilters) = VaapiPipelineRenderer.Render(CreateHelper().CaptureVaapiPipeline(state, options, "h264_vaapi", default));
 
         // Captured from current behavior, not hand-authored (see class remarks). The empty
         // element between setparams and format=nv12 is real - the software renderer doesn't
@@ -70,7 +70,7 @@ public class EncodingHelperVaapiFilterChainTests
 
         var state = BuildState();
         var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.vaapi, EnableHardwareEncoding = true };
-        var (mainFilters, _, _) = VaapiPipelineRenderer.Render(CreateHelper().CaptureVaapiPipeline(state, options, "h264_vaapi"));
+        var (mainFilters, _, _) = VaapiPipelineRenderer.Render(CreateHelper().CaptureVaapiPipeline(state, options, "h264_vaapi", default));
         var nonEmptyFilters = mainFilters.Where(filter => !string.IsNullOrEmpty(filter)); // the command assembler removes empty slots
 
         // Runs the exact filter chain EncodingHelper produces today through real ffmpeg against

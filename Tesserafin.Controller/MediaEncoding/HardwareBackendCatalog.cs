@@ -37,38 +37,41 @@ public static class HardwareBackendCatalog
         new(
             HardwareAccelerationType.nvenc,
             (options, caps) => !OperatingSystem.IsMacOS() && caps.SupportsEncoder("h264_nvenc"),
-            options => "-hide_banner -init_hw_device cuda=cu:0 -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_nvenc -f null -"),
+            _ => Trial("h264_nvenc", new HardwareDevicePlan.Cuda())),
         new(
             HardwareAccelerationType.qsv,
-            (options, caps) => OperatingSystem.IsLinux() && caps.SupportsEncoder("h264_qsv") && File.Exists(string.IsNullOrEmpty(options.QsvDevice) ? options.VaapiDevice : options.QsvDevice),
-            options =>
-            {
-                var devicePath = string.IsNullOrEmpty(options.QsvDevice) ? options.VaapiDevice : options.QsvDevice;
-                return string.IsNullOrEmpty(devicePath)
-                    ? null
-                    : $"-hide_banner {HardwareDeviceRenderer.QsvLinuxDevices(devicePath, vendorIdSupported: false)} -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -vf format=nv12,hwupload=derive_device=qsv -c:v h264_qsv -f null -";
-            }),
+            (options, caps) => OperatingSystem.IsLinux() && caps.SupportsEncoder("h264_qsv") && HardwareInputPlanner.QsvRenderNode(options) is not null,
+            options => HardwareInputPlanner.QsvRenderNode(options) is { } node
+                ? Trial("h264_qsv", new HardwareDevicePlan.QsvLinux(node, false, false), "format=nv12,hwupload=derive_device=qsv")
+                : null),
         new(
             HardwareAccelerationType.amf,
             (options, caps) => OperatingSystem.IsWindows() && caps.SupportsEncoder("h264_amf"),
-            options => "-hide_banner -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_amf -f null -"),
+            _ => Trial("h264_amf", new HardwareDevicePlan.Amf(false))),
         new(
             HardwareAccelerationType.vaapi,
             (options, caps) => OperatingSystem.IsLinux() && caps.SupportsHwaccel("vaapi") && !string.IsNullOrEmpty(options.VaapiDevice) && File.Exists(options.VaapiDevice),
-            options => $"-hide_banner -init_hw_device vaapi=va:{options.VaapiDevice} -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -vf format=nv12,hwupload -c:v h264_vaapi -f null -"),
+            options => Trial("h264_vaapi", new HardwareDevicePlan.Vaapi(options.VaapiDevice, HardwareDevicePlan.VaapiDriver.Other, false), "format=nv12,hwupload")),
         new(
             HardwareAccelerationType.videotoolbox,
             (options, caps) => OperatingSystem.IsMacOS() && caps.SupportsEncoder("h264_videotoolbox"),
-            options => "-hide_banner -init_hw_device videotoolbox=vt -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_videotoolbox -f null -"),
+            _ => Trial("h264_videotoolbox", new HardwareDevicePlan.VideoToolbox())),
         new(
             HardwareAccelerationType.rkmpp,
             (options, caps) => OperatingSystem.IsLinux()
                 && (RuntimeInformation.ProcessArchitecture == Architecture.Arm || RuntimeInformation.ProcessArchitecture == Architecture.Arm64)
                 && caps.SupportsEncoder("h264_rkmpp"),
-            options => "-hide_banner -init_hw_device rkmpp=rk -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_rkmpp -f null -"),
+            _ => Trial("h264_rkmpp", new HardwareDevicePlan.Rkmpp(false))),
         new(
             HardwareAccelerationType.v4l2m2m,
             (options, caps) => OperatingSystem.IsLinux() && caps.SupportsEncoder("h264_v4l2m2m"),
-            options => "-hide_banner -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_v4l2m2m -f null -"),
+            _ => Trial("h264_v4l2m2m")),
     ];
+
+    private static string Trial(string encoder, HardwareDevicePlan? device = null, string? upload = null)
+    {
+        var initialization = device is null ? string.Empty : " " + HardwareDeviceRenderer.RenderInitialization(device);
+        var filters = upload is null ? string.Empty : " -vf " + upload;
+        return $"-hide_banner{initialization} -f lavfi -i testsrc=duration=1:size=320x240:rate=10{filters} -c:v {encoder} -f null -";
+    }
 }

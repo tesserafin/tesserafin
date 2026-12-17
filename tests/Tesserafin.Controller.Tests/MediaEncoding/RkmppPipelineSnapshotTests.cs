@@ -62,7 +62,7 @@ public sealed class RkmppPipelineSnapshotTests
     {
         var scenario = new RemainingPipelineCharacterizationTests.Scenario("capability", "Rkmpp", Encoder: "h264_rkmpp", MissingFilter: "alphasrc");
         var (helper, state, options, _) = RemainingPipelineCharacterizationTests.Create(scenario);
-        Assert.IsType<RkmppPipelinePlan.Software>(helper.CaptureRkmppPipeline(state, options, scenario.Encoder));
+        Assert.IsType<RkmppPipelinePlan.Software>(helper.CaptureRkmppPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options)));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class RkmppPipelineSnapshotTests
     {
         var scenario = new RemainingPipelineCharacterizationTests.Scenario("platform", "Rkmpp", Encoder: "h264_rkmpp");
         var (helper, state, options, _) = RemainingPipelineCharacterizationTests.Create(scenario);
-        var plan = helper.CaptureRkmppPipeline(state, options, scenario.Encoder);
+        var plan = helper.CaptureRkmppPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options));
         if (OperatingSystem.IsLinux())
         {
             Assert.IsType<RkmppPipelinePlan.Hardware>(plan);

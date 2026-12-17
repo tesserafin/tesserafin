@@ -29,7 +29,7 @@ public sealed class VaapiPipelineRendererTests
         Assert.SkipUnless(OperatingSystem.IsLinux(), "VAAPI capture requires Linux");
         var scenario = new VaapiPipelineCharacterizationTests.Scenario("snapshot", driver, Hdr: true, Subtitles: subtitles, Rotation: 90, Interlaced: true);
         var (helper, state, options, encoder) = VaapiPipelineCharacterizationTests.Create(scenario);
-        var plan = helper.CaptureVaapiPipeline(state, options, scenario.Encoder);
+        var plan = helper.CaptureVaapiPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options));
         var expected = VaapiPipelineRenderer.Render(plan);
         state.BaseRequest.Width = 12;
         state.BaseRequest.Height = 8;
@@ -81,6 +81,6 @@ public sealed class VaapiPipelineRendererTests
         Assert.SkipUnless(driver != "amd" || Environment.OSVersion.Version >= new Version(5, 15), "AMD Vulkan requires kernel 5.15 or newer");
         var scenario = new VaapiPipelineCharacterizationTests.Scenario("selection", driver, MissingFilter: missingFilter, Interop: interop);
         var (helper, state, options, _) = VaapiPipelineCharacterizationTests.Create(scenario);
-        Assert.IsType(expected, helper.CaptureVaapiPipeline(state, options, scenario.Encoder));
+        Assert.IsType(expected, helper.CaptureVaapiPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options)));
     }
 }

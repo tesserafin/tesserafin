@@ -62,7 +62,7 @@ public sealed class AmfPipelineSnapshotTests
     {
         var scenario = new RemainingPipelineCharacterizationTests.Scenario("capability", "Amf", Encoder: "h264_amf", MissingFilter: "alphasrc");
         var (helper, state, options, _) = RemainingPipelineCharacterizationTests.Create(scenario);
-        Assert.IsType<AmfPipelinePlan.Software>(helper.CaptureAmfPipeline(state, options, scenario.Encoder));
+        Assert.IsType<AmfPipelinePlan.Software>(helper.CaptureAmfPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options)));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class AmfPipelineSnapshotTests
     {
         var scenario = new RemainingPipelineCharacterizationTests.Scenario("platform", "Amf", Encoder: "h264_amf");
         var (helper, state, options, _) = RemainingPipelineCharacterizationTests.Create(scenario);
-        var plan = helper.CaptureAmfPipeline(state, options, scenario.Encoder);
+        var plan = helper.CaptureAmfPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options));
         if (OperatingSystem.IsWindows())
         {
             Assert.IsType<AmfPipelinePlan.Hardware>(plan);

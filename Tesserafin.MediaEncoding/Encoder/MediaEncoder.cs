@@ -875,7 +875,8 @@ namespace Tesserafin.MediaEncoding.Encoder
                 EncoderUsage = VideoEncoderUsage.ImageExtraction
             };
 
-            var (input, vidEncoder) = encodingHelper.BuildInput(jobState, options, enableHwEncoding);
+            var (input, video) = encodingHelper.BuildInput(jobState, options, enableHwEncoding);
+            var vidEncoder = video.Encoder;
             var inputArg = input.ArgumentLine.Trim();
             if (string.IsNullOrWhiteSpace(inputArg))
             {
@@ -893,7 +894,7 @@ namespace Tesserafin.MediaEncoding.Encoder
                 inputArg = "-hwaccel_flags +low_priority " + inputArg;
             }
 
-            var filterParam = encodingHelper.GetVideoProcessingFilterParam(jobState, options, vidEncoder).Trim();
+            var filterParam = encodingHelper.GetVideoProcessingFilterParam(jobState, options, video).Trim();
             if (string.IsNullOrWhiteSpace(filterParam))
             {
                 throw new InvalidOperationException("EncodingHelper returned empty or invalid filter parameters.");

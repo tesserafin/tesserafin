@@ -9,6 +9,13 @@ namespace Tesserafin.Controller.MediaEncoding;
 internal static class HardwareDeviceRenderer
 {
     internal static FfmpegArguments Render(HardwareDevicePlan plan, HardwareDecoderPlan decoder)
+        => Render(plan, decoder, initializationOnly: false);
+
+    // The trial supplies its own synthetic input and upload filter.
+    internal static string RenderInitialization(HardwareDevicePlan plan)
+        => Render(plan, default, initializationOnly: true).ArgumentLine;
+
+    private static FfmpegArguments Render(HardwareDevicePlan plan, HardwareDecoderPlan decoder, bool initializationOnly)
     {
         var args = new StringBuilder();
         var environment = ImmutableDictionary<string, string>.Empty;
@@ -73,6 +80,11 @@ internal static class HardwareDeviceRenderer
                 throw new ArgumentOutOfRangeException(nameof(plan));
         }
 
+        if (initializationOnly)
+        {
+            return new FfmpegArguments(args.ToString(), environment);
+        }
+
         if (filter is not null)
         {
             args.Append(" -filter_hw_device ").Append(filter);
@@ -82,7 +94,7 @@ internal static class HardwareDeviceRenderer
         return new FfmpegArguments(args.ToString(), environment);
     }
 
-    internal static string QsvLinuxDevices(string? renderNode, bool vendorIdSupported)
+    private static string QsvLinuxDevices(string? renderNode, bool vendorIdSupported)
     {
         var target = renderNode ?? (vendorIdSupported ? ",vendor_id=0x8086" : ",kernel_driver=i915");
         return $"-init_hw_device vaapi=va:{target},driver=iHD -init_hw_device qsv=qs@va";

@@ -118,15 +118,15 @@ public sealed class FfmpegCommandAssembler
                 Path.GetFileNameWithoutExtension(outputPath));
         }
 
-        var (input, videoCodec) = _encodingHelper.BuildInput(state, encodingOptions);
-        var threads = EncodingHelper.GetNumberOfThreads(state, encodingOptions, videoCodec);
+        var (input, video) = _encodingHelper.BuildInput(state, encodingOptions);
+        var threads = EncodingHelper.GetNumberOfThreads(state, encodingOptions, video.Encoder);
         var arguments = string.Format(
             CultureInfo.InvariantCulture,
             "{0} -map_metadata -1 -map_chapters -1 -threads {1} {2} {3} {4} -copyts -avoid_negative_ts disabled -max_muxing_queue_size {5} -f hls -max_delay 5000000 -hls_time {6} -hls_segment_type {7} -start_number {8}{9} -hls_segment_filename \"{10}\" {11} -y \"{12}\"",
             input.ArgumentLine,
             threads,
             mapArgs,
-            GetHlsVideoArguments(state, encodingOptions, isEventPlaylist, segmentContainer, videoCodec),
+            GetHlsVideoArguments(state, encodingOptions, isEventPlaylist, segmentContainer, video),
             GetHlsAudioArguments(state, encodingOptions),
             maxMuxingQueueSize,
             state.SegmentLength.ToString(CultureInfo.InvariantCulture),
@@ -157,14 +157,14 @@ public sealed class FfmpegCommandAssembler
             format = " -f mp4 -movflags frag_keyframe+empty_moov+delay_moov";
         }
 
-        var (input, videoCodec) = _encodingHelper.BuildInput(state, encodingOptions);
-        var threads = EncodingHelper.GetNumberOfThreads(state, encodingOptions, videoCodec);
+        var (input, video) = _encodingHelper.BuildInput(state, encodingOptions);
+        var threads = EncodingHelper.GetNumberOfThreads(state, encodingOptions, video.Encoder);
         var arguments = string.Format(
             CultureInfo.InvariantCulture,
             "{0} {1} {2} -map_metadata -1 -map_chapters -1 -threads {3} {4}{5}{6} -y \"{7}\"",
             input.ArgumentLine,
             StreamMapping.Map(state),
-            GetProgressiveVideoArguments(state, encodingOptions, videoCodec),
+            GetProgressiveVideoArguments(state, encodingOptions, video),
             threads,
             GetProgressiveVideoAudioArguments(state, encodingOptions),
             GetSubtitleEmbedArguments(state),
@@ -253,10 +253,11 @@ public sealed class FfmpegCommandAssembler
     /// </summary>
     /// <param name="state">The encoding job.</param>
     /// <param name="encodingOptions">The encoding options.</param>
-    /// <param name="videoCodec">The video encoder selected when planning input devices.</param>
+    /// <param name="video">The retained input plan.</param>
     /// <returns>The arguments.</returns>
-    internal string GetProgressiveVideoArguments(EncodingJobInfo state, EncodingOptions encodingOptions, string videoCodec)
+    internal string GetProgressiveVideoArguments(EncodingJobInfo state, EncodingOptions encodingOptions, VideoInputPlan video)
     {
+        var videoCodec = video.Encoder;
         var args = "-codec:v:0 " + videoCodec;
 
         if (state.BaseRequest.EnableMpegtsM2TsMode)
@@ -286,7 +287,7 @@ public sealed class FfmpegCommandAssembler
             args += " -force_key_frames \"expr:gte(t,n_forced*5)\"";
 
             // video processing filters.
-            var videoProcessParam = _encodingHelper.GetVideoProcessingFilterParam(state, encodingOptions, videoCodec);
+            var videoProcessParam = _encodingHelper.GetVideoProcessingFilterParam(state, encodingOptions, video);
 
             var negativeMapArgs = StreamMapping.UnmapFilteredVideo(state, videoProcessParam);
 
@@ -309,7 +310,7 @@ public sealed class FfmpegCommandAssembler
                 }
             }
 
-            var qualityParam = _encodingHelper.GetVideoQualityParam(state, videoCodec, encodingOptions);
+            var qualityParam = _encodingHelper.GetVideoQualityParam(state, video, encodingOptions);
 
             if (!string.IsNullOrEmpty(qualityParam))
             {
@@ -483,8 +484,9 @@ public sealed class FfmpegCommandAssembler
         return args;
     }
 
-    private string GetHlsVideoArguments(StreamState state, EncodingOptions encodingOptions, bool isEventPlaylist, string segmentContainer, string codec)
+    private string GetHlsVideoArguments(StreamState state, EncodingOptions encodingOptions, bool isEventPlaylist, string segmentContainer, VideoInputPlan video)
     {
+        var codec = video.Encoder;
         if (state.VideoStream is null || !state.IsOutputVideo)
         {
             return string.Empty;
@@ -533,7 +535,7 @@ public sealed class FfmpegCommandAssembler
         }
         else
         {
-            args += _encodingHelper.GetVideoQualityParam(state, codec, encodingOptions);
+            args += _encodingHelper.GetVideoQualityParam(state, video, encodingOptions);
 
             // Set the key frame params for video encoding to match the hls segment time.
             args += VideoRateArguments.GetHlsKeyFrameArguments(state, codec, state.SegmentLength, _mediaEncoder);
@@ -546,7 +548,7 @@ public sealed class FfmpegCommandAssembler
             }
 
             // video processing filters.
-            var videoProcessParam = _encodingHelper.GetVideoProcessingFilterParam(state, encodingOptions, codec);
+            var videoProcessParam = _encodingHelper.GetVideoProcessingFilterParam(state, encodingOptions, video);
 
             var negativeMapArgs = StreamMapping.UnmapFilteredVideo(state, videoProcessParam);
 

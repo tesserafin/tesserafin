@@ -178,7 +178,7 @@ public class EncodingHelperVaapiBitrateTests
         var state = BuildState(outputVideoBitrate);
         var options = new EncodingOptions { HardwareAccelerationType = hwaccel, EnableHardwareEncoding = true };
 
-        return CreateHelper().GetVideoQualityParam(state, encoder, options);
+        return CreateHelper().GetVideoQualityParam(state, new VideoInputPlan(encoder), options);
     }
 
     private static EncodingJobInfo BuildState(int outputVideoBitrate)
