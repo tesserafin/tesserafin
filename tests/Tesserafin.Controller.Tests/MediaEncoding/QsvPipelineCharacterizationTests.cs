@@ -56,11 +56,11 @@ public sealed class QsvPipelineCharacterizationTests
         return Path.Combine(directory.FullName, "tests", "Tesserafin.Controller.Tests", "MediaEncoding", "QsvPipelineCharacterization.json");
     }
 
-    internal static string Decoder(Scenario scenario) => scenario.Decoder switch
+    internal static DecoderBackend Decoder(Scenario scenario) => scenario.Decoder switch
     {
-        "memory" => string.Empty,
-        "qsv" => " -hwaccel qsv",
-        _ => scenario.Vaapi ? " -hwaccel vaapi" : " -hwaccel d3d11va",
+        "memory" => DecoderBackend.Software,
+        "qsv" => DecoderBackend.Qsv,
+        _ => scenario.Vaapi ? DecoderBackend.Vaapi : DecoderBackend.D3d11,
     };
 
     internal static IEnumerable<Scenario> Scenarios()

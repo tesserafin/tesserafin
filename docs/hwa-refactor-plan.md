@@ -219,6 +219,31 @@ Les tests de lecture progressive et de transcodage vérifient séparément les p
 sur serveur. Le démarrage sur matériel reste à valider. La sélection des périphériques
 et des codecs et l’assemblage final restent à traiter dans l’étape 5 de #129.
 
+## Sélection du décodeur matériel — consolidation, 2026-12-17
+
+`EncodingHelper.GetHardwareVideoDecoder` rassemble les capacités du système et de FFmpeg
+pour le périphérique configuré. `HardwareDecoderSelector` valide les formats acceptés par
+chaque famille et construit un `HardwareDecoderPlan`. Ce plan distingue le décodeur
+d’entrée de l’encodeur de sortie. Par exemple, QSV peut utiliser VAAPI sous Linux ou
+D3D11VA sous Windows pour le décodage natif.
+
+Les filtres et le tone mapping utilisent directement le champ `Backend`. Seul
+`HardwareDecoderRenderer` traduit le plan en options d’entrée FFmpeg. La commande
+d’entrée réutilise la même décision pour `-noautoscale`. Le plan par défaut laisse
+FFmpeg choisir le décodeur sans forcer une accélération.
+
+- Les alias AVC et H.265 suivent les règles H.264 et HEVC, y compris les extensions
+  de plage HEVC. Les formats de pixels 10 et 12 bits conservent leur profondeur quand
+  les métadonnées du conteneur sont incohérentes.
+- Un décodeur nommé QSV ou CUVID exige une accélération disponible et un format
+  autorisé. Il ne peut plus réactiver une profondeur désactivée.
+- RKMPP conserve les limites de redimensionnement 16× et 8× pour AFBC, avec exclusion
+  d’AV1 pour AFBC. VideoToolbox conserve ses restrictions Apple Silicon et macOS.
+
+Les tests du sélecteur simulent les capacités et vérifient les arguments par plateforme.
+Les références de filtres restent inchangées. Le scénario de repli VAAPI simule
+une panne de FFmpeg. Ces vérifications laissent la validation physique des GPU ouverte.
+
 Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
 `MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
 

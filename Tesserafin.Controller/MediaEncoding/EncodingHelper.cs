@@ -80,13 +80,11 @@ namespace Tesserafin.Controller.MediaEncoding
         private readonly Version _minKernelVersionAmdVkFmtModifier = new Version(5, 15);
 
         private readonly Version _minFFmpegImplicitHwaccel = new Version(6, 0);
-        private readonly Version _minFFmpegHwaUnsafeOutput = new Version(6, 0);
         private readonly Version _minFFmpegOclCuTonemapMode = new Version(5, 1, 3);
         private readonly Version _minFFmpegSvtAv1Params = new Version(5, 1);
         private readonly Version _minFFmpegVaapiH26xEncA53CcSei = new Version(6, 0);
         private readonly Version _minFFmpegReadrateOption = new Version(5, 0);
         private readonly Version _minFFmpegWorkingVtHwSurface = new Version(7, 0, 1);
-        private readonly Version _minFFmpegDisplayRotationOption = new Version(6, 0);
         private readonly Version _minFFmpegAdvancedTonemapMode = new Version(7, 0, 1);
         private readonly Version _minFFmpegAlteredVaVkInterop = new Version(7, 0, 1);
         private readonly Version _minFFmpegQsvVppTonemapOption = new Version(7, 0, 1);
@@ -419,9 +417,9 @@ namespace Tesserafin.Controller.MediaEncoding
                 && state.VideoStream.VideoRangeType == VideoRangeType.DOVI)
             {
                 // Only native SW decoder, HW accelerator and hevc_rkmpp decoder can parse dovi rpu.
-                var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
+                var vidDecoder = GetHardwareVideoDecoder(state, options);
 
-                var isRkmppDecoder = vidDecoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
+                var isRkmppDecoder = vidDecoder.Backend == DecoderBackend.Rkmpp;
                 if (isRkmppDecoder
                     && _mediaEncoder.EncoderVersion >= _minFFmpegRkmppHevcDecDoviRpu
                     && string.Equals(state.VideoStream?.Codec, "hevc", StringComparison.OrdinalIgnoreCase))
@@ -429,12 +427,8 @@ namespace Tesserafin.Controller.MediaEncoding
                     return true;
                 }
 
-                var isSwDecoder = string.IsNullOrEmpty(vidDecoder);
-                var isNvdecDecoder = vidDecoder.Contains("cuda", StringComparison.OrdinalIgnoreCase);
-                var isVaapiDecoder = vidDecoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                var isD3d11vaDecoder = vidDecoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase);
-                var isVideoToolBoxDecoder = vidDecoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
-                return isSwDecoder || isNvdecDecoder || isVaapiDecoder || isD3d11vaDecoder || isVideoToolBoxDecoder;
+                return vidDecoder.Backend is DecoderBackend.Software or DecoderBackend.Cuda
+                    or DecoderBackend.Vaapi or DecoderBackend.D3d11 or DecoderBackend.VideoToolbox;
             }
 
             // GPU tonemapping supports all HDR RangeTypes
@@ -511,7 +505,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 return false;
             }
 
-            return string.Equals(videoStream.Codec, "hevc", StringComparison.OrdinalIgnoreCase)
+            return HardwareDecoderSelector.CanonicalCodec(videoStream.Codec) == "hevc"
                    && (string.Equals(videoStream.Profile, "Rext", StringComparison.OrdinalIgnoreCase)
                        || string.Equals(videoStream.PixelFormat, "yuv420p12le", StringComparison.OrdinalIgnoreCase)
                        || string.Equals(videoStream.PixelFormat, "yuv422p", StringComparison.OrdinalIgnoreCase)
@@ -1060,7 +1054,11 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="options">Encoding options.</param>
         /// <returns>Input video hwaccel arguments.</returns>
         public FfmpegArguments GetInputVideoHwaccelArgs(EncodingJobInfo state, EncodingOptions options)
+            => GetInputVideoHwaccelArgs(state, options, out _);
+
+        private FfmpegArguments GetInputVideoHwaccelArgs(EncodingJobInfo state, EncodingOptions options, out HardwareDecoderPlan vidDecoder)
         {
+            vidDecoder = default;
             if (!state.IsVideoRequest)
             {
                 return FfmpegArguments.Empty;
@@ -1078,7 +1076,7 @@ namespace Tesserafin.Controller.MediaEncoding
             var isLinux = OperatingSystem.IsLinux();
             var isMacOS = OperatingSystem.IsMacOS();
             var optHwaccelType = options.HardwareAccelerationType;
-            var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
+            vidDecoder = GetHardwareVideoDecoder(state, options);
             var isHwTonemapAvailable = IsHwTonemapAvailable(state, options);
 
             if (optHwaccelType == HardwareAccelerationType.vaapi)
@@ -1088,7 +1086,7 @@ namespace Tesserafin.Controller.MediaEncoding
                     return FfmpegArguments.Empty;
                 }
 
-                var isVaapiDecoder = vidDecoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
+                var isVaapiDecoder = vidDecoder.Backend == DecoderBackend.Vaapi;
                 var isVaapiEncoder = vidEncoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
                 if (!isVaapiDecoder && !isVaapiEncoder)
                 {
@@ -1172,9 +1170,9 @@ namespace Tesserafin.Controller.MediaEncoding
                     return FfmpegArguments.Empty;
                 }
 
-                var isD3d11vaDecoder = vidDecoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase);
-                var isVaapiDecoder = vidDecoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                var isQsvDecoder = vidDecoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
+                var isD3d11vaDecoder = vidDecoder.Backend == DecoderBackend.D3d11;
+                var isVaapiDecoder = vidDecoder.Backend == DecoderBackend.Vaapi;
+                var isQsvDecoder = vidDecoder.Backend == DecoderBackend.Qsv;
                 var isQsvEncoder = vidEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
                 var isHwDecoder = isQsvDecoder || isVaapiDecoder || isD3d11vaDecoder;
                 if (!isHwDecoder && !isQsvEncoder)
@@ -1207,11 +1205,9 @@ namespace Tesserafin.Controller.MediaEncoding
                     return FfmpegArguments.Empty;
                 }
 
-                var isCuvidDecoder = vidDecoder.Contains("cuvid", StringComparison.OrdinalIgnoreCase);
-                var isNvdecDecoder = vidDecoder.Contains("cuda", StringComparison.OrdinalIgnoreCase);
+                var isNvdecDecoder = vidDecoder.Backend == DecoderBackend.Cuda;
                 var isNvencEncoder = vidEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
-                var isHwDecoder = isNvdecDecoder || isCuvidDecoder;
-                if (!isHwDecoder && !isNvencEncoder)
+                if (!isNvdecDecoder && !isNvencEncoder)
                 {
                     return FfmpegArguments.Empty;
                 }
@@ -1226,7 +1222,7 @@ namespace Tesserafin.Controller.MediaEncoding
                     return FfmpegArguments.Empty;
                 }
 
-                var isD3d11vaDecoder = vidDecoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase);
+                var isD3d11vaDecoder = vidDecoder.Backend == DecoderBackend.D3d11;
                 var isAmfEncoder = vidEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase);
                 if (!isD3d11vaDecoder && !isAmfEncoder)
                 {
@@ -1251,7 +1247,7 @@ namespace Tesserafin.Controller.MediaEncoding
                     return FfmpegArguments.Empty;
                 }
 
-                var isVideotoolboxDecoder = vidDecoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
+                var isVideotoolboxDecoder = vidDecoder.Backend == DecoderBackend.VideoToolbox;
                 var isVideotoolboxEncoder = vidEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
                 if (!isVideotoolboxDecoder && !isVideotoolboxEncoder)
                 {
@@ -1268,7 +1264,7 @@ namespace Tesserafin.Controller.MediaEncoding
                     return FfmpegArguments.Empty;
                 }
 
-                var isRkmppDecoder = vidDecoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
+                var isRkmppDecoder = vidDecoder.Backend == DecoderBackend.Rkmpp;
                 var isRkmppEncoder = vidEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
                 if (!isRkmppDecoder && !isRkmppEncoder)
                 {
@@ -1289,9 +1285,9 @@ namespace Tesserafin.Controller.MediaEncoding
                 args.Append(filterDevArgs);
             }
 
-            if (!string.IsNullOrEmpty(vidDecoder))
+            if (!vidDecoder.IsSoftware)
             {
-                args.Append(vidDecoder);
+                args.Append(HardwareDecoderRenderer.Render(vidDecoder));
             }
 
             return new FfmpegArguments(args.ToString().Trim(), environment.ToImmutable());
@@ -1322,7 +1318,7 @@ namespace Tesserafin.Controller.MediaEncoding
         public FfmpegArguments GetInputArgument(EncodingJobInfo state, EncodingOptions options, string segmentContainer)
         {
             var arg = new StringBuilder();
-            var inputVidHwaccelArgs = GetInputVideoHwaccelArgs(state, options);
+            var inputVidHwaccelArgs = GetInputVideoHwaccelArgs(state, options, out var decoder);
 
             if (!string.IsNullOrEmpty(inputVidHwaccelArgs.ArgumentLine))
             {
@@ -1428,8 +1424,7 @@ namespace Tesserafin.Controller.MediaEncoding
             }
 
             // Disable auto inserted SW scaler for HW decoders in case of changed resolution.
-            var isSwDecoder = string.IsNullOrEmpty(GetHardwareVideoDecoder(state, options));
-            if (!isSwDecoder)
+            if (!decoder.IsSoftware)
             {
                 arg.Append(" -noautoscale");
             }
@@ -1971,8 +1966,8 @@ namespace Tesserafin.Controller.MediaEncoding
                 return false;
             }
 
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            return (decoder.Contains("qsv", StringComparison.OrdinalIgnoreCase) || decoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase))
+            var decoder = GetHardwareVideoDecoder(state, options).Backend;
+            return (decoder == DecoderBackend.Qsv || decoder == DecoderBackend.Vaapi)
                 && _mediaEncoder.SupportsHwaccel("qsv")
                 && IsVaapiSupported(state)
                 && IsOpenclFullSupported()
@@ -3265,7 +3260,7 @@ namespace Tesserafin.Controller.MediaEncoding
         // or capabilities, and cannot re-decide a retained Sessions execution request.
         internal SoftwarePipelinePlan CaptureSoftwarePipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
-            var softwareDecoder = string.IsNullOrEmpty(GetHardwareVideoDecoder(state, options));
+            var softwareDecoder = GetHardwareVideoDecoder(state, options).IsSoftware;
             var pixelFormat = softwareDecoder ? "yuv420p" : "nv12";
             if (string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase)
                 && GetHevcOutputProfile(state, videoEncoder) == "main10")
@@ -3339,8 +3334,8 @@ namespace Tesserafin.Controller.MediaEncoding
             EncodingOptions options,
             string videoEncoder)
         {
-            var videoDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            var softwareDecoder = string.IsNullOrEmpty(videoDecoder);
+            var videoDecoder = GetHardwareVideoDecoder(state, options);
+            var softwareDecoder = videoDecoder.IsSoftware;
             var softwareEncoder = !videoEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
             if ((softwareDecoder && softwareEncoder)
                 || !IsCudaFullSupported()
@@ -3349,7 +3344,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 return RenderSoftwareFilterChain(state, options, videoEncoder);
             }
 
-            var filters = NvidiaPipelineRenderer.Render(CaptureNvidiaPipeline(state, options, videoDecoder.Contains("cuda", StringComparison.OrdinalIgnoreCase), videoEncoder));
+            var filters = NvidiaPipelineRenderer.Render(CaptureNvidiaPipeline(state, options, videoDecoder.Backend == DecoderBackend.Cuda, videoEncoder));
             return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
         }
 
@@ -3416,19 +3411,19 @@ namespace Tesserafin.Controller.MediaEncoding
 
         internal AmfPipelinePlan CaptureAmfPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
+            var decoder = GetHardwareVideoDecoder(state, options);
             if (!OperatingSystem.IsWindows() || !_mediaEncoder.SupportsHwaccel("d3d11va") || !IsOpenclFullSupported()
-                || !_mediaEncoder.SupportsFilter("alphasrc") || (decoder.Length == 0 && !videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase)))
+                || !_mediaEncoder.SupportsFilter("alphasrc") || (decoder.IsSoftware && !videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase)))
             {
                 return new AmfPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
             }
 
-            return CaptureAmfHardwarePipeline(state, options, decoder, videoEncoder);
+            return CaptureAmfHardwarePipeline(state, options, decoder.Backend, videoEncoder);
         }
 
-        internal AmfPipelinePlan CaptureAmfHardwarePipeline(EncodingJobInfo state, EncodingOptions options, string decoder, string videoEncoder)
+        internal AmfPipelinePlan CaptureAmfHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder)
         {
-            var hardwareInput = decoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase);
+            var hardwareInput = decoder == DecoderBackend.D3d11;
             var hardwareOutput = videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase);
             var tonemap = IsHwTonemapAvailable(state, options);
             var rotation = GetVideoTransposeDirection(state);
@@ -3483,26 +3478,26 @@ namespace Tesserafin.Controller.MediaEncoding
         // compatibility branch; all graph composition is delegated to the pure renderer.
         internal QsvPipelinePlan CaptureQsvPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
+            var decoder = GetHardwareVideoDecoder(state, options);
             var supported = _mediaEncoder.SupportsHwaccel("qsv") && IsOpenclFullSupported();
             var vaapi = OperatingSystem.IsLinux() && IsVaapiSupported(state) && supported;
             var d3d11 = OperatingSystem.IsWindows() && _mediaEncoder.SupportsHwaccel("d3d11va") && supported;
-            if ((decoder.Length == 0 && !videoEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase))
+            if ((decoder.IsSoftware && !videoEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase))
                 || (!vaapi && !d3d11) || !_mediaEncoder.SupportsFilter("alphasrc"))
             {
                 return new QsvPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
             }
 
-            return CaptureQsvHardwarePipeline(state, options, decoder, videoEncoder, vaapi);
+            return CaptureQsvHardwarePipeline(state, options, decoder.Backend, videoEncoder, vaapi);
         }
 
         // The native route supplies its selected backend and decoder. Keeping capture separate
         // also allows both backend renderers to be characterized without impersonating an OS.
-        internal QsvPipelinePlan CaptureQsvHardwarePipeline(EncodingJobInfo state, EncodingOptions options, string decoder, string videoEncoder, bool vaapi)
+        internal QsvPipelinePlan CaptureQsvHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder, bool vaapi)
         {
-            var surface = decoder.Contains("qsv", StringComparison.OrdinalIgnoreCase) ? QsvPipelinePlan.Surface.Qsv
-                : decoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase) ? QsvPipelinePlan.Surface.Vaapi
-                : decoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase) ? QsvPipelinePlan.Surface.D3d11 : QsvPipelinePlan.Surface.Memory;
+            var surface = decoder == DecoderBackend.Qsv ? QsvPipelinePlan.Surface.Qsv
+                : decoder == DecoderBackend.Vaapi ? QsvPipelinePlan.Surface.Vaapi
+                : decoder == DecoderBackend.D3d11 ? QsvPipelinePlan.Surface.D3d11 : QsvPipelinePlan.Surface.Memory;
             var hardwareInput = surface != QsvPipelinePlan.Surface.Memory;
             var qsvOutput = videoEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
             var mjpeg = videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase);
@@ -3590,8 +3585,8 @@ namespace Tesserafin.Controller.MediaEncoding
         // resolve paths or read the mutable retained-plan encoding request themselves.
         internal VaapiPipelinePlan CaptureVaapiPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            var vaapiInput = decoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
+            var decoder = GetHardwareVideoDecoder(state, options);
+            var vaapiInput = decoder.Backend == DecoderBackend.Vaapi;
             var vaapiOutput = videoEncoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
             var fullSupport = OperatingSystem.IsLinux() && IsVaapiSupported(state) && IsVaapiFullSupported();
             if ((!vaapiInput && !vaapiOutput) || !fullSupport || !IsOpenclFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc"))
@@ -3678,18 +3673,18 @@ namespace Tesserafin.Controller.MediaEncoding
 
         internal VideoToolboxPipelinePlan CaptureVideoToolboxPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
+            var decoder = GetHardwareVideoDecoder(state, options);
             var hardwareOutput = videoEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
             if (!OperatingSystem.IsMacOS() || !IsVideoToolboxFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc")
-                || !(hardwareOutput || decoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase)))
+                || !(hardwareOutput || decoder.Backend == DecoderBackend.VideoToolbox))
             {
                 return new VideoToolboxPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
             }
 
-            return CaptureVideoToolboxHardwarePipeline(state, options, decoder, videoEncoder);
+            return CaptureVideoToolboxHardwarePipeline(state, options, decoder.Backend, videoEncoder);
         }
 
-        internal VideoToolboxPipelinePlan CaptureVideoToolboxHardwarePipeline(EncodingJobInfo state, EncodingOptions options, string decoder, string videoEncoder)
+        internal VideoToolboxPipelinePlan CaptureVideoToolboxHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder)
         {
             var nativeTone = IsVideoToolboxTonemapAvailable(state, options);
             var metalTone = !nativeTone && IsHwTonemapAvailable(state, options);
@@ -3726,7 +3721,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 : metalTone ? new VideoToolboxPipelinePlan.ToneMapping.Metal(GetHwTonemapFilter(options, "videotoolbox", "nv12", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase))) : null;
             return new VideoToolboxPipelinePlan.Hardware(
                 videoEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase),
-                decoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase) && _mediaEncoder.EncoderVersion >= _minFFmpegWorkingVtHwSurface,
+                decoder == DecoderBackend.VideoToolbox && _mediaEncoder.EncoderVersion >= _minFFmpegWorkingVtHwSurface,
                 IsDeinterlaceAvailable(state) ? GetHwDeinterlaceFilter(state, options, "videotoolbox") : null,
                 transpose ? rotation : null,
                 GetHwScaleFilter("scale", "vt", format, false, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
@@ -3742,19 +3737,19 @@ namespace Tesserafin.Controller.MediaEncoding
 
         internal RkmppPipelinePlan CaptureRkmppPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
+            var decoder = GetHardwareVideoDecoder(state, options);
             if (!OperatingSystem.IsLinux() || !IsRkmppFullSupported() || !IsOpenclFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc")
-                || (decoder.Length == 0 && !videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase)))
+                || (decoder.IsSoftware && !videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase)))
             {
                 return new RkmppPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
             }
 
-            return CaptureRkmppHardwarePipeline(state, options, decoder, videoEncoder);
+            return CaptureRkmppHardwarePipeline(state, options, decoder.Backend, videoEncoder);
         }
 
-        internal RkmppPipelinePlan CaptureRkmppHardwarePipeline(EncodingJobInfo state, EncodingOptions options, string decoder, string videoEncoder)
+        internal RkmppPipelinePlan CaptureRkmppHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder)
         {
-            var hardwareInput = decoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
+            var hardwareInput = decoder == DecoderBackend.Rkmpp;
             var hardwareOutput = videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
             var tonemap = IsHwTonemapAvailable(state, options);
             var rotation = GetVideoTransposeDirection(state);
@@ -3969,805 +3964,127 @@ namespace Tesserafin.Controller.MediaEncoding
 
         public static int GetVideoColorBitDepth(EncodingJobInfo state)
         {
-            var videoStream = state.VideoStream;
-            if (videoStream is not null)
+            if (state.VideoStream is not { } stream)
             {
-                if (videoStream.BitDepth.HasValue)
-                {
-                    return videoStream.BitDepth.Value;
-                }
-
-                if (string.Equals(videoStream.PixelFormat, "yuv420p", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuvj420p", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv422p", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv444p", StringComparison.OrdinalIgnoreCase))
-                {
-                    return 8;
-                }
-
-                if (string.Equals(videoStream.PixelFormat, "yuv420p10le", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv422p10le", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv444p10le", StringComparison.OrdinalIgnoreCase))
-                {
-                    return 10;
-                }
-
-                if (string.Equals(videoStream.PixelFormat, "yuv420p12le", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv422p12le", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv444p12le", StringComparison.OrdinalIgnoreCase))
-                {
-                    return 12;
-                }
-
-                return 8;
+                return 0;
             }
 
-            return 0;
+            // The pixel layout determines which frames the accelerator must handle,
+            // even when a container reports a lower bit depth.
+            return stream.PixelFormat?.ToUpperInvariant() switch
+            {
+                "YUV420P10LE" or "YUV422P10LE" or "YUV444P10LE" => 10,
+                "YUV420P12LE" or "YUV422P12LE" or "YUV444P12LE" => 12,
+                _ => stream.BitDepth ?? 8
+            };
         }
 
-        /// <summary>
-        /// Gets the ffmpeg option string for the hardware accelerated video decoder.
-        /// </summary>
-        /// <param name="state">The encoding job info.</param>
-        /// <param name="options">The encoding options.</param>
-        /// <returns>The option string or null if none available.</returns>
-        protected string GetHardwareVideoDecoder(EncodingJobInfo state, EncodingOptions options)
+        internal HardwareDecoderPlan GetHardwareVideoDecoder(EncodingJobInfo state, EncodingOptions options)
         {
-            var videoStream = state.VideoStream;
-            var mediaSource = state.MediaSource;
-            if (videoStream is null || mediaSource is null)
+            var stream = state.VideoStream;
+            var device = options.HardwareAccelerationType;
+            if (stream is null || state.MediaSource is null || IsCopyCodec(state.OutputVideoCodec)
+                || state.VideoType is not (VideoType.VideoFile or VideoType.Iso or VideoType.Dvd or VideoType.BluRay)
+                || device == HardwareAccelerationType.none)
             {
-                return null;
+                return default;
             }
 
-            // HWA decoders can handle both video files and video folders.
-            var videoType = state.VideoType;
-            if (videoType != VideoType.VideoFile
-                && videoType != VideoType.Iso
-                && videoType != VideoType.Dvd
-                && videoType != VideoType.BluRay)
+            var codec = HardwareDecoderSelector.CanonicalCodec(stream.Codec);
+            if (codec is null || !options.HardwareDecodingCodecs.Contains(codec, StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                return default;
             }
 
-            if (IsCopyCodec(state.OutputVideoCodec))
+            var depth = GetVideoColorBitDepth(state);
+            if (!HardwareDecoderSelector.SupportsFormat(
+                device,
+                codec,
+                stream.PixelFormat,
+                depth,
+                stream.Profile,
+                RuntimeInformation.OSArchitecture == Architecture.Arm64,
+                Environment.OSVersion.Version >= new Version(14, 6))
+                || !AllowsDecoderDepth(state, options, codec, depth))
             {
-                return null;
+                return default;
             }
 
-            var hardwareAccelerationType = options.HardwareAccelerationType;
-
-            if (!string.IsNullOrEmpty(videoStream.Codec) && hardwareAccelerationType != HardwareAccelerationType.none)
+            var backend = ResolveDecoderBackend(state, options, codec);
+            if (backend == DecoderBackend.Software)
             {
-                var bitDepth = GetVideoColorBitDepth(state);
-
-                // Only HEVC, VP9 and AV1 formats have 10-bit hardware decoder support for most platforms
-                if (bitDepth == 10
-                    && !(string.Equals(videoStream.Codec, "hevc", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoStream.Codec, "h265", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoStream.Codec, "vp9", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoStream.Codec, "av1", StringComparison.OrdinalIgnoreCase)))
-                {
-                    // RKMPP has H.264 Hi10P decoder
-                    bool hasHardwareHi10P = hardwareAccelerationType == HardwareAccelerationType.rkmpp;
-
-                    // VideoToolbox on Apple Silicon has H.264 Hi10P mode enabled after macOS 14.6
-                    if (hardwareAccelerationType == HardwareAccelerationType.videotoolbox)
-                    {
-                        var ver = Environment.OSVersion.Version;
-                        var arch = RuntimeInformation.OSArchitecture;
-                        if (arch.Equals(Architecture.Arm64) && ver >= new Version(14, 6))
-                        {
-                            hasHardwareHi10P = true;
-                        }
-                    }
-
-                    if (!hasHardwareHi10P
-                        && string.Equals(videoStream.Codec, "h264", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return null;
-                    }
-                }
-
-                // Block unsupported H.264 Hi422P and Hi444PP profiles, which can be encoded with 4:2:0 pixel format
-                if (string.Equals(videoStream.Codec, "h264", StringComparison.OrdinalIgnoreCase)
-                    && ((videoStream.Profile?.Contains("4:2:2", StringComparison.OrdinalIgnoreCase) ?? false)
-                        || (videoStream.Profile?.Contains("4:4:4", StringComparison.OrdinalIgnoreCase) ?? false)))
-                {
-                    // VideoToolbox on Apple Silicon has H.264 Hi444PP and theoretically also has Hi422P
-                    if (!(hardwareAccelerationType == HardwareAccelerationType.videotoolbox
-                          && RuntimeInformation.OSArchitecture.Equals(Architecture.Arm64)))
-                    {
-                        return null;
-                    }
-                }
-
-                var decoder = hardwareAccelerationType switch
-                {
-                    HardwareAccelerationType.vaapi => GetVaapiVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.amf => GetAmfVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.qsv => GetQsvHwVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.nvenc => GetNvdecVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.videotoolbox => GetVideotoolboxVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.rkmpp => GetRkmppVidDecoder(state, options, videoStream, bitDepth),
-                    _ => string.Empty
-                };
-
-                if (!string.IsNullOrEmpty(decoder))
-                {
-                    return decoder;
-                }
+                return default;
             }
 
-            // leave blank so ffmpeg will decide
-            return null;
+            var version = _mediaEncoder.EncoderVersion;
+            var surface = device switch
+            {
+                HardwareAccelerationType.qsv => (OperatingSystem.IsLinux() ? IsVaapiSupported(state) : _mediaEncoder.SupportsHwaccel("d3d11va"))
+                    && IsOpenclFullSupported() && _mediaEncoder.SupportsFilter("alphasrc"),
+                HardwareAccelerationType.vaapi => IsVaapiFullSupported() && IsOpenclFullSupported() && _mediaEncoder.SupportsFilter("alphasrc"),
+                HardwareAccelerationType.nvenc => _mediaEncoder.SupportsFilter("alphasrc"),
+                HardwareAccelerationType.videotoolbox => version >= _minFFmpegWorkingVtHwSurface && IsVideoToolboxFullSupported(),
+                _ => IsOpenclFullSupported() && _mediaEncoder.SupportsFilter("alphasrc")
+            };
+
+            var named = HardwareDecoderSelector.NamedDecoder(backend, codec, options.EnableEnhancedNvdecDecoder);
+            return HardwareDecoderSelector.Select(
+                backend,
+                codec,
+                depth,
+                surface,
+                rotated: (stream.Rotation ?? 0) != 0,
+                baseline: string.Equals(stream.Profile, "baseline", StringComparison.OrdinalIgnoreCase),
+                enhancedNvdec: options.EnableEnhancedNvdecDecoder,
+                modernFfmpeg: version >= _minFFmpegImplicitHwaccel,
+                allowAfbc: backend == DecoderBackend.Rkmpp && surface && SupportsRkmppScale(state, 8),
+                namedDecoder: named is not null && _mediaEncoder.SupportsDecoder(named) ? named : null);
         }
 
-        /// <summary>
-        /// Gets a hw decoder name.
-        /// </summary>
-        /// <param name="options">Encoding options.</param>
-        /// <param name="decoderPrefix">Decoder prefix.</param>
-        /// <param name="decoderSuffix">Decoder suffix.</param>
-        /// <param name="videoCodec">Video codec to use.</param>
-        /// <param name="bitDepth">Video color bit depth.</param>
-        /// <returns>Hardware decoder name.</returns>
-        public string GetHwDecoderName(EncodingOptions options, string decoderPrefix, string decoderSuffix, string videoCodec, int bitDepth)
+        private bool AllowsDecoderDepth(EncodingJobInfo state, EncodingOptions options, string codec, int depth)
         {
-            if (string.IsNullOrEmpty(decoderPrefix) || string.IsNullOrEmpty(decoderSuffix))
+            if (options.HardwareAccelerationType == HardwareAccelerationType.videotoolbox)
             {
-                return null;
+                return true;
             }
 
-            var decoderName = decoderPrefix + '_' + decoderSuffix;
-
-            var isCodecAvailable = _mediaEncoder.SupportsDecoder(decoderName) && options.HardwareDecodingCodecs.Contains(videoCodec, StringComparison.OrdinalIgnoreCase);
-
-            // VideoToolbox decoders have built-in SW fallback
-            if (bitDepth == 10
-                && isCodecAvailable
-                && (options.HardwareAccelerationType != HardwareAccelerationType.videotoolbox))
+            if (codec == "hevc" && IsVideoStreamHevcRext(state))
             {
-                if (string.Equals(videoCodec, "hevc", StringComparison.OrdinalIgnoreCase)
-                    && options.HardwareDecodingCodecs.Contains("hevc", StringComparison.OrdinalIgnoreCase)
-                    && !options.EnableDecodingColorDepth10Hevc)
-                {
-                    return null;
-                }
-
-                if (string.Equals(videoCodec, "vp9", StringComparison.OrdinalIgnoreCase)
-                    && options.HardwareDecodingCodecs.Contains("vp9", StringComparison.OrdinalIgnoreCase)
-                    && !options.EnableDecodingColorDepth10Vp9)
-                {
-                    return null;
-                }
+                return (depth > 10 || options.EnableDecodingColorDepth10HevcRext)
+                    && (depth != 12 || options.EnableDecodingColorDepth12HevcRext)
+                    && (options.HardwareAccelerationType != HardwareAccelerationType.vaapi || _mediaEncoder.IsVaapiDeviceInteliHD);
             }
 
-            if (string.Equals(decoderSuffix, "cuvid", StringComparison.OrdinalIgnoreCase) && options.EnableEnhancedNvdecDecoder)
+            return depth != 10 || codec switch
             {
-                return null;
-            }
-
-            if (string.Equals(decoderSuffix, "qsv", StringComparison.OrdinalIgnoreCase) && options.PreferSystemNativeHwDecoder)
-            {
-                return null;
-            }
-
-            if (string.Equals(decoderSuffix, "rkmpp", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-
-            return isCodecAvailable ? (" -c:v " + decoderName) : null;
+                "hevc" => options.EnableDecodingColorDepth10Hevc,
+                "vp9" => options.EnableDecodingColorDepth10Vp9,
+                _ => true
+            };
         }
 
-        /// <summary>
-        /// Gets a hwaccel type to use as a hardware decoder depending on the system.
-        /// </summary>
-        /// <param name="state">Encoding state.</param>
-        /// <param name="options">Encoding options.</param>
-        /// <param name="videoCodec">Video codec to use.</param>
-        /// <param name="bitDepth">Video color bit depth.</param>
-        /// <param name="outputHwSurface">Specifies if output hw surface.</param>
-        /// <returns>Hardware accelerator type.</returns>
-        public string GetHwaccelType(EncodingJobInfo state, EncodingOptions options, string videoCodec, int bitDepth, bool outputHwSurface)
+        private DecoderBackend ResolveDecoderBackend(EncodingJobInfo state, EncodingOptions options, string codec)
         {
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
-            var isMacOS = OperatingSystem.IsMacOS();
-            var isD3d11Supported = isWindows && _mediaEncoder.SupportsHwaccel("d3d11va");
-            var isVaapiSupported = isLinux && IsVaapiSupported(state);
-            var isCudaSupported = (isLinux || isWindows) && IsCudaFullSupported();
-            var isQsvSupported = (isLinux || isWindows) && _mediaEncoder.SupportsHwaccel("qsv");
-            var isVideotoolboxSupported = isMacOS && _mediaEncoder.SupportsHwaccel("videotoolbox");
-            var isRkmppSupported = isLinux && IsRkmppFullSupported();
-            var isCodecAvailable = options.HardwareDecodingCodecs.Contains(videoCodec, StringComparison.OrdinalIgnoreCase);
-            var hardwareAccelerationType = options.HardwareAccelerationType;
-
-            var ffmpegVersion = _mediaEncoder.EncoderVersion;
-
-            // Set the av1 codec explicitly to trigger hw accelerator, otherwise libdav1d will be used.
-            var isAv1 = ffmpegVersion < _minFFmpegImplicitHwaccel
-                && string.Equals(videoCodec, "av1", StringComparison.OrdinalIgnoreCase);
-
-            // Allow profile mismatch if decoding H.264 baseline with d3d11va and vaapi hwaccels.
-            var profileMismatch = string.Equals(videoCodec, "h264", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(state.VideoStream?.Profile, "baseline", StringComparison.OrdinalIgnoreCase);
-
-            // Disable the extra internal copy in nvdec. We already handle it in filter chain.
-            var nvdecNoInternalCopy = ffmpegVersion >= _minFFmpegHwaUnsafeOutput;
-
-            // Strip the display rotation side data from the transposed fmp4 output stream.
-            var stripRotationData = (state.VideoStream?.Rotation ?? 0) != 0
-                && ffmpegVersion >= _minFFmpegDisplayRotationOption;
-            var stripRotationDataArgs = stripRotationData ? " -display_rotation 0" : string.Empty;
-
-            // VideoToolbox decoders have built-in SW fallback
-            if (isCodecAvailable
-                && (options.HardwareAccelerationType != HardwareAccelerationType.videotoolbox))
+            var windows = OperatingSystem.IsWindows();
+            var linux = OperatingSystem.IsLinux();
+            return options.HardwareAccelerationType switch
             {
-                if (string.Equals(videoCodec, "hevc", StringComparison.OrdinalIgnoreCase)
-                    && options.HardwareDecodingCodecs.Contains("hevc", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (IsVideoStreamHevcRext(state))
-                    {
-                        if (bitDepth <= 10 && !options.EnableDecodingColorDepth10HevcRext)
-                        {
-                            return null;
-                        }
-
-                        if (bitDepth == 12 && !options.EnableDecodingColorDepth12HevcRext)
-                        {
-                            return null;
-                        }
-
-                        if (hardwareAccelerationType == HardwareAccelerationType.vaapi
-                            && !_mediaEncoder.IsVaapiDeviceInteliHD)
-                        {
-                            return null;
-                        }
-                    }
-                    else if (bitDepth == 10 && !options.EnableDecodingColorDepth10Hevc)
-                    {
-                        return null;
-                    }
-                }
-
-                if (string.Equals(videoCodec, "vp9", StringComparison.OrdinalIgnoreCase)
-                    && options.HardwareDecodingCodecs.Contains("vp9", StringComparison.OrdinalIgnoreCase)
-                    && bitDepth == 10
-                    && !options.EnableDecodingColorDepth10Vp9)
-                {
-                    return null;
-                }
-            }
-
-            // Intel qsv/d3d11va/vaapi
-            if (hardwareAccelerationType == HardwareAccelerationType.qsv)
-            {
-                if (options.PreferSystemNativeHwDecoder)
-                {
-                    if (isVaapiSupported && isCodecAvailable)
-                    {
-                        return " -hwaccel vaapi" + (outputHwSurface ? " -hwaccel_output_format vaapi -noautorotate" + stripRotationDataArgs : string.Empty)
-                            + (profileMismatch ? " -hwaccel_flags +allow_profile_mismatch" : string.Empty) + (isAv1 ? " -c:v av1" : string.Empty);
-                    }
-
-                    if (isD3d11Supported && isCodecAvailable)
-                    {
-                        return " -hwaccel d3d11va" + (outputHwSurface ? " -hwaccel_output_format d3d11 -noautorotate" + stripRotationDataArgs : string.Empty)
-                            + (profileMismatch ? " -hwaccel_flags +allow_profile_mismatch" : string.Empty) + " -threads 2" + (isAv1 ? " -c:v av1" : string.Empty);
-                    }
-                }
-                else
-                {
-                    if (isQsvSupported && isCodecAvailable)
-                    {
-                        return " -hwaccel qsv" + (outputHwSurface ? " -hwaccel_output_format qsv -noautorotate" + stripRotationDataArgs : string.Empty);
-                    }
-                }
-            }
-
-            // Nvidia cuda
-            if (hardwareAccelerationType == HardwareAccelerationType.nvenc)
-            {
-                if (isCudaSupported && isCodecAvailable)
-                {
-                    if (options.EnableEnhancedNvdecDecoder)
-                    {
-                        // set -threads 1 to nvdec decoder explicitly since it doesn't implement threading support.
-                        return " -hwaccel cuda" + (outputHwSurface ? " -hwaccel_output_format cuda -noautorotate" + stripRotationDataArgs : string.Empty)
-                            + (nvdecNoInternalCopy ? " -hwaccel_flags +unsafe_output" : string.Empty) + " -threads 1" + (isAv1 ? " -c:v av1" : string.Empty);
-                    }
-
-                    // cuvid decoder doesn't have threading issue.
-                    return " -hwaccel cuda" + (outputHwSurface ? " -hwaccel_output_format cuda -noautorotate" + stripRotationDataArgs : string.Empty);
-                }
-            }
-
-            // Amd d3d11va
-            if (hardwareAccelerationType == HardwareAccelerationType.amf)
-            {
-                if (isD3d11Supported && isCodecAvailable)
-                {
-                    return " -hwaccel d3d11va" + (outputHwSurface ? " -hwaccel_output_format d3d11 -noautorotate" + stripRotationDataArgs : string.Empty)
-                        + (profileMismatch ? " -hwaccel_flags +allow_profile_mismatch" : string.Empty) + " -threads 2" + (isAv1 ? " -c:v av1" : string.Empty);
-                }
-            }
-
-            // Vaapi
-            if (hardwareAccelerationType == HardwareAccelerationType.vaapi
-                && isVaapiSupported
-                && isCodecAvailable)
-            {
-                return " -hwaccel vaapi" + (outputHwSurface ? " -hwaccel_output_format vaapi -noautorotate" + stripRotationDataArgs : string.Empty)
-                    + (profileMismatch ? " -hwaccel_flags +allow_profile_mismatch" : string.Empty) + (isAv1 ? " -c:v av1" : string.Empty);
-            }
-
-            // Apple videotoolbox
-            if (hardwareAccelerationType == HardwareAccelerationType.videotoolbox
-                && isVideotoolboxSupported
-                && isCodecAvailable)
-            {
-                return " -hwaccel videotoolbox" + (outputHwSurface ? " -hwaccel_output_format videotoolbox_vld" : string.Empty) + " -noautorotate" + stripRotationDataArgs;
-            }
-
-            // Rockchip rkmpp
-            if (hardwareAccelerationType == HardwareAccelerationType.rkmpp
-                && isRkmppSupported
-                && isCodecAvailable)
-            {
-                return " -hwaccel rkmpp" + (outputHwSurface ? " -hwaccel_output_format drm_prime -noautorotate" + stripRotationDataArgs : string.Empty);
-            }
-
-            return null;
+                HardwareAccelerationType.qsv when (!windows && !linux) || !_mediaEncoder.SupportsHwaccel("qsv") => DecoderBackend.Software,
+                HardwareAccelerationType.qsv when !options.PreferSystemNativeHwDecoder => DecoderBackend.Qsv,
+                HardwareAccelerationType.qsv or HardwareAccelerationType.amf when windows && _mediaEncoder.SupportsHwaccel("d3d11va") => DecoderBackend.D3d11,
+                HardwareAccelerationType.qsv or HardwareAccelerationType.vaapi when linux && IsVaapiSupported(state) => DecoderBackend.Vaapi,
+                HardwareAccelerationType.nvenc when (windows || linux) && IsCudaFullSupported() => DecoderBackend.Cuda,
+                HardwareAccelerationType.videotoolbox when OperatingSystem.IsMacOS() && _mediaEncoder.SupportsHwaccel("videotoolbox")
+                    && (codec != "av1" || _mediaEncoder.IsVideoToolboxAv1DecodeAvailable) => DecoderBackend.VideoToolbox,
+                HardwareAccelerationType.rkmpp when linux && SupportsRkmppScale(state, 16) && IsRkmppFullSupported() => DecoderBackend.Rkmpp,
+                _ => DecoderBackend.Software
+            };
         }
 
-        public string GetQsvHwVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
+        private static bool SupportsRkmppScale(EncodingJobInfo state, int limit)
         {
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
-
-            if ((!isWindows && !isLinux)
-                || options.HardwareAccelerationType != HardwareAccelerationType.qsv)
-            {
-                return null;
-            }
-
-            var isQsvOclSupported = _mediaEncoder.SupportsHwaccel("qsv") && IsOpenclFullSupported();
-            var isIntelDx11OclSupported = isWindows
-                && _mediaEncoder.SupportsHwaccel("d3d11va")
-                && isQsvOclSupported;
-            var isIntelVaapiOclSupported = isLinux
-                && IsVaapiSupported(state)
-                && isQsvOclSupported;
-            var hwSurface = (isIntelDx11OclSupported || isIntelVaapiOclSupported)
-                && _mediaEncoder.SupportsFilter("alphasrc");
-
-            var is8bitSwFormatsQsv = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                     || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsQsv = is8bitSwFormatsQsv || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10_12bitSwFormatsQsv = is8_10bitSwFormatsQsv
-                || string.Equals("yuv422p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            // TODO: add more 8/10bit and 4:4:4 formats for Qsv after finishing the ffcheck tool
-
-            if (is8bitSwFormatsQsv)
-            {
-                if (string.Equals(videoStream.Codec, "avc", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.Codec, "h264", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, hwSurface) + GetHwDecoderName(options, "h264", "qsv", "h264", bitDepth);
-                }
-
-                if (string.Equals(videoStream.Codec, "vc1", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vc1", bitDepth, hwSurface) + GetHwDecoderName(options, "vc1", "qsv", "vc1", bitDepth);
-                }
-
-                if (string.Equals(videoStream.Codec, "vp8", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, hwSurface) + GetHwDecoderName(options, "vp8", "qsv", "vp8", bitDepth);
-                }
-
-                if (string.Equals(videoStream.Codec, "mpeg2video", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface) + GetHwDecoderName(options, "mpeg2", "qsv", "mpeg2video", bitDepth);
-                }
-            }
-
-            if (is8_10bitSwFormatsQsv)
-            {
-                if (string.Equals(videoStream.Codec, "vp9", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, hwSurface) + GetHwDecoderName(options, "vp9", "qsv", "vp9", bitDepth);
-                }
-
-                if (string.Equals(videoStream.Codec, "av1", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface) + GetHwDecoderName(options, "av1", "qsv", "av1", bitDepth);
-                }
-            }
-
-            if (is8_10_12bitSwFormatsQsv)
-            {
-                if (string.Equals(videoStream.Codec, "hevc", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.Codec, "h265", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, hwSurface) + GetHwDecoderName(options, "hevc", "qsv", "hevc", bitDepth);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetNvdecVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-                || options.HardwareAccelerationType != HardwareAccelerationType.nvenc)
-            {
-                return null;
-            }
-
-            var hwSurface = IsCudaFullSupported() && _mediaEncoder.SupportsFilter("alphasrc");
-            var is8bitSwFormatsNvdec = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                       || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsNvdec = is8bitSwFormatsNvdec || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10_12bitSwFormatsNvdec = is8_10bitSwFormatsNvdec
-                || string.Equals("yuv444p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            // TODO: add more 8/10/12bit and 4:4:4 formats for Nvdec after finishing the ffcheck tool
-
-            if (is8bitSwFormatsNvdec)
-            {
-                if (string.Equals("avc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, hwSurface) + GetHwDecoderName(options, "h264", "cuvid", "h264", bitDepth);
-                }
-
-                if (string.Equals("mpeg2video", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface) + GetHwDecoderName(options, "mpeg2", "cuvid", "mpeg2video", bitDepth);
-                }
-
-                if (string.Equals("vc1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vc1", bitDepth, hwSurface) + GetHwDecoderName(options, "vc1", "cuvid", "vc1", bitDepth);
-                }
-
-                if (string.Equals("mpeg4", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg4", bitDepth, hwSurface) + GetHwDecoderName(options, "mpeg4", "cuvid", "mpeg4", bitDepth);
-                }
-
-                if (string.Equals("vp8", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, hwSurface) + GetHwDecoderName(options, "vp8", "cuvid", "vp8", bitDepth);
-                }
-            }
-
-            if (is8_10bitSwFormatsNvdec)
-            {
-                if (string.Equals("vp9", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, hwSurface) + GetHwDecoderName(options, "vp9", "cuvid", "vp9", bitDepth);
-                }
-
-                if (string.Equals("av1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface) + GetHwDecoderName(options, "av1", "cuvid", "av1", bitDepth);
-                }
-            }
-
-            if (is8_10_12bitSwFormatsNvdec)
-            {
-                if (string.Equals("hevc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h265", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, hwSurface) + GetHwDecoderName(options, "hevc", "cuvid", "hevc", bitDepth);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetAmfVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            if (!OperatingSystem.IsWindows()
-                || options.HardwareAccelerationType != HardwareAccelerationType.amf)
-            {
-                return null;
-            }
-
-            var hwSurface = _mediaEncoder.SupportsHwaccel("d3d11va")
-                && IsOpenclFullSupported()
-                && _mediaEncoder.SupportsFilter("alphasrc");
-            var is8bitSwFormatsAmf = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                     || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsAmf = is8bitSwFormatsAmf || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-
-            if (is8bitSwFormatsAmf)
-            {
-                if (string.Equals("avc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("mpeg2video", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("vc1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vc1", bitDepth, hwSurface);
-                }
-            }
-
-            if (is8_10bitSwFormatsAmf)
-            {
-                if (string.Equals("hevc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h265", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("vp9", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("av1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetVaapiVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            if (!OperatingSystem.IsLinux()
-                || options.HardwareAccelerationType != HardwareAccelerationType.vaapi)
-            {
-                return null;
-            }
-
-            var hwSurface = IsVaapiSupported(state)
-                && IsVaapiFullSupported()
-                && IsOpenclFullSupported()
-                && _mediaEncoder.SupportsFilter("alphasrc");
-            var is8bitSwFormatsVaapi = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                       || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsVaapi = is8bitSwFormatsVaapi || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10_12bitSwFormatsVaapi = is8_10bitSwFormatsVaapi
-                || string.Equals("yuv422p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-
-            if (is8bitSwFormatsVaapi)
-            {
-                if (string.Equals("avc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("mpeg2video", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("vc1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vc1", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("vp8", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, hwSurface);
-                }
-            }
-
-            if (is8_10bitSwFormatsVaapi)
-            {
-                if (string.Equals("vp9", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("av1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface);
-                }
-            }
-
-            if (is8_10_12bitSwFormatsVaapi)
-            {
-                if (string.Equals("hevc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h265", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, hwSurface);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetVideotoolboxVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            if (!OperatingSystem.IsMacOS()
-                || options.HardwareAccelerationType != HardwareAccelerationType.videotoolbox)
-            {
-                return null;
-            }
-
-            var is8bitSwFormatsVt = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                    || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsVt = is8bitSwFormatsVt || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10_12bitSwFormatsVt = is8_10bitSwFormatsVt
-                || string.Equals("yuv422p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var isAv1SupportedSwFormatsVt = is8_10bitSwFormatsVt || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-
-            // The related patches make videotoolbox hardware surface working is only available in jellyfin-ffmpeg 7.0.1 at the moment.
-            bool useHwSurface = (_mediaEncoder.EncoderVersion >= _minFFmpegWorkingVtHwSurface) && IsVideoToolboxFullSupported();
-
-            if (is8bitSwFormatsVt)
-            {
-                if (string.Equals("vp8", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, useHwSurface);
-                }
-            }
-
-            if (is8_10bitSwFormatsVt)
-            {
-                if (string.Equals("avc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, useHwSurface);
-                }
-
-                if (string.Equals("vp9", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, useHwSurface);
-                }
-            }
-
-            if (is8_10_12bitSwFormatsVt)
-            {
-                if (string.Equals("hevc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h265", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, useHwSurface);
-                }
-
-                if (string.Equals("av1", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    && isAv1SupportedSwFormatsVt
-                    && _mediaEncoder.IsVideoToolboxAv1DecodeAvailable)
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, useHwSurface);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetRkmppVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            var isLinux = OperatingSystem.IsLinux();
-
-            if (!isLinux
-                || options.HardwareAccelerationType != HardwareAccelerationType.rkmpp)
-            {
-                return null;
-            }
-
-            var inW = state.VideoStream?.Width;
-            var inH = state.VideoStream?.Height;
-            var reqW = state.BaseRequest.Width;
-            var reqH = state.BaseRequest.Height;
-            var reqMaxW = state.BaseRequest.MaxWidth;
-            var reqMaxH = state.BaseRequest.MaxHeight;
-
-            // rkrga RGA2e supports range from 1/16 to 16
-            if (!IsScaleRatioSupported(inW, inH, reqW, reqH, reqMaxW, reqMaxH, 16.0f))
-            {
-                return null;
-            }
-
-            var isRkmppOclSupported = IsRkmppFullSupported() && IsOpenclFullSupported();
-            var hwSurface = isRkmppOclSupported
-                && _mediaEncoder.SupportsFilter("alphasrc");
-
-            // rkrga RGA3 supports range from 1/8 to 8
-            var isAfbcSupported = hwSurface && IsScaleRatioSupported(inW, inH, reqW, reqH, reqMaxW, reqMaxH, 8.0f);
-
-            // TODO: add more 8/10bit and 4:2:2 formats for Rkmpp after finishing the ffcheck tool
-            var is8bitSwFormatsRkmpp = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                       || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is10bitSwFormatsRkmpp = string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsRkmpp = is8bitSwFormatsRkmpp || is10bitSwFormatsRkmpp;
-
-            // nv15 and nv20 are bit-stream only formats
-            if (is10bitSwFormatsRkmpp && !hwSurface)
-            {
-                return null;
-            }
-
-            if (is8bitSwFormatsRkmpp)
-            {
-                if (string.Equals(videoStream.Codec, "mpeg1video", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg1video", bitDepth, hwSurface);
-                }
-
-                if (string.Equals(videoStream.Codec, "mpeg2video", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface);
-                }
-
-                if (string.Equals(videoStream.Codec, "mpeg4", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg4", bitDepth, hwSurface);
-                }
-
-                if (string.Equals(videoStream.Codec, "vp8", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, hwSurface);
-                }
-            }
-
-            if (is8_10bitSwFormatsRkmpp)
-            {
-                if (string.Equals(videoStream.Codec, "avc", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.Codec, "h264", StringComparison.OrdinalIgnoreCase))
-                {
-                    var accelType = GetHwaccelType(state, options, "h264", bitDepth, hwSurface);
-                    return accelType + ((!string.IsNullOrEmpty(accelType) && isAfbcSupported) ? " -afbc rga" : string.Empty);
-                }
-
-                if (string.Equals(videoStream.Codec, "hevc", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.Codec, "h265", StringComparison.OrdinalIgnoreCase))
-                {
-                    var accelType = GetHwaccelType(state, options, "hevc", bitDepth, hwSurface);
-                    return accelType + ((!string.IsNullOrEmpty(accelType) && isAfbcSupported) ? " -afbc rga" : string.Empty);
-                }
-
-                if (string.Equals(videoStream.Codec, "vp9", StringComparison.OrdinalIgnoreCase))
-                {
-                    var accelType = GetHwaccelType(state, options, "vp9", bitDepth, hwSurface);
-                    return accelType + ((!string.IsNullOrEmpty(accelType) && isAfbcSupported) ? " -afbc rga" : string.Empty);
-                }
-
-                if (string.Equals(videoStream.Codec, "av1", StringComparison.OrdinalIgnoreCase))
-                {
-                    // there's an issue about AV1 AFBC on RK3588, disable it for now until it's fixed upstream
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface);
-                }
-            }
-
-            return null;
+            var request = state.BaseRequest;
+            return IsScaleRatioSupported(state.VideoStream.Width, state.VideoStream.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, limit);
         }
 
         /// <summary>
