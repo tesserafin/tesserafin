@@ -297,6 +297,27 @@ Les composants de `MediaEncoding/Filters` utilisent ensuite uniquement les valeu
   de cadence après le désentrelacement quand celui-ci est actif. Les sous-titres graphiques
   utilisent la piste sélectionnée, les superpositions de texte génèrent leur source alpha.
 
+## Capacités matérielles et sélection HDR — consolidation, 2026-12-17
+
+Au démarrage, `HardwareSelectionPlanner` choisit un périphérique après un essai d’encodage.
+Pour chaque lecture, `VideoPipelineCapabilities` consulte les résultats de détection exposés
+par `IMediaEncoder`. La plateforme, l’architecture et la version du système sont explicites
+pour permettre de tester les règles Linux, Windows et macOS sur une même machine.
+
+Le choix du décodeur, la possibilité de conserver les images en mémoire vidéo et la
+disponibilité des filtres sont trois décisions distinctes. Si un filtre requis manque,
+certains décodeurs peuvent encore renvoyer les images en mémoire centrale. VideoToolbox
+possède en plus un seuil de version FFmpeg pour les surfaces matérielles.
+
+`VideoSignal` regroupe la plage dynamique, son type et la profondeur détectée. Le format
+des pixels prime sur la profondeur annoncée par le conteneur. `ToneMappingSupport` indique
+les conversions possibles pour le décodeur déjà retenu. Par exemple, un flux Dolby Vision
+sans couche de base HDR10 exige que le décodeur expose les métadonnées RPU. Pour RKMPP,
+ce chemin requiert HEVC et FFmpeg 7.1.1 ou ultérieur.
+
+Les tests de `VideoPipelineCapabilitiesTests` simulent les capacités. Les essais sur GPU
+physique restent nécessaires pour valider chaque combinaison de pilote et de matériel.
+
 Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
 `MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
 

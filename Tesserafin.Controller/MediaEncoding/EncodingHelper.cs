@@ -10,7 +10,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Extensions.Configuration;
@@ -60,22 +59,15 @@ namespace Tesserafin.Controller.MediaEncoding
         private readonly FfmpegInputBuilder _inputs;
         private readonly IPathManager _pathManager;
 
-        // i915 hang was fixed by linux 6.2 (3f882f2)
-        private readonly Version _minKerneli915Hang = new Version(5, 18);
-        private readonly Version _maxKerneli915Hang = new Version(6, 1, 3);
-        private readonly Version _minFixedKernel60i915Hang = new Version(6, 0, 18);
-        private readonly Version _minKernelVersionAmdVkFmtModifier = new Version(5, 15);
+        private readonly VideoPipelineCapabilities _hardware;
 
         private readonly Version _minFFmpegImplicitHwaccel = new Version(6, 0);
         private readonly Version _minFFmpegSvtAv1Params = new Version(5, 1);
         private readonly Version _minFFmpegVaapiH26xEncA53CcSei = new Version(6, 0);
-        private readonly Version _minFFmpegWorkingVtHwSurface = new Version(7, 0, 1);
         private readonly Version _minFFmpegAlteredVaVkInterop = new Version(7, 0, 1);
-        private readonly Version _minFFmpegQsvVppTonemapOption = new Version(7, 0, 1);
         private readonly Version _minFFmpegQsvVppOutRangeOption = new Version(7, 0, 1);
         private readonly Version _minFFmpegVaapiDeviceVendorId = new Version(7, 0, 1);
         private readonly Version _minFFmpegQsvVppScaleModeOption = new Version(6, 0);
-        private readonly Version _minFFmpegRkmppHevcDecDoviRpu = new Version(7, 1, 1);
 
         private static readonly string[] _videoProfilesH264 =
         [
@@ -112,6 +104,7 @@ namespace Tesserafin.Controller.MediaEncoding
         {
             _appPaths = appPaths;
             _mediaEncoder = mediaEncoder;
+            _hardware = VideoPipelineCapabilities.Current(mediaEncoder);
             _subtitleEncoder = subtitleEncoder;
             _inputs = new FfmpegInputBuilder(mediaEncoder, config, configurationManager);
             _pathManager = pathManager;
@@ -144,13 +137,16 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="videoEncoder">The encoder selected for this attempt.</param>
         /// <returns>The actual HEVC encoder profile.</returns>
         public string GetHevcOutputProfile(EncodingJobInfo state, string videoEncoder)
+            => GetHevcOutputProfile(state, videoEncoder, VideoSignal.From(state.VideoStream));
+
+        private string GetHevcOutputProfile(EncodingJobInfo state, string videoEncoder, VideoSignal signal)
         {
             var profile = state.GetRequestedProfiles("hevc").FirstOrDefault() ?? string.Empty;
             profile = WhiteSpaceRegex().Replace(profile, string.Empty);
             var maxDepth = state.GetRequestedVideoBitDepth("hevc");
             // The existing DoVi reshaping path produces an 8-bit intermediate;
             // leave it at Main until its entire filter chain is qualified.
-            var reshapesDovi = state.VideoStream?.VideoRangeType == VideoRangeType.DOVI;
+            var reshapesDovi = signal.RequiresDoviReshaping;
             return string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(profile, "main10", StringComparison.OrdinalIgnoreCase)
                 && maxDepth is not < 10
@@ -160,204 +156,11 @@ namespace Tesserafin.Controller.MediaEncoding
                     : "main";
         }
 
-        private bool IsVaapiSupported(EncodingJobInfo state)
-        {
-            // vaapi will throw an error with this input
-            // [vaapi @ 0x7faed8000960] No VAAPI support for codec mpeg4 profile -99.
-            if (string.Equals(state.VideoStream?.Codec, "mpeg4", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            return _mediaEncoder.SupportsHwaccel("vaapi");
-        }
-
-        private bool IsVaapiFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("drm")
-                   && _mediaEncoder.SupportsHwaccel("vaapi")
-                   && _mediaEncoder.SupportsFilter("scale_vaapi")
-                   && _mediaEncoder.SupportsFilter("deinterlace_vaapi")
-                   && _mediaEncoder.SupportsFilter("tonemap_vaapi")
-                   && _mediaEncoder.SupportsFilter("procamp_vaapi")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayVaapiFrameSync)
-                   && _mediaEncoder.SupportsFilter("transpose_vaapi")
-                   && _mediaEncoder.SupportsFilter("hwupload_vaapi");
-        }
-
-        private bool IsRkmppFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("rkmpp")
-                   && _mediaEncoder.SupportsFilter("scale_rkrga")
-                   && _mediaEncoder.SupportsFilter("vpp_rkrga")
-                   && _mediaEncoder.SupportsFilter("overlay_rkrga");
-        }
-
-        private bool IsOpenclFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("opencl")
-                   && _mediaEncoder.SupportsFilter("scale_opencl")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.TonemapOpenclBt2390)
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayOpenclFrameSync);
-
-            // Let transpose_opencl optional for the time being.
-        }
-
-        private bool IsCudaFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("cuda")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.ScaleCudaFormat)
-                   && _mediaEncoder.SupportsFilter("yadif_cuda")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)
-                   && _mediaEncoder.SupportsFilter("overlay_cuda")
-                   && _mediaEncoder.SupportsFilter("hwupload_cuda");
-
-            // Let transpose_cuda optional for the time being.
-        }
-
-        private bool IsVulkanFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("vulkan")
-                   && _mediaEncoder.SupportsFilter("libplacebo")
-                   && _mediaEncoder.SupportsFilter("scale_vulkan")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayVulkanFrameSync)
-                   && _mediaEncoder.SupportsFilter("transpose_vulkan")
-                   && _mediaEncoder.SupportsFilter("flip_vulkan");
-        }
-
-        private bool IsVideoToolboxFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("videotoolbox")
-                && _mediaEncoder.SupportsFilter("yadif_videotoolbox")
-                && _mediaEncoder.SupportsFilter("overlay_videotoolbox")
-                && _mediaEncoder.SupportsFilter("tonemap_videotoolbox")
-                && _mediaEncoder.SupportsFilter("scale_vt");
-
-            // Let transpose_vt optional for the time being.
-        }
-
-        private bool IsSwTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null
-                || GetVideoColorBitDepth(state) < 10
-                || !_mediaEncoder.SupportsFilter("tonemapx"))
-            {
-                return false;
-            }
-
-            return state.VideoStream.VideoRange == VideoRange.HDR;
-        }
-
-        private bool IsHwTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null
-                || !options.EnableTonemapping
-                || GetVideoColorBitDepth(state) < 10)
-            {
-                return false;
-            }
-
-            if (state.VideoStream.VideoRange == VideoRange.HDR
-                && state.VideoStream.VideoRangeType == VideoRangeType.DOVI)
-            {
-                // Only native SW decoder, HW accelerator and hevc_rkmpp decoder can parse dovi rpu.
-                var vidDecoder = GetHardwareVideoDecoder(state, options);
-
-                var isRkmppDecoder = vidDecoder.Backend == DecoderBackend.Rkmpp;
-                if (isRkmppDecoder
-                    && _mediaEncoder.EncoderVersion >= _minFFmpegRkmppHevcDecDoviRpu
-                    && string.Equals(state.VideoStream?.Codec, "hevc", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-
-                return vidDecoder.Backend is DecoderBackend.Software or DecoderBackend.Cuda
-                    or DecoderBackend.Vaapi or DecoderBackend.D3d11 or DecoderBackend.VideoToolbox;
-            }
-
-            // GPU tonemapping supports all HDR RangeTypes
-            return state.VideoStream.VideoRange == VideoRange.HDR;
-        }
-
-        private bool IsVulkanHwTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null)
-            {
-                return false;
-            }
-
-            // libplacebo has partial Dolby Vision to SDR tonemapping support.
-            return options.EnableTonemapping
-                   && state.VideoStream.VideoRange == VideoRange.HDR
-                   && GetVideoColorBitDepth(state) == 10;
-        }
-
-        private bool IsIntelVppTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null
-                || !options.EnableVppTonemapping
-                || GetVideoColorBitDepth(state) < 10)
-            {
-                return false;
-            }
-
-            // prefer 'tonemap_vaapi' over 'vpp_qsv' on Linux for supporting Gen9/KBLx.
-            // 'vpp_qsv' requires VPL, which is only supported on Gen12/TGLx and newer.
-            if (OperatingSystem.IsWindows()
-                && options.HardwareAccelerationType == HardwareAccelerationType.qsv
-                && _mediaEncoder.EncoderVersion < _minFFmpegQsvVppTonemapOption)
-            {
-                return false;
-            }
-
-            return state.VideoStream.VideoRange == VideoRange.HDR
-                   && (state.VideoStream.VideoRangeType == VideoRangeType.HDR10
-                       || IsHdr10Plus(state.VideoStream)
-                       || IsDoviWithHdr10Bl(state.VideoStream));
-        }
-
-        private bool IsVideoToolboxTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null
-                || !options.EnableVideoToolboxTonemapping
-                || GetVideoColorBitDepth(state) < 10)
-            {
-                return false;
-            }
-
-            // Certain DV profile 5 video works in Safari with direct playing, but the VideoToolBox does not produce correct mapping results with transcoding.
-            // All other HDR formats working.
-            return state.VideoStream.VideoRange == VideoRange.HDR
-                   && (state.VideoStream.VideoRangeType == VideoRangeType.HDR10
-                       || IsHdr10Plus(state.VideoStream)
-                       || IsDoviWithHdr10Bl(state.VideoStream)
-                       || state.VideoStream.VideoRangeType == VideoRangeType.HLG);
-        }
-
         private static bool IsDeinterlaceAvailable(EncodingJobInfo state)
         {
             var doDeintH264 = state.DeInterlace("h264", true) || state.DeInterlace("avc", true);
             var doDeintHevc = state.DeInterlace("h265", true) || state.DeInterlace("hevc", true);
             return doDeintH264 || doDeintHevc;
-        }
-
-        private bool IsVideoStreamHevcRext(EncodingJobInfo state)
-        {
-            var videoStream = state.VideoStream;
-            if (videoStream is null)
-            {
-                return false;
-            }
-
-            return HardwareDecoderSelector.CanonicalCodec(videoStream.Codec) == "hevc"
-                   && (string.Equals(videoStream.Profile, "Rext", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv420p12le", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv422p", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv422p10le", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv422p12le", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv444p", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv444p10le", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv444p12le", StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>
@@ -594,16 +397,14 @@ namespace Tesserafin.Controller.MediaEncoding
 
         private HardwareDevicePlan CaptureHardwareDevice(EncodingJobInfo state, EncodingOptions options, HardwareDecoderPlan decoder)
         {
-            var linux = OperatingSystem.IsLinux();
-            var windows = OperatingSystem.IsWindows();
             switch (options.HardwareAccelerationType)
             {
-                case HardwareAccelerationType.vaapi when linux && _mediaEncoder.SupportsHwaccel("vaapi"):
+                case HardwareAccelerationType.vaapi when _hardware.Vaapi:
                     return CaptureVaapiDevice(state, options, decoder);
-                case HardwareAccelerationType.qsv when (linux || windows) && _mediaEncoder.SupportsHwaccel("qsv"):
-                    var openCl = (_mediaEncoder.SupportsHwaccel("vaapi") || _mediaEncoder.SupportsHwaccel("d3d11va"))
-                        && IsHwTonemapAvailable(state, options) && IsOpenclFullSupported();
-                    if (linux)
+                case HardwareAccelerationType.qsv when _hardware.Qsv:
+                    var openCl = (_hardware.Vaapi || _hardware.D3d11)
+                        && _hardware.OpenCl && _hardware.ToneMapping(state.VideoStream, options, decoder.Backend).Gpu;
+                    if (_hardware.Linux)
                     {
                         return new HardwareDevicePlan.QsvLinux(
                             File.Exists(options.QsvDevice) ? options.QsvDevice : null,
@@ -614,14 +415,14 @@ namespace Tesserafin.Controller.MediaEncoding
                     return new HardwareDevicePlan.QsvWindows(
                         int.TryParse(options.QsvDevice, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index) ? Math.Max(0, index) : null,
                         openCl);
-                case HardwareAccelerationType.nvenc when (linux || windows) && IsCudaFullSupported():
+                case HardwareAccelerationType.nvenc when _hardware.Cuda:
                     return new HardwareDevicePlan.Cuda();
-                case HardwareAccelerationType.amf when windows && _mediaEncoder.SupportsHwaccel("d3d11va"):
-                    return new HardwareDevicePlan.Amf(IsOpenclFullSupported());
-                case HardwareAccelerationType.videotoolbox when OperatingSystem.IsMacOS() && _mediaEncoder.SupportsHwaccel("videotoolbox"):
+                case HardwareAccelerationType.amf when _hardware.D3d11:
+                    return new HardwareDevicePlan.Amf(_hardware.OpenCl);
+                case HardwareAccelerationType.videotoolbox when _hardware.VideoToolbox:
                     return new HardwareDevicePlan.VideoToolbox();
-                case HardwareAccelerationType.rkmpp when linux && _mediaEncoder.SupportsHwaccel("rkmpp"):
-                    return new HardwareDevicePlan.Rkmpp(decoder.IsSoftware && IsHwTonemapAvailable(state, options) && IsOpenclFullSupported());
+                case HardwareAccelerationType.rkmpp when _hardware.Rkmpp:
+                    return new HardwareDevicePlan.Rkmpp(decoder.IsSoftware && _hardware.OpenCl && _hardware.ToneMapping(state.VideoStream, options, decoder.Backend).Gpu);
                 default:
                     return null;
             }
@@ -629,11 +430,8 @@ namespace Tesserafin.Controller.MediaEncoding
 
         private HardwareDevicePlan CaptureVaapiDevice(EncodingJobInfo state, EncodingOptions options, HardwareDecoderPlan decoder)
         {
-            var driver = _mediaEncoder.IsVaapiDeviceInteliHD ? HardwareDevicePlan.VaapiDriver.IntelIhd
-                : _mediaEncoder.IsVaapiDeviceInteli965 ? HardwareDevicePlan.VaapiDriver.IntelI965
-                : _mediaEncoder.IsVaapiDeviceAmd ? HardwareDevicePlan.VaapiDriver.Amd
-                : HardwareDevicePlan.VaapiDriver.Other;
-            if (driver == HardwareDevicePlan.VaapiDriver.Amd && SupportsAmdVulkanInterop())
+            var driver = _hardware.VaapiDriver;
+            if (driver == HardwareDevicePlan.VaapiDriver.Amd && _hardware.AmdVulkanInterop)
             {
                 return new HardwareDevicePlan.AmdVulkan(options.VaapiDevice ?? "/dev/dri/renderD128");
             }
@@ -642,12 +440,8 @@ namespace Tesserafin.Controller.MediaEncoding
             return new HardwareDevicePlan.Vaapi(
                 File.Exists(options.VaapiDevice) ? options.VaapiDevice : null,
                 driver,
-                (!intel || decoder.IsSoftware) && IsHwTonemapAvailable(state, options) && IsOpenclFullSupported());
+                (!intel || decoder.IsSoftware) && _hardware.OpenCl && _hardware.ToneMapping(state.VideoStream, options, decoder.Backend).Gpu);
         }
-
-        private bool SupportsAmdVulkanInterop()
-            => IsVulkanFullSupported() && _mediaEncoder.IsVaapiDeviceSupportVulkanDrmInterop
-                && Environment.OSVersion.Version >= _minKernelVersionAmdVkFmtModifier;
 
         /// <summary>
         /// Gets the input argument.
@@ -691,36 +485,6 @@ namespace Tesserafin.Controller.MediaEncoding
             var codec = stream.Codec ?? string.Empty;
 
             return codec.Contains("av1", StringComparison.OrdinalIgnoreCase);
-        }
-
-        public static bool IsDoviWithHdr10Bl(MediaStream stream)
-        {
-            var rangeType = stream?.VideoRangeType;
-
-            return rangeType is VideoRangeType.DOVIWithHDR10
-                or VideoRangeType.DOVIWithEL
-                or VideoRangeType.DOVIWithHDR10Plus
-                or VideoRangeType.DOVIWithELHDR10Plus
-                or VideoRangeType.DOVIInvalid;
-        }
-
-        public static bool IsDovi(MediaStream stream)
-        {
-            var rangeType = stream?.VideoRangeType;
-
-            return IsDoviWithHdr10Bl(stream)
-                   || (rangeType is VideoRangeType.DOVI
-                       or VideoRangeType.DOVIWithHLG
-                       or VideoRangeType.DOVIWithSDR);
-        }
-
-        public static bool IsHdr10Plus(MediaStream stream)
-        {
-            var rangeType = stream?.VideoRangeType;
-
-            return rangeType is VideoRangeType.HDR10Plus
-                       or VideoRangeType.DOVIWithHDR10Plus
-                       or VideoRangeType.DOVIWithELHDR10Plus;
         }
 
         public static string GetSegmentFileExtension(string segmentContainer)
@@ -818,8 +582,9 @@ namespace Tesserafin.Controller.MediaEncoding
         {
             var encoder = videoEncoder.ToUpperInvariant();
             var vaapi = encoder is "H264_VAAPI" or "HEVC_VAAPI" or "AV1_VAAPI";
-            var ihd = vaapi && _mediaEncoder.IsVaapiDeviceInteliHD;
-            var i965 = vaapi && _mediaEncoder.IsVaapiDeviceInteli965;
+            var driver = vaapi ? _hardware.VaapiDriver : HardwareDevicePlan.VaapiDriver.Other;
+            var ihd = driver == HardwareDevicePlan.VaapiDriver.IntelIhd;
+            var i965 = driver == HardwareDevicePlan.VaapiDriver.IntelI965;
             var intelLowPower = options.HardwareAccelerationType switch
             {
                 HardwareAccelerationType.vaapi when ihd || i965 => encoder switch
@@ -874,25 +639,14 @@ namespace Tesserafin.Controller.MediaEncoding
         // Linux i915 hang with OpenCL tone mapping (intel/media-driver#1456).
         private bool NeedsI915Workaround(EncodingJobInfo state, EncodingOptions options)
         {
-            if (!OperatingSystem.IsLinux())
-            {
-                return false;
-            }
-
-            var ver = Environment.OSVersion.Version;
-            var fixedKernel60 = ver.Major == 6 && ver.Minor == 0 && ver >= _minFixedKernel60i915Hang;
-            if (fixedKernel60 || ver < _minKerneli915Hang || ver > _maxKerneli915Hang)
+            if (!_hardware.AffectedByI915Hang || !_hardware.Qsv || !_hardware.SupportsVaapiInput(state.VideoStream?.Codec) || !_hardware.OpenCl)
             {
                 return false;
             }
 
             var decoder = GetHardwareVideoDecoder(state, options).Backend;
-            return (decoder == DecoderBackend.Qsv || decoder == DecoderBackend.Vaapi)
-                && _mediaEncoder.SupportsHwaccel("qsv")
-                && IsVaapiSupported(state)
-                && IsOpenclFullSupported()
-                && !IsIntelVppTonemapAvailable(state, options)
-                && IsHwTonemapAvailable(state, options);
+            var tone = _hardware.ToneMapping(state.VideoStream, options, decoder);
+            return decoder is DecoderBackend.Qsv or DecoderBackend.Vaapi && !tone.IntelVpp && tone.Gpu;
         }
 
         /// <summary>
@@ -961,10 +715,15 @@ namespace Tesserafin.Controller.MediaEncoding
         // or capabilities, and cannot re-decide a retained Sessions execution request.
         internal SoftwarePipelinePlan CaptureSoftwarePipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
-            var softwareDecoder = GetHardwareVideoDecoder(state, options).IsSoftware;
-            var pixelFormat = softwareDecoder ? "yuv420p" : "nv12";
+            return CaptureSoftwarePipeline(state, options, videoEncoder, GetHardwareVideoDecoder(state, options));
+        }
+
+        private SoftwarePipelinePlan CaptureSoftwarePipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder, HardwareDecoderPlan decoder)
+        {
+            var signal = VideoSignal.From(state.VideoStream);
+            var pixelFormat = decoder.IsSoftware ? "yuv420p" : "nv12";
             if (string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase)
-                && GetHevcOutputProfile(state, videoEncoder) == "main10")
+                && GetHevcOutputProfile(state, videoEncoder, signal) == "main10")
             {
                 pixelFormat = "yuv420p10le";
             }
@@ -978,7 +737,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 pixelFormat = "yuv420p";
             }
 
-            var tonemap = IsSwTonemapAvailable(state, options);
+            var tonemap = _hardware.SupportsSoftwareToneMapping(signal);
             var scaling = new SoftwareScalingPlan(
                 videoEncoder,
                 state.MediaSource.Video3DFormat,
@@ -1012,7 +771,7 @@ namespace Tesserafin.Controller.MediaEncoding
                     options.TonemappingPeak,
                     options.TonemappingParam,
                     options.TonemappingRange is TonemappingRange.tv or TonemappingRange.pc ? options.TonemappingRange.ToString() : null,
-                    state.VideoStream.VideoRangeType == VideoRangeType.DOVI ? "yuv420p" : pixelFormat) : null,
+                    signal.RequiresDoviReshaping ? "yuv420p" : pixelFormat) : null,
                 subtitles);
         }
 
@@ -1032,10 +791,9 @@ namespace Tesserafin.Controller.MediaEncoding
             var softwareDecoder = videoDecoder.IsSoftware;
             var softwareEncoder = !videoEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
             if ((softwareDecoder && softwareEncoder)
-                || !IsCudaFullSupported()
-                || !_mediaEncoder.SupportsFilter("alphasrc"))
+                || !_hardware.SupportsPipeline(HardwareAccelerationType.nvenc, state.VideoStream?.Codec))
             {
-                return SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, videoEncoder, videoDecoder));
             }
 
             return NvidiaPipelineRenderer.Render(CaptureNvidiaPipeline(state, options, videoDecoder.Backend == DecoderBackend.Cuda, videoEncoder));
@@ -1046,13 +804,13 @@ namespace Tesserafin.Controller.MediaEncoding
         internal NvidiaPipelinePlan CaptureNvidiaPipeline(EncodingJobInfo state, EncodingOptions options, bool cudaInput, string videoEncoder)
         {
             var nvencOutput = videoEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
-            var tonemap = IsHwTonemapAvailable(state, options);
+            var tonemap = _hardware.ToneMapping(state.VideoStream, options, cudaInput ? DecoderBackend.Cuda : DecoderBackend.Software).Gpu;
             var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilter("transpose_cuda");
             var swap = state.VideoStream?.Rotation is 90 or -90 && (!cudaInput || transpose);
             var request = state.BaseRequest;
             var geometry = CaptureGeometry(state, swap, request.MaxHeight);
-            var cudaFormat = tonemap ? (IsVideoStreamHevcRext(state) ? "p010" : string.Empty) : "yuv420p";
+            var cudaFormat = tonemap ? (VideoSignal.IsHevcRangeExtension(state.VideoStream) ? "p010" : string.Empty) : "yuv420p";
             NvidiaPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
             {
@@ -1091,10 +849,10 @@ namespace Tesserafin.Controller.MediaEncoding
         internal AmfPipelinePlan CaptureAmfPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
             var decoder = GetHardwareVideoDecoder(state, options);
-            if (!OperatingSystem.IsWindows() || !_mediaEncoder.SupportsHwaccel("d3d11va") || !IsOpenclFullSupported()
-                || !_mediaEncoder.SupportsFilter("alphasrc") || (decoder.IsSoftware && !videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase)))
+            if (!_hardware.SupportsPipeline(HardwareAccelerationType.amf, state.VideoStream?.Codec)
+                || (decoder.IsSoftware && !videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase)))
             {
-                return new AmfPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return new AmfPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder));
             }
 
             return CaptureAmfHardwarePipeline(state, options, decoder.Backend, videoEncoder);
@@ -1104,7 +862,7 @@ namespace Tesserafin.Controller.MediaEncoding
         {
             var hardwareInput = decoder == DecoderBackend.D3d11;
             var hardwareOutput = videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase);
-            var tonemap = IsHwTonemapAvailable(state, options);
+            var tonemap = _hardware.ToneMapping(state.VideoStream, options, decoder).Gpu;
             var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.TransposeOpenclReversal);
             var swap = state.VideoStream?.Rotation is 90 or -90 && (!hardwareInput || transpose);
@@ -1148,16 +906,13 @@ namespace Tesserafin.Controller.MediaEncoding
         internal QsvPipelinePlan CaptureQsvPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
             var decoder = GetHardwareVideoDecoder(state, options);
-            var supported = _mediaEncoder.SupportsHwaccel("qsv") && IsOpenclFullSupported();
-            var vaapi = OperatingSystem.IsLinux() && IsVaapiSupported(state) && supported;
-            var d3d11 = OperatingSystem.IsWindows() && _mediaEncoder.SupportsHwaccel("d3d11va") && supported;
             if ((decoder.IsSoftware && !videoEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase))
-                || (!vaapi && !d3d11) || !_mediaEncoder.SupportsFilter("alphasrc"))
+                || !_hardware.SupportsPipeline(HardwareAccelerationType.qsv, state.VideoStream?.Codec))
             {
-                return new QsvPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return new QsvPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder));
             }
 
-            return CaptureQsvHardwarePipeline(state, options, decoder.Backend, videoEncoder, vaapi);
+            return CaptureQsvHardwarePipeline(state, options, decoder.Backend, videoEncoder, _hardware.Linux);
         }
 
         // The native route supplies its selected backend and decoder. Keeping capture separate
@@ -1170,8 +925,9 @@ namespace Tesserafin.Controller.MediaEncoding
             var hardwareInput = surface != QsvPipelinePlan.Surface.Memory;
             var qsvOutput = videoEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
             var mjpeg = videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase);
-            var vpp = IsIntelVppTonemapAvailable(state, options);
-            var opencl = !vpp && IsHwTonemapAvailable(state, options);
+            var support = _hardware.ToneMapping(state.VideoStream, options, decoder);
+            var vpp = support.IntelVpp;
+            var opencl = !vpp && support.Gpu;
             var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0;
             var swap = state.VideoStream?.Rotation is 90 or -90;
@@ -1199,7 +955,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 }
             }
 
-            var rext = IsVideoStreamHevcRext(state);
+            var rext = VideoSignal.IsHevcRangeExtension(state.VideoStream);
             var adjustments = VideoProcAmp.Resolve(options.VppTonemappingBrightness, options.VppTonemappingContrast);
             var secondPass = !vaapi && vpp && (rext || adjustments.Brightness.HasValue || adjustments.Contrast.HasValue);
             var format = vaapi
@@ -1244,18 +1000,19 @@ namespace Tesserafin.Controller.MediaEncoding
             var decoder = GetHardwareVideoDecoder(state, options);
             var vaapiInput = decoder.Backend == DecoderBackend.Vaapi;
             var vaapiOutput = videoEncoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-            var fullSupport = OperatingSystem.IsLinux() && IsVaapiSupported(state) && IsVaapiFullSupported();
-            if ((!vaapiInput && !vaapiOutput) || !fullSupport || !IsOpenclFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc"))
+            if ((!vaapiInput && !vaapiOutput) || !_hardware.SupportsPipeline(HardwareAccelerationType.vaapi, state.VideoStream?.Codec))
             {
-                return new VaapiPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder), vaapiOutput);
+                return new VaapiPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder), vaapiOutput);
             }
 
-            var intel = _mediaEncoder.IsVaapiDeviceInteliHD;
-            var amd = !intel && _mediaEncoder.IsVaapiDeviceAmd && SupportsAmdVulkanInterop();
+            var driver = _hardware.VaapiDriver;
+            var intel = driver == HardwareDevicePlan.VaapiDriver.IntelIhd;
+            var amd = driver == HardwareDevicePlan.VaapiDriver.Amd && _hardware.AmdVulkanInterop;
             var mjpeg = videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase);
-            var vpp = intel && vaapiInput && IsIntelVppTonemapAvailable(state, options);
-            var opencl = !amd && !vpp && IsHwTonemapAvailable(state, options);
-            var vulkan = amd && IsVulkanHwTonemapAvailable(state, options);
+            var support = _hardware.ToneMapping(state.VideoStream, options, decoder.Backend);
+            var vpp = intel && vaapiInput && support.IntelVpp;
+            var opencl = !amd && !vpp && support.Gpu;
+            var vulkan = amd && support.Vulkan;
             var tonemap = vpp || opencl || vulkan;
             var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && (intel || (amd && vaapiInput));
@@ -1284,7 +1041,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 }
             }
 
-            var hardwareFormat = tonemap && !amd ? (intel && IsVideoStreamHevcRext(state) ? "p010" : string.Empty) : "nv12";
+            var hardwareFormat = tonemap && !amd ? (intel && VideoSignal.IsHevcRangeExtension(state.VideoStream) ? "p010" : string.Empty) : "nv12";
             var scaleGeometry = intel || !swap ? geometry : CaptureGeometry(state, false, request.MaxHeight);
             var input = new VaapiPipelinePlan.Inputs(
                 vaapiInput,
@@ -1317,17 +1074,17 @@ namespace Tesserafin.Controller.MediaEncoding
                 return new VaapiPipelinePlan.AmdVulkan(input, vulkan, libplacebo, import);
             }
 
-            return new VaapiPipelinePlan.Limited(input, _mediaEncoder.IsVaapiDeviceInteli965, opencl ? CaptureToneMapping(options, mjpeg).Render("tonemap_opencl", "nv12") : null);
+            return new VaapiPipelinePlan.Limited(input, driver == HardwareDevicePlan.VaapiDriver.IntelI965, opencl ? CaptureToneMapping(options, mjpeg).Render("tonemap_opencl", "nv12") : null);
         }
 
         internal VideoToolboxPipelinePlan CaptureVideoToolboxPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
             var decoder = GetHardwareVideoDecoder(state, options);
             var hardwareOutput = videoEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
-            if (!OperatingSystem.IsMacOS() || !IsVideoToolboxFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc")
+            if (!_hardware.SupportsPipeline(HardwareAccelerationType.videotoolbox, state.VideoStream?.Codec)
                 || !(hardwareOutput || decoder.Backend == DecoderBackend.VideoToolbox))
             {
-                return new VideoToolboxPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return new VideoToolboxPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder));
             }
 
             return CaptureVideoToolboxHardwarePipeline(state, options, decoder.Backend, videoEncoder);
@@ -1335,8 +1092,9 @@ namespace Tesserafin.Controller.MediaEncoding
 
         internal VideoToolboxPipelinePlan CaptureVideoToolboxHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder)
         {
-            var nativeTone = IsVideoToolboxTonemapAvailable(state, options);
-            var metalTone = !nativeTone && IsHwTonemapAvailable(state, options);
+            var support = _hardware.ToneMapping(state.VideoStream, options, decoder);
+            var nativeTone = support.NativeVideoToolbox;
+            var metalTone = !nativeTone && support.Gpu;
             var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilter("transpose_vt");
             var swap = state.VideoStream?.Rotation is 90 or -90 && transpose;
@@ -1369,7 +1127,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 : metalTone ? new VideoToolboxPipelinePlan.ToneMapping.Metal(CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_videotoolbox", "nv12")) : null;
             return new VideoToolboxPipelinePlan.Hardware(
                 videoEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase),
-                decoder == DecoderBackend.VideoToolbox && _mediaEncoder.EncoderVersion >= _minFFmpegWorkingVtHwSurface,
+                decoder == DecoderBackend.VideoToolbox && _hardware.VideoToolboxSurface,
                 CaptureDeinterlacing(state, options, DeinterlaceTarget.VideoToolbox),
                 transpose ? rotation : null,
                 geometry.Scale("scale_vt", format),
@@ -1380,10 +1138,10 @@ namespace Tesserafin.Controller.MediaEncoding
         internal RkmppPipelinePlan CaptureRkmppPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
         {
             var decoder = GetHardwareVideoDecoder(state, options);
-            if (!OperatingSystem.IsLinux() || !IsRkmppFullSupported() || !IsOpenclFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc")
+            if (!_hardware.SupportsPipeline(HardwareAccelerationType.rkmpp, state.VideoStream?.Codec)
                 || (decoder.IsSoftware && !videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase)))
             {
-                return new RkmppPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return new RkmppPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder));
             }
 
             return CaptureRkmppHardwarePipeline(state, options, decoder.Backend, videoEncoder);
@@ -1393,7 +1151,7 @@ namespace Tesserafin.Controller.MediaEncoding
         {
             var hardwareInput = decoder == DecoderBackend.Rkmpp;
             var hardwareOutput = videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
-            var tonemap = IsHwTonemapAvailable(state, options);
+            var tonemap = _hardware.ToneMapping(state.VideoStream, options, decoder).Gpu;
             var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0;
             var swap = state.VideoStream?.Rotation is 90 or -90;
@@ -1493,23 +1251,6 @@ namespace Tesserafin.Controller.MediaEncoding
                 subtitle?.IsExternal == true);
         }
 
-        public static int GetVideoColorBitDepth(EncodingJobInfo state)
-        {
-            if (state.VideoStream is not { } stream)
-            {
-                return 0;
-            }
-
-            // The pixel layout determines which frames the accelerator must handle,
-            // even when a container reports a lower bit depth.
-            return stream.PixelFormat?.ToUpperInvariant() switch
-            {
-                "YUV420P10LE" or "YUV422P10LE" or "YUV444P10LE" => 10,
-                "YUV420P12LE" or "YUV422P12LE" or "YUV444P12LE" => 12,
-                _ => stream.BitDepth ?? 8
-            };
-        }
-
         internal HardwareDecoderPlan GetHardwareVideoDecoder(EncodingJobInfo state, EncodingOptions options)
         {
             var stream = state.VideoStream;
@@ -1527,37 +1268,32 @@ namespace Tesserafin.Controller.MediaEncoding
                 return default;
             }
 
-            var depth = GetVideoColorBitDepth(state);
+            var depth = VideoSignal.BitDepth(stream);
             if (!HardwareDecoderSelector.SupportsFormat(
                 device,
                 codec,
                 stream.PixelFormat,
                 depth,
                 stream.Profile,
-                RuntimeInformation.OSArchitecture == Architecture.Arm64,
-                Environment.OSVersion.Version >= new Version(14, 6))
+                _hardware.AppleSilicon,
+                _hardware.AppleHi10P)
                 || !AllowsDecoderDepth(state, options, codec, depth))
             {
                 return default;
             }
 
-            var backend = ResolveDecoderBackend(state, options, codec);
+            var backend = _hardware.Decoder(
+                device,
+                codec,
+                options.PreferSystemNativeHwDecoder,
+                device == HardwareAccelerationType.rkmpp && SupportsRkmppScale(state, 16));
             if (backend == DecoderBackend.Software)
             {
                 return default;
             }
 
             var version = _mediaEncoder.EncoderVersion;
-            var surface = device switch
-            {
-                HardwareAccelerationType.qsv => (OperatingSystem.IsLinux() ? IsVaapiSupported(state) : _mediaEncoder.SupportsHwaccel("d3d11va"))
-                    && IsOpenclFullSupported() && _mediaEncoder.SupportsFilter("alphasrc"),
-                HardwareAccelerationType.vaapi => IsVaapiFullSupported() && IsOpenclFullSupported() && _mediaEncoder.SupportsFilter("alphasrc"),
-                HardwareAccelerationType.nvenc => _mediaEncoder.SupportsFilter("alphasrc"),
-                HardwareAccelerationType.videotoolbox => version >= _minFFmpegWorkingVtHwSurface && IsVideoToolboxFullSupported(),
-                _ => IsOpenclFullSupported() && _mediaEncoder.SupportsFilter("alphasrc")
-            };
-
+            var surface = _hardware.SupportsSurface(device, codec);
             var named = HardwareDecoderSelector.NamedDecoder(backend, codec, options.EnableEnhancedNvdecDecoder);
             return HardwareDecoderSelector.Select(
                 backend,
@@ -1579,11 +1315,11 @@ namespace Tesserafin.Controller.MediaEncoding
                 return true;
             }
 
-            if (codec == "hevc" && IsVideoStreamHevcRext(state))
+            if (codec == "hevc" && VideoSignal.IsHevcRangeExtension(state.VideoStream))
             {
                 return (depth > 10 || options.EnableDecodingColorDepth10HevcRext)
                     && (depth != 12 || options.EnableDecodingColorDepth12HevcRext)
-                    && (options.HardwareAccelerationType != HardwareAccelerationType.vaapi || _mediaEncoder.IsVaapiDeviceInteliHD);
+                    && (options.HardwareAccelerationType != HardwareAccelerationType.vaapi || _hardware.VaapiDriver == HardwareDevicePlan.VaapiDriver.IntelIhd);
             }
 
             return depth != 10 || codec switch
@@ -1591,24 +1327,6 @@ namespace Tesserafin.Controller.MediaEncoding
                 "hevc" => options.EnableDecodingColorDepth10Hevc,
                 "vp9" => options.EnableDecodingColorDepth10Vp9,
                 _ => true
-            };
-        }
-
-        private DecoderBackend ResolveDecoderBackend(EncodingJobInfo state, EncodingOptions options, string codec)
-        {
-            var windows = OperatingSystem.IsWindows();
-            var linux = OperatingSystem.IsLinux();
-            return options.HardwareAccelerationType switch
-            {
-                HardwareAccelerationType.qsv when (!windows && !linux) || !_mediaEncoder.SupportsHwaccel("qsv") => DecoderBackend.Software,
-                HardwareAccelerationType.qsv when !options.PreferSystemNativeHwDecoder => DecoderBackend.Qsv,
-                HardwareAccelerationType.qsv or HardwareAccelerationType.amf when windows && _mediaEncoder.SupportsHwaccel("d3d11va") => DecoderBackend.D3d11,
-                HardwareAccelerationType.qsv or HardwareAccelerationType.vaapi when linux && IsVaapiSupported(state) => DecoderBackend.Vaapi,
-                HardwareAccelerationType.nvenc when (windows || linux) && IsCudaFullSupported() => DecoderBackend.Cuda,
-                HardwareAccelerationType.videotoolbox when OperatingSystem.IsMacOS() && _mediaEncoder.SupportsHwaccel("videotoolbox")
-                    && (codec != "av1" || _mediaEncoder.IsVideoToolboxAv1DecodeAvailable) => DecoderBackend.VideoToolbox,
-                HardwareAccelerationType.rkmpp when linux && SupportsRkmppScale(state, 16) && IsRkmppFullSupported() => DecoderBackend.Rkmpp,
-                _ => DecoderBackend.Software
             };
         }
 

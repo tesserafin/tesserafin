@@ -504,14 +504,14 @@ public sealed class FfmpegCommandAssembler
             // Clients reporting Dolby Vision capabilities with fallbacks may only support the fallback layer.
             // Only enable Dolby Vision remuxing if the client explicitly declares support for profiles without fallbacks.
             var clientSupportsDoVi = requestedRange.Contains(VideoRangeType.DOVI.ToString(), StringComparison.OrdinalIgnoreCase);
-            var videoIsDoVi = EncodingHelper.IsDovi(state.VideoStream);
+            var signal = VideoSignal.From(state.VideoStream);
 
-            if (copy && videoIsDoVi && clientSupportsDoVi && !removal.RemovesDovi)
+            if (copy && signal.IsDolbyVision && clientSupportsDoVi && !removal.RemovesDovi)
             {
                 if (isActualOutputVideoCodecHevc)
                 {
                     // Use hvc1 for 8.4. This is what Dolby uses for its official sample streams. Tagging with dvh1 would break some players with strict tag checking like Apple Safari.
-                    var codecTag = state.VideoStream.VideoRangeType == VideoRangeType.DOVIWithHLG ? "hvc1" : "dvh1";
+                    var codecTag = signal.Type == VideoRangeType.DOVIWithHLG ? "hvc1" : "dvh1";
                     args += $" -tag:v:0 {codecTag} -strict -2";
                 }
                 else if (isActualOutputVideoCodecAv1)
