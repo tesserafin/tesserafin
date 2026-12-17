@@ -99,7 +99,7 @@ public sealed class HardwareDeviceRendererTests
         state.OutputVideoCodec = "mjpeg";
         state.EncoderUsage = VideoEncoderUsage.ImageExtraction;
         encoder.Setup(x => x.SupportsEncoder("mjpeg_vaapi")).Returns(true);
-        var (input, selected) = helper.BuildInput(state, options, "mkv", encode);
+        var (input, selected) = helper.BuildInput(state, options, encode);
         Assert.Equal(encode ? "mjpeg_vaapi" : "mjpeg", selected);
         Assert.Equal(decode || encode, input.ArgumentLine.Contains("-init_hw_device vaapi=", StringComparison.Ordinal));
         Assert.Equal(decode, input.ArgumentLine.Contains("-hwaccel vaapi", StringComparison.Ordinal));

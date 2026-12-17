@@ -25,12 +25,12 @@ public sealed class FfmpegEnvironmentTests
         var (helper, state, options, encoder) = VaapiPipelineCharacterizationTests.Create(new("environment", Driver: driver, Hardware: hardware));
         encoder.Setup(x => x.EncoderPath).Returns("ffmpeg");
         state.OutputFilePath = "/output/movie.mp4";
-        var input = helper.BuildInput(state, options, "mp4").Input;
+        var input = helper.BuildInput(state, options).Input;
         var command = new FfmpegCommandAssembler(helper, encoder.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<FfmpegCommandAssembler>.Instance).BuildProgressiveVideo(state, options);
 
         Assert.Equal(expectedCount, input.EnvironmentVariables.Count);
         Assert.Equal(input.EnvironmentVariables, command.EnvironmentVariables);
-        Assert.Contains(input.ArgumentLine, command.ArgumentLine, StringComparison.Ordinal);
+        Assert.StartsWith(input.ArgumentLine, command.ArgumentLine, StringComparison.Ordinal);
         if (expectedCount == 2)
         {
             Assert.Equal("i965", command.EnvironmentVariables["LIBVA_DRIVER_NAME"]);
@@ -54,7 +54,7 @@ public sealed class FfmpegEnvironmentTests
             {
                 var driver = index % 3 == 0 ? "i965" : index % 3 == 1 ? "amd" : "generic";
                 var (helper, state, options, _) = VaapiPipelineCharacterizationTests.Create(new("concurrent", Driver: driver));
-                return (Driver: driver, Input: helper.BuildInput(state, options, "mp4").Input);
+                return (Driver: driver, Input: helper.BuildInput(state, options).Input);
             },
             TestContext.Current.CancellationToken)));
 

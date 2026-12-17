@@ -69,8 +69,8 @@ count_category "DirectStreamProvider" \
     'IDirectStreamProvider\? DirectStreamProvider'
 
 # 5. The encoder selects stdin instead of the URL when a provider is present.
-count_category "EncodingHelper" \
-    "Tesserafin.Controller/MediaEncoding/EncodingHelper.cs" \
+count_category "FfmpegInputBuilder" \
+    "Tesserafin.Controller/MediaEncoding/FfmpegInputBuilder.cs" \
     'DirectStreamProvider: not null'
 
 # 6. The transcode manager actually feeds that stdin.
@@ -100,11 +100,11 @@ count_category "LiveStreamHelper forwards the reader" \
 # 10. The encoder probes that reader over stdin instead of opening the path.
 count_category "MediaEncoder probes pipe:0" \
     "Tesserafin.MediaEncoding/Encoder/MediaEncoder.cs" \
-    '"pipe:0",'
+    'reader is null .* : "pipe:0";'
 
 # 11. And it feeds that stdin, with the same pump the transcode uses.
-count_category "MediaEncoder feeds the probe pipe" \
-    "Tesserafin.MediaEncoding/Encoder/MediaEncoder.cs" \
+count_category "FfmpegProcessRunner feeds the probe pipe" \
+    "Tesserafin.MediaEncoding/Encoder/FfmpegProcessRunner.cs" \
     'pump = DirectStreamPump\.Start'
 
 # 12. A piped probe carries no protocol option, or ffprobe refuses the whole invocation.

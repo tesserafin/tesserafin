@@ -536,29 +536,7 @@ namespace Tesserafin.MediaEncoding.Encoder
 
         internal string GetExtraArguments(MediaInfoRequest request)
         {
-            var ffmpegAnalyzeDuration = _config.GetFFmpegAnalyzeDuration() ?? string.Empty;
-            var ffmpegProbeSize = _config.GetFFmpegProbeSize() ?? string.Empty;
-            var analyzeDuration = string.Empty;
-            var extraArgs = string.Empty;
-
-            if (request.MediaSource.AnalyzeDurationMs > 0)
-            {
-                analyzeDuration = "-analyzeduration " + (request.MediaSource.AnalyzeDurationMs * 1000);
-            }
-            else if (!string.IsNullOrEmpty(ffmpegAnalyzeDuration))
-            {
-                analyzeDuration = "-analyzeduration " + ffmpegAnalyzeDuration;
-            }
-
-            if (!string.IsNullOrEmpty(analyzeDuration))
-            {
-                extraArgs = analyzeDuration;
-            }
-
-            if (!string.IsNullOrEmpty(ffmpegProbeSize))
-            {
-                extraArgs += " -probesize " + ffmpegProbeSize;
-            }
+            var extraArgs = _config.GetFFmpegProbeOptions(request.MediaSource.AnalyzeDurationMs);
 
             // #153-LTV-R1. ffmpeg resolves protocol options against the INPUT's protocol, and
             // `pipe:` has none: -user_agent on a pipe input makes it refuse the whole invocation
@@ -897,7 +875,7 @@ namespace Tesserafin.MediaEncoding.Encoder
                 EncoderUsage = VideoEncoderUsage.ImageExtraction
             };
 
-            var (input, vidEncoder) = encodingHelper.BuildInput(jobState, options, container, enableHwEncoding);
+            var (input, vidEncoder) = encodingHelper.BuildInput(jobState, options, enableHwEncoding);
             var inputArg = input.ArgumentLine.Trim();
             if (string.IsNullOrWhiteSpace(inputArg))
             {

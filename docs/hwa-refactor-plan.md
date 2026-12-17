@@ -268,6 +268,19 @@ du noyau selon sa version.
 L’assemblage final des commandes et l’exécution restent distincts de cette extraction.
 Les tests de rendu ne remplacent pas la validation des pilotes sur les machines cibles.
 
+## Entrées FFmpeg et analyse des flux — consolidation, 2026-12-17
+
+`FfmpegInputBuilder` assemble les entrées dans l’ordre attendu par `StreamMapping`.
+La source principale précède les sous-titres externes puis l’audio externe. Le constructeur
+calcule une seule position de reprise et la répète avant chaque entrée. Pour un remux HLS,
+il ajoute une demi-seconde pour viser la bonne image clé, puis limite la position pour
+laisser cinq secondes de contenu si la durée est connue.
+
+`GetFFmpegProbeOptions` applique les mêmes valeurs à FFmpeg et à ffprobe. La durée
+d’analyse de la source, convertie en microsecondes sur 64 bits, prime sur la configuration
+du serveur. Une entrée TV fournie par le serveur utilise `pipe:0` sans options HTTP ou RTSP.
+L’extraction d’images conserve ses propres options de lecture et de positionnement.
+
 Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
 `MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
 

@@ -126,7 +126,7 @@ count_category "credential-bearing response is no-store" \
 # 4. The segment route's demand names the media source the capability is bound to.
 count_category "segment route names mediaSourceId" \
     "Tesserafin.Api/Controllers/HlsSegmentController.cs" \
-    'RequiresPlaybackCapability\(PlaybackCapabilityScope\.Media, "itemId", "mediaSourceId"\)'
+    'RequiresPlaybackCapability\(PlaybackCapabilityScope\.Media, "itemId", "mediaSourceId", "playSessionId"\)'
 
 # 5. Nothing on this path may hand a durable credential to a manifest. The forbidden-name guard is
 #    the mechanism; this asserts the names are still listed, and that the propagator never writes
@@ -141,8 +141,8 @@ forbid_category "no durable key appended" \
 
 # 6. LTV-S0 must not be weakened: the pipe handoff is still the input selection.
 count_category "S0 pipe handoff intact" \
-    "Tesserafin.Controller/MediaEncoding/EncodingHelper.cs" \
-    'ReadsFromDirectStreamPipe'
+    "Tesserafin.Controller/MediaEncoding/FfmpegInputBuilder.cs" \
+    'DirectStreamProvider: not null'
 
 echo ""
 if [ "$FAILED" -ne 0 ]; then

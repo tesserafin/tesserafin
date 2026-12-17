@@ -10,7 +10,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Extensions.Configuration;
@@ -24,7 +23,6 @@ using Tesserafin.Controller.MediaEncoding.Rkmpp;
 using Tesserafin.Controller.MediaEncoding.Software;
 using Tesserafin.Controller.MediaEncoding.Vaapi;
 using Tesserafin.Controller.MediaEncoding.VideoToolbox;
-using Tesserafin.Controller.Streaming;
 using Tesserafin.Data;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
@@ -57,8 +55,7 @@ namespace Tesserafin.Controller.MediaEncoding
         private readonly IApplicationPaths _appPaths;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly ISubtitleEncoder _subtitleEncoder;
-        private readonly IConfiguration _config;
-        private readonly IConfigurationManager _configurationManager;
+        private readonly FfmpegInputBuilder _inputs;
         private readonly IPathManager _pathManager;
 
         // i915 hang was fixed by linux 6.2 (3f882f2)
@@ -71,7 +68,6 @@ namespace Tesserafin.Controller.MediaEncoding
         private readonly Version _minFFmpegOclCuTonemapMode = new Version(5, 1, 3);
         private readonly Version _minFFmpegSvtAv1Params = new Version(5, 1);
         private readonly Version _minFFmpegVaapiH26xEncA53CcSei = new Version(6, 0);
-        private readonly Version _minFFmpegReadrateOption = new Version(5, 0);
         private readonly Version _minFFmpegWorkingVtHwSurface = new Version(7, 0, 1);
         private readonly Version _minFFmpegAdvancedTonemapMode = new Version(7, 0, 1);
         private readonly Version _minFFmpegAlteredVaVkInterop = new Version(7, 0, 1);
@@ -80,7 +76,6 @@ namespace Tesserafin.Controller.MediaEncoding
         private readonly Version _minFFmpegVaapiDeviceVendorId = new Version(7, 0, 1);
         private readonly Version _minFFmpegQsvVppScaleModeOption = new Version(6, 0);
         private readonly Version _minFFmpegRkmppHevcDecDoviRpu = new Version(7, 1, 1);
-        private readonly Version _minFFmpegReadrateCatchupOption = new Version(8, 0);
 
         private static readonly string[] _videoProfilesH264 =
         [
@@ -121,8 +116,7 @@ namespace Tesserafin.Controller.MediaEncoding
             _appPaths = appPaths;
             _mediaEncoder = mediaEncoder;
             _subtitleEncoder = subtitleEncoder;
-            _config = config;
-            _configurationManager = configurationManager;
+            _inputs = new FfmpegInputBuilder(mediaEncoder, config, configurationManager);
             _pathManager = pathManager;
         }
 
@@ -381,36 +375,6 @@ namespace Tesserafin.Controller.MediaEncoding
         internal VideoEncoderSelection SelectVideoEncoder(EncodingJobInfo state, EncodingOptions options, bool allowHardwareEncoding = true)
             => VideoEncoderSelection.Select(state, options, _mediaEncoder, allowHardwareEncoding);
 
-        /// <summary>
-        /// Gets the user agent param.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <returns>System.String.</returns>
-        public string GetUserAgentParam(EncodingJobInfo state)
-        {
-            if (state.RemoteHttpHeaders.TryGetValue("User-Agent", out string useragent))
-            {
-                return "-user_agent \"" + useragent + "\"";
-            }
-
-            return string.Empty;
-        }
-
-        /// <summary>
-        /// Gets the referer param.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <returns>System.String.</returns>
-        public string GetRefererParam(EncodingJobInfo state)
-        {
-            if (state.RemoteHttpHeaders.TryGetValue("Referer", out string referer))
-            {
-                return "-referer \"" + referer + "\"";
-            }
-
-            return string.Empty;
-        }
-
         public static string GetInputFormat(string container)
         {
             if (string.IsNullOrEmpty(container) || !ContainerValidationRegex().IsMatch(container))
@@ -598,33 +562,6 @@ namespace Tesserafin.Controller.MediaEncoding
             return -1;
         }
 
-        public string GetGraphicalSubCanvasSize(EncodingJobInfo state)
-        {
-            // DVBSUB uses the fixed canvas size 720x576
-            if (state.SubtitleStream is not null
-                && ShouldEncodeSubtitle(state)
-                && !state.SubtitleStream.IsTextSubtitleStream
-                && !string.Equals(state.SubtitleStream.Codec, "DVBSUB", StringComparison.OrdinalIgnoreCase))
-            {
-                var subtitleWidth = state.SubtitleStream?.Width;
-                var subtitleHeight = state.SubtitleStream?.Height;
-
-                if (subtitleWidth.HasValue
-                    && subtitleHeight.HasValue
-                    && subtitleWidth.Value > 0
-                    && subtitleHeight.Value > 0)
-                {
-                    return string.Format(
-                        CultureInfo.InvariantCulture,
-                        " -canvas_size {0}x{1}",
-                        subtitleWidth.Value,
-                        subtitleHeight.Value);
-                }
-            }
-
-            return string.Empty;
-        }
-
         /// <summary>
         /// Gets the input video hwaccel argument.
         /// </summary>
@@ -716,146 +653,19 @@ namespace Tesserafin.Controller.MediaEncoding
                 && Environment.OSVersion.Version >= _minKernelVersionAmdVkFmtModifier;
 
         /// <summary>
-        /// Whether ffmpeg reads this job from the server's own pipe rather than from a path or a
-        /// URL, because the server is already holding the live stream open.
-        /// </summary>
-        /// <param name="state">Encoding state.</param>
-        /// <returns>True when the input is stdin.</returns>
-        /// <remarks>
-        /// Selecting the pipe also removes every HTTP-protocol input option from the command line.
-        /// ffmpeg resolves those against the input's protocol, and <c>pipe:</c> has none: a live
-        /// stream's <c>-user_agent</c> makes ffmpeg refuse the whole invocation with
-        /// "Option user_agent not found. Error opening input file pipe:0." and exit 8.
-        /// </remarks>
-        public static bool ReadsFromDirectStreamPipe(EncodingJobInfo state)
-            => state is StreamState { DirectStreamProvider: not null };
-
-        /// <summary>
         /// Gets the input argument.
         /// </summary>
         /// <param name="state">Encoding state.</param>
         /// <param name="options">Encoding options.</param>
-        /// <param name="segmentContainer">Segment Container.</param>
         /// <param name="allowHardwareEncoding">Whether this job permits hardware encoding independently of decoding.</param>
         /// <returns>Input arguments and the video encoder used to plan device initialization.</returns>
-        public (FfmpegArguments Input, string VideoEncoder) BuildInput(EncodingJobInfo state, EncodingOptions options, string segmentContainer, bool allowHardwareEncoding = true)
+        public (FfmpegArguments Input, string VideoEncoder) BuildInput(EncodingJobInfo state, EncodingOptions options, bool allowHardwareEncoding = true)
         {
-            var arg = new StringBuilder();
             var encoder = state.IsVideoRequest
                 ? SelectVideoEncoder(state, options, allowHardwareEncoding)
                 : new VideoEncoderSelection("copy", HardwareAccelerationType.none);
             var inputVidHwaccelArgs = GetInputVideoHwaccelArgs(state, options, encoder, out var decoder);
-
-            if (!string.IsNullOrEmpty(inputVidHwaccelArgs.ArgumentLine))
-            {
-                arg.Append(inputVidHwaccelArgs.ArgumentLine);
-            }
-
-            var canvasArgs = GetGraphicalSubCanvasSize(state);
-            if (!string.IsNullOrEmpty(canvasArgs))
-            {
-                arg.Append(canvasArgs);
-            }
-
-            if (state.MediaSource.VideoType == VideoType.Dvd || state.MediaSource.VideoType == VideoType.BluRay)
-            {
-                var concatFilePath = Path.Join(_configurationManager.CommonApplicationPaths.CachePath, "concat", state.MediaSource.Id + ".concat");
-                if (!File.Exists(concatFilePath))
-                {
-                    _mediaEncoder.GenerateConcatConfig(state.MediaSource, concatFilePath);
-                }
-
-                arg.Append(" -f concat -safe 0 -i \"")
-                    .Append(concatFilePath)
-                    .Append("\" ");
-            }
-            else if (ReadsFromDirectStreamPipe(state))
-            {
-                // A live stream the server already holds open. Its MediaSource.Path is the
-                // [Authorize]d /LiveTv/LiveStreamFiles/{id}/stream.ts URL, which ffmpeg - having no
-                // session, no api key and no user - can only fetch anonymously and be refused. Read
-                // the bytes off stdin instead; TranscodeManager pumps the provider into this
-                // process's standard input. See DirectStreamPump for why that is transport and not
-                // a new form of authorization.
-                arg.Append(" -i pipe:0");
-            }
-            else
-            {
-                // A DVD image names its demuxer: FFmpeg does not detect dvdvideo from a path.
-                var inputFormat = _mediaEncoder.GetInputFormatArgument(state.MediaSource);
-                if (!string.IsNullOrEmpty(inputFormat))
-                {
-                    arg.Append(' ').Append(inputFormat);
-                }
-
-                arg.Append(" -i ")
-                    .Append(_mediaEncoder.GetInputPathArgument(state));
-            }
-
-            if (NeedsExternalSubtitleMuxing(state))
-            {
-                var subtitlePath = state.SubtitleStream.Path;
-                var isGraphicalBurnIn = ShouldEncodeSubtitle(state) && !state.SubtitleStream.IsTextSubtitleStream;
-
-                // dvdsub/vobsub graphical subtitles use .sub+.idx pairs
-                var subtitleExtension = Path.GetExtension(subtitlePath.AsSpan());
-                if (subtitleExtension.Equals(".sub", StringComparison.OrdinalIgnoreCase))
-                {
-                    var idxFile = Path.ChangeExtension(subtitlePath, ".idx");
-                    if (File.Exists(idxFile))
-                    {
-                        subtitlePath = idxFile;
-                    }
-                }
-
-                // Use analyzeduration also for subtitle streams to improve resolution detection  with streams inside MKS files
-                var analyzeDurationArgument = GetFfmpegAnalyzeDurationArg(state);
-                if (!string.IsNullOrEmpty(analyzeDurationArgument))
-                {
-                    arg.Append(' ').Append(analyzeDurationArgument);
-                }
-
-                // Apply probesize, too, if configured
-                var ffmpegProbeSizeArgument = GetFfmpegProbesizeArg();
-                if (!string.IsNullOrEmpty(ffmpegProbeSizeArgument))
-                {
-                    arg.Append(' ').Append(ffmpegProbeSizeArgument);
-                }
-
-                // Also seek the external subtitles stream.
-                var seekSubParam = GetFastSeekCommandLineParameter(state, options, segmentContainer);
-                if (!string.IsNullOrEmpty(seekSubParam))
-                {
-                    arg.Append(' ').Append(seekSubParam);
-                }
-
-                if (isGraphicalBurnIn && !string.IsNullOrEmpty(canvasArgs))
-                {
-                    arg.Append(canvasArgs);
-                }
-
-                arg.Append(" -i file:\"").Append(subtitlePath).Append('\"');
-            }
-
-            if (state.AudioStream is not null && state.AudioStream.IsExternal)
-            {
-                // Also seek the external audio stream.
-                var seekAudioParam = GetFastSeekCommandLineParameter(state, options, segmentContainer);
-                if (!string.IsNullOrEmpty(seekAudioParam))
-                {
-                    arg.Append(' ').Append(seekAudioParam);
-                }
-
-                arg.Append(" -i \"").Append(state.AudioStream.Path).Append('"');
-            }
-
-            // Disable auto inserted SW scaler for HW decoders in case of changed resolution.
-            if (!decoder.IsSoftware)
-            {
-                arg.Append(" -noautoscale");
-            }
-
-            return (new FfmpegArguments(arg.ToString(), inputVidHwaccelArgs.EnvironmentVariables), encoder.Name);
+            return (_inputs.Build(state, options, inputVidHwaccelArgs, decoder.IsSoftware), encoder.Name);
         }
 
         /// <summary>
@@ -1102,42 +912,6 @@ namespace Tesserafin.Controller.MediaEncoding
 
             videoRequest.Width = null;
             videoRequest.Height = null;
-        }
-
-        /// <summary>
-        /// Gets the fast seek command line parameter.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <param name="options">The options.</param>
-        /// <param name="segmentContainer">Segment Container.</param>
-        /// <returns>System.String.</returns>
-        /// <value>The fast seek command line parameter.</value>
-        public string GetFastSeekCommandLineParameter(EncodingJobInfo state, EncodingOptions options, string segmentContainer)
-        {
-            var time = state.BaseRequest.StartTimeTicks ?? 0;
-            var maxTime = state.RunTimeTicks ?? 0;
-            var seekParam = string.Empty;
-
-            if (time > 0)
-            {
-                // For direct streaming/remuxing, HLS segments start at keyframes.
-                // However, ffmpeg will seek to previous keyframe when the exact frame time is the input
-                // Workaround this by adding 0.5s offset to the seeking time to get the exact keyframe on most videos.
-                // This will help subtitle syncing.
-                var isHlsRemuxing = state.IsVideoRequest && state.TranscodingType is TranscodingJobType.Hls && IsCopyCodec(state.OutputVideoCodec);
-                var seekTick = isHlsRemuxing ? time + 5000000L : time;
-
-                // Seeking beyond EOF makes no sense in transcoding. Clamp the seekTick value to
-                // [0, RuntimeTicks - 5.0s], so that the muxer gets packets and avoid error codes.
-                if (maxTime > 0)
-                {
-                    seekTick = Math.Clamp(seekTick, 0, Math.Max(maxTime - 50000000L, 0));
-                }
-
-                seekParam += string.Format(CultureInfo.InvariantCulture, "-ss {0}", _mediaEncoder.GetTimeParameter(seekTick));
-            }
-
-            return seekParam;
         }
 
         public static (int? Width, int? Height) GetFixedOutputSize(
@@ -2425,174 +2199,6 @@ namespace Tesserafin.Controller.MediaEncoding
         }
 
 #nullable disable
-        private string GetFfmpegAnalyzeDurationArg(EncodingJobInfo state)
-        {
-            var analyzeDurationArgument = string.Empty;
-
-            // Apply -analyzeduration as per the environment variable,
-            // otherwise ffmpeg will break on certain files due to default value is 0.
-            var ffmpegAnalyzeDuration = _config.GetFFmpegAnalyzeDuration() ?? string.Empty;
-
-            if (state.MediaSource.AnalyzeDurationMs > 0)
-            {
-                analyzeDurationArgument = "-analyzeduration " + (state.MediaSource.AnalyzeDurationMs.Value * 1000).ToString(CultureInfo.InvariantCulture);
-            }
-            else if (!string.IsNullOrEmpty(ffmpegAnalyzeDuration))
-            {
-                analyzeDurationArgument = "-analyzeduration " + ffmpegAnalyzeDuration;
-            }
-
-            return analyzeDurationArgument;
-        }
-
-        private string GetFfmpegProbesizeArg()
-        {
-            var ffmpegProbeSize = _config.GetFFmpegProbeSize();
-
-            if (!string.IsNullOrEmpty(ffmpegProbeSize))
-            {
-                return $"-probesize {ffmpegProbeSize}";
-            }
-
-            return string.Empty;
-        }
-
-        public string GetInputModifier(EncodingJobInfo state, EncodingOptions encodingOptions, string segmentContainer)
-        {
-            var inputModifier = string.Empty;
-            var analyzeDurationArgument = GetFfmpegAnalyzeDurationArg(state);
-
-            if (!string.IsNullOrEmpty(analyzeDurationArgument))
-            {
-                inputModifier += " " + analyzeDurationArgument;
-            }
-
-            inputModifier = inputModifier.Trim();
-
-            // Apply -probesize if configured
-            var ffmpegProbeSizeArgument = GetFfmpegProbesizeArg();
-
-            if (!string.IsNullOrEmpty(ffmpegProbeSizeArgument))
-            {
-                inputModifier += " " + ffmpegProbeSizeArgument;
-            }
-
-            // HTTP-protocol options are meaningless - and fatal - when the input is a pipe.
-            var readsFromPipe = ReadsFromDirectStreamPipe(state);
-
-            var userAgentParam = GetUserAgentParam(state);
-
-            if (!readsFromPipe && !string.IsNullOrEmpty(userAgentParam))
-            {
-                inputModifier += " " + userAgentParam;
-            }
-
-            inputModifier = inputModifier.Trim();
-
-            var refererParam = GetRefererParam(state);
-
-            if (!readsFromPipe && !string.IsNullOrEmpty(refererParam))
-            {
-                inputModifier += " " + refererParam;
-            }
-
-            inputModifier = inputModifier.Trim();
-
-            inputModifier += " " + GetFastSeekCommandLineParameter(state, encodingOptions, segmentContainer);
-            inputModifier = inputModifier.Trim();
-
-            if (state.InputProtocol == MediaProtocol.Rtsp)
-            {
-                inputModifier += " -rtsp_transport tcp+udp -rtsp_flags prefer_tcp";
-            }
-
-            if (!string.IsNullOrEmpty(state.InputAudioSync))
-            {
-                inputModifier += " -async " + state.InputAudioSync;
-            }
-
-            // The -fps_mode option cannot be applied to input
-            if (!string.IsNullOrEmpty(state.InputVideoSync) && _mediaEncoder.EncoderVersion < new Version(5, 1))
-            {
-                inputModifier += GetVideoSyncOption(state.InputVideoSync, _mediaEncoder.EncoderVersion);
-            }
-
-            int readrate = 0;
-            if (state.ReadInputAtNativeFramerate && state.InputProtocol != MediaProtocol.Rtsp)
-            {
-                readrate = 1;
-                inputModifier += " -re";
-            }
-            else if (encodingOptions.EnableSegmentDeletion
-                && state.VideoStream is not null
-                && state.TranscodingType == TranscodingJobType.Hls
-                && IsCopyCodec(state.OutputVideoCodec)
-                && _mediaEncoder.EncoderVersion >= _minFFmpegReadrateOption)
-            {
-                // Set an input read rate limit 10x for using SegmentDeletion with stream-copy
-                // to prevent ffmpeg from exiting prematurely (due to fast drive)
-                readrate = 10;
-                inputModifier += $" -readrate {readrate}";
-            }
-
-            // Set a larger catchup value to revert to the old behavior,
-            // otherwise, remuxing might stall due to this new option
-            if (readrate > 0 && _mediaEncoder.EncoderVersion >= _minFFmpegReadrateCatchupOption)
-            {
-                inputModifier += $" -readrate_catchup {readrate * 100}";
-            }
-
-            var flags = new List<string>();
-            if (state.IgnoreInputDts)
-            {
-                flags.Add("+igndts");
-            }
-
-            if (state.IgnoreInputIndex)
-            {
-                flags.Add("+ignidx");
-            }
-
-            if (state.GenPtsInput || IsCopyCodec(state.OutputVideoCodec))
-            {
-                flags.Add("+genpts");
-            }
-
-            if (state.DiscardCorruptFramesInput)
-            {
-                flags.Add("+discardcorrupt");
-            }
-
-            if (state.EnableFastSeekInput)
-            {
-                flags.Add("+fastseek");
-            }
-
-            if (flags.Count > 0)
-            {
-                inputModifier += " -fflags " + string.Join(string.Empty, flags);
-            }
-
-            if (state.IsVideoRequest)
-            {
-                if (!string.IsNullOrEmpty(state.InputContainer) && state.VideoType == VideoType.VideoFile && encodingOptions.HardwareAccelerationType != HardwareAccelerationType.none)
-                {
-                    var inputFormat = GetInputFormat(state.InputContainer);
-                    if (!string.IsNullOrEmpty(inputFormat))
-                    {
-                        inputModifier += " -f " + inputFormat;
-                    }
-                }
-            }
-
-            if (state.MediaSource.RequiresLooping && !readsFromPipe)
-            {
-                inputModifier += " -stream_loop -1 -reconnect_at_eof 1 -reconnect_streamed 1 -reconnect_delay_max 2";
-            }
-
-            return inputModifier;
-        }
-
         public void AttachMediaSourceInfo(
             EncodingJobInfo state,
             EncodingOptions encodingOptions,

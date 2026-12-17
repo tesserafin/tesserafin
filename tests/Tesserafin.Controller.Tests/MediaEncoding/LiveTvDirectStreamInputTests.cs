@@ -36,9 +36,9 @@ public class LiveTvDirectStreamInputTests
     {
         var state = BuildLiveState(withProvider: true);
 
-        var args = CreateHelper().BuildInput(state, new EncodingOptions(), null).Input.ArgumentLine;
+        var args = CreateHelper().BuildInput(state, new EncodingOptions()).Input.ArgumentLine;
 
-        Assert.Contains(" -i pipe:0", args, StringComparison.Ordinal);
+        Assert.Contains("-i pipe:0", args, StringComparison.Ordinal);
         Assert.DoesNotContain("LiveStreamFiles", args, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("http://", args, StringComparison.OrdinalIgnoreCase);
     }
@@ -48,7 +48,7 @@ public class LiveTvDirectStreamInputTests
     {
         var state = BuildLiveState(withProvider: true);
 
-        var args = CreateHelper().BuildInput(state, new EncodingOptions(), null).Input.ArgumentLine;
+        var args = CreateHelper().BuildInput(state, new EncodingOptions()).Input.ArgumentLine;
 
         foreach (var forbidden in new[] { "api_key", "apikey", "X-Emby-Token", "X-MediaBrowser-Token", "Authorization", "token", "playSessionId" })
         {
@@ -60,12 +60,12 @@ public class LiveTvDirectStreamInputTests
     public void GetInputArgument_NoProvider_IsTheHistoricalInputPathUnchanged()
     {
         // The non-live path must be untouched: whatever GetInputPathArgument produces, prefixed
-        // by " -i ", is exactly what it produced before stdin selection existed.
+        // by "-i ", is exactly what it produced before stdin selection existed.
         var state = BuildLiveState(withProvider: false);
 
-        var args = CreateHelper().BuildInput(state, new EncodingOptions(), null).Input.ArgumentLine;
+        var args = CreateHelper().BuildInput(state, new EncodingOptions()).Input.ArgumentLine;
 
-        Assert.Contains(" -i " + InputPathArgumentMarker, args, StringComparison.Ordinal);
+        Assert.Contains("-i " + InputPathArgumentMarker, args, StringComparison.Ordinal);
         Assert.DoesNotContain("pipe:0", args, StringComparison.Ordinal);
     }
 
@@ -88,14 +88,14 @@ public class LiveTvDirectStreamInputTests
             IsInputVideo = true,
         };
 
-        var args = CreateHelper().BuildInput(state, new EncodingOptions(), null).Input.ArgumentLine;
+        var args = CreateHelper().BuildInput(state, new EncodingOptions()).Input.ArgumentLine;
 
-        Assert.Contains(" -i " + InputPathArgumentMarker, args, StringComparison.Ordinal);
+        Assert.Contains("-i " + InputPathArgumentMarker, args, StringComparison.Ordinal);
         Assert.DoesNotContain("pipe:0", args, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetInputModifier_LiveStreamWithProvider_DropsEveryHttpProtocolOption()
+    public void BuildInput_LiveStreamWithProvider_DropsEveryHttpProtocolOption()
     {
         // ffmpeg resolves -user_agent and -referer against the input's protocol, and pipe: has
         // none. Leaving them on makes it refuse the whole invocation:
@@ -105,23 +105,36 @@ public class LiveTvDirectStreamInputTests
         state.RemoteHttpHeaders["User-Agent"] = "Mozilla/5.0";
         state.RemoteHttpHeaders["Referer"] = "http://example.invalid/";
 
-        var modifier = CreateHelper().GetInputModifier(state, new EncodingOptions(), null);
+        var modifier = CreateHelper().BuildInput(state, new EncodingOptions()).Input.ArgumentLine;
 
         Assert.DoesNotContain("-user_agent", modifier, StringComparison.Ordinal);
         Assert.DoesNotContain("-referer", modifier, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetInputModifier_NoProvider_KeepsTheHttpProtocolOptions()
+    public void BuildInput_NoProvider_KeepsTheHttpProtocolOptions()
     {
         var state = BuildLiveState(withProvider: false);
         state.RemoteHttpHeaders["User-Agent"] = "Mozilla/5.0";
         state.RemoteHttpHeaders["Referer"] = "http://example.invalid/";
 
-        var modifier = CreateHelper().GetInputModifier(state, new EncodingOptions(), null);
+        var modifier = CreateHelper().BuildInput(state, new EncodingOptions()).Input.ArgumentLine;
 
         Assert.Contains("-user_agent", modifier, StringComparison.Ordinal);
         Assert.Contains("-referer", modifier, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildInput_OnlySendsRtspOptionsToAnRtspInput(bool withProvider)
+    {
+        var state = BuildLiveState(withProvider);
+        state.InputProtocol = MediaProtocol.Rtsp;
+
+        var args = CreateHelper().BuildInput(state, new EncodingOptions()).Input.ArgumentLine;
+
+        Assert.Equal(!withProvider, args.Contains("-rtsp_transport tcp+udp -rtsp_flags prefer_tcp", StringComparison.Ordinal));
     }
 
     private static StreamState BuildLiveState(bool withProvider)

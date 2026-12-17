@@ -73,7 +73,6 @@ public sealed class FfmpegCommandAssembler
 
         string segmentFormat;
         var segmentContainer = outputExtension.TrimStart('.');
-        var inputModifier = _encodingHelper.GetInputModifier(state, encodingOptions, segmentContainer);
         var hlsArguments = $"-hls_playlist_type {(isEventPlaylist ? "event" : "vod")} -hls_list_size 0";
 
         if (string.Equals(segmentContainer, "ts", StringComparison.OrdinalIgnoreCase))
@@ -119,12 +118,11 @@ public sealed class FfmpegCommandAssembler
                 Path.GetFileNameWithoutExtension(outputPath));
         }
 
-        var (input, videoCodec) = _encodingHelper.BuildInput(state, encodingOptions, segmentContainer);
+        var (input, videoCodec) = _encodingHelper.BuildInput(state, encodingOptions);
         var threads = EncodingHelper.GetNumberOfThreads(state, encodingOptions, videoCodec);
         var arguments = string.Format(
             CultureInfo.InvariantCulture,
-            "{0} {1} -map_metadata -1 -map_chapters -1 -threads {2} {3} {4} {5} -copyts -avoid_negative_ts disabled -max_muxing_queue_size {6} -f hls -max_delay 5000000 -hls_time {7} -hls_segment_type {8} -start_number {9}{10} -hls_segment_filename \"{11}\" {12} -y \"{13}\"",
-            inputModifier,
+            "{0} -map_metadata -1 -map_chapters -1 -threads {1} {2} {3} {4} -copyts -avoid_negative_ts disabled -max_muxing_queue_size {5} -f hls -max_delay 5000000 -hls_time {6} -hls_segment_type {7} -start_number {8}{9} -hls_segment_filename \"{10}\" {11} -y \"{12}\"",
             input.ArgumentLine,
             threads,
             mapArgs,
@@ -159,13 +157,11 @@ public sealed class FfmpegCommandAssembler
             format = " -f mp4 -movflags frag_keyframe+empty_moov+delay_moov";
         }
 
-        var inputModifier = _encodingHelper.GetInputModifier(state, encodingOptions, null);
-        var (input, videoCodec) = _encodingHelper.BuildInput(state, encodingOptions, null);
+        var (input, videoCodec) = _encodingHelper.BuildInput(state, encodingOptions);
         var threads = EncodingHelper.GetNumberOfThreads(state, encodingOptions, videoCodec);
         var arguments = string.Format(
             CultureInfo.InvariantCulture,
-            "{0} {1} {2} {3} -map_metadata -1 -map_chapters -1 -threads {4} {5}{6}{7} -y \"{8}\"",
-            inputModifier,
+            "{0} {1} {2} -map_metadata -1 -map_chapters -1 -threads {3} {4}{5}{6} -y \"{7}\"",
             input.ArgumentLine,
             StreamMapping.Map(state),
             GetProgressiveVideoArguments(state, encodingOptions, videoCodec),
@@ -241,12 +237,10 @@ public sealed class FfmpegCommandAssembler
         }
 
         var threads = EncodingHelper.GetNumberOfThreads(state, encodingOptions, null);
-        var inputModifier = _encodingHelper.GetInputModifier(state, encodingOptions, null);
-        var (input, _) = _encodingHelper.BuildInput(state, encodingOptions, null);
+        var (input, _) = _encodingHelper.BuildInput(state, encodingOptions);
         var arguments = string.Format(
             CultureInfo.InvariantCulture,
-            "{0} {1} -threads {2} -vn {3} -id3v2_version 3 -write_id3v1 1 -y \"{4}\"",
-            inputModifier,
+            "{0} -threads {1} -vn {2} -id3v2_version 3 -write_id3v1 1 -y \"{3}\"",
             input.ArgumentLine,
             threads,
             string.Join(' ', audioTranscodeParams),
