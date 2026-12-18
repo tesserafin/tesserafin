@@ -27,7 +27,6 @@ public sealed class JellyfinRehearsalTests
     private const long Twenty = 20 * TimeSpan.TicksPerSecond;
 
     private static readonly Guid _adminTarget = Guid.Parse("aaaaaaaa-0000-0000-0000-00000000000a");
-    private static readonly Guid _memberTarget = Guid.Parse("bbbbbbbb-0000-0000-0000-00000000000b");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
