@@ -38,7 +38,7 @@ the administrator reviewed.
   memory **for the capture only**, sent as `Authorization: MediaBrowser Token="…"`, and never
   stored, logged or returned. `/System/Info/Public` is read **without** the key, so a server that
   is not a supported Jellyfin never receives it.
-- One capture runs at a time (`409 capture-already-running`). The capture's time budget is 30 minutes.
+- One capture, apply or rollback runs at a time (`409 import-busy`). The capture's time budget is 30 minutes.
   Sessions older than 30 days are deleted when a new one starts.
 
 ## Capture failures (`Failure`)
