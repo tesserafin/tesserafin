@@ -131,7 +131,9 @@ public sealed class DropUserSyncPlayAccessMigrationTests : IDisposable
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // The table name is a test constant.
         command.CommandText = $"SELECT name FROM pragma_table_info('{table}')";
+#pragma warning restore CA2100
         using var reader = command.ExecuteReader();
         var names = new List<string>();
         while (reader.Read())
@@ -149,7 +151,9 @@ public sealed class DropUserSyncPlayAccessMigrationTests : IDisposable
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // Table and column names are test constants; the value is a parameter.
         command.CommandText = $"SELECT * FROM \"{table}\" WHERE \"{key}\" = $value ORDER BY rowid";
+#pragma warning restore CA2100
         command.Parameters.AddWithValue("$value", value);
         using var reader = command.ExecuteReader();
         var rows = new List<Dictionary<string, object?>>();

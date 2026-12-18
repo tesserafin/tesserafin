@@ -17,9 +17,11 @@ public sealed class HardwareFallbackSessionEndToEndTests
     /// <summary>
     /// A host whose VAAPI device answers the vendor probe as AMD.
     /// </summary>
+#pragma warning disable CA1034 // Nested types should not be visible: the xUnit class fixture is part of this test.
     public sealed class AmdVaapiFactory : FailingVaapiFactory
     {
         /// <inheritdoc/>
         protected override string VaapiDriverLine => "VAAPI driver: Mesa Gallium driver 24.2.8 for AMD Radeon Graphics.";
     }
+#pragma warning restore CA1034
 }

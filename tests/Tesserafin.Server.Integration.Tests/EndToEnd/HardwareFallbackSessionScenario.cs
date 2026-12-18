@@ -57,6 +57,7 @@ public abstract class HardwareFallbackSessionScenario : IAsyncLifetime
 
     public ValueTask DisposeAsync()
     {
+        GC.SuppressFinalize(this);
         _admin.Dispose();
         try
         {
