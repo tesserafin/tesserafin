@@ -19,7 +19,7 @@ namespace Tesserafin.Api.Controllers;
 /// Imports watch state from a Jellyfin server (RFC-0010). Administrators only.
 /// </summary>
 /// <remarks>
-/// This surface captures a Jellyfin server and plans an import. It writes nothing to accounts or
+/// Capture, plan, apply, roll back and report. Only an apply or a rollback writes to accounts or
 /// user data. Refusals return <c>400</c> or <c>409</c> with a fixed code in <c>detail</c>.
 /// </remarks>
 [Route("Adoption/Jellyfin/Sessions")]
@@ -192,20 +192,125 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     }
 
     /// <summary>
+    /// Applies the reviewed plan in the background.
+    /// </summary>
+    /// <param name="sessionId">The session id.</param>
+    /// <param name="request">The reviewed plan digest, and the password and libraries of each account to create.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <response code="202">Apply started. Poll the session until it leaves <c>Applying</c>.</response>
+    /// <response code="400">A new account is refused.</response>
+    /// <response code="404">Session not found.</response>
+    /// <response code="409">The plan changed, the session is not planned, or another import operation runs.</response>
+    /// <returns>The session.</returns>
+    [HttpPost("{sessionId}/Apply")]
+    [ProducesResponseType<AdoptionSessionDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdoptionSessionDto>> ApplyJellyfinImport(
+        [FromRoute, Required] Guid sessionId,
+        [FromBody, Required] AdoptionApplyDto request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var session = await _adoptionService.ApplyAsync(sessionId, request, cancellationToken).ConfigureAwait(false);
+            return AcceptedAtAction(nameof(GetJellyfinImportSession), new { sessionId }, session);
+        }
+        catch (AdoptionSessionNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (AdoptionRequestException ex)
+        {
+            return Refused(ex);
+        }
+    }
+
+    /// <summary>
+    /// Undoes an applied import in the background, from its journal.
+    /// </summary>
+    /// <param name="sessionId">The session id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <response code="202">Rollback started. Poll the session until it leaves <c>RollingBack</c>.</response>
+    /// <response code="404">Session not found.</response>
+    /// <response code="409">The session was not applied, or another import operation runs.</response>
+    /// <returns>The session.</returns>
+    [HttpPost("{sessionId}/Rollback")]
+    [ProducesResponseType<AdoptionSessionDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdoptionSessionDto>> RollbackJellyfinImport(
+        [FromRoute, Required] Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var session = await _adoptionService.RollbackAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            return AcceptedAtAction(nameof(GetJellyfinImportSession), new { sessionId }, session);
+        }
+        catch (AdoptionSessionNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (AdoptionRequestException ex)
+        {
+            return Refused(ex);
+        }
+    }
+
+    /// <summary>
+    /// Gets the final report of an applied import.
+    /// </summary>
+    /// <param name="sessionId">The session id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <response code="200">Report returned.</response>
+    /// <response code="404">Session not found, or not applied.</response>
+    /// <returns>The report.</returns>
+    [HttpGet("{sessionId}/Report")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdoptionReportDto>> GetJellyfinImportReport(
+        [FromRoute, Required] Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var report = await _adoptionService.GetReportAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            return report is null ? NotFound() : Ok(report);
+        }
+        catch (AdoptionSessionNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    /// <summary>
     /// Deletes an import session, stopping its capture if one runs.
     /// </summary>
     /// <param name="sessionId">The session id.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <response code="204">Session deleted.</response>
     /// <response code="404">Session not found.</response>
+    /// <response code="409">The session holds changes a rollback has not undone.</response>
     /// <returns>No content.</returns>
     [HttpDelete("{sessionId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> DeleteJellyfinImportSession(
         [FromRoute, Required] Guid sessionId,
         CancellationToken cancellationToken = default)
-        => await _adoptionService.DeleteSessionAsync(sessionId, cancellationToken).ConfigureAwait(false) ? NoContent() : NotFound();
+    {
+        try
+        {
+            return await _adoptionService.DeleteSessionAsync(sessionId, cancellationToken).ConfigureAwait(false) ? NoContent() : NotFound();
+        }
+        catch (AdoptionRequestException ex)
+        {
+            return Refused(ex);
+        }
+    }
 
     private ObjectResult Refused(AdoptionRequestException ex)
         => Problem(detail: ex.Code, statusCode: ex.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);

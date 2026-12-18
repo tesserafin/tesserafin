@@ -23,5 +23,35 @@ public enum AdoptionSessionState
     /// <summary>
     /// The capture failed. <see cref="AdoptionSessionDto.Failure"/> says why.
     /// </summary>
-    Failed = 3
+    Failed = 3,
+
+    /// <summary>
+    /// The reviewed plan is being written.
+    /// </summary>
+    Applying = 4,
+
+    /// <summary>
+    /// The plan was written. The journal can undo it.
+    /// </summary>
+    Applied = 5,
+
+    /// <summary>
+    /// The server stopped while writing. Applying again resumes; rolling back undoes what was written.
+    /// </summary>
+    ApplyInterrupted = 6,
+
+    /// <summary>
+    /// The journal is being undone.
+    /// </summary>
+    RollingBack = 7,
+
+    /// <summary>
+    /// The journal was undone.
+    /// </summary>
+    RolledBack = 8,
+
+    /// <summary>
+    /// The server stopped while undoing. Rolling back again resumes.
+    /// </summary>
+    RollbackInterrupted = 9
 }

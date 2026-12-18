@@ -130,5 +130,13 @@ namespace Tesserafin.Controller.Library
         /// </summary>
         /// <param name="item">The item, with its current user data loaded.</param>
         void ForgetCachedUserData(BaseItem item);
+
+        /// <summary>
+        /// Forgets what is cached for one user and item, and reloads the item's user data, after a
+        /// write that did not go through this manager (an import).
+        /// </summary>
+        /// <param name="userId">The user.</param>
+        /// <param name="item">The item.</param>
+        void ForgetCachedUserData(Guid userId, BaseItem item);
     }
 }

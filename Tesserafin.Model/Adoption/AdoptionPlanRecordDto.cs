@@ -57,4 +57,14 @@ public sealed class AdoptionPlanRecordDto
     /// Gets or sets the Tesserafin items sharing a provider identity, with <see cref="AdoptionRecordStatus.ProviderReview"/>.
     /// </summary>
     public IReadOnlyList<Guid>? CandidateItemIds { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the apply did with this record; <c>null</c> before it reached it.
+    /// </summary>
+    public AdoptionApplyOutcome? ApplyOutcome { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the rollback did with this record; <c>null</c> before it reached it.
+    /// </summary>
+    public AdoptionRollbackOutcome? RollbackOutcome { get; set; }
 }

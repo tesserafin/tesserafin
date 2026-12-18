@@ -8,8 +8,7 @@ using Tesserafin.Model.Querying;
 namespace Tesserafin.Controller.Adoption;
 
 /// <summary>
-/// Imports watch state from a Jellyfin server (RFC-0010). This surface captures and plans; it
-/// writes nothing to accounts or user data.
+/// Imports watch state from a Jellyfin server (RFC-0010): capture, plan, apply, roll back, report.
 /// </summary>
 public interface IJellyfinAdoptionService
 {
@@ -79,10 +78,45 @@ public interface IJellyfinAdoptionService
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Deletes a session, stopping its capture if one runs.
+    /// Deletes a session, stopping its capture if one runs. A session whose changes are not undone is kept.
     /// </summary>
     /// <param name="sessionId">The session id.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>true</c> when a session was deleted.</returns>
+    /// <exception cref="AdoptionRequestException">The session holds changes a rollback has not undone.</exception>
     Task<bool> DeleteSessionAsync(Guid sessionId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Applies the reviewed plan in the background: creates the new accounts, then writes each
+    /// importable record whose Tesserafin state is still empty, journaling every record. Resumes an
+    /// interrupted apply without writing anything twice.
+    /// </summary>
+    /// <param name="sessionId">The session id.</param>
+    /// <param name="request">The reviewed plan digest and the new accounts' passwords and libraries.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The session, in <see cref="AdoptionSessionState.Applying"/>.</returns>
+    /// <exception cref="AdoptionSessionNotFoundException">The session does not exist.</exception>
+    /// <exception cref="AdoptionRequestException">The plan changed, the session is not planned, another operation runs, or a new account is refused.</exception>
+    Task<AdoptionSessionDto> ApplyAsync(Guid sessionId, AdoptionApplyDto request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Undoes an applied import in the background from its journal: each record is restored only if
+    /// it still holds what the import wrote, and each created account is deleted only if never used.
+    /// </summary>
+    /// <param name="sessionId">The session id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The session, in <see cref="AdoptionSessionState.RollingBack"/>.</returns>
+    /// <exception cref="AdoptionSessionNotFoundException">The session does not exist.</exception>
+    /// <exception cref="AdoptionRequestException">The session was not applied, or another operation runs.</exception>
+    Task<AdoptionSessionDto> RollbackAsync(Guid sessionId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the final report: per account, what was imported, ignored, in conflict and not matched,
+    /// and what a rollback restored.
+    /// </summary>
+    /// <param name="sessionId">The session id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The report, or <c>null</c> before the session was applied.</returns>
+    /// <exception cref="AdoptionSessionNotFoundException">The session does not exist.</exception>
+    Task<AdoptionReportDto?> GetReportAsync(Guid sessionId, CancellationToken cancellationToken);
 }

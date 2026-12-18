@@ -25,15 +25,17 @@ using Tesserafin.Model.Querying;
 namespace Tesserafin.Adoption;
 
 /// <summary>
-/// The server-side Jellyfin import (RFC-0010), capture and plan part.
+/// The server-side Jellyfin import (RFC-0010): capture and plan here, apply and rollback in the
+/// other part.
 /// </summary>
 /// <remarks>
 /// <para>The API key lives only in the closure of the running capture. It is never stored, logged,
 /// returned, or part of a plan; once the capture ends it is unreachable.</para>
-/// <para>One capture runs at a time. A session left in <see cref="AdoptionSessionState.Capturing"/> by a
-/// server stop is reported as <see cref="AdoptionFailureReason.Interrupted"/>.</para>
+/// <para>One capture, apply or rollback runs at a time. A session left in
+/// <see cref="AdoptionSessionState.Capturing"/> by a server stop is reported as
+/// <see cref="AdoptionFailureReason.Interrupted"/>; an apply or rollback, as interrupted.</para>
 /// </remarks>
-public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposable
+public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposable
 {
     /// <summary>
     /// How long a session is kept.
@@ -52,6 +54,9 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
     private readonly IDbContextFactory<TesserafinDbContext> _dbProvider;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly LibraryTarget _target;
+    private readonly IUserManager _userManager;
+    private readonly IUserDataManager _userDataManager;
+    private readonly ILibraryStructureReader _libraryStructure;
     private readonly ILogger<JellyfinAdoptionService> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly CancellationToken _stopping;
@@ -68,6 +73,7 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
     /// <param name="libraryManager">The library manager.</param>
     /// <param name="userManager">The user manager.</param>
     /// <param name="userDataManager">The user data manager.</param>
+    /// <param name="libraryStructure">The library structure, for the libraries a new account may see.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="timeProvider">The time provider.</param>
     /// <param name="lifetime">The application lifetime.</param>
@@ -77,6 +83,7 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
         ILibraryManager libraryManager,
         IUserManager userManager,
         IUserDataManager userDataManager,
+        ILibraryStructureReader libraryStructure,
         ILogger<JellyfinAdoptionService> logger,
         TimeProvider timeProvider,
         IHostApplicationLifetime lifetime)
@@ -84,6 +91,9 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
         _dbProvider = dbProvider;
         _httpClientFactory = httpClientFactory;
         _target = new LibraryTarget(libraryManager, userManager, userDataManager);
+        _userManager = userManager;
+        _userDataManager = userDataManager;
+        _libraryStructure = libraryStructure;
         _logger = logger;
         _timeProvider = timeProvider;
         _stopping = lifetime.ApplicationStopping;
@@ -110,7 +120,7 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
         {
             if (_starting || !_running.IsEmpty)
             {
-                throw new AdoptionRequestException("capture-already-running") { IsConflict = true };
+                throw new AdoptionRequestException("import-busy") { IsConflict = true };
             }
 
             _starting = true;
@@ -122,7 +132,10 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
             await using (dbContext.ConfigureAwait(false))
             {
                 var expired = now - SessionLifetime;
-                await dbContext.AdoptionSessions.Where(s => s.CreatedAt < expired).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                await dbContext.AdoptionSessions
+                    .Where(s => s.CreatedAt < expired && !HoldsChanges.Contains(s.State))
+                    .ExecuteDeleteAsync(cancellationToken)
+                    .ConfigureAwait(false);
                 dbContext.AdoptionSessions.Add(session);
                 await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -186,20 +199,22 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
                 return null;
             }
 
-            var interrupted = Settle(session).State == (int)AdoptionSessionState.Failed
-                && session.Failure == (int)AdoptionFailureReason.Interrupted;
-            if (interrupted)
+            var stored = session.State;
+            Settle(session);
+            if (session.State != stored)
             {
                 await dbContext.AdoptionSessions
-                    .Where(s => s.Id.Equals(sessionId) && s.State == (int)AdoptionSessionState.Capturing)
+                    .Where(s => s.Id.Equals(sessionId) && s.State == stored)
                     .ExecuteUpdateAsync(
-                        u => u.SetProperty(s => s.State, (int)AdoptionSessionState.Failed)
-                            .SetProperty(s => s.Failure, (int)AdoptionFailureReason.Interrupted),
+                        u => u.SetProperty(s => s.State, session.State)
+                            .SetProperty(s => s.Failure, session.Failure),
                         cancellationToken)
                     .ConfigureAwait(false);
             }
 
-            return ToDto(session);
+            var dto = ToDto(session);
+            dto.Progress = await CountProgressAsync(dbContext, session, cancellationToken).ConfigureAwait(false);
+            return dto;
         }
     }
 
@@ -277,6 +292,7 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
             return null;
         }
 
+        records = await WithOutcomesAsync(sessionId, records, cancellationToken).ConfigureAwait(false);
         var filtered = records
             .Where(r => sourceUserId is null || string.Equals(r.SourceUserId, sourceUserId, StringComparison.Ordinal))
             .Where(r => category is null || r.Category == category)
@@ -289,6 +305,8 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
     /// <inheritdoc/>
     public async Task<bool> DeleteSessionAsync(Guid sessionId, CancellationToken cancellationToken)
     {
+        // The journal is the only way back: a session whose changes are not undone is kept.
+        await EnsureNoChangesAsync(sessionId, cancellationToken).ConfigureAwait(false);
         if (_running.TryRemove(sessionId, out var cts))
         {
             await cts.CancelAsync().ConfigureAwait(false);
@@ -505,10 +523,23 @@ public sealed class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposa
 
     private AdoptionSession Settle(AdoptionSession session)
     {
-        if (session.State == (int)AdoptionSessionState.Capturing && !_running.ContainsKey(session.Id))
+        if (_running.ContainsKey(session.Id))
         {
-            session.State = (int)AdoptionSessionState.Failed;
-            session.Failure = (int)AdoptionFailureReason.Interrupted;
+            return session;
+        }
+
+        switch ((AdoptionSessionState)session.State)
+        {
+            case AdoptionSessionState.Capturing:
+                session.State = (int)AdoptionSessionState.Failed;
+                session.Failure = (int)AdoptionFailureReason.Interrupted;
+                break;
+            case AdoptionSessionState.Applying:
+                session.State = (int)AdoptionSessionState.ApplyInterrupted;
+                break;
+            case AdoptionSessionState.RollingBack:
+                session.State = (int)AdoptionSessionState.RollbackInterrupted;
+                break;
         }
 
         return session;

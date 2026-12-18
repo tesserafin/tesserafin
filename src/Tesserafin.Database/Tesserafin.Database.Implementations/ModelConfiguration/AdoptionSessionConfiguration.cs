@@ -18,6 +18,7 @@ public class AdoptionSessionConfiguration : IEntityTypeConfiguration<AdoptionSes
         builder.Property(e => e.SourceServerName).HasMaxLength(256);
         builder.Property(e => e.SourceVersion).HasMaxLength(64);
         builder.Property(e => e.PlanSha256).HasMaxLength(64);
+        builder.Property(e => e.AppliedPlanSha256).HasMaxLength(64);
 
         // Listing is newest first, and expiry deletes by age.
         builder.HasIndex(e => e.CreatedAt);

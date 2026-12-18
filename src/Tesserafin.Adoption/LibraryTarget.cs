@@ -85,4 +85,23 @@ internal sealed class LibraryTarget : ITargetStateSource
 
         return result;
     }
+
+    /// <summary>
+    /// Gets items by id, in chunks; an id with no item is left out.
+    /// </summary>
+    /// <param name="itemIds">The item ids.</param>
+    /// <returns>The items by id.</returns>
+    public IReadOnlyDictionary<Guid, BaseItem> GetBaseItems(IReadOnlyCollection<Guid> itemIds)
+    {
+        var result = new Dictionary<Guid, BaseItem>();
+        foreach (var chunk in itemIds.Distinct().Chunk(Chunk))
+        {
+            foreach (var item in _libraryManager.GetItemList(new InternalItemsQuery { ItemIds = chunk }))
+            {
+                result[item.Id] = item;
+            }
+        }
+
+        return result;
+    }
 }

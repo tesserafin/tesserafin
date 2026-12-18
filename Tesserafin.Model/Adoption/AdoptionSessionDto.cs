@@ -72,4 +72,9 @@ public sealed class AdoptionSessionDto
     /// Gets or sets the SHA-256 digest of the current plan, once planned.
     /// </summary>
     public string? PlanSha256 { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many importable records the running or last apply or rollback has handled.
+    /// </summary>
+    public int Progress { get; set; }
 }

@@ -95,4 +95,19 @@ public class AdoptionSession
     /// Gets or sets the SHA-256 digest of the plan.
     /// </summary>
     public string? PlanSha256 { get; set; }
+
+    /// <summary>
+    /// Gets or sets the digest of the plan that was applied.
+    /// </summary>
+    public string? AppliedPlanSha256 { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the apply finished.
+    /// </summary>
+    public DateTime? AppliedAt { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the rollback finished.
+    /// </summary>
+    public DateTime? RolledBackAt { get; set; }
 }

@@ -193,6 +193,16 @@ public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, 
     /// </summary>
     public DbSet<AdoptionSession> AdoptionSessions => Set<AdoptionSession>();
 
+    /// <summary>
+    /// Gets the <see cref="DbSet{TEntity}"/> containing the journal of applied Jellyfin imports.
+    /// </summary>
+    public DbSet<AdoptionJournalRecord> AdoptionJournal => Set<AdoptionJournalRecord>();
+
+    /// <summary>
+    /// Gets the <see cref="DbSet{TEntity}"/> containing the accounts Jellyfin imports created.
+    /// </summary>
+    public DbSet<AdoptionCreatedAccount> AdoptionCreatedAccounts => Set<AdoptionCreatedAccount>();
+
     /*public DbSet<Artwork> Artwork => Set<Artwork>();
 
     public DbSet<Book> Books => Set<Book>();

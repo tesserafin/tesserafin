@@ -57,8 +57,10 @@ namespace Tesserafin.Server.Integration.Tests
         /// <c>AdoptionSourceLibraryDto</c>, <c>AdoptionSourceUserDto</c>,
         /// <c>AdoptionUserMappingDto</c> and <c>StartJellyfinAdoptionRequest</c>. No existing
         /// schema's <c>required</c> array moves.
+        /// 45 since RFC-0010 S4 (apply, rollback, report): <c>AdoptionApplyDto</c>,
+        /// <c>AdoptionNewAccountDto</c>, <c>AdoptionReportAccountDto</c> and <c>AdoptionReportDto</c>.
         /// </remarks>
-        private const int RequiredOutsideNamespace = 41;
+        private const int RequiredOutsideNamespace = 45;
 
         /// <summary>
         /// The 18 members, across 8 schemas, that are primary-constructor parameters of

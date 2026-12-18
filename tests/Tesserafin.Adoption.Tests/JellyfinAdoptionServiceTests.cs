@@ -226,6 +226,7 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
             library.Object,
             users.Object,
             Mock.Of<IUserDataManager>(),
+            Mock.Of<ILibraryStructureReader>(),
             _logger,
             TimeProvider.System,
             lifetime.Object);
