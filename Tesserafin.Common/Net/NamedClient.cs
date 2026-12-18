@@ -24,5 +24,10 @@ namespace Tesserafin.Common.Net
         /// Non happy eyeballs implementation.
         /// </summary>
         public const string DirectIp = nameof(DirectIp);
+
+        /// <summary>
+        /// The Jellyfin import client: no redirects, no proxy, bounded time (RFC-0010 §3.1).
+        /// </summary>
+        public const string Adoption = nameof(Adoption);
     }
 }

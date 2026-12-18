@@ -188,6 +188,11 @@ public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, 
     /// </summary>
     public DbSet<ContentPackMembership> ContentPackMemberships => Set<ContentPackMembership>();
 
+    /// <summary>
+    /// Gets the <see cref="DbSet{TEntity}"/> containing the Jellyfin import sessions.
+    /// </summary>
+    public DbSet<AdoptionSession> AdoptionSessions => Set<AdoptionSession>();
+
     /*public DbSet<Artwork> Artwork => Set<Artwork>();
 
     public DbSet<Book> Books => Set<Book>();

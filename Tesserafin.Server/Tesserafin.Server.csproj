@@ -65,6 +65,7 @@
     <ProjectReference Include="..\Tesserafin.Api\Tesserafin.Api.csproj" />
     <ProjectReference Include="..\src\Tesserafin.Drawing.Skia\Tesserafin.Drawing.Skia.csproj" />
     <ProjectReference Include="..\src\Tesserafin.LiveTv\Tesserafin.LiveTv.csproj" />
+    <ProjectReference Include="..\src\Tesserafin.Adoption\Tesserafin.Adoption.csproj" />
     <ProjectReference Include="..\Tesserafin.Server.Implementations\Tesserafin.Server.Implementations.csproj" />
     <ProjectReference Include="..\src\Tesserafin.MediaEncoding.Hls\Tesserafin.MediaEncoding.Hls.csproj" />
     <ProjectReference Include="..\src\Tesserafin.Database\Tesserafin.Database.Implementations\Tesserafin.Database.Implementations.csproj" />

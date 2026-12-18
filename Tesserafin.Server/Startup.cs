@@ -19,6 +19,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Primitives;
 using Prometheus;
+using Tesserafin.Adoption.Extensions;
 using Tesserafin.Api.Middleware;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
@@ -140,6 +141,23 @@ namespace Tesserafin.Server
                 })
                 .ConfigurePrimaryHttpMessageHandler(defaultHttpClientHandlerDelegate);
 
+            // RFC-0010 §3.1: the Jellyfin import sends an administrator API key. It must never
+            // follow a redirect or leave through an environment-configured proxy.
+            services.AddHttpClient(NamedClient.Adoption, c =>
+                {
+                    c.DefaultRequestHeaders.UserAgent.Add(productHeader);
+                    c.Timeout = TimeSpan.FromSeconds(30);
+                })
+                .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler()
+                {
+                    AllowAutoRedirect = false,
+                    UseProxy = false,
+                    UseCookies = false,
+                    AutomaticDecompression = DecompressionMethods.All,
+                    ConnectTimeout = TimeSpan.FromSeconds(10),
+                    ConnectCallback = HttpClientExtension.OnConnect
+                });
+
             // #91 / [A5]: the database check is a real bounded `SELECT 1` behind a one-method
             // interface. The interface is what makes the endpoint's 503 branch testable over HTTP
             // without a production failpoint — see IDatabaseHealthProbe.
@@ -149,6 +167,7 @@ namespace Tesserafin.Server
 
             services.AddHlsPlaylistGenerator();
             services.AddLiveTvServices();
+            services.AddAdoptionServices();
 
             var serverUICulture = _serverConfigurationManager.Configuration.UICulture;
             if (string.IsNullOrEmpty(serverUICulture))
