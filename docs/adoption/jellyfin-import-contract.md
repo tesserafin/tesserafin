@@ -85,7 +85,7 @@ Each record is one account and one item, with a `Status` and its report `Categor
 | `Conflict` | `TargetStateConflict`, `NonemptyTargetNotSupported`, `ProviderConflict`, `ResumeRuntimeConflict`, `ResumeRuntimeUnknown` |
 | `Unmatched` | `ItemUnmatched`, `AmbiguousPath`, `AmbiguousSourcePath`, `ProviderReview` (with `CandidateItemIds`) |
 
-The rules are those of the CLI (#326, #331), with two changes. The last played date is a fifth
+The rules are those of the retired Python CLI (#326, #331), with two changes. The last played date is a fifth
 field. A resume position also accepts a runtime difference of up to one second between the two
 servers, because they probe the same file with different FFmpeg builds. The position must still be
 before the Tesserafin runtime.

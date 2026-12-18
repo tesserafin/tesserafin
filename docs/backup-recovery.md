@@ -253,7 +253,7 @@ docker/state-roundtrip.sh <immutable-image-reference> <unused-local-port>
 
 The same script can be split across two hosts with `TF_ROUNDTRIP_PHASE`.
 On both hosts, install the pinned Playwright package and Chromium from
-`tools/adoption/player-resume` with `npm ci` and
+`tools/recovery-player` with `npm ci` and
 `npx --no-install playwright install --with-deps chromium`, then run the
 commands below from the repository root.
 

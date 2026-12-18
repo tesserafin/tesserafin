@@ -182,7 +182,7 @@ run_recovery_player() { # $1=server port, $2=source item ID (recover reads the h
     python3 "${REPO_ROOT}/docker/recovery-state.py" player-accounts "$1" \
     < "${WORK}/recovery-fixture.json")" || return
   (
-    cd "${REPO_ROOT}/tools/adoption/player-resume" && \
+    cd "${REPO_ROOT}/tools/recovery-player" && \
     RECOVERY_PLAYER_BASE_URL="http://127.0.0.1:$1" RECOVERY_PLAYER_PHASE="${PHASE}" \
       RECOVERY_PLAYER_ACCOUNTS="${accounts}" RECOVERY_PLAYER_ITEM_ID="$2" RECOVERY_PLAYER_OUTPUT="${WORK}" \
       npx --no-install playwright test

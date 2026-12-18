@@ -1,158 +1,84 @@
-# Moving from Jellyfin to Tesserafin: watch history and resume points
+# Moving from Jellyfin to Tesserafin
 
-This is the operator path under
-[#144](https://github.com/tesserafin/tesserafin/issues/144), from preparing the accounts
-to checking the result in the player. It moves four fields per account and per media
-item: **watched**, **play count**, **favourite** and **resume position**. It does not
-create accounts, move passwords or permissions, or copy media.
+Tesserafin imports, from a Jellyfin 10.11.x or 12.x server, what each viewer has done: watched or
+not, play count, favourite, resume position and last played date. It does not copy media files,
+metadata, images, settings, passwords or administrator rights. Point Tesserafin at the same media
+files, let it scan them, then run the import from **Dashboard → Advanced → Import from Jellyfin**.
+Everything is done by the Tesserafin server; the wizard only shows it. The contract and its
+guarantees are in [the import contract](jellyfin-import-contract.md).
 
-The detailed safety rules live in the [capture and simulation guide](jellyfin-dry-run.md)
-and the [state-application guide](jellyfin-state-apply.md). Read both before a real
-import.
+## Before you start
 
-## Tested versions
+1. Add Tesserafin libraries for the same files Jellyfin serves, and wait for the scan to finish.
+   An item Tesserafin has not scanned cannot receive state; it is reported **unmatched**.
+2. In Jellyfin, create an API key (**Dashboard → API Keys**). Tesserafin uses it only while it
+   reads Jellyfin, keeps it in memory only, and never stores, logs or returns it. Delete the key
+   in Jellyfin when the import is finished.
+3. Tesserafin refuses a public address over plain `http`. Use `https`, or a local or private
+   address.
 
-| Part | Version tested |
-| --- | --- |
-| Source | Jellyfin **10.10.7** (official image `jellyfin/jellyfin@sha256:7ae36aab…`). Other versions are refused. |
-| Target | Tesserafin Server **0.3.0** with its bundled production Web client. |
-| Web client | Must accept a 0.3.0 server. Web `0.3.0` (main `497a0a43c9`) does. The image built from master `ac6570e75f` still bundles Web `a9a362eec7`, which shows **"Server update required"** and cannot sign in. See [Known limits](#known-limits). |
-| Browser | Chromium 149 (Playwright 1.61.1), French UI. |
+## 1. Connect
 
-## 1. Prepare
+Give the Jellyfin address and the API key. Tesserafin reads Jellyfin's accounts, libraries and
+per-viewer state; nothing is written on either side. The key is not shown again.
 
-1. **Media.** Both servers must see the same files. The folders can differ
-   (for example `/srv/films` in Jellyfin and `/library/films` in Tesserafin).
-   Copying media is your job, before the import. Let Tesserafin finish its library scan.
-2. **Accounts.** Create every target account in Tesserafin first, with its own
-   password. The import only maps onto accounts that already exist.
-3. **Quiet servers.** Nobody plays, scans or edits anything on Tesserafin from the
-   first capture to the end of the import. Also keep Jellyfin quiet during its capture.
-4. **Backup.** Take a Tesserafin backup you have checked
-   ([backup and recovery](../backup-recovery.md)). Rollback restores the
-   imported fields only. It is not a database restore.
-5. **Tokens.** Put one administrator API token per server in a private file
-   (`chmod 600`). The tools never ask for a password.
+## 2. Map
 
-## 2. Capture and map
+Tesserafin suggests a mapping; check it.
 
-```sh
-python3 tools/adoption/jellyfin_dry_run.py capture --product jellyfin \
-  --url https://jellyfin.example --token-file /private/jf-token --output /private/source.json
-python3 tools/adoption/jellyfin_dry_run.py capture --product tesserafin \
-  --url https://tesserafin.example --token-file /private/tf-token --output /private/target.json
-```
+- **Accounts.** A Jellyfin account with the same name as a Tesserafin account is mapped to it.
+  Any other account can be mapped to an existing account, created, or skipped.
+- **Folders.** Each Jellyfin folder is paired with the Tesserafin folder holding the same files,
+  for example `/srv/films` → `/media/films`. Items are matched by their path under the pair.
 
-Write `/private/mapping.json`. Take the user IDs from the two snapshots. Matching
-names do not count. Each path pair replaces a source folder prefix with the target
-folder that holds the same files:
+## 3. Review
 
-```json
-{
-  "users": {"<jellyfin user id>": "<tesserafin user id>"},
-  "paths": [{"source": "/srv/films", "target": "/library/films"}]
-}
-```
+**Build the plan** compares each Jellyfin record with what Tesserafin holds and sorts it:
 
-## 3. Dry run and review
+- **Import:** Tesserafin holds nothing for this item and viewer; the record will be written.
+- **Ignored:** nothing to import, or the account is skipped.
+- **Conflict:** Tesserafin already holds something different; it is never overwritten.
+- **Unmatched:** no Tesserafin item matches the path, or several do.
 
-```sh
-python3 tools/adoption/jellyfin_dry_run.py plan --source /private/source.json \
-  --target /private/target.json --mapping /private/mapping.json --output /private/simulation.json
-python3 tools/adoption/jellyfin_state_apply.py prepare --source /private/source.json \
-  --target /private/target.json --mapping /private/mapping.json --output /private/plan.json
-```
+The details table shows both sides for each record. Change the mapping and rebuild as often as
+needed; nothing is written yet.
 
-`prepare` prints `review-plan-sha256=…`. Read each operation (account, file,
-before and after values) and the `simulationCounts`. These statuses are **reported
-and never written**:
+## 4. Import
 
-- `ambiguous-source-path`: two Jellyfin items land on the same target file, for
-  example a duplicate kept in an archive folder. Neither history is imported.
-- `target-state-conflict`: Tesserafin already holds a different value, such as
-  another resume position. It is kept.
-- `nonempty-target-not-supported`: Tesserafin already holds a value for this item,
-  even one that agrees with Jellyfin, such as a favourite. Nothing is merged.
-- `item-unmatched`, `provider-review`, `resume-runtime-conflict`: there is no single
-  safe file match. Fix the path mapping or leave the item out.
+For each account the plan creates, give a password (at least 8 characters, different for each
+account, not the account name) and the libraries that account may see. A new account sees **no
+library** unless you tick one, and it is **never an administrator**. The password is not kept:
+give it to the person.
 
-## 4. Apply
+**Import** writes only the records sorted *Import*, and only where Tesserafin still holds nothing
+at the moment of writing. A record that changed since the plan was built is skipped and reported
+as a conflict. Every write is journaled in the database.
 
-```sh
-python3 tools/adoption/jellyfin_state_apply.py apply --plan /private/plan.json \
-  --approve-sha256 <reviewed digest> --journal /private/journal \
-  --url https://tesserafin.example --token-file /private/tf-token --quiescent-target
-```
+If the server stops during an import, the report says *Import interrupted*; **Resume** continues
+without writing anything twice.
 
-Running the same command again with the same journal changes nothing. Keep the
-journal: rollback needs it.
+## 5. Report and rollback
 
-## 5. Check in the player
+The report lists, per account, what was imported, ignored, in conflict and unmatched, and which
+accounts were created.
 
-Do this **after** you are happy with the import. From here on, playback writes
-progress, and rollback refuses to overwrite it.
+**Roll back** undoes the import from the journal, even after a restart:
 
-1. Sign in to Tesserafin Web as each imported account.
-2. On the home page, open **Continuer de regarder** (*Continue Watching*) and
-   select a film.
-3. The button reads **Reprendre à m:ss** (*Resume from*). Check that the time is the
-   one Jellyfin showed. Press it.
-4. The video must start at that time and keep playing. Check a second account: each
-   must get its own position.
+- a record that still holds what the import wrote returns to what Tesserafin held before;
+- a record the viewer changed since (they kept watching) is kept and reported *changed since
+  import*;
+- a created account is deleted only if nobody signed in with it; otherwise it is kept.
 
-## Rollback
+A session cannot be discarded while it holds changes: roll it back first.
 
-Before anyone plays on the target:
+## What is proven
 
-```sh
-python3 tools/adoption/jellyfin_state_apply.py rollback --plan /private/plan.json \
-  --approve-sha256 <reviewed digest> --journal /private/journal \
-  --url https://tesserafin.example --token-file /private/tf-token --quiescent-target
-```
+`ci/adoption/rehearse-jellyfin-capture.sh` reads real Jellyfin 10.11.0, 10.11.11, 12.0 and 12.4
+images. The Web repository's `scripts/jellyfin-import-e2e.sh` runs the whole wizard against a real
+Tesserafin and each of those Jellyfin versions:
 
-Rollback restores the four fields to what the journal recorded before the import,
-and only where the value is still the imported one. Running it again changes
-nothing. Once rollback has started, that journal cannot apply again. Re-import with a
-fresh capture, a new review and a new journal. For anything wider, restore the
-backup.
-
-## Evidence
-
-`tools/adoption/rehearse_player_resume.py` replays this whole guide on throwaway
-containers. The `Adoption state application` workflow runs it on pull requests that
-touch the adoption tools. The setup is:
-
-- Jellyfin 10.10.7, with media under `/srv/films` and `/srv/films-archive`;
-- Tesserafin from the commit under test, with media under `/library/films`;
-- two accounts on each side;
-- 7-minute H.264/AAC fixtures with the media time burnt into the picture.
-
-| Scenario | Result (local run, target `sha256:688ddb67…` = server `ac6570e75f` + Web `497a0a43c9`) |
-| --- | --- |
-| Dry run | 2 operations; one ambiguous duplicate, one conflicting position and one pre-filled favourite reported and omitted |
-| Apply / re-apply / restart | Both accounts get their own state. Re-apply leaves state and journal unchanged. State survives a container restart. |
-| Rollback ×2 | Every account/item returns to the pre-import state. The second run is a no-op. Jellyfin is unchanged. |
-| Untouched items | The ambiguous duplicate and the pre-filled item are unchanged after apply |
-| Player, account 1 | Imported 100 s. Button "Reprendre à 1:40". `<video>` starts at **100.03 s** and is at 104.27 s four seconds later (DirectPlay). |
-| Player, account 2 | Imported 250 s. Button "Reprendre à 4:10". `<video>` starts at **250.03 s** and is at 254.16 s (DirectPlay). The decoded frame shows `00:04:10.100`. |
-| Same run on the master image (Web `a9a362eec7`) | **Fails**: the Web client shows "Server update required" |
-
-**Tolerance:** the start position must be within **±5 s** of the imported one. That
-covers one keyframe interval (2 s in the fixtures) plus HLS segment alignment if the
-player transcodes. The two accounts are 150 s apart, so a swapped account cannot
-pass.
-
-## Known limits
-
-- **Master image and Web client.** The Dockerfile on master still pins web-assets
-  `a9a362eec7` (pre-renumbering, minimum server 1.0.0). Until a 0.3.0 web-assets image
-  is published and pinned, an image built from master cannot sign in at all. The
-  rehearsal fails on master for that reason alone.
-- Only Jellyfin 10.10.7 to Tesserafin 0.3.0. Only Movie, Episode and Audio items
-  matched by path. At most 128 operations per plan.
-- `LastPlayedDate`, likes, ratings, playlists, accounts, passwords, permissions and
-  library settings are not moved.
-- A target that already holds any value for an item is skipped, never merged.
-- There is no lock on the servers. "Quiet" is your responsibility.
-- Tested with direct play in one browser on fixture media. Other clients, real
-  libraries and transcoding paths are not covered by this evidence.
+- connect, map, review, import;
+- the new account signs in with the password given and sees only the chosen library;
+- the real player resumes at the imported position;
+- rollback restores what was untouched and keeps what the viewer changed;
+- the API key and the password appear in no response.
