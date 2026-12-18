@@ -87,18 +87,23 @@ internal sealed class LibraryTarget : ITargetStateSource
     }
 
     /// <summary>
-    /// Gets items by id, in chunks; an id with no item is left out.
+    /// Gets items by id; an id with no item is left out.
     /// </summary>
+    /// <remarks>
+    /// These are the library's shared instances (<c>ILibraryManager.GetItemById</c>), not
+    /// fresh copies: user data written beside the user data manager is reloaded onto the instance
+    /// every endpoint reads, or the item's details keep the state from before the import.
+    /// </remarks>
     /// <param name="itemIds">The item ids.</param>
     /// <returns>The items by id.</returns>
     public IReadOnlyDictionary<Guid, BaseItem> GetBaseItems(IReadOnlyCollection<Guid> itemIds)
     {
         var result = new Dictionary<Guid, BaseItem>();
-        foreach (var chunk in itemIds.Distinct().Chunk(Chunk))
+        foreach (var id in itemIds.Distinct())
         {
-            foreach (var item in _libraryManager.GetItemList(new InternalItemsQuery { ItemIds = chunk }))
+            if (_libraryManager.GetItemById(id) is { } item)
             {
-                result[item.Id] = item;
+                result[id] = item;
             }
         }
 

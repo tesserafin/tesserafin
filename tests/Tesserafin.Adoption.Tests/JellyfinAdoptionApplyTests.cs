@@ -56,6 +56,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
     private readonly Dictionary<Guid, User> _users = [];
     private readonly ConcurrentQueue<string> _passwords = new();
     private readonly ConcurrentQueue<UserPolicy> _policies = new();
+    private readonly Mock<IUserDataManager> _userData = new();
 
     public JellyfinAdoptionApplyTests()
     {
@@ -125,6 +126,24 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
         var member = report.Accounts.Single(a => a.SourceUserId == MemberSource);
         Assert.True(member.AccountCreated);
         Assert.Equal(1, member.Imported);
+    }
+
+    [Fact]
+    public async Task EveryWrite_IsReloadedOntoTheLibrarysSharedItem()
+    {
+        var sessionId = await SeedPlanAsync();
+        var forgotten = new ConcurrentQueue<BaseItem>();
+        _userData.Setup(u => u.ForgetCachedUserData(It.IsAny<Guid>(), It.IsAny<BaseItem>()))
+            .Callback((Guid _, BaseItem item) => forgotten.Enqueue(item));
+        var service = CreateService();
+        var plan = await service.GetPlanAsync(sessionId, Ct);
+        await service.ApplyAsync(sessionId, NewMember(plan!.Sha256), Ct);
+        await WaitAsync(service, sessionId, AdoptionSessionState.Applying);
+
+        // The very instances the library hands every endpoint, not copies of them.
+        var shared = new BaseItem[] { _empty, _emptyRow, _watchedMeanwhile, _forMember };
+        Assert.Equal(4, forgotten.Count);
+        Assert.All(forgotten, item => Assert.Contains(shared, s => ReferenceEquals(s, item)));
     }
 
     [Fact]
@@ -444,8 +463,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
     {
         var movies = new[] { _empty, _emptyRow, _watchedMeanwhile, _forMember };
         var library = new Mock<ILibraryManager>();
-        library.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns((InternalItemsQuery q) => movies.Where(m => q.ItemIds.Contains(m.Id)).Cast<BaseItem>().ToList());
+        library.Setup(l => l.GetItemById(It.IsAny<Guid>())).Returns((Guid id) => movies.FirstOrDefault(m => m.Id.Equals(id)));
 
         var users = new Mock<IUserManager>();
         users.Setup(u => u.GetUserById(It.IsAny<Guid>())).Returns((Guid id) => _users.GetValueOrDefault(id));
@@ -482,7 +500,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
             Mock.Of<IHttpClientFactory>(),
             library.Object,
             users.Object,
-            Mock.Of<IUserDataManager>(),
+            _userData.Object,
             structure.Object,
             _logger,
             TimeProvider.System,
