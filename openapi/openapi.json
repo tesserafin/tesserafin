@@ -17231,6 +17231,23 @@
         },
         "responses": {
           "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              }
+            },
             "description": "Capture started. Poll the session until it leaves \u0060Capturing\u0060."
           },
           "400": {

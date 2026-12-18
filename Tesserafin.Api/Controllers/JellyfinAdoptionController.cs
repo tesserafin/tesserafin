@@ -48,7 +48,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     /// <response code="409">A capture is already running.</response>
     /// <returns>The new session.</returns>
     [HttpPost]
-    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<AdoptionSessionDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AdoptionSessionDto>> StartJellyfinImport(
