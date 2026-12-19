@@ -20,14 +20,10 @@ namespace Tesserafin.Controller.MediaEncoding;
 /// Verification status of each candidate's trial-encode arguments:
 /// - VAAPI: real syntax, confirmed working against actual AMD hardware (see
 ///   <c>VaapiHardwareProbeTests</c>), including the 320x240 minimum-size fix found by running it.
-/// - QSV (Linux): modeled on <c>EncodingHelper.GetQsvDeviceArgs</c>'s real "derive qsv from vaapi
-///   device" pattern (iHD driver, i915 kernel driver, Intel vendor ID 0x8086) - same shape as
-///   production code, not a guess, but not run against real Intel hardware here.
-/// - NVENC, AMF, VideoToolbox, RKMPP, V4L2M2M: modeled on the corresponding real
-///   <c>EncodingHelper.GetXxxDeviceArgs</c> init syntax where one exists (RKMPP, VideoToolbox), or
-///   ffmpeg's documented device-less usage (NVENC's own internal CUDA init, AMF's and V4L2M2M's
-///   device-less paths - the codebase has no dedicated device-args builder for either) where no
-///   existing builder exists to model from. None of these has been run against real hardware. Per
+/// - QSV on Linux shares device initialization with playback. The trial requires an existing
+///   render node. Playback can also ask FFmpeg to select an Intel device when no node is set.
+/// - NVENC, AMF, VideoToolbox, RKMPP and V4L2M2M use minimal trial commands. They still
+///   require validation on physical devices. Per
 ///   <see cref="HardwareBackendSelector"/>'s invariant, a wrong guess here just means that backend
 ///   is never selected - it cannot select a broken one.
 /// </remarks>
@@ -41,38 +37,41 @@ public static class HardwareBackendCatalog
         new(
             HardwareAccelerationType.nvenc,
             (options, caps) => !OperatingSystem.IsMacOS() && caps.SupportsEncoder("h264_nvenc"),
-            options => "-hide_banner -init_hw_device cuda=cu:0 -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_nvenc -f null -"),
+            _ => Trial("h264_nvenc", new HardwareDevicePlan.Cuda())),
         new(
             HardwareAccelerationType.qsv,
-            (options, caps) => OperatingSystem.IsLinux() && caps.SupportsEncoder("h264_qsv") && File.Exists(string.IsNullOrEmpty(options.QsvDevice) ? options.VaapiDevice : options.QsvDevice),
-            options =>
-            {
-                var devicePath = string.IsNullOrEmpty(options.QsvDevice) ? options.VaapiDevice : options.QsvDevice;
-                return string.IsNullOrEmpty(devicePath)
-                    ? null
-                    : $"-hide_banner -init_hw_device vaapi=va:{devicePath},driver=iHD,kernel_driver=i915 -init_hw_device qsv=qs@va -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -vf format=nv12,hwupload=derive_device=qsv -c:v h264_qsv -f null -";
-            }),
+            (options, caps) => OperatingSystem.IsLinux() && caps.SupportsEncoder("h264_qsv") && HardwareInputPlanner.QsvRenderNode(options) is not null,
+            options => HardwareInputPlanner.QsvRenderNode(options) is { } node
+                ? Trial("h264_qsv", new HardwareDevicePlan.QsvLinux(node, false, false), "format=nv12,hwupload=derive_device=qsv")
+                : null),
         new(
             HardwareAccelerationType.amf,
             (options, caps) => OperatingSystem.IsWindows() && caps.SupportsEncoder("h264_amf"),
-            options => "-hide_banner -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_amf -f null -"),
+            _ => Trial("h264_amf", new HardwareDevicePlan.Amf(false))),
         new(
             HardwareAccelerationType.vaapi,
             (options, caps) => OperatingSystem.IsLinux() && caps.SupportsHwaccel("vaapi") && !string.IsNullOrEmpty(options.VaapiDevice) && File.Exists(options.VaapiDevice),
-            options => $"-hide_banner -init_hw_device vaapi=va:{options.VaapiDevice} -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -vf format=nv12,hwupload -c:v h264_vaapi -f null -"),
+            options => Trial("h264_vaapi", new HardwareDevicePlan.Vaapi(options.VaapiDevice, HardwareDevicePlan.VaapiDriver.Other, false), "format=nv12,hwupload")),
         new(
             HardwareAccelerationType.videotoolbox,
             (options, caps) => OperatingSystem.IsMacOS() && caps.SupportsEncoder("h264_videotoolbox"),
-            options => "-hide_banner -init_hw_device videotoolbox=vt -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_videotoolbox -f null -"),
+            _ => Trial("h264_videotoolbox", new HardwareDevicePlan.VideoToolbox())),
         new(
             HardwareAccelerationType.rkmpp,
             (options, caps) => OperatingSystem.IsLinux()
                 && (RuntimeInformation.ProcessArchitecture == Architecture.Arm || RuntimeInformation.ProcessArchitecture == Architecture.Arm64)
                 && caps.SupportsEncoder("h264_rkmpp"),
-            options => "-hide_banner -init_hw_device rkmpp=rk -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_rkmpp -f null -"),
+            _ => Trial("h264_rkmpp", new HardwareDevicePlan.Rkmpp(false))),
         new(
             HardwareAccelerationType.v4l2m2m,
             (options, caps) => OperatingSystem.IsLinux() && caps.SupportsEncoder("h264_v4l2m2m"),
-            options => "-hide_banner -f lavfi -i testsrc=duration=1:size=320x240:rate=10 -c:v h264_v4l2m2m -f null -"),
+            _ => Trial("h264_v4l2m2m")),
     ];
+
+    private static string Trial(string encoder, HardwareDevicePlan? device = null, string? upload = null)
+    {
+        var initialization = device is null ? string.Empty : " " + HardwareDeviceRenderer.RenderInitialization(device);
+        var filters = upload is null ? string.Empty : " -vf " + upload;
+        return $"-hide_banner{initialization} -f lavfi -i testsrc=duration=1:size=320x240:rate=10{filters} -c:v {encoder} -f null -";
+    }
 }

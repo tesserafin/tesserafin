@@ -41,10 +41,12 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     private const string Everything = "fields=Path,MediaSources,MediaStreams,ParentId,Overview,Tags";
 
     private readonly Server _factory;
+#pragma warning disable CA2213 // Borrowed, not owned: the world (and its two clients) belongs to the class fixture, or to _isolated, which DisposeAsync disposes.
     private World _world = null!;
     private World? _isolated;
     private HttpClient _admin = null!;
     private HttpClient _restricted = null!;
+#pragma warning restore CA2213
     private Guid _adminId;
     private Guid _restrictedId;
     private Guid _openLibrary;
@@ -770,6 +772,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
     private Task<(HttpClient Client, Guid UserId)> SignInAsync(string name, Guid[] libraries, CancellationToken cancellationToken) => _world.SignInAsync(name, libraries, cancellationToken);
 
     /// <summary>The class's server, and the world its read-only tests share.</summary>
+#pragma warning disable CA1034 // Nested types should not be visible: the xUnit class fixture is part of this test.
     public sealed class Server : HlsIsolationApplicationFactory
     {
         private readonly SemaphoreSlim _gate = new(1, 1);
@@ -818,6 +821,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
             base.Dispose(disposing);
         }
     }
+#pragma warning restore CA1034
 
     /// <summary>
     /// Two real libraries, one movie in each, a withheld series with an episode, and a user enabled on

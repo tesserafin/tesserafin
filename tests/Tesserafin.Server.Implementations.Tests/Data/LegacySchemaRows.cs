@@ -26,7 +26,9 @@ internal static class LegacySchemaRows
         var columns = new List<(string Name, string Type, bool NotNull, bool HasDefault, bool PrimaryKey)>();
         using (var info = connection.CreateCommand())
         {
+#pragma warning disable CA2100 // The table name is a test constant.
             info.CommandText = $"SELECT name, type, \"notnull\", dflt_value IS NOT NULL, pk FROM pragma_table_info('{table}')";
+#pragma warning restore CA2100
             using var reader = info.ExecuteReader();
             while (reader.Read())
             {
@@ -53,8 +55,10 @@ internal static class LegacySchemaRows
         }
 
         using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // Table and column names come from the test and the schema; every value is a parameter.
         command.CommandText = $"INSERT INTO \"{table}\" ({string.Join(", ", row.Keys.Select(k => $"\"{k}\""))}) "
             + $"VALUES ({string.Join(", ", row.Keys.Select((_, i) => $"$p{i}"))})";
+#pragma warning restore CA2100
         var index = 0;
         foreach (var value in row.Values)
         {

@@ -2,17 +2,17 @@
 """The counter-control for the counter-control (#153-LTV-R7).
 
 `cc-10` is the tenth grader counter-control: a mutation that fails one DECLARED deciding test and
-nine UNDECLARED ones, whose grade must stay RED while the nine are reported by name. But a
+ten UNDECLARED ones, whose grade must stay RED while the ten are reported by name. But a
 counter-control only proves something if it can fail. R6 finding R6-1 was precisely a grade that was
 RIGHT while the report that carried it was silent, so "cc-10 is green" is worth nothing until the
 report is removed and cc-10 turns red.
 
 This script runs cc-10 twice against the SAME tree:
 
-    1. through `run.py` as committed        -> must pass, and must name the nine failures;
+    1. through `run.py` as committed        -> must pass, and must name the ten failures;
     2. through a copy of `run.py` whose ONE mutated line drops the undeclared failures from the
        classification (`unexpected = []`)   -> must fail, must say the reporting FAILED, and must
-       not print a single one of the nine names.
+       not print a single one of the ten names.
 
 The second run must still grade the control RED - if it did not, the negative control would be
 proving that the mutation broke the CLASSIFICATION, which is not the property under test.

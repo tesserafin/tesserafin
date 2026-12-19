@@ -376,6 +376,7 @@ public sealed class DynamicHlsOwnershipCallSiteTests : IDisposable
             transcodeManager.Object,
             NullLogger<DynamicHlsController>.Instance,
             encodingHelper,
+            new FfmpegCommandAssembler(encodingHelper, mediaEncoder.Object, NullLogger<FfmpegCommandAssembler>.Instance),
             Mock.Of<IDynamicHlsPlaylistGenerator>(),
             authorizer)
         {

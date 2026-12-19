@@ -2,9 +2,7 @@ using System;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using System.Threading.Tasks;
-using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Querying;
 using Xunit;
@@ -14,7 +12,6 @@ namespace Tesserafin.Server.Integration.Tests.Controllers;
 public sealed class UserLibraryControllerTests : IClassFixture<TesserafinApplicationFactory>
 {
     private readonly TesserafinApplicationFactory _factory;
-    private readonly JsonSerializerOptions _jsonOptions = JsonDefaults.Options;
     private static string? _accessToken;
 
     public UserLibraryControllerTests(TesserafinApplicationFactory factory)

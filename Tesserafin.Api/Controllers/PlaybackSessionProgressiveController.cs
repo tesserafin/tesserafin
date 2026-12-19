@@ -38,6 +38,7 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
     private readonly IServerConfigurationManager _serverConfigurationManager;
     private readonly IMediaEncoder _mediaEncoder;
     private readonly EncodingHelper _encodingHelper;
+    private readonly FfmpegCommandAssembler _commandAssembler;
     private readonly ITranscodeManager _transcodeManager;
     private readonly IHlsJobOwnershipAuthorizer _jobOwnership;
 
@@ -51,6 +52,7 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
     /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
     /// <param name="mediaEncoder">Instance of the <see cref="IMediaEncoder"/> interface.</param>
     /// <param name="encodingHelper">Instance of <see cref="EncodingHelper"/>.</param>
+    /// <param name="commandAssembler">Instance of <see cref="FfmpegCommandAssembler"/>.</param>
     /// <param name="transcodeManager">Instance of the <see cref="ITranscodeManager"/> interface.</param>
     /// <param name="jobOwnership">Compares the caller with the job that writes the output.</param>
     public PlaybackSessionProgressiveController(
@@ -61,6 +63,7 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
         IServerConfigurationManager serverConfigurationManager,
         IMediaEncoder mediaEncoder,
         EncodingHelper encodingHelper,
+        FfmpegCommandAssembler commandAssembler,
         ITranscodeManager transcodeManager,
         IHlsJobOwnershipAuthorizer jobOwnership)
     {
@@ -71,6 +74,7 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
         _serverConfigurationManager = serverConfigurationManager;
         _mediaEncoder = mediaEncoder;
         _encodingHelper = encodingHelper;
+        _commandAssembler = commandAssembler;
         _transcodeManager = transcodeManager;
         _jobOwnership = jobOwnership;
     }
@@ -172,8 +176,8 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
         var encodingOptions = _transcodeManager.GetEffectiveEncodingOptions(request.MediaSourceId)
             ?? _serverConfigurationManager.GetEncodingOptions();
         var command = request is VideoRequestDto
-            ? _encodingHelper.GetProgressiveVideoCommand(state, encodingOptions, EncoderPreset.superfast)
-            : _encodingHelper.GetProgressiveAudioCommand(state, encodingOptions, state.OutputFilePath);
+            ? _commandAssembler.BuildProgressiveVideo(state, encodingOptions)
+            : _commandAssembler.BuildProgressiveAudio(state, encodingOptions, state.OutputFilePath);
         return await FileStreamResponseHelpers.GetTranscodedFile(
             state,
             HttpMethods.IsHead(Request.Method),

@@ -31,9 +31,11 @@ public sealed class UnrecognisedVaapiVendorFallbackEndToEndTests
     /// <summary>
     /// A host whose VAAPI device answers the vendor probe with a driver outside the recognised set.
     /// </summary>
+#pragma warning disable CA1034 // Nested types should not be visible: the xUnit class fixture is part of this test.
     public sealed class UnrecognisedVaapiFactory : FailingVaapiFactory
     {
         /// <inheritdoc/>
         protected override string VaapiDriverLine => "VAAPI driver: VA-API NVDEC driver [direct backend].";
     }
+#pragma warning restore CA1034
 }

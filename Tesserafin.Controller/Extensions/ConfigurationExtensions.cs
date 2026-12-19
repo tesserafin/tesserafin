@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 
 namespace Tesserafin.Controller.Extensions
@@ -104,21 +105,19 @@ namespace Tesserafin.Controller.Extensions
         public static bool HostWebClient(this IConfiguration configuration)
             => configuration.GetValue<bool>(HostWebClientKey);
 
-        /// <summary>
-        /// Gets the FFmpeg probe size from the <see cref="IConfiguration" />.
-        /// </summary>
-        /// <param name="configuration">The configuration to read the setting from.</param>
-        /// <returns>The FFmpeg probe size option.</returns>
-        public static string? GetFFmpegProbeSize(this IConfiguration configuration)
-            => configuration[FfmpegProbeSizeKey];
-
-        /// <summary>
-        /// Gets the FFmpeg analyze duration from the <see cref="IConfiguration" />.
-        /// </summary>
-        /// <param name="configuration">The configuration to read the setting from.</param>
-        /// <returns>The FFmpeg analyze duration option.</returns>
-        public static string? GetFFmpegAnalyzeDuration(this IConfiguration configuration)
-            => configuration[FfmpegAnalyzeDurationKey];
+        /// <summary>Builds the input probe options shared by FFmpeg and ffprobe.</summary>
+        /// <param name="configuration">Server defaults.</param>
+        /// <param name="analyzeDurationMs">A positive source duration overrides the configured microseconds.</param>
+        /// <returns>Options ready to append to the input arguments.</returns>
+        public static string GetFFmpegProbeOptions(this IConfiguration configuration, int? analyzeDurationMs)
+        {
+            var duration = analyzeDurationMs is > 0
+                ? (analyzeDurationMs.Value * 1000L).ToString(CultureInfo.InvariantCulture)
+                : configuration[FfmpegAnalyzeDurationKey];
+            var size = configuration[FfmpegProbeSizeKey];
+            return (string.IsNullOrEmpty(duration) ? string.Empty : " -analyzeduration " + duration)
+                + (string.IsNullOrEmpty(size) ? string.Empty : " -probesize " + size);
+        }
 
         /// <summary>
         /// Gets a value indicating whether the server should validate FFmpeg during startup.

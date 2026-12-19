@@ -22,39 +22,39 @@ namespace Tesserafin.Controller.Tests.MediaEncoding;
 public class EncodingHelperTests
 {
     [Fact]
-    public void GetMapArgs_NoSubtitle_ExcludesAllSubs()
+    public void Map_NoSubtitle_ExcludesAllSubs()
     {
         var state = BuildState(subtitle: null, deliveryMethod: null);
-        var args = CreateHelper().GetMapArgs(state);
+        var args = StreamMapping.Map(state);
 
         Assert.Contains("-map -0:s", args, StringComparison.Ordinal);
         Assert.DoesNotContain("-map 1:", args, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetMapArgs_InternalSrt_MapsFromPrimaryInput()
+    public void Map_InternalSrt_MapsFromPrimaryInput()
     {
         var sub = new MediaStream { Index = 2, Type = MediaStreamType.Subtitle, Codec = "srt" };
         var state = BuildState(sub, SubtitleDeliveryMethod.Embed);
-        var args = CreateHelper().GetMapArgs(state);
+        var args = StreamMapping.Map(state);
 
         Assert.Contains("-map 0:2", args, StringComparison.Ordinal);
         Assert.DoesNotContain("-map 1:", args, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetMapArgs_InternalSubAtHigherIndex_MapsCorrectIndex()
+    public void Map_InternalSubAtHigherIndex_MapsCorrectIndex()
     {
         var sub0 = new MediaStream { Index = 2, Type = MediaStreamType.Subtitle, Codec = "srt" };
         var sub1 = new MediaStream { Index = 3, Type = MediaStreamType.Subtitle, Codec = "ass" };
         var state = BuildState(sub1, SubtitleDeliveryMethod.Embed, additionalStreams: [sub0, sub1]);
-        var args = CreateHelper().GetMapArgs(state);
+        var args = StreamMapping.Map(state);
 
         Assert.Contains("-map 0:3", args, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetMapArgs_ExternalSrt_MapsFirstStreamFromInput1()
+    public void Map_ExternalSrt_MapsFirstStreamFromInput1()
     {
         var sub = new MediaStream
         {
@@ -66,13 +66,13 @@ public class EncodingHelperTests
             Path = "/media/movie.en.srt"
         };
         var state = BuildState(sub, SubtitleDeliveryMethod.Embed);
-        var args = CreateHelper().GetMapArgs(state);
+        var args = StreamMapping.Map(state);
 
         Assert.Contains("-map 1:0", args, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetMapArgs_SecondExternalSrt_StillMaps1Colon0()
+    public void Map_SecondExternalSrt_StillMaps1Colon0()
     {
         // Two separate .srt files — selecting the second one still maps 1:0
         // because Tesserafin feeds only the selected file as ffmpeg input 1.
@@ -95,13 +95,13 @@ public class EncodingHelperTests
             Path = "/media/movie.fr.srt"
         };
         var state = BuildState(ext2, SubtitleDeliveryMethod.Embed, additionalStreams: [ext1, ext2]);
-        var args = CreateHelper().GetMapArgs(state);
+        var args = StreamMapping.Map(state);
 
         Assert.Contains("-map 1:0", args, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetMapArgs_MksFirstTrack_MapsInFileIndex0()
+    public void Map_MksFirstTrack_MapsInFileIndex0()
     {
         var mks0 = new MediaStream
         {
@@ -122,13 +122,13 @@ public class EncodingHelperTests
             Path = "/media/movie.mks"
         };
         var state = BuildState(mks0, SubtitleDeliveryMethod.Embed, additionalStreams: [mks0, mks1]);
-        var args = CreateHelper().GetMapArgs(state);
+        var args = StreamMapping.Map(state);
 
         Assert.Contains("-map 1:0", args, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetMapArgs_MksSecondTrack_MapsInFileIndex1()
+    public void Map_MksSecondTrack_MapsInFileIndex1()
     {
         var mks0 = new MediaStream
         {
@@ -158,7 +158,7 @@ public class EncodingHelperTests
             Path = "/media/movie.mks"
         };
         var state = BuildState(mks1, SubtitleDeliveryMethod.Embed, additionalStreams: [mks0, mks1, mks2]);
-        var args = CreateHelper().GetMapArgs(state);
+        var args = StreamMapping.Map(state);
 
         Assert.Contains("-map 1:1", args, StringComparison.Ordinal);
     }
@@ -194,7 +194,7 @@ public class EncodingHelperTests
                 Path = subFile
             };
             var state = BuildState(sub, deliveryMethod);
-            var inputArgs = CreateHelper().GetInputArgument(state, new EncodingOptions(), null).ArgumentLine;
+            var inputArgs = CreateHelper().BuildInput(state, new EncodingOptions()).Input.ArgumentLine;
 
             Assert.Contains(expectedFilename, inputArgs, StringComparison.Ordinal);
         }
@@ -218,7 +218,9 @@ public class EncodingHelperTests
         int expectedSampleRate)
     {
         var state = BuildAudioState(audioCodec, requestedSampleRate);
-        var args = CreateHelper().GetProgressiveAudioCommand(state, new EncodingOptions(), "/tmp/out").ArgumentLine;
+        var mediaEncoder = new Mock<IMediaEncoder>();
+        var assembler = new FfmpegCommandAssembler(CreateHelper(), mediaEncoder.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<FfmpegCommandAssembler>.Instance);
+        var args = assembler.BuildProgressiveAudio(state, new EncodingOptions(), "/tmp/out").ArgumentLine;
 
         Assert.Contains("-ar " + expectedSampleRate, args, StringComparison.Ordinal);
     }

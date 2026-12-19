@@ -54,7 +54,7 @@ carries only the bytes that decision already authorized.
 When `StreamState.DirectStreamProvider` is not null:
 
 1. **The ffmpeg input is `pipe:0`**, never the `/LiveTv/LiveStreamFiles/**` URL.
-   `EncodingHelper.GetInputArgument` selects it on `state is StreamState { DirectStreamProvider: not null }`.
+   `EncodingHelper.BuildInput` selects it on `state is StreamState { DirectStreamProvider: not null }`.
 2. **Each ffmpeg process gets its own `GetStream()` call.** `TranscodeManager.StartFfMpeg` calls it
    once per process, so two concurrent consumers get two independent readers over the tuner's temp
    file and never share a `Stream` instance.

@@ -85,7 +85,7 @@ public sealed class QsvPipelineRendererTests
     {
         var scenario = new QsvPipelineCharacterizationTests.Scenario("software", MissingFilter: missing);
         var (helper, state, options, _) = QsvPipelineCharacterizationTests.Create(scenario);
-        Assert.IsType<QsvPipelinePlan.Software>(helper.CaptureQsvPipeline(state, options, scenario.Encoder));
+        Assert.IsType<QsvPipelinePlan.Software>(helper.CaptureQsvPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options)));
     }
 
     [Theory]
@@ -97,7 +97,7 @@ public sealed class QsvPipelineRendererTests
         Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsWindows(), "Native QSV routing requires Linux or Windows");
         var scenario = new QsvPipelineCharacterizationTests.Scenario("native", Decoder: decoder);
         var (helper, state, options, _) = QsvPipelineCharacterizationTests.Create(scenario);
-        var plan = helper.CaptureQsvPipeline(state, options, scenario.Encoder);
+        var plan = helper.CaptureQsvPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options));
         if (OperatingSystem.IsLinux())
         {
             Assert.IsType<QsvPipelinePlan.Vaapi>(plan);

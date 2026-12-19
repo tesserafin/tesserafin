@@ -15,10 +15,10 @@ on:
       - 'docker/recovery-state.py'
       - 'ci/recovery-evidence.py'
       - 'ci/tests/recovery-evidence.test.py'
-      - 'tools/adoption/player-resume/package*.json'
-      - 'tools/adoption/player-resume/playwright.config.ts'
-      - 'tools/adoption/player-resume/tests/player.ts'
-      - 'tools/adoption/player-resume/tests/recovery.spec.ts'
+      - 'tools/recovery-player/package*.json'
+      - 'tools/recovery-player/playwright.config.ts'
+      - 'tools/recovery-player/tests/player.ts'
+      - 'tools/recovery-player/tests/recovery.spec.ts'
       - '.github/workflows/backup-recovery.yml'
       - 'docs/backup-recovery.md'
 
@@ -175,7 +175,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install the pinned Chromium browser
-        working-directory: tools/adoption/player-resume
+        working-directory: tools/recovery-player
         run: |
           npm ci --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
@@ -262,7 +262,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install the pinned Chromium browser
-        working-directory: tools/adoption/player-resume
+        working-directory: tools/recovery-player
         run: |
           npm ci --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium

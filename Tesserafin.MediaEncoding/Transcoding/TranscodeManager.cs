@@ -1355,7 +1355,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
 
             if (state.VideoRequest is not null)
             {
-                _encodingHelper.TryStreamCopy(state, encodingOptions);
+                StreamCopyDecider.Apply(state, encodingOptions, _mediaEncoder);
             }
         }
 

@@ -103,7 +103,7 @@ public sealed class SoftwarePipelineRendererTests
         var options = EncodingHelperHevcMain10Tests.Options();
         state.BaseRequest.MaxWidth = 160;
         state.BaseRequest.MaxHeight = 90;
-        var plan = helper.CaptureSoftwarePipeline(state, options, "libx265");
+        var plan = helper.CaptureSoftwarePipeline(state, options, "libx265", default);
         var expected = SoftwarePipelineRenderer.Render(plan);
 
         state.BaseRequest.MaxWidth = 12;

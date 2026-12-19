@@ -10,8 +10,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Extensions.Configuration;
@@ -19,13 +17,13 @@ using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Extensions;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.MediaEncoding.Amf;
+using Tesserafin.Controller.MediaEncoding.Filters;
 using Tesserafin.Controller.MediaEncoding.Nvidia;
 using Tesserafin.Controller.MediaEncoding.Qsv;
 using Tesserafin.Controller.MediaEncoding.Rkmpp;
 using Tesserafin.Controller.MediaEncoding.Software;
 using Tesserafin.Controller.MediaEncoding.Vaapi;
 using Tesserafin.Controller.MediaEncoding.VideoToolbox;
-using Tesserafin.Controller.Streaming;
 using Tesserafin.Data;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
@@ -55,47 +53,19 @@ namespace Tesserafin.Controller.MediaEncoding
         /// </summary>
         public const string LevelValidationRegexStr = @"-?[0-9]+(?:\.[0-9]+)?";
 
-        private const string _defaultMjpegEncoder = "mjpeg";
-
-        private const string QsvAlias = "qs";
-        private const string VaapiAlias = "va";
-        private const string D3d11vaAlias = "dx11";
-        private const string VideotoolboxAlias = "vt";
-        private const string RkmppAlias = "rk";
-        private const string OpenclAlias = "ocl";
-        private const string CudaAlias = "cu";
-        private const string DrmAlias = "dr";
-        private const string VulkanAlias = "vk";
         private readonly IApplicationPaths _appPaths;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly ISubtitleEncoder _subtitleEncoder;
-        private readonly IConfiguration _config;
-        private readonly IConfigurationManager _configurationManager;
+        private readonly FfmpegInputBuilder _inputs;
         private readonly IPathManager _pathManager;
 
-        // i915 hang was fixed by linux 6.2 (3f882f2)
-        private readonly Version _minKerneli915Hang = new Version(5, 18);
-        private readonly Version _maxKerneli915Hang = new Version(6, 1, 3);
-        private readonly Version _minFixedKernel60i915Hang = new Version(6, 0, 18);
-        private readonly Version _minKernelVersionAmdVkFmtModifier = new Version(5, 15);
+        private readonly VideoPipelineCapabilities _hardware;
 
-        private readonly Version _minFFmpegImplicitHwaccel = new Version(6, 0);
-        private readonly Version _minFFmpegHwaUnsafeOutput = new Version(6, 0);
-        private readonly Version _minFFmpegOclCuTonemapMode = new Version(5, 1, 3);
         private readonly Version _minFFmpegSvtAv1Params = new Version(5, 1);
         private readonly Version _minFFmpegVaapiH26xEncA53CcSei = new Version(6, 0);
-        private readonly Version _minFFmpegReadrateOption = new Version(5, 0);
-        private readonly Version _minFFmpegWorkingVtHwSurface = new Version(7, 0, 1);
-        private readonly Version _minFFmpegDisplayRotationOption = new Version(6, 0);
-        private readonly Version _minFFmpegAdvancedTonemapMode = new Version(7, 0, 1);
         private readonly Version _minFFmpegAlteredVaVkInterop = new Version(7, 0, 1);
-        private readonly Version _minFFmpegQsvVppTonemapOption = new Version(7, 0, 1);
         private readonly Version _minFFmpegQsvVppOutRangeOption = new Version(7, 0, 1);
-        private readonly Version _minFFmpegVaapiDeviceVendorId = new Version(7, 0, 1);
         private readonly Version _minFFmpegQsvVppScaleModeOption = new Version(6, 0);
-        private readonly Version _minFFmpegRkmppHevcDecDoviRpu = new Version(7, 1, 1);
-        private readonly Version _minFFmpegReadrateCatchupOption = new Version(8, 0);
-        private readonly Version _minFFmpegNoiseBsfDrop = new Version(5, 0);
 
         private static readonly string[] _videoProfilesH264 =
         [
@@ -122,50 +92,6 @@ namespace Tesserafin.Controller.MediaEncoding
             "Professional",
         ];
 
-        private static readonly HashSet<string> _mp4ContainerNames = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "mp4",
-            "m4a",
-            "m4p",
-            "m4b",
-            "m4r",
-            "m4v",
-        };
-
-        private static readonly TonemappingMode[] _legacyTonemapModes = [TonemappingMode.max, TonemappingMode.rgb];
-        private static readonly TonemappingMode[] _advancedTonemapModes = [TonemappingMode.lum, TonemappingMode.itp];
-
-        // Set max transcoding channels for encoders that can't handle more than a set amount of channels
-        // AAC, FLAC, ALAC, libopus, libvorbis encoders all support at least 8 channels
-        private static readonly Dictionary<string, int> _audioTranscodeChannelLookup = new(StringComparer.OrdinalIgnoreCase)
-        {
-            { "libmp3lame", 2 },
-            { "libfdk_aac", 6 },
-            { "ac3", 6 },
-            { "eac3", 6 },
-            { "dca", 6 },
-            { "mlp", 6 },
-            { "truehd", 6 },
-        };
-
-        private static readonly Dictionary<HardwareAccelerationType, string> _mjpegCodecMap = new()
-        {
-            { HardwareAccelerationType.vaapi, _defaultMjpegEncoder + "_vaapi" },
-            { HardwareAccelerationType.qsv, _defaultMjpegEncoder + "_qsv" },
-            { HardwareAccelerationType.videotoolbox, _defaultMjpegEncoder + "_videotoolbox" },
-            { HardwareAccelerationType.rkmpp, _defaultMjpegEncoder + "_rkmpp" }
-        };
-
-        public static readonly string[] LosslessAudioCodecs =
-        [
-            "alac",
-            "ape",
-            "flac",
-            "mlp",
-            "truehd",
-            "wavpack"
-        ];
-
         public EncodingHelper(
             IApplicationPaths appPaths,
             IMediaEncoder mediaEncoder,
@@ -176,18 +102,14 @@ namespace Tesserafin.Controller.MediaEncoding
         {
             _appPaths = appPaths;
             _mediaEncoder = mediaEncoder;
+            _hardware = VideoPipelineCapabilities.Current(mediaEncoder);
+            Hardware = new HardwareInputPlanner(mediaEncoder, _hardware);
             _subtitleEncoder = subtitleEncoder;
-            _config = config;
-            _configurationManager = configurationManager;
+            _inputs = new FfmpegInputBuilder(mediaEncoder, config, configurationManager);
             _pathManager = pathManager;
         }
 
-        private enum DynamicHdrMetadataRemovalPlan
-        {
-            None,
-            RemoveDovi,
-            RemoveHdr10Plus,
-        }
+        internal HardwareInputPlanner Hardware { get; }
 
         /// <summary>
         /// The codec validation regex.
@@ -208,15 +130,6 @@ namespace Tesserafin.Controller.MediaEncoding
         [GeneratedRegex(@"\s+")]
         private static partial Regex WhiteSpaceRegex();
 
-        public string GetH264Encoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-            => GetH26xOrAv1Encoder("libx264", "h264", state, encodingOptions);
-
-        public string GetH265Encoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-            => GetH26xOrAv1Encoder("libx265", "hevc", state, encodingOptions);
-
-        public string GetAv1Encoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-            => GetH26xOrAv1Encoder("libsvtav1", "av1", state, encodingOptions);
-
         /// <summary>
         /// Resolves the HEVC profile used by both the command and HLS manifest.
         /// Main10 is opt-in and currently supported only by probed software x265.
@@ -225,13 +138,16 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="videoEncoder">The encoder selected for this attempt.</param>
         /// <returns>The actual HEVC encoder profile.</returns>
         public string GetHevcOutputProfile(EncodingJobInfo state, string videoEncoder)
+            => GetHevcOutputProfile(state, videoEncoder, VideoSignal.From(state.VideoStream));
+
+        private string GetHevcOutputProfile(EncodingJobInfo state, string videoEncoder, VideoSignal signal)
         {
             var profile = state.GetRequestedProfiles("hevc").FirstOrDefault() ?? string.Empty;
             profile = WhiteSpaceRegex().Replace(profile, string.Empty);
             var maxDepth = state.GetRequestedVideoBitDepth("hevc");
             // The existing DoVi reshaping path produces an 8-bit intermediate;
             // leave it at Main until its entire filter chain is qualified.
-            var reshapesDovi = state.VideoStream?.VideoRangeType == VideoRangeType.DOVI;
+            var reshapesDovi = signal.RequiresDoviReshaping;
             return string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(profile, "main10", StringComparison.OrdinalIgnoreCase)
                 && maxDepth is not < 10
@@ -241,285 +157,11 @@ namespace Tesserafin.Controller.MediaEncoding
                     : "main";
         }
 
-        private string GetH26xOrAv1Encoder(string defaultEncoder, string hwEncoder, EncodingJobInfo state, EncodingOptions encodingOptions)
-        {
-            // Only use alternative encoders for video files.
-            // When using concat with folder rips, if the mfx session fails to initialize, ffmpeg will be stuck retrying and will not exit gracefully
-            // Since transcoding of folder rips is experimental anyway, it's not worth adding additional variables such as this.
-            if (state.VideoType == VideoType.VideoFile)
-            {
-                var hwType = encodingOptions.HardwareAccelerationType;
-
-                var codecMap = new Dictionary<HardwareAccelerationType, string>()
-                {
-                    { HardwareAccelerationType.amf,                  hwEncoder + "_amf" },
-                    { HardwareAccelerationType.nvenc,                hwEncoder + "_nvenc" },
-                    { HardwareAccelerationType.qsv,                  hwEncoder + "_qsv" },
-                    { HardwareAccelerationType.vaapi,                hwEncoder + "_vaapi" },
-                    { HardwareAccelerationType.videotoolbox,         hwEncoder + "_videotoolbox" },
-                    { HardwareAccelerationType.v4l2m2m,              hwEncoder + "_v4l2m2m" },
-                    { HardwareAccelerationType.rkmpp,                hwEncoder + "_rkmpp" },
-                };
-
-                if (hwType != HardwareAccelerationType.none
-                    && encodingOptions.EnableHardwareEncoding
-                    && codecMap.TryGetValue(hwType, out var preferredEncoder)
-                    && _mediaEncoder.SupportsEncoder(preferredEncoder))
-                {
-                    return preferredEncoder;
-                }
-            }
-
-            return defaultEncoder;
-        }
-
-        private string GetMjpegEncoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-        {
-            if (state.VideoType == VideoType.VideoFile)
-            {
-                var hwType = encodingOptions.HardwareAccelerationType;
-
-                if (hwType == HardwareAccelerationType.vaapi)
-                {
-                    // Only enable VA-API MJPEG encoder on Intel iHD driver.
-                    // Legacy platforms supported ONLY by i965 do not support MJPEG encoder.
-                    if (!_mediaEncoder.IsVaapiDeviceInteliHD)
-                    {
-                        return _defaultMjpegEncoder;
-                    }
-
-                    // Issue #61: mjpeg_vaapi has no branch in GetVideoBitrateParam, so a transcode job
-                    // falls through to the catch-all and emits "-b:v 0 -maxrate 0 -bufsize 0" whenever
-                    // no target bitrate is derivable - the #55 failure mode, on a codec that has no
-                    // inter-frame rate control to begin with (MJPEG is intra-only and is driven by
-                    // quality, not bitrate). No quality target is specified anywhere in the config, so
-                    // there is nothing legitimate to emit and nothing may be invented; letting ffmpeg
-                    // or the driver pick a default silently is equally unacceptable. Transcoding
-                    // therefore falls back to the software mjpeg encoder.
-                    //
-                    // Image extraction is unaffected: it never goes through GetVideoBitrateParam and
-                    // already carries an explicit, validated -global_quality:v value
-                    // (MediaEncoder.ExtractVideoImagesOnIntervalInternal), so it keeps the VAAPI path.
-                    if (state.EncoderUsage != VideoEncoderUsage.ImageExtraction)
-                    {
-                        return _defaultMjpegEncoder;
-                    }
-                }
-
-                if (hwType != HardwareAccelerationType.none
-                    && encodingOptions.EnableHardwareEncoding
-                    && _mjpegCodecMap.TryGetValue(hwType, out var preferredEncoder)
-                    && _mediaEncoder.SupportsEncoder(preferredEncoder))
-                {
-                    return preferredEncoder;
-                }
-            }
-
-            return _defaultMjpegEncoder;
-        }
-
-        private bool IsVaapiSupported(EncodingJobInfo state)
-        {
-            // vaapi will throw an error with this input
-            // [vaapi @ 0x7faed8000960] No VAAPI support for codec mpeg4 profile -99.
-            if (string.Equals(state.VideoStream?.Codec, "mpeg4", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            return _mediaEncoder.SupportsHwaccel("vaapi");
-        }
-
-        private bool IsVaapiFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("drm")
-                   && _mediaEncoder.SupportsHwaccel("vaapi")
-                   && _mediaEncoder.SupportsFilter("scale_vaapi")
-                   && _mediaEncoder.SupportsFilter("deinterlace_vaapi")
-                   && _mediaEncoder.SupportsFilter("tonemap_vaapi")
-                   && _mediaEncoder.SupportsFilter("procamp_vaapi")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayVaapiFrameSync)
-                   && _mediaEncoder.SupportsFilter("transpose_vaapi")
-                   && _mediaEncoder.SupportsFilter("hwupload_vaapi");
-        }
-
-        private bool IsRkmppFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("rkmpp")
-                   && _mediaEncoder.SupportsFilter("scale_rkrga")
-                   && _mediaEncoder.SupportsFilter("vpp_rkrga")
-                   && _mediaEncoder.SupportsFilter("overlay_rkrga");
-        }
-
-        private bool IsOpenclFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("opencl")
-                   && _mediaEncoder.SupportsFilter("scale_opencl")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.TonemapOpenclBt2390)
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayOpenclFrameSync);
-
-            // Let transpose_opencl optional for the time being.
-        }
-
-        private bool IsCudaFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("cuda")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.ScaleCudaFormat)
-                   && _mediaEncoder.SupportsFilter("yadif_cuda")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)
-                   && _mediaEncoder.SupportsFilter("overlay_cuda")
-                   && _mediaEncoder.SupportsFilter("hwupload_cuda");
-
-            // Let transpose_cuda optional for the time being.
-        }
-
-        private bool IsVulkanFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("vulkan")
-                   && _mediaEncoder.SupportsFilter("libplacebo")
-                   && _mediaEncoder.SupportsFilter("scale_vulkan")
-                   && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayVulkanFrameSync)
-                   && _mediaEncoder.SupportsFilter("transpose_vulkan")
-                   && _mediaEncoder.SupportsFilter("flip_vulkan");
-        }
-
-        private bool IsVideoToolboxFullSupported()
-        {
-            return _mediaEncoder.SupportsHwaccel("videotoolbox")
-                && _mediaEncoder.SupportsFilter("yadif_videotoolbox")
-                && _mediaEncoder.SupportsFilter("overlay_videotoolbox")
-                && _mediaEncoder.SupportsFilter("tonemap_videotoolbox")
-                && _mediaEncoder.SupportsFilter("scale_vt");
-
-            // Let transpose_vt optional for the time being.
-        }
-
-        private bool IsSwTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null
-                || GetVideoColorBitDepth(state) < 10
-                || !_mediaEncoder.SupportsFilter("tonemapx"))
-            {
-                return false;
-            }
-
-            return state.VideoStream.VideoRange == VideoRange.HDR;
-        }
-
-        private bool IsHwTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null
-                || !options.EnableTonemapping
-                || GetVideoColorBitDepth(state) < 10)
-            {
-                return false;
-            }
-
-            if (state.VideoStream.VideoRange == VideoRange.HDR
-                && state.VideoStream.VideoRangeType == VideoRangeType.DOVI)
-            {
-                // Only native SW decoder, HW accelerator and hevc_rkmpp decoder can parse dovi rpu.
-                var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-
-                var isRkmppDecoder = vidDecoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
-                if (isRkmppDecoder
-                    && _mediaEncoder.EncoderVersion >= _minFFmpegRkmppHevcDecDoviRpu
-                    && string.Equals(state.VideoStream?.Codec, "hevc", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-
-                var isSwDecoder = string.IsNullOrEmpty(vidDecoder);
-                var isNvdecDecoder = vidDecoder.Contains("cuda", StringComparison.OrdinalIgnoreCase);
-                var isVaapiDecoder = vidDecoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                var isD3d11vaDecoder = vidDecoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase);
-                var isVideoToolBoxDecoder = vidDecoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
-                return isSwDecoder || isNvdecDecoder || isVaapiDecoder || isD3d11vaDecoder || isVideoToolBoxDecoder;
-            }
-
-            // GPU tonemapping supports all HDR RangeTypes
-            return state.VideoStream.VideoRange == VideoRange.HDR;
-        }
-
-        private bool IsVulkanHwTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null)
-            {
-                return false;
-            }
-
-            // libplacebo has partial Dolby Vision to SDR tonemapping support.
-            return options.EnableTonemapping
-                   && state.VideoStream.VideoRange == VideoRange.HDR
-                   && GetVideoColorBitDepth(state) == 10;
-        }
-
-        private bool IsIntelVppTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null
-                || !options.EnableVppTonemapping
-                || GetVideoColorBitDepth(state) < 10)
-            {
-                return false;
-            }
-
-            // prefer 'tonemap_vaapi' over 'vpp_qsv' on Linux for supporting Gen9/KBLx.
-            // 'vpp_qsv' requires VPL, which is only supported on Gen12/TGLx and newer.
-            if (OperatingSystem.IsWindows()
-                && options.HardwareAccelerationType == HardwareAccelerationType.qsv
-                && _mediaEncoder.EncoderVersion < _minFFmpegQsvVppTonemapOption)
-            {
-                return false;
-            }
-
-            return state.VideoStream.VideoRange == VideoRange.HDR
-                   && (state.VideoStream.VideoRangeType == VideoRangeType.HDR10
-                       || IsHdr10Plus(state.VideoStream)
-                       || IsDoviWithHdr10Bl(state.VideoStream));
-        }
-
-        private bool IsVideoToolboxTonemapAvailable(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is null
-                || !options.EnableVideoToolboxTonemapping
-                || GetVideoColorBitDepth(state) < 10)
-            {
-                return false;
-            }
-
-            // Certain DV profile 5 video works in Safari with direct playing, but the VideoToolBox does not produce correct mapping results with transcoding.
-            // All other HDR formats working.
-            return state.VideoStream.VideoRange == VideoRange.HDR
-                   && (state.VideoStream.VideoRangeType == VideoRangeType.HDR10
-                       || IsHdr10Plus(state.VideoStream)
-                       || IsDoviWithHdr10Bl(state.VideoStream)
-                       || state.VideoStream.VideoRangeType == VideoRangeType.HLG);
-        }
-
         private static bool IsDeinterlaceAvailable(EncodingJobInfo state)
         {
             var doDeintH264 = state.DeInterlace("h264", true) || state.DeInterlace("avc", true);
             var doDeintHevc = state.DeInterlace("h265", true) || state.DeInterlace("hevc", true);
             return doDeintH264 || doDeintHevc;
-        }
-
-        private bool IsVideoStreamHevcRext(EncodingJobInfo state)
-        {
-            var videoStream = state.VideoStream;
-            if (videoStream is null)
-            {
-                return false;
-            }
-
-            return string.Equals(videoStream.Codec, "hevc", StringComparison.OrdinalIgnoreCase)
-                   && (string.Equals(videoStream.Profile, "Rext", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv420p12le", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv422p", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv422p10le", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv422p12le", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv444p", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv444p10le", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(videoStream.PixelFormat, "yuv444p12le", StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>
@@ -529,70 +171,10 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="encodingOptions">Encoding options.</param>
         /// <returns>Encoder string.</returns>
         public string GetVideoEncoder(EncodingJobInfo state, EncodingOptions encodingOptions)
-        {
-            var codec = state.OutputVideoCodec;
+            => SelectVideoEncoder(state, encodingOptions).Name;
 
-            if (!string.IsNullOrEmpty(codec))
-            {
-                if (string.Equals(codec, "av1", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetAv1Encoder(state, encodingOptions);
-                }
-
-                if (string.Equals(codec, "h265", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(codec, "hevc", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetH265Encoder(state, encodingOptions);
-                }
-
-                if (string.Equals(codec, "h264", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetH264Encoder(state, encodingOptions);
-                }
-
-                if (string.Equals(codec, "mjpeg", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetMjpegEncoder(state, encodingOptions);
-                }
-
-                if (ContainerValidationRegex().IsMatch(codec))
-                {
-                    return codec.ToLowerInvariant();
-                }
-            }
-
-            return "copy";
-        }
-
-        /// <summary>
-        /// Gets the user agent param.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <returns>System.String.</returns>
-        public string GetUserAgentParam(EncodingJobInfo state)
-        {
-            if (state.RemoteHttpHeaders.TryGetValue("User-Agent", out string useragent))
-            {
-                return "-user_agent \"" + useragent + "\"";
-            }
-
-            return string.Empty;
-        }
-
-        /// <summary>
-        /// Gets the referer param.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <returns>System.String.</returns>
-        public string GetRefererParam(EncodingJobInfo state)
-        {
-            if (state.RemoteHttpHeaders.TryGetValue("Referer", out string referer))
-            {
-                return "-referer \"" + referer + "\"";
-            }
-
-            return string.Empty;
-        }
+        internal VideoEncoderSelection SelectVideoEncoder(EncodingJobInfo state, EncodingOptions options, bool allowHardwareEncoding = true)
+            => VideoEncoderSelection.Select(state, options, _mediaEncoder, allowHardwareEncoding);
 
         public static string GetInputFormat(string container)
         {
@@ -727,30 +309,6 @@ namespace Tesserafin.Controller.MediaEncoding
         }
 
         /// <summary>
-        /// Infers the audio codec based on the url.
-        /// </summary>
-        /// <param name="container">Container to use.</param>
-        /// <returns>Codec string.</returns>
-        public string InferAudioCodec(string container)
-        {
-            if (string.IsNullOrWhiteSpace(container))
-            {
-                // this may not work, but if the client is that broken we cannot do anything better
-                return "aac";
-            }
-
-            var inferredCodec = container.ToLowerInvariant();
-
-            return inferredCodec switch
-            {
-                "ogg" or "oga" or "ogv" or "webm" or "webma" => "opus",
-                "m4a" or "m4b" or "mp4" or "mov" or "mkv" or "mka" => "aac",
-                "ts" or "avi" or "flv" or "f4v" or "swf" => "mp3",
-                _ => inferredCodec
-            };
-        }
-
-        /// <summary>
         /// Infers the video codec.
         /// </summary>
         /// <param name="url">The URL.</param>
@@ -783,7 +341,7 @@ namespace Tesserafin.Controller.MediaEncoding
             return "copy";
         }
 
-        public int GetVideoProfileScore(string videoCodec, string videoProfile)
+        public static int GetVideoProfileScore(string videoCodec, string videoProfile)
         {
             // strip spaces because they may be stripped out on the query string
             string profile = videoProfile.Replace(" ", string.Empty, StringComparison.Ordinal);
@@ -806,635 +364,16 @@ namespace Tesserafin.Controller.MediaEncoding
         }
 
         /// <summary>
-        /// Gets the audio encoder.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <returns>System.String.</returns>
-        public string GetAudioEncoder(EncodingJobInfo state)
-        {
-            var codec = state.OutputAudioCodec;
-
-            if (!ContainerValidationRegex().IsMatch(codec))
-            {
-                codec = "aac";
-            }
-
-            if (string.Equals(codec, "aac", StringComparison.OrdinalIgnoreCase))
-            {
-                // Use Apple's aac encoder if available as it provides best audio quality
-                if (_mediaEncoder.SupportsEncoder("aac_at"))
-                {
-                    return "aac_at";
-                }
-
-                // Use libfdk_aac for better audio quality if using custom build of FFmpeg which has fdk_aac support
-                if (_mediaEncoder.SupportsEncoder("libfdk_aac"))
-                {
-                    return "libfdk_aac";
-                }
-
-                return "aac";
-            }
-
-            if (string.Equals(codec, "mp3", StringComparison.OrdinalIgnoreCase))
-            {
-                return "libmp3lame";
-            }
-
-            if (string.Equals(codec, "vorbis", StringComparison.OrdinalIgnoreCase))
-            {
-                return "libvorbis";
-            }
-
-            if (string.Equals(codec, "opus", StringComparison.OrdinalIgnoreCase))
-            {
-                return "libopus";
-            }
-
-            if (string.Equals(codec, "flac", StringComparison.OrdinalIgnoreCase))
-            {
-                return "flac";
-            }
-
-            if (string.Equals(codec, "dts", StringComparison.OrdinalIgnoreCase))
-            {
-                return "dca";
-            }
-
-            if (string.Equals(codec, "alac", StringComparison.OrdinalIgnoreCase))
-            {
-                // The ffmpeg upstream breaks the AudioToolbox ALAC encoder in version 6.1 but fixes it in version 7.0.
-                // Since ALAC is lossless in quality and the AudioToolbox encoder is not faster,
-                // its only benefit is a smaller file size.
-                // To prevent problems, use the ffmpeg native encoder instead.
-                return "alac";
-            }
-
-            return codec.ToLowerInvariant();
-        }
-
-        private string GetRkmppDeviceArgs(string alias)
-        {
-            alias ??= RkmppAlias;
-
-            // device selection in rk is not supported.
-            return " -init_hw_device rkmpp=" + alias;
-        }
-
-        private string GetVideoToolboxDeviceArgs(string alias)
-        {
-            alias ??= VideotoolboxAlias;
-
-            // device selection in vt is not supported.
-            return " -init_hw_device videotoolbox=" + alias;
-        }
-
-        private string GetCudaDeviceArgs(int deviceIndex, string alias)
-        {
-            alias ??= CudaAlias;
-            deviceIndex = deviceIndex >= 0
-                ? deviceIndex
-                : 0;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device cuda={0}:{1}",
-                alias,
-                deviceIndex);
-        }
-
-        private string GetVulkanDeviceArgs(int deviceIndex, string deviceName, string srcDeviceAlias, string alias)
-        {
-            alias ??= VulkanAlias;
-            deviceIndex = deviceIndex >= 0
-                ? deviceIndex
-                : 0;
-            var vendorOpts = string.IsNullOrEmpty(deviceName)
-                ? ":" + deviceIndex
-                : ":" + "\"" + deviceName + "\"";
-            var options = string.IsNullOrEmpty(srcDeviceAlias)
-                ? vendorOpts
-                : "@" + srcDeviceAlias;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device vulkan={0}{1}",
-                alias,
-                options);
-        }
-
-        private string GetOpenclDeviceArgs(int deviceIndex, string deviceVendorName, string srcDeviceAlias, string alias)
-        {
-            alias ??= OpenclAlias;
-            deviceIndex = deviceIndex >= 0
-                ? deviceIndex
-                : 0;
-            var vendorOpts = string.IsNullOrEmpty(deviceVendorName)
-                ? ":0.0"
-                : ":." + deviceIndex + ",device_vendor=\"" + deviceVendorName + "\"";
-            var options = string.IsNullOrEmpty(srcDeviceAlias)
-                ? vendorOpts
-                : "@" + srcDeviceAlias;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device opencl={0}{1}",
-                alias,
-                options);
-        }
-
-        private string GetD3d11vaDeviceArgs(int deviceIndex, string deviceVendorId, string alias)
-        {
-            alias ??= D3d11vaAlias;
-            deviceIndex = deviceIndex >= 0 ? deviceIndex : 0;
-            var options = string.IsNullOrEmpty(deviceVendorId)
-                ? deviceIndex.ToString(CultureInfo.InvariantCulture)
-                : ",vendor=" + deviceVendorId;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device d3d11va={0}:{1}",
-                alias,
-                options);
-        }
-
-        private string GetVaapiDeviceArgs(string renderNodePath, string driver, string kernelDriver, string vendorId, string srcDeviceAlias, string alias)
-        {
-            alias ??= VaapiAlias;
-            var haveVendorId = !string.IsNullOrEmpty(vendorId)
-                && _mediaEncoder.EncoderVersion >= _minFFmpegVaapiDeviceVendorId;
-
-            // Priority: 'renderNodePath' > 'vendorId' > 'kernelDriver'
-            var driverOpts = File.Exists(renderNodePath)
-                ? renderNodePath
-                : (haveVendorId ? $",vendor_id={vendorId}" : (string.IsNullOrEmpty(kernelDriver) ? string.Empty : $",kernel_driver={kernelDriver}"));
-
-            // 'driver' behaves similarly to env LIBVA_DRIVER_NAME
-            driverOpts += string.IsNullOrEmpty(driver) ? string.Empty : ",driver=" + driver;
-
-            var options = string.IsNullOrEmpty(srcDeviceAlias)
-                ? (string.IsNullOrEmpty(driverOpts) ? string.Empty : ":" + driverOpts)
-                : "@" + srcDeviceAlias;
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device vaapi={0}{1}",
-                alias,
-                options);
-        }
-
-        private string GetDrmDeviceArgs(string renderNodePath, string alias)
-        {
-            alias ??= DrmAlias;
-            renderNodePath = renderNodePath ?? "/dev/dri/renderD128";
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                " -init_hw_device drm={0}:{1}",
-                alias,
-                renderNodePath);
-        }
-
-        private string GetQsvDeviceArgs(string renderNodePath, string alias)
-        {
-            var arg = " -init_hw_device qsv=" + (alias ?? QsvAlias);
-            if (OperatingSystem.IsLinux())
-            {
-                // derive qsv from vaapi device
-                return GetVaapiDeviceArgs(renderNodePath, "iHD", "i915", "0x8086", null, VaapiAlias) + arg + "@" + VaapiAlias;
-            }
-
-            if (OperatingSystem.IsWindows())
-            {
-                // on Windows, the deviceIndex is an int
-                if (int.TryParse(renderNodePath, NumberStyles.Integer, CultureInfo.InvariantCulture, out int deviceIndex))
-                {
-                    return GetD3d11vaDeviceArgs(deviceIndex, string.Empty, D3d11vaAlias) + arg + "@" + D3d11vaAlias;
-                }
-
-                // derive qsv from d3d11va device
-                return GetD3d11vaDeviceArgs(0, "0x8086", D3d11vaAlias) + arg + "@" + D3d11vaAlias;
-            }
-
-            return null;
-        }
-
-        private string GetFilterHwDeviceArgs(string alias)
-        {
-            return string.IsNullOrEmpty(alias)
-                ? string.Empty
-                : " -filter_hw_device " + alias;
-        }
-
-        public string GetGraphicalSubCanvasSize(EncodingJobInfo state)
-        {
-            // DVBSUB uses the fixed canvas size 720x576
-            if (state.SubtitleStream is not null
-                && ShouldEncodeSubtitle(state)
-                && !state.SubtitleStream.IsTextSubtitleStream
-                && !string.Equals(state.SubtitleStream.Codec, "DVBSUB", StringComparison.OrdinalIgnoreCase))
-            {
-                var subtitleWidth = state.SubtitleStream?.Width;
-                var subtitleHeight = state.SubtitleStream?.Height;
-
-                if (subtitleWidth.HasValue
-                    && subtitleHeight.HasValue
-                    && subtitleWidth.Value > 0
-                    && subtitleHeight.Value > 0)
-                {
-                    return string.Format(
-                        CultureInfo.InvariantCulture,
-                        " -canvas_size {0}x{1}",
-                        subtitleWidth.Value,
-                        subtitleHeight.Value);
-                }
-            }
-
-            return string.Empty;
-        }
-
-        /// <summary>
-        /// Gets the input video hwaccel argument.
-        /// </summary>
-        /// <param name="state">Encoding state.</param>
-        /// <param name="options">Encoding options.</param>
-        /// <returns>Input video hwaccel arguments.</returns>
-        public FfmpegArguments GetInputVideoHwaccelArgs(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (!state.IsVideoRequest)
-            {
-                return FfmpegArguments.Empty;
-            }
-
-            var vidEncoder = GetVideoEncoder(state, options) ?? string.Empty;
-            if (IsCopyCodec(vidEncoder))
-            {
-                return FfmpegArguments.Empty;
-            }
-
-            var args = new StringBuilder();
-            var environment = ImmutableDictionary.CreateBuilder<string, string>();
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
-            var isMacOS = OperatingSystem.IsMacOS();
-            var optHwaccelType = options.HardwareAccelerationType;
-            var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            var isHwTonemapAvailable = IsHwTonemapAvailable(state, options);
-
-            if (optHwaccelType == HardwareAccelerationType.vaapi)
-            {
-                if (!isLinux || !_mediaEncoder.SupportsHwaccel("vaapi"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isVaapiDecoder = vidDecoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                var isVaapiEncoder = vidEncoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                if (!isVaapiDecoder && !isVaapiEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                if (_mediaEncoder.IsVaapiDeviceInteliHD)
-                {
-                    args.Append(GetVaapiDeviceArgs(options.VaapiDevice, "iHD", null, null, null, VaapiAlias));
-                }
-                else if (_mediaEncoder.IsVaapiDeviceInteli965)
-                {
-                    // Only override i965 since it has lower priority than iHD in libva lookup.
-                    environment["LIBVA_DRIVER_NAME"] = "i965";
-                    environment["LIBVA_DRIVER_NAME_REEFIN"] = "i965";
-                    args.Append(GetVaapiDeviceArgs(options.VaapiDevice, "i965", null, null, null, VaapiAlias));
-                }
-
-                var filterDevArgs = string.Empty;
-                var doOclTonemap = isHwTonemapAvailable && IsOpenclFullSupported();
-
-                if (_mediaEncoder.IsVaapiDeviceInteliHD || _mediaEncoder.IsVaapiDeviceInteli965)
-                {
-                    if (doOclTonemap && !isVaapiDecoder)
-                    {
-                        args.Append(GetOpenclDeviceArgs(0, null, VaapiAlias, OpenclAlias));
-                        filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                    }
-                }
-                else if (_mediaEncoder.IsVaapiDeviceAmd)
-                {
-                    // Disable AMD EFC feature since it's still unstable in upstream Mesa.
-                    environment["AMD_DEBUG"] = "noefc";
-
-                    if (IsVulkanFullSupported()
-                        && _mediaEncoder.IsVaapiDeviceSupportVulkanDrmInterop
-                        && Environment.OSVersion.Version >= _minKernelVersionAmdVkFmtModifier)
-                    {
-                        args.Append(GetDrmDeviceArgs(options.VaapiDevice, DrmAlias));
-                        args.Append(GetVaapiDeviceArgs(null, null, null, null, DrmAlias, VaapiAlias));
-                        args.Append(GetVulkanDeviceArgs(0, null, DrmAlias, VulkanAlias));
-
-                        // libplacebo wants an explicitly set vulkan filter device.
-                        filterDevArgs = GetFilterHwDeviceArgs(VulkanAlias);
-                    }
-                    else
-                    {
-                        args.Append(GetVaapiDeviceArgs(options.VaapiDevice, null, null, null, null, VaapiAlias));
-                        filterDevArgs = GetFilterHwDeviceArgs(VaapiAlias);
-
-                        if (doOclTonemap)
-                        {
-                            // ROCm/ROCr OpenCL runtime
-                            args.Append(GetOpenclDeviceArgs(0, "Advanced Micro Devices", null, OpenclAlias));
-                            filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                        }
-                    }
-                }
-                else
-                {
-                    // A driver the startup probe did not recognise still gets the configured
-                    // device opened. Without it the command carries a VAAPI encoder or decoder and
-                    // no device: `hwupload=derive_device=vaapi` refuses to run, every attempt
-                    // fails, and nothing in the command says it was a hardware attempt (#563).
-                    args.Append(GetVaapiDeviceArgs(options.VaapiDevice, null, null, null, null, VaapiAlias));
-                    filterDevArgs = GetFilterHwDeviceArgs(VaapiAlias);
-
-                    if (doOclTonemap)
-                    {
-                        args.Append(GetOpenclDeviceArgs(0, null, null, OpenclAlias));
-                        filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                    }
-                }
-
-                args.Append(filterDevArgs);
-            }
-            else if (optHwaccelType == HardwareAccelerationType.qsv)
-            {
-                if ((!isLinux && !isWindows) || !_mediaEncoder.SupportsHwaccel("qsv"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isD3d11vaDecoder = vidDecoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase);
-                var isVaapiDecoder = vidDecoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                var isQsvDecoder = vidDecoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
-                var isQsvEncoder = vidEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
-                var isHwDecoder = isQsvDecoder || isVaapiDecoder || isD3d11vaDecoder;
-                if (!isHwDecoder && !isQsvEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                args.Append(GetQsvDeviceArgs(options.QsvDevice, QsvAlias));
-                var filterDevArgs = GetFilterHwDeviceArgs(QsvAlias);
-                // child device used by qsv.
-                if (_mediaEncoder.SupportsHwaccel("vaapi") || _mediaEncoder.SupportsHwaccel("d3d11va"))
-                {
-                    if (isHwTonemapAvailable && IsOpenclFullSupported())
-                    {
-                        var srcAlias = isLinux ? VaapiAlias : D3d11vaAlias;
-                        args.Append(GetOpenclDeviceArgs(0, null, srcAlias, OpenclAlias));
-                        if (!isHwDecoder)
-                        {
-                            filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                        }
-                    }
-                }
-
-                args.Append(filterDevArgs);
-            }
-            else if (optHwaccelType == HardwareAccelerationType.nvenc)
-            {
-                if ((!isLinux && !isWindows) || !IsCudaFullSupported())
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isCuvidDecoder = vidDecoder.Contains("cuvid", StringComparison.OrdinalIgnoreCase);
-                var isNvdecDecoder = vidDecoder.Contains("cuda", StringComparison.OrdinalIgnoreCase);
-                var isNvencEncoder = vidEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
-                var isHwDecoder = isNvdecDecoder || isCuvidDecoder;
-                if (!isHwDecoder && !isNvencEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                args.Append(GetCudaDeviceArgs(0, CudaAlias))
-                     .Append(GetFilterHwDeviceArgs(CudaAlias));
-            }
-            else if (optHwaccelType == HardwareAccelerationType.amf)
-            {
-                if (!isWindows || !_mediaEncoder.SupportsHwaccel("d3d11va"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isD3d11vaDecoder = vidDecoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase);
-                var isAmfEncoder = vidEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase);
-                if (!isD3d11vaDecoder && !isAmfEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                // no dxva video processor hw filter.
-                args.Append(GetD3d11vaDeviceArgs(0, "0x1002", D3d11vaAlias));
-                var filterDevArgs = string.Empty;
-                if (IsOpenclFullSupported())
-                {
-                    args.Append(GetOpenclDeviceArgs(0, null, D3d11vaAlias, OpenclAlias));
-                    filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                }
-
-                args.Append(filterDevArgs);
-            }
-            else if (optHwaccelType == HardwareAccelerationType.videotoolbox)
-            {
-                if (!isMacOS || !_mediaEncoder.SupportsHwaccel("videotoolbox"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isVideotoolboxDecoder = vidDecoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
-                var isVideotoolboxEncoder = vidEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
-                if (!isVideotoolboxDecoder && !isVideotoolboxEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                // videotoolbox hw filter does not require device selection
-                args.Append(GetVideoToolboxDeviceArgs(VideotoolboxAlias));
-            }
-            else if (optHwaccelType == HardwareAccelerationType.rkmpp)
-            {
-                if (!isLinux || !_mediaEncoder.SupportsHwaccel("rkmpp"))
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                var isRkmppDecoder = vidDecoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
-                var isRkmppEncoder = vidEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
-                if (!isRkmppDecoder && !isRkmppEncoder)
-                {
-                    return FfmpegArguments.Empty;
-                }
-
-                args.Append(GetRkmppDeviceArgs(RkmppAlias));
-
-                var filterDevArgs = string.Empty;
-                var doOclTonemap = isHwTonemapAvailable && IsOpenclFullSupported();
-
-                if (doOclTonemap && !isRkmppDecoder)
-                {
-                    args.Append(GetOpenclDeviceArgs(0, null, RkmppAlias, OpenclAlias));
-                    filterDevArgs = GetFilterHwDeviceArgs(OpenclAlias);
-                }
-
-                args.Append(filterDevArgs);
-            }
-
-            if (!string.IsNullOrEmpty(vidDecoder))
-            {
-                args.Append(vidDecoder);
-            }
-
-            return new FfmpegArguments(args.ToString().Trim(), environment.ToImmutable());
-        }
-
-        /// <summary>
-        /// Whether ffmpeg reads this job from the server's own pipe rather than from a path or a
-        /// URL, because the server is already holding the live stream open.
-        /// </summary>
-        /// <param name="state">Encoding state.</param>
-        /// <returns>True when the input is stdin.</returns>
-        /// <remarks>
-        /// Selecting the pipe also removes every HTTP-protocol input option from the command line.
-        /// ffmpeg resolves those against the input's protocol, and <c>pipe:</c> has none: a live
-        /// stream's <c>-user_agent</c> makes ffmpeg refuse the whole invocation with
-        /// "Option user_agent not found. Error opening input file pipe:0." and exit 8.
-        /// </remarks>
-        public static bool ReadsFromDirectStreamPipe(EncodingJobInfo state)
-            => state is StreamState { DirectStreamProvider: not null };
-
-        /// <summary>
         /// Gets the input argument.
         /// </summary>
         /// <param name="state">Encoding state.</param>
         /// <param name="options">Encoding options.</param>
-        /// <param name="segmentContainer">Segment Container.</param>
-        /// <returns>Input arguments.</returns>
-        public FfmpegArguments GetInputArgument(EncodingJobInfo state, EncodingOptions options, string segmentContainer)
+        /// <param name="allowHardwareEncoding">Whether this job permits hardware encoding independently of decoding.</param>
+        /// <returns>Input arguments and the retained video plan for the output stages.</returns>
+        public (FfmpegArguments Input, VideoInputPlan Video) BuildInput(EncodingJobInfo state, EncodingOptions options, bool allowHardwareEncoding = true)
         {
-            var arg = new StringBuilder();
-            var inputVidHwaccelArgs = GetInputVideoHwaccelArgs(state, options);
-
-            if (!string.IsNullOrEmpty(inputVidHwaccelArgs.ArgumentLine))
-            {
-                arg.Append(inputVidHwaccelArgs.ArgumentLine);
-            }
-
-            var canvasArgs = GetGraphicalSubCanvasSize(state);
-            if (!string.IsNullOrEmpty(canvasArgs))
-            {
-                arg.Append(canvasArgs);
-            }
-
-            if (state.MediaSource.VideoType == VideoType.Dvd || state.MediaSource.VideoType == VideoType.BluRay)
-            {
-                var concatFilePath = Path.Join(_configurationManager.CommonApplicationPaths.CachePath, "concat", state.MediaSource.Id + ".concat");
-                if (!File.Exists(concatFilePath))
-                {
-                    _mediaEncoder.GenerateConcatConfig(state.MediaSource, concatFilePath);
-                }
-
-                arg.Append(" -f concat -safe 0 -i \"")
-                    .Append(concatFilePath)
-                    .Append("\" ");
-            }
-            else if (ReadsFromDirectStreamPipe(state))
-            {
-                // A live stream the server already holds open. Its MediaSource.Path is the
-                // [Authorize]d /LiveTv/LiveStreamFiles/{id}/stream.ts URL, which ffmpeg - having no
-                // session, no api key and no user - can only fetch anonymously and be refused. Read
-                // the bytes off stdin instead; TranscodeManager pumps the provider into this
-                // process's standard input. See DirectStreamPump for why that is transport and not
-                // a new form of authorization.
-                arg.Append(" -i pipe:0");
-            }
-            else
-            {
-                // A DVD image names its demuxer: FFmpeg does not detect dvdvideo from a path.
-                var inputFormat = _mediaEncoder.GetInputFormatArgument(state.MediaSource);
-                if (!string.IsNullOrEmpty(inputFormat))
-                {
-                    arg.Append(' ').Append(inputFormat);
-                }
-
-                arg.Append(" -i ")
-                    .Append(_mediaEncoder.GetInputPathArgument(state));
-            }
-
-            if (NeedsExternalSubtitleMuxing(state))
-            {
-                var subtitlePath = state.SubtitleStream.Path;
-                var isGraphicalBurnIn = ShouldEncodeSubtitle(state) && !state.SubtitleStream.IsTextSubtitleStream;
-
-                // dvdsub/vobsub graphical subtitles use .sub+.idx pairs
-                var subtitleExtension = Path.GetExtension(subtitlePath.AsSpan());
-                if (subtitleExtension.Equals(".sub", StringComparison.OrdinalIgnoreCase))
-                {
-                    var idxFile = Path.ChangeExtension(subtitlePath, ".idx");
-                    if (File.Exists(idxFile))
-                    {
-                        subtitlePath = idxFile;
-                    }
-                }
-
-                // Use analyzeduration also for subtitle streams to improve resolution detection  with streams inside MKS files
-                var analyzeDurationArgument = GetFfmpegAnalyzeDurationArg(state);
-                if (!string.IsNullOrEmpty(analyzeDurationArgument))
-                {
-                    arg.Append(' ').Append(analyzeDurationArgument);
-                }
-
-                // Apply probesize, too, if configured
-                var ffmpegProbeSizeArgument = GetFfmpegProbesizeArg();
-                if (!string.IsNullOrEmpty(ffmpegProbeSizeArgument))
-                {
-                    arg.Append(' ').Append(ffmpegProbeSizeArgument);
-                }
-
-                // Also seek the external subtitles stream.
-                var seekSubParam = GetFastSeekCommandLineParameter(state, options, segmentContainer);
-                if (!string.IsNullOrEmpty(seekSubParam))
-                {
-                    arg.Append(' ').Append(seekSubParam);
-                }
-
-                if (isGraphicalBurnIn && !string.IsNullOrEmpty(canvasArgs))
-                {
-                    arg.Append(canvasArgs);
-                }
-
-                arg.Append(" -i file:\"").Append(subtitlePath).Append('\"');
-            }
-
-            if (state.AudioStream is not null && state.AudioStream.IsExternal)
-            {
-                // Also seek the external audio stream.
-                var seekAudioParam = GetFastSeekCommandLineParameter(state, options, segmentContainer);
-                if (!string.IsNullOrEmpty(seekAudioParam))
-                {
-                    arg.Append(' ').Append(seekAudioParam);
-                }
-
-                arg.Append(" -i \"").Append(state.AudioStream.Path).Append('"');
-            }
-
-            // Disable auto inserted SW scaler for HW decoders in case of changed resolution.
-            var isSwDecoder = string.IsNullOrEmpty(GetHardwareVideoDecoder(state, options));
-            if (!isSwDecoder)
-            {
-                arg.Append(" -noautoscale");
-            }
-
-            return new FfmpegArguments(arg.ToString(), inputVidHwaccelArgs.EnvironmentVariables);
+            var video = Hardware.Plan(state, options, allowHardwareEncoding);
+            return (_inputs.Build(state, options, video.HardwareArguments, video.Decoder.IsSoftware), video);
         }
 
         /// <summary>
@@ -1465,248 +404,6 @@ namespace Tesserafin.Controller.MediaEncoding
             return codec.Contains("av1", StringComparison.OrdinalIgnoreCase);
         }
 
-        public static bool IsAAC(MediaStream stream)
-        {
-            var codec = stream.Codec ?? string.Empty;
-
-            return codec.Contains("aac", StringComparison.OrdinalIgnoreCase);
-        }
-
-        public static bool IsDoviWithHdr10Bl(MediaStream stream)
-        {
-            var rangeType = stream?.VideoRangeType;
-
-            return rangeType is VideoRangeType.DOVIWithHDR10
-                or VideoRangeType.DOVIWithEL
-                or VideoRangeType.DOVIWithHDR10Plus
-                or VideoRangeType.DOVIWithELHDR10Plus
-                or VideoRangeType.DOVIInvalid;
-        }
-
-        public static bool IsDovi(MediaStream stream)
-        {
-            var rangeType = stream?.VideoRangeType;
-
-            return IsDoviWithHdr10Bl(stream)
-                   || (rangeType is VideoRangeType.DOVI
-                       or VideoRangeType.DOVIWithHLG
-                       or VideoRangeType.DOVIWithSDR);
-        }
-
-        public static bool IsHdr10Plus(MediaStream stream)
-        {
-            var rangeType = stream?.VideoRangeType;
-
-            return rangeType is VideoRangeType.HDR10Plus
-                       or VideoRangeType.DOVIWithHDR10Plus
-                       or VideoRangeType.DOVIWithELHDR10Plus;
-        }
-
-        /// <summary>
-        /// Check if dynamic HDR metadata should be removed during stream copy.
-        /// Please note this check assumes the range check has already been done
-        /// and trivial fallbacks like HDR10+ to HDR10, DOVIWithHDR10 to HDR10 is already checked.
-        /// </summary>
-        private static DynamicHdrMetadataRemovalPlan ShouldRemoveDynamicHdrMetadata(EncodingJobInfo state)
-        {
-            var videoStream = state.VideoStream;
-            if (videoStream.VideoRange is not VideoRange.HDR)
-            {
-                return DynamicHdrMetadataRemovalPlan.None;
-            }
-
-            var requestedRangeTypes = state.GetRequestedRangeTypes(state.VideoStream.Codec);
-            if (requestedRangeTypes.Length == 0)
-            {
-                return DynamicHdrMetadataRemovalPlan.None;
-            }
-
-            var requestHasHDR10 = requestedRangeTypes.Contains(VideoRangeType.HDR10.ToString(), StringComparison.OrdinalIgnoreCase);
-            var requestHasDOVI = requestedRangeTypes.Contains(VideoRangeType.DOVI.ToString(), StringComparison.OrdinalIgnoreCase);
-            var requestHasDOVIwithEL = requestedRangeTypes.Contains(VideoRangeType.DOVIWithEL.ToString(), StringComparison.OrdinalIgnoreCase);
-            var requestHasDOVIwithELHDR10plus = requestedRangeTypes.Contains(VideoRangeType.DOVIWithELHDR10Plus.ToString(), StringComparison.OrdinalIgnoreCase);
-
-            var shouldRemoveHdr10Plus = false;
-            // Case 1: Client supports HDR10, does not support DOVI with EL but EL presets
-            var shouldRemoveDovi = (!requestHasDOVIwithEL && requestHasHDR10) && videoStream.VideoRangeType == VideoRangeType.DOVIWithEL;
-
-            // Case 2: Client supports DOVI, does not support broken DOVI config
-            // Client does not report DOVI support should be allowed to copy bad data for remuxing as HDR10 players would not crash
-            shouldRemoveDovi = shouldRemoveDovi || (requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVIInvalid);
-
-            // Special case: we have a video with both EL and HDR10+
-            // If the client supports EL but not in the case of coexistence with HDR10+, remove HDR10+ for compatibility reasons.
-            // Otherwise, remove DOVI if the client is not a DOVI player
-            if (videoStream.VideoRangeType == VideoRangeType.DOVIWithELHDR10Plus)
-            {
-                shouldRemoveHdr10Plus = requestHasDOVIwithEL && !requestHasDOVIwithELHDR10plus;
-                shouldRemoveDovi = shouldRemoveDovi || !shouldRemoveHdr10Plus;
-            }
-
-            if (shouldRemoveDovi)
-            {
-                return DynamicHdrMetadataRemovalPlan.RemoveDovi;
-            }
-
-            // If the client is a Dolby Vision Player, remove the HDR10+ metadata to avoid playback issues
-            shouldRemoveHdr10Plus = shouldRemoveHdr10Plus || (requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVIWithHDR10Plus);
-            return shouldRemoveHdr10Plus ? DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus : DynamicHdrMetadataRemovalPlan.None;
-        }
-
-        private bool CanEncoderRemoveDynamicHdrMetadata(DynamicHdrMetadataRemovalPlan plan, MediaStream videoStream)
-        {
-            return plan switch
-            {
-                DynamicHdrMetadataRemovalPlan.RemoveDovi => _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.DoviRpuStrip)
-                                                            || (IsH265(videoStream) && _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveDovi))
-                                                            || (IsAv1(videoStream) && _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveDovi)),
-                DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus => (IsH265(videoStream) && _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveHdr10Plus))
-                                                                 || (IsAv1(videoStream) && _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveHdr10Plus)),
-                _ => true,
-            };
-        }
-
-        public bool IsDoviRemoved(EncodingJobInfo state)
-        {
-            return state?.VideoStream is not null && ShouldRemoveDynamicHdrMetadata(state) == DynamicHdrMetadataRemovalPlan.RemoveDovi
-                                              && CanEncoderRemoveDynamicHdrMetadata(DynamicHdrMetadataRemovalPlan.RemoveDovi, state.VideoStream);
-        }
-
-        public bool IsHdr10PlusRemoved(EncodingJobInfo state)
-        {
-            return state?.VideoStream is not null && ShouldRemoveDynamicHdrMetadata(state) == DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus
-                                                  && CanEncoderRemoveDynamicHdrMetadata(DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus, state.VideoStream);
-        }
-
-        public string GetBitStreamArgs(EncodingJobInfo state, MediaStreamType streamType)
-        {
-            if (state is null)
-            {
-                return null;
-            }
-
-            var stream = streamType switch
-            {
-                MediaStreamType.Audio => state.AudioStream,
-                MediaStreamType.Video => state.VideoStream,
-                _ => state.VideoStream
-            };
-            // TODO This is auto inserted into the mpegts mux so it might not be needed.
-            // https://www.ffmpeg.org/ffmpeg-bitstream-filters.html#h264_005fmp4toannexb
-            if (IsH264(stream))
-            {
-                return "-bsf:v h264_mp4toannexb";
-            }
-
-            if (IsAAC(stream))
-            {
-                // Convert adts header(mpegts) to asc header(mp4).
-                return "-bsf:a aac_adtstoasc";
-            }
-
-            if (IsH265(stream))
-            {
-                var filter = "-bsf:v hevc_mp4toannexb";
-
-                // The following checks are not complete because the copy would be rejected
-                // if the encoder cannot remove required metadata.
-                // And if bsf is used, we must already be using copy codec.
-                switch (ShouldRemoveDynamicHdrMetadata(state))
-                {
-                    default:
-                    case DynamicHdrMetadataRemovalPlan.None:
-                        break;
-                    case DynamicHdrMetadataRemovalPlan.RemoveDovi:
-                        filter += _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.HevcMetadataRemoveDovi)
-                            ? ",hevc_metadata=remove_dovi=1"
-                            : ",dovi_rpu=strip=1";
-                        break;
-                    case DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus:
-                        filter += ",hevc_metadata=remove_hdr10plus=1";
-                        break;
-                }
-
-                return filter;
-            }
-
-            if (IsAv1(stream))
-            {
-                switch (ShouldRemoveDynamicHdrMetadata(state))
-                {
-                    default:
-                    case DynamicHdrMetadataRemovalPlan.None:
-                        return null;
-                    case DynamicHdrMetadataRemovalPlan.RemoveDovi:
-                        return _mediaEncoder.SupportsBitStreamFilterWithOption(BitStreamFilterOptionType.Av1MetadataRemoveDovi)
-                            ? "-bsf:v av1_metadata=remove_dovi=1"
-                            : "-bsf:v dovi_rpu=strip=1";
-                    case DynamicHdrMetadataRemovalPlan.RemoveHdr10Plus:
-                        return "-bsf:v av1_metadata=remove_hdr10plus=1";
-                }
-            }
-
-            return null;
-        }
-
-        public string GetAudioBitStreamArguments(EncodingJobInfo state, string segmentContainer, string mediaSourceContainer)
-        {
-            var filters = new List<string>();
-
-            var noiseFilter = GetCopiedAudioTrimBsf(state);
-            if (!string.IsNullOrEmpty(noiseFilter))
-            {
-                filters.Add(noiseFilter);
-            }
-
-            var segmentFormat = GetSegmentFileExtension(segmentContainer).TrimStart('.');
-
-            // Apply aac_adtstoasc bitstream filter when media source is in mpegts.
-            if (string.Equals(segmentFormat, "mp4", StringComparison.OrdinalIgnoreCase)
-                && (string.Equals(mediaSourceContainer, "ts", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(mediaSourceContainer, "aac", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(mediaSourceContainer, "hls", StringComparison.OrdinalIgnoreCase))
-                && IsAAC(state.AudioStream))
-            {
-                filters.Add("aac_adtstoasc");
-            }
-
-            return filters.Count == 0
-                ? string.Empty
-                : " -bsf:a " + string.Join(',', filters);
-        }
-
-        // When video is transcoded, accurate_seek (the default) trims video to the
-        // exact seek point via decoder-side frame discard. But stream-copied audio
-        // bypasses the decoder, so it starts from the nearest keyframe — potentially
-        // seconds before the target. Use the noise bsf to drop copied audio packets
-        // before the seek target, achieving the same trim precision without
-        // re-encoding. The noise bsf's drop= parameter requires ffmpeg >= 5.0.
-        // Important: make sure not to use it with wtv because it breaks seeking
-        private string GetCopiedAudioTrimBsf(EncodingJobInfo state)
-        {
-            if (state.TranscodingType is not TranscodingJobType.Hls
-                || !state.IsVideoRequest
-                || IsCopyCodec(state.OutputVideoCodec)
-                || !IsCopyCodec(state.OutputAudioCodec)
-                || string.Equals(state.InputContainer, "wtv", StringComparison.OrdinalIgnoreCase)
-                || _mediaEncoder.EncoderVersion < _minFFmpegNoiseBsfDrop)
-            {
-                return null;
-            }
-
-            var startTicks = state.BaseRequest.StartTimeTicks ?? 0;
-            if (startTicks <= 0)
-            {
-                return null;
-            }
-
-            var seekSeconds = startTicks / (double)TimeSpan.TicksPerSecond;
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                "noise=drop='lt(pts*tb\\,{0:F3})'",
-                seekSeconds);
-        }
-
         public static string GetSegmentFileExtension(string segmentContainer)
         {
             if (!string.IsNullOrWhiteSpace(segmentContainer))
@@ -1715,315 +412,6 @@ namespace Tesserafin.Controller.MediaEncoding
             }
 
             return ".ts";
-        }
-
-        private string GetVideoBitrateParam(EncodingJobInfo state, string videoCodec)
-        {
-            if (state.OutputVideoBitrate is null)
-            {
-                return string.Empty;
-            }
-
-            int bitrate = state.OutputVideoBitrate.Value;
-
-            // Bit rate under 1000k is not allowed in h264_qsv.
-            if (string.Equals(videoCodec, "h264_qsv", StringComparison.OrdinalIgnoreCase))
-            {
-                bitrate = Math.Max(bitrate, 1000);
-            }
-
-            // Currently use the same buffer size for all non-QSV encoders.
-            // Use long arithmetic to prevent int32 overflow for very high bitrate values.
-            int bufsize = (int)Math.Min((long)bitrate * 2, int.MaxValue);
-
-            if (string.Equals(videoCodec, "libsvtav1", StringComparison.OrdinalIgnoreCase))
-            {
-                return FormattableString.Invariant($" -b:v {bitrate} -bufsize {bufsize}");
-            }
-
-            if (string.Equals(videoCodec, "libx264", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "libx265", StringComparison.OrdinalIgnoreCase))
-            {
-                return FormattableString.Invariant($" -maxrate {bitrate} -bufsize {bufsize}");
-            }
-
-            if (string.Equals(videoCodec, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "hevc_qsv", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "av1_qsv", StringComparison.OrdinalIgnoreCase))
-            {
-                // TODO: probe QSV encoders' capabilities and enable more tuning options
-                // See also https://github.com/intel/media-delivery/blob/master/doc/quality.rst
-
-                // Enable MacroBlock level bitrate control for better subjective visual quality
-                var mbbrcOpt = string.Empty;
-                if (string.Equals(videoCodec, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoCodec, "hevc_qsv", StringComparison.OrdinalIgnoreCase))
-                {
-                    mbbrcOpt = " -mbbrc 1";
-                }
-
-                // Some less powerful H.264 HW decoders require strict CPB size
-                // So bufsize optimizations should not be applied to them
-                int factor = 2;
-                var codec = state.ActualOutputVideoCodec;
-                var level = state.GetRequestedLevel(codec);
-                if (string.Equals(codec, "h264", StringComparison.OrdinalIgnoreCase)
-                    && double.TryParse(level, CultureInfo.InvariantCulture, out double requestedLevel)
-                    && requestedLevel < 51)
-                {
-                    factor = 1;
-                }
-
-                // Set (maxrate == bitrate + 1) to trigger VBR for better bitrate allocation
-                // Set (rc_init_occupancy == 2 * bitrate) and (bufsize == 4 * bitrate) to deal with drastic scene changes
-                // Use long arithmetic and clamp to int.MaxValue to prevent int32 overflow
-                // (e.g. bitrate * 4 wraps to a negative value for bitrates above ~537 million)
-                int qsvMaxrate = (int)Math.Min((long)bitrate + 1, int.MaxValue);
-                int qsvInitOcc = (int)Math.Min((long)bitrate * 1 * factor, int.MaxValue);
-                int qsvBufsize = (int)Math.Min((long)bitrate * 2 * factor, int.MaxValue);
-
-                return FormattableString.Invariant($"{mbbrcOpt} -b:v {bitrate} -maxrate {qsvMaxrate} -rc_init_occupancy {qsvInitOcc} -bufsize {qsvBufsize}");
-            }
-
-            if (string.Equals(videoCodec, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "hevc_amf", StringComparison.OrdinalIgnoreCase))
-            {
-                // Override the too high default qmin 18 in transcoding preset in legacy h26x_amf
-                return FormattableString.Invariant($" -rc cbr -qmin 0 -qmax 32 -b:v {bitrate} -maxrate {bitrate} -bufsize {bufsize}");
-            }
-
-            if (string.Equals(videoCodec, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "av1_vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                // No usable target bitrate could be derived for this job
-                // (GetVideoBitrateParamValue returns 0 when neither the request nor the
-                // source stream carries a bitrate, unlike the null case handled above).
-                // VAAPI rate control rejects a zero bitrate in both VBR and CBR mode, which
-                // makes every hardware transcode fail. Emit no rate-control arguments at all
-                // and let the encoder fall back to its native constant-QP default, which is
-                // the same policy the `OutputVideoBitrate is null` branch above already applies.
-                // Deliberately not substituting an invented bitrate or an explicit -rc_mode CQP
-                // with a hand-picked QP: no quality target is specified anywhere in the config.
-                if (bitrate <= 0)
-                {
-                    return string.Empty;
-                }
-
-                // VBR in i965 driver may result in pixelated output.
-                if (_mediaEncoder.IsVaapiDeviceInteli965)
-                {
-                    return FormattableString.Invariant($" -rc_mode CBR -b:v {bitrate} -maxrate {bitrate} -bufsize {bufsize}");
-                }
-
-                return FormattableString.Invariant($" -rc_mode VBR -b:v {bitrate} -maxrate {bitrate} -bufsize {bufsize}");
-            }
-
-            if (string.Equals(videoCodec, "h264_videotoolbox", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(videoCodec, "hevc_videotoolbox", StringComparison.OrdinalIgnoreCase))
-            {
-                // The `maxrate` and `bufsize` options can potentially lead to performance regression
-                // and even encoder hangs, especially when the value is very high.
-                return FormattableString.Invariant($" -b:v {bitrate} -qmin -1 -qmax -1");
-            }
-
-            // MJPEG is intra-only: it has no inter-frame rate control and is driven natively by
-            // quality, not by a bitrate. Issue #61: with no derivable target bitrate the catch-all
-            // below emitted "-b:v 0 -maxrate 0 -bufsize 0", which is meaningless for this codec.
-            // Emit no rate-control arguments at all and let the encoder use its native quality
-            // default - the same policy the "OutputVideoBitrate is null" branch above already
-            // applies. Deliberately not substituting an invented bitrate or a hand-picked
-            // -global_quality / -qscale: no quality target is specified anywhere in the config.
-            if (videoCodec.StartsWith("mjpeg", StringComparison.OrdinalIgnoreCase) && bitrate <= 0)
-            {
-                return string.Empty;
-            }
-
-            return FormattableString.Invariant($" -b:v {bitrate} -maxrate {bitrate} -bufsize {bufsize}");
-        }
-
-        private string GetEncoderParam(EncoderPreset? preset, EncoderPreset defaultPreset, EncodingOptions encodingOptions, string videoEncoder, bool isLibX265)
-        {
-            var param = string.Empty;
-            var encoderPreset = preset ?? defaultPreset;
-            if (string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase) || isLibX265)
-            {
-                var presetString = encoderPreset switch
-                {
-                    EncoderPreset.auto => EncoderPreset.veryfast.ToString().ToLowerInvariant(),
-                    _ => encoderPreset.ToString().ToLowerInvariant()
-                };
-
-                param += " -preset " + presetString;
-
-                int encodeCrf = encodingOptions.H264Crf;
-                if (isLibX265)
-                {
-                    encodeCrf = encodingOptions.H265Crf;
-                }
-
-                if (encodeCrf >= 0 && encodeCrf <= 51)
-                {
-                    param += " -crf " + encodeCrf.ToString(CultureInfo.InvariantCulture);
-                }
-                else
-                {
-                    string defaultCrf = "23";
-                    if (isLibX265)
-                    {
-                        defaultCrf = "28";
-                    }
-
-                    param += " -crf " + defaultCrf;
-                }
-            }
-            else if (string.Equals(videoEncoder, "libsvtav1", StringComparison.OrdinalIgnoreCase))
-            {
-                // Default to use the recommended preset 10.
-                // Omit presets < 5, which are too slow for on the fly encoding.
-                // https://gitlab.com/AOMediaCodec/SVT-AV1/-/blob/master/Docs/Ffmpeg.md
-                param += encoderPreset switch
-                {
-                    EncoderPreset.veryslow => " -preset 5",
-                    EncoderPreset.slower => " -preset 6",
-                    EncoderPreset.slow => " -preset 7",
-                    EncoderPreset.medium => " -preset 8",
-                    EncoderPreset.fast => " -preset 9",
-                    EncoderPreset.faster => " -preset 10",
-                    EncoderPreset.veryfast => " -preset 11",
-                    EncoderPreset.superfast => " -preset 12",
-                    EncoderPreset.ultrafast => " -preset 13",
-                    _ => " -preset 10"
-                };
-            }
-            else if (string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(videoEncoder, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(videoEncoder, "av1_vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                // -compression_level is not reliable on AMD.
-                if (_mediaEncoder.IsVaapiDeviceInteliHD)
-                {
-                    param += encoderPreset switch
-                    {
-                        EncoderPreset.veryslow => " -compression_level 1",
-                        EncoderPreset.slower => " -compression_level 2",
-                        EncoderPreset.slow => " -compression_level 3",
-                        EncoderPreset.medium => " -compression_level 4",
-                        EncoderPreset.fast => " -compression_level 5",
-                        EncoderPreset.faster => " -compression_level 6",
-                        EncoderPreset.veryfast => " -compression_level 7",
-                        EncoderPreset.superfast => " -compression_level 7",
-                        EncoderPreset.ultrafast => " -compression_level 7",
-                        _ => string.Empty
-                    };
-                }
-            }
-            else if (string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase) // h264 (h264_qsv)
-                     || string.Equals(videoEncoder, "hevc_qsv", StringComparison.OrdinalIgnoreCase) // hevc (hevc_qsv)
-                     || string.Equals(videoEncoder, "av1_qsv", StringComparison.OrdinalIgnoreCase)) // av1 (av1_qsv)
-            {
-                EncoderPreset[] valid_presets = [EncoderPreset.veryslow, EncoderPreset.slower, EncoderPreset.slow, EncoderPreset.medium, EncoderPreset.fast, EncoderPreset.faster, EncoderPreset.veryfast];
-
-                param += " -preset " + (valid_presets.Contains(encoderPreset) ? encoderPreset : EncoderPreset.veryfast).ToString().ToLowerInvariant();
-            }
-            else if (string.Equals(videoEncoder, "h264_nvenc", StringComparison.OrdinalIgnoreCase) // h264 (h264_nvenc)
-                        || string.Equals(videoEncoder, "hevc_nvenc", StringComparison.OrdinalIgnoreCase) // hevc (hevc_nvenc)
-                        || string.Equals(videoEncoder, "av1_nvenc", StringComparison.OrdinalIgnoreCase) // av1 (av1_nvenc)
-            )
-            {
-                param += encoderPreset switch
-                {
-                    EncoderPreset.veryslow => " -preset p7",
-                    EncoderPreset.slower => " -preset p6",
-                    EncoderPreset.slow => " -preset p5",
-                    EncoderPreset.medium => " -preset p4",
-                    EncoderPreset.fast => " -preset p3",
-                    EncoderPreset.faster => " -preset p2",
-                    _ => " -preset p1"
-                };
-            }
-            else if (string.Equals(videoEncoder, "h264_amf", StringComparison.OrdinalIgnoreCase) // h264 (h264_amf)
-                        || string.Equals(videoEncoder, "hevc_amf", StringComparison.OrdinalIgnoreCase) // hevc (hevc_amf)
-                        || string.Equals(videoEncoder, "av1_amf", StringComparison.OrdinalIgnoreCase) // av1 (av1_amf)
-            )
-            {
-                param += encoderPreset switch
-                {
-                    EncoderPreset.veryslow => " -quality quality",
-                    EncoderPreset.slower => " -quality quality",
-                    EncoderPreset.slow => " -quality quality",
-                    EncoderPreset.medium => " -quality balanced",
-                    _ => " -quality speed"
-                };
-
-                if (string.Equals(videoEncoder, "hevc_amf", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoEncoder, "av1_amf", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -header_insertion_mode gop";
-                }
-
-                if (string.Equals(videoEncoder, "hevc_amf", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -gops_per_idr 1";
-                }
-            }
-            else if (string.Equals(videoEncoder, "h264_videotoolbox", StringComparison.OrdinalIgnoreCase) // h264 (h264_videotoolbox)
-                        || string.Equals(videoEncoder, "hevc_videotoolbox", StringComparison.OrdinalIgnoreCase) // hevc (hevc_videotoolbox)
-            )
-            {
-                param += encoderPreset switch
-                {
-                    EncoderPreset.veryslow => " -prio_speed 0",
-                    EncoderPreset.slower => " -prio_speed 0",
-                    EncoderPreset.slow => " -prio_speed 0",
-                    EncoderPreset.medium => " -prio_speed 0",
-                    _ => " -prio_speed 1"
-                };
-            }
-
-            return param;
-        }
-
-        public static string NormalizeTranscodingLevel(EncodingJobInfo state, string level)
-        {
-            if (!double.TryParse(level, CultureInfo.InvariantCulture, out double requestLevel))
-            {
-                return null;
-            }
-
-            if (string.Equals(state.ActualOutputVideoCodec, "av1", StringComparison.OrdinalIgnoreCase))
-            {
-                // Transcode to level 5.3 (15) and lower for maximum compatibility.
-                // https://en.wikipedia.org/wiki/AV1#Levels
-                if (requestLevel < 0 || requestLevel >= 15)
-                {
-                    return "15";
-                }
-            }
-            else if (string.Equals(state.ActualOutputVideoCodec, "hevc", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(state.ActualOutputVideoCodec, "h265", StringComparison.OrdinalIgnoreCase))
-            {
-                // Transcode to level 5.0 and lower for maximum compatibility.
-                // Level 5.0 is suitable for up to 4k 30fps hevc encoding, otherwise let the encoder to handle it.
-                // https://en.wikipedia.org/wiki/High_Efficiency_Video_Coding_tiers_and_levels
-                // MaxLumaSampleRate = 3840*2160*30 = 248832000 < 267386880.
-                if (requestLevel < 0 || requestLevel >= 150)
-                {
-                    return "150";
-                }
-            }
-            else if (string.Equals(state.ActualOutputVideoCodec, "h264", StringComparison.OrdinalIgnoreCase))
-            {
-                // Transcode to level 5.1 and lower for maximum compatibility.
-                // h264 4k 30fps requires at least level 5.1 otherwise it will break on safari fmp4.
-                // https://en.wikipedia.org/wiki/Advanced_Video_Coding#Levels
-                if (requestLevel < 0 || requestLevel >= 51)
-                {
-                    return "51";
-                }
-            }
-
-            return level;
         }
 
         /// <summary>
@@ -2097,1049 +485,85 @@ namespace Tesserafin.Controller.MediaEncoding
                 setPtsParam);
         }
 
-        public double? GetFramerateParam(EncodingJobInfo state)
-        {
-            var request = state.BaseRequest;
-
-            if (request.Framerate.HasValue)
-            {
-                return request.Framerate.Value;
-            }
-
-            var maxrate = request.MaxFramerate;
-
-            if (maxrate.HasValue && state.VideoStream is not null)
-            {
-                var contentRate = state.VideoStream.ReferenceFrameRate;
-
-                if (contentRate.HasValue && contentRate.Value > maxrate.Value)
-                {
-                    return maxrate;
-                }
-            }
-
-            return null;
-        }
-
-        public string GetHlsVideoKeyFrameArguments(
-            EncodingJobInfo state,
-            string codec,
-            int segmentLength,
-            bool isEventPlaylist,
-            int? startNumber)
-        {
-            var args = string.Empty;
-            var gopArg = string.Empty;
-
-            var keyFrameArg = string.Format(
-                CultureInfo.InvariantCulture,
-                " -force_key_frames:0 \"expr:gte(t,n_forced*{0})\"",
-                segmentLength);
-
-            var framerate = state.VideoStream?.RealFrameRate;
-            if (framerate.HasValue)
-            {
-                // This is to make sure keyframe interval is limited to our segment,
-                // as forcing keyframes is not enough.
-                // Example: we encoded half of desired length, then codec detected
-                // scene cut and inserted a keyframe; next forced keyframe would
-                // be created outside of segment, which breaks seeking.
-                gopArg = string.Format(
-                    CultureInfo.InvariantCulture,
-                    " -g:v:0 {0} -keyint_min:v:0 {0}",
-                    Math.Ceiling(segmentLength * framerate.Value));
-            }
-
-            // Unable to force key frames using these encoders, set key frames by GOP.
-            if (string.Equals(codec, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "h264_rkmpp", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "hevc_qsv", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "hevc_nvenc", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "hevc_rkmpp", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "av1_qsv", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "av1_nvenc", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "av1_amf", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "libsvtav1", StringComparison.OrdinalIgnoreCase))
-            {
-                args += gopArg;
-            }
-            else if (string.Equals(codec, "libx264", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(codec, "libx265", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(codec, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(codec, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(codec, "av1_vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                args += keyFrameArg;
-
-                // prevent the libx264 from post processing to break the set keyframe.
-                if (string.Equals(codec, "libx264", StringComparison.OrdinalIgnoreCase))
-                {
-                    args += " -sc_threshold:v:0 0";
-                }
-            }
-            else
-            {
-                args += keyFrameArg + gopArg;
-            }
-
-            // The in-band Parameter Sets generated by the AMD HEVC VA-API encoder is inconsistent
-            // with the extradata generated by ffmpeg, causing decoding failures when using hvc1.
-            if (string.Equals(codec, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)
-                && _mediaEncoder.IsVaapiDeviceAmd)
-            {
-                // Extracting the extradata from the in-band PS to bypass the issue.
-                // This can be removed once the issue is resolved in libva or Mesa.
-                // Transcoding is unavoidable here, so using BSF will not conflict with BSF in remuxing.
-                args += " -flags:v -global_header -bsf:v extract_extradata=remove=0";
-            }
-
-            return args;
-        }
-
         /// <summary>
-        /// Gets the video bitrate to specify on the command line.
+        /// Builds video quality arguments shared by HLS and progressive output.
         /// </summary>
         /// <param name="state">Encoding state.</param>
-        /// <param name="videoEncoder">Video encoder to use.</param>
+        /// <param name="video">Video plan selected for this input.</param>
         /// <param name="encodingOptions">Encoding options.</param>
-        /// <param name="defaultPreset">Default present to use for encoding.</param>
-        /// <returns>Video bitrate.</returns>
-        public string GetVideoQualityParam(EncodingJobInfo state, string videoEncoder, EncodingOptions encodingOptions, EncoderPreset defaultPreset)
+        /// <returns>Ordered FFmpeg arguments.</returns>
+        internal string GetVideoQualityParam(EncodingJobInfo state, VideoInputPlan video, EncodingOptions encodingOptions)
+            => VideoQualityRenderer.Render(CaptureVideoQuality(state, video, encodingOptions));
+
+        private VideoQualityPlan CaptureVideoQuality(EncodingJobInfo state, VideoInputPlan video, EncodingOptions options)
         {
-            var param = string.Empty;
-
-            // Tutorials: Enable Intel GuC / HuC firmware loading for Low Power Encoding.
-            // https://01.org/group/43/downloads/firmware
-            // https://wiki.archlinux.org/title/intel_graphics#Enable_GuC_/_HuC_firmware_loading
-            // Intel Low Power Encoding can save unnecessary CPU-GPU synchronization,
-            // which will reduce overhead in performance intensive tasks such as 4k transcoding and tonemapping.
-            var intelLowPowerHwEncoding = false;
-
-            // Workaround for linux 5.18 to 6.1.3 i915 hang at cost of performance.
-            // https://github.com/intel/media-driver/issues/1456
-            var enableWaFori915Hang = false;
-
-            var hardwareAccelerationType = encodingOptions.HardwareAccelerationType;
-
-            if (hardwareAccelerationType == HardwareAccelerationType.vaapi)
+            var videoEncoder = video.Encoder;
+            var encoder = videoEncoder.ToUpperInvariant();
+            var vaapi = encoder is "H264_VAAPI" or "HEVC_VAAPI" or "AV1_VAAPI";
+            var driver = vaapi ? _hardware.VaapiDriver : HardwareDevicePlan.VaapiDriver.Other;
+            var ihd = driver == HardwareDevicePlan.VaapiDriver.IntelIhd;
+            var i965 = driver == HardwareDevicePlan.VaapiDriver.IntelI965;
+            var intelLowPower = options.HardwareAccelerationType switch
             {
-                var isIntelVaapiDriver = _mediaEncoder.IsVaapiDeviceInteliHD || _mediaEncoder.IsVaapiDeviceInteli965;
-
-                if (string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase))
+                HardwareAccelerationType.vaapi when ihd || i965 => encoder switch
                 {
-                    intelLowPowerHwEncoding = encodingOptions.EnableIntelLowPowerH264HwEncoder && isIntelVaapiDriver;
-                }
-                else if (string.Equals(videoEncoder, "hevc_vaapi", StringComparison.OrdinalIgnoreCase))
+                    "H264_VAAPI" => options.EnableIntelLowPowerH264HwEncoder,
+                    "HEVC_VAAPI" => options.EnableIntelLowPowerHevcHwEncoder,
+                    _ => false
+                },
+                HardwareAccelerationType.qsv => encoder switch
                 {
-                    intelLowPowerHwEncoding = encodingOptions.EnableIntelLowPowerHevcHwEncoder && isIntelVaapiDriver;
-                }
-            }
-            else if (hardwareAccelerationType == HardwareAccelerationType.qsv)
+                    "H264_QSV" => options.EnableIntelLowPowerH264HwEncoder,
+                    "HEVC_QSV" => options.EnableIntelLowPowerHevcHwEncoder,
+                    _ => false
+                },
+                _ => false
+            };
+
+            var workaround = options.HardwareAccelerationType == HardwareAccelerationType.qsv
+                && encoder is "H264_QSV" or "HEVC_QSV"
+                && NeedsI915Workaround(state, options, video.Decoder.Backend);
+            var codec = state.ActualOutputVideoCodec?.ToUpperInvariant() switch
             {
-                if (OperatingSystem.IsLinux())
-                {
-                    var ver = Environment.OSVersion.Version;
-                    var isFixedKernel60 = ver.Major == 6 && ver.Minor == 0 && ver >= _minFixedKernel60i915Hang;
-                    var isUnaffectedKernel = ver < _minKerneli915Hang || ver > _maxKerneli915Hang;
-
-                    if (!(isUnaffectedKernel || isFixedKernel60))
-                    {
-                        var vidDecoder = GetHardwareVideoDecoder(state, encodingOptions) ?? string.Empty;
-                        var isIntelDecoder = vidDecoder.Contains("qsv", StringComparison.OrdinalIgnoreCase)
-                                             || vidDecoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-                        var doOclTonemap = _mediaEncoder.SupportsHwaccel("qsv")
-                            && IsVaapiSupported(state)
-                            && IsOpenclFullSupported()
-                            && !IsIntelVppTonemapAvailable(state, encodingOptions)
-                            && IsHwTonemapAvailable(state, encodingOptions);
-
-                        enableWaFori915Hang = isIntelDecoder && doOclTonemap;
-                    }
-                }
-
-                if (string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase))
-                {
-                    intelLowPowerHwEncoding = encodingOptions.EnableIntelLowPowerH264HwEncoder;
-                }
-                else if (string.Equals(videoEncoder, "hevc_qsv", StringComparison.OrdinalIgnoreCase))
-                {
-                    intelLowPowerHwEncoding = encodingOptions.EnableIntelLowPowerHevcHwEncoder;
-                }
-                else
-                {
-                    enableWaFori915Hang = false;
-                }
-            }
-
-            if (intelLowPowerHwEncoding)
-            {
-                param += " -low_power 1";
-            }
-
-            if (enableWaFori915Hang)
-            {
-                param += " -async_depth 1";
-            }
-
-            var isLibX265 = string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase);
-            var encodingPreset = encodingOptions.EncoderPreset;
-
-            param += GetEncoderParam(encodingPreset, defaultPreset, encodingOptions, videoEncoder, isLibX265);
-            param += GetVideoBitrateParam(state, videoEncoder);
-
-            var framerate = GetFramerateParam(state);
-            if (framerate.HasValue)
-            {
-                param += string.Format(CultureInfo.InvariantCulture, " -r {0}", framerate.Value.ToString(CultureInfo.InvariantCulture));
-            }
-
-            var targetVideoCodec = state.ActualOutputVideoCodec;
-            if (string.Equals(targetVideoCodec, "h265", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(targetVideoCodec, "hevc", StringComparison.OrdinalIgnoreCase))
-            {
-                targetVideoCodec = "hevc";
-            }
-
-            var profile = state.GetRequestedProfiles(targetVideoCodec).FirstOrDefault() ?? string.Empty;
-            profile = WhiteSpaceRegex().Replace(profile, string.Empty).ToLowerInvariant();
-
-            var videoProfiles = Array.Empty<string>();
-            if (string.Equals("h264", targetVideoCodec, StringComparison.OrdinalIgnoreCase))
-            {
-                videoProfiles = _videoProfilesH264;
-            }
-            else if (string.Equals("hevc", targetVideoCodec, StringComparison.OrdinalIgnoreCase))
-            {
-                videoProfiles = _videoProfilesH265;
-            }
-            else if (string.Equals("av1", targetVideoCodec, StringComparison.OrdinalIgnoreCase))
-            {
-                videoProfiles = _videoProfilesAv1;
-            }
-
-            if (!videoProfiles.Contains(profile, StringComparison.OrdinalIgnoreCase))
-            {
-                profile = string.Empty;
-            }
-
-            if (string.Equals(targetVideoCodec, "hevc", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = GetHevcOutputProfile(state, videoEncoder);
-            }
-            else if (profile.Contains("main10", StringComparison.OrdinalIgnoreCase)
-                || profile.Contains("mainstill", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "main";
-            }
-
-            // Extended Profile is not supported by any known h264 encoders, force Main Profile.
-            if (profile.Contains("extended", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "main";
-            }
-
-            // Only libx264 support encoding H264 High 10 Profile, otherwise force High Profile.
-            if (!string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("high10", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "high";
-            }
-
-            // We only need Main profile of AV1 encoders.
-            if (videoEncoder.Contains("av1", StringComparison.OrdinalIgnoreCase)
-                && (profile.Contains("high", StringComparison.OrdinalIgnoreCase)
-                    || profile.Contains("professional", StringComparison.OrdinalIgnoreCase)))
-            {
-                profile = "main";
-            }
-
-            // h264_vaapi does not support Baseline profile, force Constrained Baseline in this case,
-            // which is compatible (and ugly).
-            if (string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("baseline", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_baseline";
-            }
-
-            // libx264, h264_{qsv,nvenc,rkmpp} does not support Constrained Baseline profile, force Baseline in this case.
-            if ((string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_rkmpp", StringComparison.OrdinalIgnoreCase))
-                && profile.Contains("baseline", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "baseline";
-            }
-
-            // libx264, h264_{qsv,nvenc,vaapi,rkmpp} does not support Constrained High profile, force High in this case.
-            if ((string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(videoEncoder, "h264_rkmpp", StringComparison.OrdinalIgnoreCase))
-                && profile.Contains("high", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "high";
-            }
-
-            if (string.Equals(videoEncoder, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("baseline", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_baseline";
-            }
-
-            if (string.Equals(videoEncoder, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("constrainedhigh", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_high";
-            }
-
-            if (string.Equals(videoEncoder, "h264_videotoolbox", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("constrainedbaseline", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_baseline";
-            }
-
-            if (string.Equals(videoEncoder, "h264_videotoolbox", StringComparison.OrdinalIgnoreCase)
-                && profile.Contains("constrainedhigh", StringComparison.OrdinalIgnoreCase))
-            {
-                profile = "constrained_high";
-            }
-
-            if (!string.IsNullOrEmpty(profile))
-            {
-                // Currently there's no profile option in av1_nvenc encoder
-                if (!(string.Equals(videoEncoder, "av1_nvenc", StringComparison.OrdinalIgnoreCase)
-                      || string.Equals(videoEncoder, "h264_v4l2m2m", StringComparison.OrdinalIgnoreCase)))
-                {
-                    param += " -profile:v:0 " + profile;
-                }
-            }
-
-            var level = NormalizeTranscodingLevel(state, state.GetRequestedLevel(targetVideoCodec));
-
-            if (!string.IsNullOrEmpty(level))
-            {
-                // libx264, QSV, AMF can adjust the given level to match the output.
-                if (string.Equals(videoEncoder, "h264_qsv", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -level " + level;
-                }
-                else if (string.Equals(videoEncoder, "hevc_qsv", StringComparison.OrdinalIgnoreCase))
-                {
-                    // hevc_qsv use -level 51 instead of -level 153.
-                    if (double.TryParse(level, CultureInfo.InvariantCulture, out double hevcLevel))
-                    {
-                        param += " -level " + (hevcLevel / 3);
-                    }
-                }
-                else if (string.Equals(videoEncoder, "av1_qsv", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "libsvtav1", StringComparison.OrdinalIgnoreCase))
-                {
-                    // libsvtav1 and av1_qsv use -level 60 instead of -level 16
-                    // https://aomedia.org/av1/specification/annex-a/
-                    if (int.TryParse(level, NumberStyles.Any, CultureInfo.InvariantCulture, out int av1Level))
-                    {
-                        var x = 2 + (av1Level >> 2);
-                        var y = av1Level & 3;
-                        var res = (x * 10) + y;
-                        param += " -level " + res;
-                    }
-                }
-                else if (string.Equals(videoEncoder, "h264_amf", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "hevc_amf", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "av1_amf", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -level " + level;
-                }
-                else if (string.Equals(videoEncoder, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "hevc_nvenc", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "av1_nvenc", StringComparison.OrdinalIgnoreCase))
-                {
-                    // level option may cause NVENC to fail.
-                    // NVENC cannot adjust the given level, just throw an error.
-                }
-                else if (string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "av1_vaapi", StringComparison.OrdinalIgnoreCase))
-                {
-                    // level option may cause corrupted frames on AMD VAAPI.
-                    if (_mediaEncoder.IsVaapiDeviceInteliHD || _mediaEncoder.IsVaapiDeviceInteli965)
-                    {
-                        param += " -level " + level;
-                    }
-                }
-                else if (string.Equals(videoEncoder, "h264_rkmpp", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoEncoder, "hevc_rkmpp", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -level " + level;
-                }
-                else if (!string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase))
-                {
-                    param += " -level " + level;
-                }
-            }
-
-            if (string.Equals(videoEncoder, "libx264", StringComparison.OrdinalIgnoreCase))
-            {
-                param += " -x264opts:0 subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0";
-            }
-
-            if (string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase))
-            {
-                // libx265 only accept level option in -x265-params.
-                // level option may cause libx265 to fail.
-                // libx265 cannot adjust the given level, just throw an error.
-                param += " -x265-params:0 no-scenecut=1:no-open-gop=1:no-info=1";
-
-                if (encodingOptions.EncoderPreset < EncoderPreset.ultrafast)
-                {
-                    // The following params are slower than the ultrafast preset, don't use when ultrafast is selected.
-                    param += ":subme=3:merange=25:rc-lookahead=10:me=star:ctu=32:max-tu-size=32:min-cu-size=16:rskip=2:rskip-edge-threshold=2:no-sao=1:no-strong-intra-smoothing=1";
-                }
-            }
-
-            if (string.Equals(videoEncoder, "libsvtav1", StringComparison.OrdinalIgnoreCase)
-                && _mediaEncoder.EncoderVersion >= _minFFmpegSvtAv1Params)
-            {
-                param += " -svtav1-params:0 rc=1:tune=0:film-grain=0:enable-overlays=1:enable-tf=0";
-            }
-
-            /* Access unit too large: 8192 < 20880 error */
-            if ((string.Equals(videoEncoder, "h264_vaapi", StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(videoEncoder, "hevc_vaapi", StringComparison.OrdinalIgnoreCase)) &&
-                 _mediaEncoder.EncoderVersion >= _minFFmpegVaapiH26xEncA53CcSei)
-            {
-                param += " -sei -a53_cc";
-            }
-
-            return param;
+                "H265" or "HEVC" => "hevc",
+                _ => state.ActualOutputVideoCodec
+            };
+            var profile = string.Equals(codec, "hevc", StringComparison.Ordinal)
+                ? GetHevcOutputProfile(state, videoEncoder)
+                : WhiteSpaceRegex().Replace(state.GetRequestedProfiles(codec).FirstOrDefault() ?? string.Empty, string.Empty).ToLowerInvariant();
+            var level = state.GetRequestedLevel(codec);
+            var strictBuffer = string.Equals(codec, "h264", StringComparison.OrdinalIgnoreCase)
+                && double.TryParse(level, CultureInfo.InvariantCulture, out var requestedLevel)
+                && requestedLevel < 51;
+            var rateControl = new VideoRateControlPlan(
+                encoder,
+                options.EncoderPreset,
+                encoder == "LIBX265" ? options.H265Crf : options.H264Crf,
+                state.OutputVideoBitrate,
+                strictBuffer,
+                ihd,
+                i965);
+            return new VideoQualityPlan(
+                rateControl,
+                intelLowPower,
+                workaround,
+                VideoRateArguments.GetFramerate(state),
+                GetVideoProfileScore(codec, profile) < 0 ? string.Empty : profile,
+                VideoQualityPlan.NormalizeLevel(codec, level),
+                encoder == "LIBSVTAV1" && _mediaEncoder.EncoderVersion >= _minFFmpegSvtAv1Params,
+                encoder is "H264_VAAPI" or "HEVC_VAAPI" && _mediaEncoder.EncoderVersion >= _minFFmpegVaapiH26xEncA53CcSei);
         }
 
-        public bool CanStreamCopyVideo(EncodingJobInfo state, MediaStream videoStream)
+        // Linux i915 hang with OpenCL tone mapping (intel/media-driver#1456).
+        private bool NeedsI915Workaround(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder)
         {
-            var request = state.BaseRequest;
-
-            if (!request.AllowVideoStreamCopy)
+            if (!_hardware.AffectedByI915Hang || !_hardware.Qsv || !_hardware.SupportsVaapiInput(state.VideoStream?.Codec) || !_hardware.OpenCl)
             {
                 return false;
             }
 
-            if (videoStream.IsInterlaced
-                && state.DeInterlace(videoStream.Codec, false))
-            {
-                return false;
-            }
-
-            if (videoStream.IsAnamorphic ?? false)
-            {
-                if (request.RequireNonAnamorphic)
-                {
-                    return false;
-                }
-            }
-
-            // Can't stream copy if we're burning in subtitles
-            if (request.SubtitleStreamIndex.HasValue
-                && request.SubtitleStreamIndex.Value >= 0
-                && state.SubtitleDeliveryMethod == SubtitleDeliveryMethod.Encode)
-            {
-                return false;
-            }
-
-            if (string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                && videoStream.IsAVC.HasValue
-                && !videoStream.IsAVC.Value
-                && request.RequireAvc)
-            {
-                return false;
-            }
-
-            // Source and target codecs must match
-            if (string.IsNullOrEmpty(videoStream.Codec)
-                || (state.SupportedVideoCodecs.Length != 0
-                    && !state.SupportedVideoCodecs.Contains(videoStream.Codec, StringComparison.OrdinalIgnoreCase)))
-            {
-                return false;
-            }
-
-            var requestedProfiles = state.GetRequestedProfiles(videoStream.Codec);
-
-            // If client is requesting a specific video profile, it must match the source
-            if (requestedProfiles.Length > 0)
-            {
-                if (string.IsNullOrEmpty(videoStream.Profile))
-                {
-                    // return false;
-                }
-
-                var requestedProfile = requestedProfiles[0];
-                // strip spaces because they may be stripped out on the query string as well
-                if (!string.IsNullOrEmpty(videoStream.Profile)
-                    && !requestedProfiles.Contains(videoStream.Profile.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase))
-                {
-                    var currentScore = GetVideoProfileScore(videoStream.Codec, videoStream.Profile);
-                    var requestedScore = GetVideoProfileScore(videoStream.Codec, requestedProfile);
-
-                    if (currentScore == -1 || currentScore > requestedScore)
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            var requestedRangeTypes = state.GetRequestedRangeTypes(videoStream.Codec);
-            if (requestedRangeTypes.Length > 0)
-            {
-                if (videoStream.VideoRangeType == VideoRangeType.Unknown)
-                {
-                    return false;
-                }
-
-                // DOVIWithHDR10 should be compatible with HDR10 supporting players. Same goes with HLG and of course SDR. So allow copy of those formats
-                var requestHasHDR10 = requestedRangeTypes.Contains(VideoRangeType.HDR10.ToString(), StringComparison.OrdinalIgnoreCase);
-                var requestHasHLG = requestedRangeTypes.Contains(VideoRangeType.HLG.ToString(), StringComparison.OrdinalIgnoreCase);
-                var requestHasSDR = requestedRangeTypes.Contains(VideoRangeType.SDR.ToString(), StringComparison.OrdinalIgnoreCase);
-                var requestHasDOVI = requestedRangeTypes.Contains(VideoRangeType.DOVI.ToString(), StringComparison.OrdinalIgnoreCase);
-
-                // If SDR is the only supported range, we should not copy any of the HDR streams.
-                // All the following copy check assumes at least one HDR format is supported.
-                if (requestedRangeTypes.Length == 1 && requestHasSDR && videoStream.VideoRangeType != VideoRangeType.SDR)
-                {
-                    return false;
-                }
-
-                // If the client does not support DOVI and the video stream is DOVI without fallback, we should not copy it.
-                if (!requestHasDOVI && videoStream.VideoRangeType == VideoRangeType.DOVI)
-                {
-                    return false;
-                }
-
-                if (!requestedRangeTypes.Contains(videoStream.VideoRangeType.ToString(), StringComparison.OrdinalIgnoreCase)
-                     && !((requestHasHDR10 && videoStream.VideoRangeType == VideoRangeType.DOVIWithHDR10)
-                            || (requestHasHLG && videoStream.VideoRangeType == VideoRangeType.DOVIWithHLG)
-                            || (requestHasSDR && videoStream.VideoRangeType == VideoRangeType.DOVIWithSDR)
-                            || (requestHasHDR10 && videoStream.VideoRangeType == VideoRangeType.HDR10Plus)))
-                {
-                    // If the video stream is in HDR10+ or a static HDR format, don't allow copy if the client does not support HDR10 or HLG.
-                    if (videoStream.VideoRangeType is VideoRangeType.HDR10Plus or VideoRangeType.HDR10 or VideoRangeType.HLG)
-                    {
-                        return false;
-                    }
-
-                    // Check complicated cases where we need to remove dynamic metadata
-                    // Conservatively refuse to copy if the encoder can't remove dynamic metadata,
-                    // but a removal is required for compatability reasons.
-                    var dynamicHdrMetadataRemovalPlan = ShouldRemoveDynamicHdrMetadata(state);
-                    if (!CanEncoderRemoveDynamicHdrMetadata(dynamicHdrMetadataRemovalPlan, videoStream))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            var requestedRotations = state.GetRequestedRotations(videoStream.Codec);
-            if (requestedRotations.Length > 0)
-            {
-                var rotation = state.VideoStream?.Rotation ?? 0;
-                if (rotation != 0
-                    && !requestedRotations.Contains(rotation.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
-                {
-                    return false;
-                }
-            }
-
-            // Video width must fall within requested value
-            if (request.MaxWidth.HasValue
-                && (!videoStream.Width.HasValue || videoStream.Width.Value > request.MaxWidth.Value))
-            {
-                return false;
-            }
-
-            // Video height must fall within requested value
-            if (request.MaxHeight.HasValue
-                && (!videoStream.Height.HasValue || videoStream.Height.Value > request.MaxHeight.Value))
-            {
-                return false;
-            }
-
-            // Video framerate must fall within requested value
-            var requestedFramerate = request.MaxFramerate ?? request.Framerate;
-            if (requestedFramerate.HasValue)
-            {
-                var videoFrameRate = videoStream.ReferenceFrameRate;
-
-                // Add a little tolerance to the framerate check because some videos might record a framerate
-                // that is slightly greater than the intended framerate, but the device can still play it correctly.
-                // 0.05 fps tolerance should be safe enough.
-                if (!videoFrameRate.HasValue || videoFrameRate.Value > requestedFramerate.Value + 0.05f)
-                {
-                    return false;
-                }
-            }
-
-            // Video bitrate must fall within requested value
-            if (request.VideoBitRate.HasValue
-                && (!videoStream.BitRate.HasValue || videoStream.BitRate.Value > request.VideoBitRate.Value))
-            {
-                // For LiveTV that has no bitrate, let's try copy if other conditions are met
-                if (string.IsNullOrWhiteSpace(request.LiveStreamId) || videoStream.BitRate.HasValue)
-                {
-                    return false;
-                }
-            }
-
-            var maxBitDepth = state.GetRequestedVideoBitDepth(videoStream.Codec);
-            if (maxBitDepth.HasValue)
-            {
-                if (videoStream.BitDepth.HasValue && videoStream.BitDepth.Value > maxBitDepth.Value)
-                {
-                    return false;
-                }
-            }
-
-            var maxRefFrames = state.GetRequestedMaxRefFrames(videoStream.Codec);
-            if (maxRefFrames.HasValue
-                && videoStream.RefFrames.HasValue && videoStream.RefFrames.Value > maxRefFrames.Value)
-            {
-                return false;
-            }
-
-            // If a specific level was requested, the source must match or be less than
-            var level = state.GetRequestedLevel(videoStream.Codec);
-            if (double.TryParse(level, CultureInfo.InvariantCulture, out var requestLevel))
-            {
-                if (!videoStream.Level.HasValue)
-                {
-                    // return false;
-                }
-
-                if (videoStream.Level.HasValue && videoStream.Level.Value > requestLevel)
-                {
-                    return false;
-                }
-            }
-
-            if (StreamCopyRules.IsAnnexBH264InAvi(state.InputContainer, videoStream.Codec, videoStream.IsAVC))
-            {
-                // see Coach S01E01 - Kelly and the Professor(0).avi
-                return false;
-            }
-
-            return true;
-        }
-
-        public bool CanStreamCopyAudio(EncodingJobInfo state, MediaStream audioStream, IEnumerable<string> supportedAudioCodecs)
-            => CanStreamCopyAudio(state, audioStream, supportedAudioCodecs, out _);
-
-        /// <summary>
-        /// Determines whether the given audio stream can be stream-copied and, regardless of the outcome,
-        /// reports the codec/parameter incompatibilities that would force a re-encode via <paramref name="failureReasons"/>.
-        /// </summary>
-        /// <param name="state">The encoding job state.</param>
-        /// <param name="audioStream">The source audio stream.</param>
-        /// <param name="supportedAudioCodecs">The audio codecs the target supports.</param>
-        /// <param name="failureReasons">The codec/parameter incompatibilities preventing a copy, or <c>0</c> if the stream is copy-compatible.</param>
-        /// <returns><c>true</c> if the audio stream can be stream-copied; otherwise, <c>false</c>.</returns>
-        public bool CanStreamCopyAudio(EncodingJobInfo state, MediaStream audioStream, IEnumerable<string> supportedAudioCodecs, out TranscodeReason failureReasons)
-        {
-            var request = state.BaseRequest;
-
-            // Policy-independent compatibility check, so the reasons are reported even when a policy gate is what ultimately prevents the copy.
-            failureReasons = GetAudioStreamCopyFailureReasons(state, audioStream, supportedAudioCodecs);
-
-            return request.AllowAudioStreamCopy
-                && request.EnableAutoStreamCopy
-                && failureReasons == 0;
-        }
-
-        private static TranscodeReason GetAudioStreamCopyFailureReasons(EncodingJobInfo state, MediaStream audioStream, IEnumerable<string> supportedAudioCodecs)
-        {
-            var request = state.BaseRequest;
-            TranscodeReason reasons = 0;
-
-            var maxBitDepth = state.GetRequestedAudioBitDepth(audioStream.Codec);
-            if (maxBitDepth.HasValue
-                && audioStream.BitDepth.HasValue
-                && audioStream.BitDepth.Value > maxBitDepth.Value)
-            {
-                reasons |= TranscodeReason.AudioBitDepthNotSupported;
-            }
-
-            // Source and target codecs must match
-            if (string.IsNullOrEmpty(audioStream.Codec)
-                || !supportedAudioCodecs.Contains(audioStream.Codec, StringComparison.OrdinalIgnoreCase))
-            {
-                reasons |= TranscodeReason.AudioCodecNotSupported;
-            }
-
-            // Channels must fall within requested value
-            var channels = state.GetRequestedAudioChannels(audioStream.Codec);
-            if (channels.HasValue
-                && (!audioStream.Channels.HasValue
-                    || audioStream.Channels.Value <= 0
-                    || audioStream.Channels.Value > channels.Value))
-            {
-                reasons |= TranscodeReason.AudioChannelsNotSupported;
-            }
-
-            // Sample rate must fall within requested value
-            if (request.AudioSampleRate.HasValue
-                && (!audioStream.SampleRate.HasValue
-                    || audioStream.SampleRate.Value <= 0
-                    || audioStream.SampleRate.Value > request.AudioSampleRate.Value))
-            {
-                reasons |= TranscodeReason.AudioSampleRateNotSupported;
-            }
-
-            // Audio bitrate must fall within requested value
-            if (request.AudioBitRate.HasValue
-                && audioStream.BitRate.HasValue
-                && audioStream.BitRate.Value > request.AudioBitRate.Value)
-            {
-                reasons |= TranscodeReason.AudioBitrateNotSupported;
-            }
-
-            return reasons;
-        }
-
-        public int GetVideoBitrateParamValue(BaseEncodingJobOptions request, MediaStream videoStream, string outputVideoCodec)
-        {
-            // A client that names no limit asks for no reduction: aim at the source's quality. Left at
-            // zero, the output read as "the lowest bitrate there is" (416 pixels wide, whatever the source).
-            var bitrate = request.VideoBitRate ?? videoStream?.BitRate;
-
-            if (videoStream is not null)
-            {
-                var isUpscaling = request.Height.HasValue
-                    && videoStream.Height.HasValue
-                    && request.Height.Value > videoStream.Height.Value
-                    && request.Width.HasValue
-                    && videoStream.Width.HasValue
-                    && request.Width.Value > videoStream.Width.Value;
-
-                // Don't allow bitrate increases unless upscaling
-                if (!isUpscaling && request.VideoBitRate.HasValue && bitrate.HasValue && videoStream.BitRate.HasValue)
-                {
-                    bitrate = GetMinBitrate(videoStream.BitRate.Value, bitrate.Value);
-                }
-
-                if (bitrate.HasValue)
-                {
-                    var inputVideoCodec = videoStream.Codec;
-                    bitrate = ScaleBitrate(bitrate.Value, inputVideoCodec, outputVideoCodec);
-
-                    // If a max bitrate was requested, don't let the scaled bitrate exceed it
-                    if (request.VideoBitRate.HasValue)
-                    {
-                        bitrate = Math.Min(bitrate.Value, request.VideoBitRate.Value);
-                    }
-                }
-            }
-
-            // Cap the max target bitrate to 400 Mbps.
-            // No consumer or professional hardware transcode target exceeds this value
-            // (Intel QSV tops out at ~300 Mbps for H.264; HEVC High Tier Level 5.x is ~240 Mbps).
-            // Without this cap, plugin-provided MPEG-TS streams with no usable bitrate metadata
-            // can produce unreasonably large -bufsize/-maxrate values for the encoder.
-            // Note: the existing FallbackMaxStreamingBitrate mechanism (default 30 Mbps) only
-            // applies when a LiveStreamId is set (M3U/HDHR sources). Plugin streams and other
-            // sources that bypass the LiveTV pipeline are not covered by it.
-            const int MaxSaneBitrate = 400_000_000; // 400 Mbps
-            return Math.Min(bitrate ?? 0, MaxSaneBitrate);
-        }
-
-        private int GetMinBitrate(int sourceBitrate, int requestedBitrate)
-        {
-            // these values were chosen from testing to improve low bitrate streams
-            if (sourceBitrate <= 2000000)
-            {
-                sourceBitrate = Convert.ToInt32(sourceBitrate * 2.5);
-            }
-            else if (sourceBitrate <= 3000000)
-            {
-                sourceBitrate *= 2;
-            }
-
-            var bitrate = Math.Min(sourceBitrate, requestedBitrate);
-
-            return bitrate;
-        }
-
-        private static double GetVideoBitrateScaleFactor(string codec)
-        {
-            // hevc & vp9 - 40% more efficient than h.264
-            if (string.Equals(codec, "h265", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "hevc", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(codec, "vp9", StringComparison.OrdinalIgnoreCase))
-            {
-                return .6;
-            }
-
-            // av1 - 50% more efficient than h.264
-            if (string.Equals(codec, "av1", StringComparison.OrdinalIgnoreCase))
-            {
-                return .5;
-            }
-
-            return 1;
-        }
-
-        public static int ScaleBitrate(int bitrate, string inputVideoCodec, string outputVideoCodec)
-        {
-            var inputScaleFactor = GetVideoBitrateScaleFactor(inputVideoCodec);
-            var outputScaleFactor = GetVideoBitrateScaleFactor(outputVideoCodec);
-
-            // Don't scale the real bitrate lower than the requested bitrate
-            var scaleFactor = Math.Max(outputScaleFactor / inputScaleFactor, 1);
-
-            if (bitrate <= 500000)
-            {
-                scaleFactor = Math.Max(scaleFactor, 4);
-            }
-            else if (bitrate <= 1000000)
-            {
-                scaleFactor = Math.Max(scaleFactor, 3);
-            }
-            else if (bitrate <= 2000000)
-            {
-                scaleFactor = Math.Max(scaleFactor, 2.5);
-            }
-            else if (bitrate <= 3000000)
-            {
-                scaleFactor = Math.Max(scaleFactor, 2);
-            }
-            else if (bitrate >= 30000000)
-            {
-                // Don't scale beyond 30Mbps, it is hardly visually noticeable for most codecs with our prefer speed encoding
-                // and will cause extremely high bitrate to be used for av1->h264 transcoding that will overload clients and encoders
-                scaleFactor = 1;
-            }
-
-            return Convert.ToInt32(scaleFactor * bitrate);
-        }
-
-        public int? GetAudioBitrateParam(BaseEncodingJobOptions request, MediaStream audioStream, int? outputAudioChannels)
-        {
-            return GetAudioBitrateParam(request.AudioBitRate, request.AudioCodec, audioStream, outputAudioChannels);
-        }
-
-        public int? GetAudioBitrateParam(int? audioBitRate, string audioCodec, MediaStream audioStream, int? outputAudioChannels)
-        {
-            if (audioStream is null)
-            {
-                return null;
-            }
-
-            var inputChannels = audioStream.Channels ?? 0;
-            var outputChannels = outputAudioChannels ?? 0;
-            var bitrate = audioBitRate ?? int.MaxValue;
-
-            if (string.IsNullOrEmpty(audioCodec)
-                || string.Equals(audioCodec, "aac", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(audioCodec, "mp3", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(audioCodec, "opus", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(audioCodec, "vorbis", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(audioCodec, "ac3", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(audioCodec, "eac3", StringComparison.OrdinalIgnoreCase))
-            {
-#pragma warning disable SA1008
-                return (inputChannels, outputChannels) switch
-                {
-                    ( >= 6, >= 6 or 0) => Math.Min(640000, bitrate),
-                    ( > 0, > 0) => Math.Min(outputChannels * 128000, bitrate),
-                    ( > 0, _) => Math.Min(inputChannels * 128000, bitrate),
-                    (_, _) => Math.Min(384000, bitrate)
-                };
-#pragma warning restore SA1008
-            }
-
-            if (string.Equals(audioCodec, "dts", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(audioCodec, "dca", StringComparison.OrdinalIgnoreCase))
-            {
-#pragma warning disable SA1008
-                return (inputChannels, outputChannels) switch
-                {
-                    ( >= 6, >= 6 or 0) => Math.Min(768000, bitrate),
-                    ( > 0, > 0) => Math.Min(outputChannels * 136000, bitrate),
-                    ( > 0, _) => Math.Min(inputChannels * 136000, bitrate),
-                    (_, _) => Math.Min(672000, bitrate)
-                };
-#pragma warning restore SA1008
-            }
-
-            // Empty bitrate area is not allow on iOS
-            // Default audio bitrate to 128K per channel if we don't have codec specific defaults
-            // https://ffmpeg.org/ffmpeg-codecs.html#toc-Codec-Options
-            return 128000 * (outputAudioChannels ?? audioStream.Channels ?? 2);
-        }
-
-        public string GetAudioVbrModeParam(string encoder, int bitrate, int channels)
-        {
-            var bitratePerChannel = bitrate / Math.Max(channels, 1);
-            if (string.Equals(encoder, "libfdk_aac", StringComparison.OrdinalIgnoreCase))
-            {
-                return " -vbr:a " + bitratePerChannel switch
-                {
-                    < 32000 => "1",
-                    < 48000 => "2",
-                    < 64000 => "3",
-                    < 96000 => "4",
-                    _ => "5"
-                };
-            }
-
-            if (string.Equals(encoder, "libmp3lame", StringComparison.OrdinalIgnoreCase))
-            {
-                // lame's VBR is only good for a certain bitrate range
-                // For very low and very high bitrate, use abr mode
-                if (bitratePerChannel is < 122500 and > 48000)
-                {
-                    return " -qscale:a " + bitratePerChannel switch
-                    {
-                        < 64000 => "6",
-                        < 88000 => "4",
-                        < 112000 => "2",
-                        _ => "0"
-                    };
-                }
-
-                return " -abr:a 1" + " -b:a " + bitrate;
-            }
-
-            if (string.Equals(encoder, "aac_at", StringComparison.OrdinalIgnoreCase))
-            {
-                // aac_at's CVBR mode
-                return " -aac_at_mode:a 2" + " -b:a " + bitrate;
-            }
-
-            if (string.Equals(encoder, "libvorbis", StringComparison.OrdinalIgnoreCase))
-            {
-                return " -qscale:a " + bitratePerChannel switch
-                {
-                    < 40000 => "0",
-                    < 56000 => "2",
-                    < 80000 => "4",
-                    < 112000 => "6",
-                    _ => "8"
-                };
-            }
-
-            return null;
-        }
-
-        public string GetAudioFilterParam(EncodingJobInfo state, EncodingOptions encodingOptions)
-        {
-            var channels = state.OutputAudioChannels;
-
-            var filters = new List<string>();
-
-            if (channels is 2 && state.AudioStream?.Channels is > 2)
-            {
-                var hasDownMixFilter = DownMixAlgorithmsHelper.AlgorithmFilterStrings.TryGetValue((encodingOptions.DownMixStereoAlgorithm, DownMixAlgorithmsHelper.InferChannelLayout(state.AudioStream)), out var downMixFilterString);
-                if (hasDownMixFilter)
-                {
-                    filters.Add(downMixFilterString);
-                }
-
-                if (!encodingOptions.DownMixAudioBoost.Equals(1))
-                {
-                    filters.Add("volume=" + encodingOptions.DownMixAudioBoost.ToString(CultureInfo.InvariantCulture));
-                }
-            }
-
-            var isCopyingTimestamps = state.CopyTimestamps || state.TranscodingType != TranscodingJobType.Progressive;
-            if (state.SubtitleStream is not null && state.SubtitleStream.IsTextSubtitleStream && ShouldEncodeSubtitle(state) && !isCopyingTimestamps)
-            {
-                var seconds = TimeSpan.FromTicks(state.StartTimeTicks ?? 0).TotalSeconds;
-
-                filters.Add(
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        "asetpts=PTS-{0}/TB",
-                        Math.Round(seconds)));
-            }
-
-            if (filters.Count > 0)
-            {
-                return " -af \"" + string.Join(',', filters) + "\"";
-            }
-
-            return string.Empty;
-        }
-
-        /// <summary>
-        /// Gets the number of audio channels to specify on the command line.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <param name="audioStream">The audio stream.</param>
-        /// <param name="outputAudioCodec">The output audio codec.</param>
-        /// <returns>System.Nullable{System.Int32}.</returns>
-        public int? GetNumAudioChannelsParam(EncodingJobInfo state, MediaStream audioStream, string outputAudioCodec)
-        {
-            if (audioStream is null)
-            {
-                return null;
-            }
-
-            var request = state.BaseRequest;
-
-            var codec = outputAudioCodec ?? string.Empty;
-
-            int? resultChannels = state.GetRequestedAudioChannels(codec);
-
-            var inputChannels = audioStream.Channels;
-
-            if (inputChannels > 0)
-            {
-                resultChannels = inputChannels < resultChannels ? inputChannels : resultChannels ?? inputChannels;
-            }
-
-            var isTranscodingAudio = !IsCopyCodec(codec);
-
-            if (isTranscodingAudio)
-            {
-                var audioEncoder = GetAudioEncoder(state);
-                if (!_audioTranscodeChannelLookup.TryGetValue(audioEncoder, out var transcoderChannelLimit))
-                {
-                    // Set default max transcoding channels to 8 to prevent encoding errors due to asking for too many channels.
-                    transcoderChannelLimit = 8;
-                }
-
-                // Set resultChannels to minimum between resultChannels, TranscodingMaxAudioChannels, transcoderChannelLimit
-                resultChannels = transcoderChannelLimit < resultChannels ? transcoderChannelLimit : resultChannels ?? transcoderChannelLimit;
-
-                if (request.TranscodingMaxAudioChannels < resultChannels)
-                {
-                    resultChannels = request.TranscodingMaxAudioChannels;
-                }
-
-                // Avoid transcoding to audio channels other than 1ch, 2ch, 6ch (5.1 layout) and 8ch (7.1 layout).
-                // https://developer.apple.com/documentation/http_live_streaming/hls_authoring_specification_for_apple_devices
-                if (state.TranscodingType != TranscodingJobType.Progressive
-                    && ((resultChannels > 2 && resultChannels < 6) || resultChannels == 7))
-                {
-                    // We can let FFMpeg supply an extra LFE channel for 5ch and 7ch to make them 5.1 and 7.1
-                    if (resultChannels == 5)
-                    {
-                        resultChannels = 6;
-                    }
-                    else if (resultChannels == 7)
-                    {
-                        resultChannels = 8;
-                    }
-                    else
-                    {
-                        // For other weird layout, just downmix to stereo for compatibility
-                        resultChannels = 2;
-                    }
-                }
-            }
-
-            return resultChannels;
+            var tone = _hardware.ToneMapping(state.VideoStream, options, decoder);
+            return decoder is DecoderBackend.Qsv or DecoderBackend.Vaapi && !tone.IntelVpp && tone.Gpu;
         }
 
         /// <summary>
@@ -3158,656 +582,60 @@ namespace Tesserafin.Controller.MediaEncoding
             videoRequest.Height = null;
         }
 
-        /// <summary>
-        /// Gets the fast seek command line parameter.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <param name="options">The options.</param>
-        /// <param name="segmentContainer">Segment Container.</param>
-        /// <returns>System.String.</returns>
-        /// <value>The fast seek command line parameter.</value>
-        public string GetFastSeekCommandLineParameter(EncodingJobInfo state, EncodingOptions options, string segmentContainer)
+        private static VideoGeometry CaptureGeometry(EncodingJobInfo state, bool swap, int? maxHeight)
         {
-            var time = state.BaseRequest.StartTimeTicks ?? 0;
-            var maxTime = state.RunTimeTicks ?? 0;
-            var seekParam = string.Empty;
-
-            if (time > 0)
-            {
-                // For direct streaming/remuxing, HLS segments start at keyframes.
-                // However, ffmpeg will seek to previous keyframe when the exact frame time is the input
-                // Workaround this by adding 0.5s offset to the seeking time to get the exact keyframe on most videos.
-                // This will help subtitle syncing.
-                var isHlsRemuxing = state.IsVideoRequest && state.TranscodingType is TranscodingJobType.Hls && IsCopyCodec(state.OutputVideoCodec);
-                var seekTick = isHlsRemuxing ? time + 5000000L : time;
-
-                // Seeking beyond EOF makes no sense in transcoding. Clamp the seekTick value to
-                // [0, RuntimeTicks - 5.0s], so that the muxer gets packets and avoid error codes.
-                if (maxTime > 0)
-                {
-                    seekTick = Math.Clamp(seekTick, 0, Math.Max(maxTime - 50000000L, 0));
-                }
-
-                seekParam += string.Format(CultureInfo.InvariantCulture, "-ss {0}", _mediaEncoder.GetTimeParameter(seekTick));
-            }
-
-            return seekParam;
+            var stream = state.VideoStream;
+            var request = state.BaseRequest;
+            return VideoGeometry.Resolve(
+                swap ? stream?.Height : stream?.Width,
+                swap ? stream?.Width : stream?.Height,
+                request.Width,
+                request.Height,
+                request.MaxWidth,
+                maxHeight);
         }
 
-        /// <summary>
-        /// Gets the map args.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <returns>System.String.</returns>
-        public string GetMapArgs(EncodingJobInfo state)
+        private VideoToneMapping CaptureToneMapping(EncodingOptions options, bool fullRange)
+            => new(
+                options.TonemappingAlgorithm,
+                VideoToneMapping.SupportedMode(options.TonemappingMode, _mediaEncoder.EncoderVersion),
+                fullRange ? TonemappingRange.pc : options.TonemappingRange,
+                options.TonemappingPeak,
+                options.TonemappingDesat,
+                options.TonemappingParam);
+
+        private string CaptureDeinterlacing(EncodingJobInfo state, EncodingOptions options, DeinterlaceTarget target)
         {
-            // If we don't have known media info
-            // If input is video, use -sn to drop subtitles
-            // Otherwise just return empty
-            if (state.VideoStream is null && state.AudioStream is null)
+            if (!IsDeinterlaceAvailable(state))
             {
-                return state.IsInputVideo ? "-sn" : string.Empty;
+                return null;
             }
 
-            // We have media info, but we don't know the stream index
-            if (state.VideoStream is not null && state.VideoStream.Index == -1)
+            var doubleRate = VideoDeinterlacing.UseDoubleRate(options.DeinterlaceDoubleRate, state.VideoStream?.ReferenceFrameRate);
+            var bwdif = options.DeinterlaceMethod == DeinterlaceMethod.bwdif;
+            var plan = new VideoDeinterlacing(doubleRate, bwdif);
+            return target switch
             {
-                return "-sn";
-            }
-
-            // We have media info, but we don't know the stream index
-            if (state.AudioStream is not null && state.AudioStream.Index == -1)
-            {
-                return state.IsInputVideo ? "-sn" : string.Empty;
-            }
-
-            var args = string.Empty;
-
-            if (state.VideoStream is not null)
-            {
-                int videoStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.VideoStream);
-
-                args += string.Format(
-                    CultureInfo.InvariantCulture,
-                    "-map 0:{0}",
-                    videoStreamIndex);
-            }
-            else
-            {
-                // No known video stream
-                args += "-vn";
-            }
-
-            if (state.AudioStream is not null)
-            {
-                int audioStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.AudioStream);
-                if (state.AudioStream.IsExternal)
-                {
-                    bool hasExternalSubAsInput = NeedsExternalSubtitleMuxing(state);
-                    int externalAudioMapIndex = hasExternalSubAsInput ? 2 : 1;
-
-                    args += string.Format(
-                        CultureInfo.InvariantCulture,
-                        " -map {0}:{1}",
-                        externalAudioMapIndex,
-                        audioStreamIndex);
-                }
-                else
-                {
-                    args += string.Format(
-                        CultureInfo.InvariantCulture,
-                        " -map 0:{0}",
-                        audioStreamIndex);
-                }
-            }
-            else
-            {
-                args += " -map -0:a";
-            }
-
-            var subtitleMethod = state.SubtitleDeliveryMethod;
-            if (state.SubtitleStream is null || subtitleMethod == SubtitleDeliveryMethod.Hls)
-            {
-                args += " -map -0:s";
-            }
-            else if (subtitleMethod == SubtitleDeliveryMethod.Embed)
-            {
-                if (state.SubtitleStream.IsExternal)
-                {
-                    // External subtitle file is added as second FFmpeg input.
-                    // For single-stream files (SRT/ASS/VTT) the in-file index is always 0.
-                    // For multi-stream containers (MKS) we count how many streams from
-                    // the same file appear before the selected one.
-                    var inFileIndex = state.MediaSource.MediaStreams
-                        .Where(s => string.Equals(s.Path, state.SubtitleStream.Path, StringComparison.Ordinal))
-                        .TakeWhile(s => s.Index != state.SubtitleStream.Index)
-                        .Count();
-
-                    args += string.Format(
-                        CultureInfo.InvariantCulture,
-                        " -map 1:{0}",
-                        inFileIndex);
-                }
-                else
-                {
-                    int subtitleStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.SubtitleStream);
-
-                    args += string.Format(
-                        CultureInfo.InvariantCulture,
-                        " -map 0:{0}",
-                        subtitleStreamIndex);
-                }
-            }
-            else if (state.SubtitleStream.IsExternal && !state.SubtitleStream.IsTextSubtitleStream)
-            {
-                int externalSubtitleStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.SubtitleStream);
-
-                args += string.Format(
-                    CultureInfo.InvariantCulture,
-                    " -map 1:{0} -sn",
-                    externalSubtitleStreamIndex);
-            }
-
-            return args;
-        }
-
-        /// <summary>
-        /// Gets the negative map args by filters.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <param name="videoProcessFilters">The videoProcessFilters.</param>
-        /// <returns>System.String.</returns>
-        public string GetNegativeMapArgsByFilters(EncodingJobInfo state, string videoProcessFilters)
-        {
-            string args = string.Empty;
-
-            // http://ffmpeg.org/ffmpeg-all.html#toc-Complex-filtergraphs-1
-            if (state.VideoStream is not null && videoProcessFilters.Contains("-filter_complex", StringComparison.Ordinal))
-            {
-                int videoStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.VideoStream);
-
-                args += string.Format(
-                    CultureInfo.InvariantCulture,
-                    "-map -0:{0} ",
-                    videoStreamIndex);
-            }
-
-            return args;
-        }
-
-        /// <summary>
-        /// Determines which stream will be used for playback.
-        /// </summary>
-        /// <param name="allStream">All stream.</param>
-        /// <param name="desiredIndex">Index of the desired.</param>
-        /// <param name="type">The type.</param>
-        /// <param name="returnFirstIfNoIndex">if set to <c>true</c> [return first if no index].</param>
-        /// <returns>MediaStream.</returns>
-        public MediaStream GetMediaStream(IEnumerable<MediaStream> allStream, int? desiredIndex, MediaStreamType type, bool returnFirstIfNoIndex = true)
-        {
-            var streams = allStream.Where(s => s.Type == type).OrderBy(i => i.Index).ToList();
-
-            if (desiredIndex.HasValue)
-            {
-                var stream = streams.FirstOrDefault(s => s.Index == desiredIndex.Value);
-
-                if (stream is not null)
-                {
-                    return stream;
-                }
-            }
-
-            if (returnFirstIfNoIndex && type == MediaStreamType.Audio)
-            {
-                return streams.FirstOrDefault(i => i.Channels.HasValue && i.Channels.Value > 0) ??
-                       streams.FirstOrDefault();
-            }
-
-            // Just return the first one
-            return returnFirstIfNoIndex ? streams.FirstOrDefault() : null;
-        }
-
-        public static (int? Width, int? Height) GetFixedOutputSize(
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight)
-        {
-            if (!videoWidth.HasValue && !requestedWidth.HasValue)
-            {
-                return (null, null);
-            }
-
-            if (!videoHeight.HasValue && !requestedHeight.HasValue)
-            {
-                return (null, null);
-            }
-
-            int inputWidth = Convert.ToInt32(videoWidth ?? requestedWidth, CultureInfo.InvariantCulture);
-            int inputHeight = Convert.ToInt32(videoHeight ?? requestedHeight, CultureInfo.InvariantCulture);
-            int outputWidth = requestedWidth ?? inputWidth;
-            int outputHeight = requestedHeight ?? inputHeight;
-
-            // Don't transcode video to bigger than 4k when using HW.
-            int maximumWidth = Math.Min(requestedMaxWidth ?? outputWidth, 4096);
-            int maximumHeight = Math.Min(requestedMaxHeight ?? outputHeight, 4096);
-
-            if (outputWidth > maximumWidth || outputHeight > maximumHeight)
-            {
-                var scaleW = (double)maximumWidth / outputWidth;
-                var scaleH = (double)maximumHeight / outputHeight;
-                var scale = Math.Min(scaleW, scaleH);
-                outputWidth = Math.Min(maximumWidth, Convert.ToInt32(outputWidth * scale));
-                outputHeight = Math.Min(maximumHeight, Convert.ToInt32(outputHeight * scale));
-            }
-
-            outputWidth = 2 * (outputWidth / 2);
-            outputHeight = 2 * (outputHeight / 2);
-
-            return (outputWidth, outputHeight);
-        }
-
-        public static bool IsScaleRatioSupported(
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight,
-            double? maxScaleRatio)
-        {
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            if (!videoWidth.HasValue
-                 || !videoHeight.HasValue
-                 || !outWidth.HasValue
-                 || !outHeight.HasValue
-                 || !maxScaleRatio.HasValue
-                 || (maxScaleRatio.Value < 1.0f))
-            {
-                return false;
-            }
-
-            var minScaleRatio = 1.0f / maxScaleRatio;
-            var scaleRatioW = (double)outWidth / (double)videoWidth;
-            var scaleRatioH = (double)outHeight / (double)videoHeight;
-
-            if (scaleRatioW < minScaleRatio
-                || scaleRatioW > maxScaleRatio
-                || scaleRatioH < minScaleRatio
-                || scaleRatioH > maxScaleRatio)
-            {
-                return false;
-            }
-
-            return true;
-        }
-
-        public static string GetHwScaleFilter(
-            string hwScalePrefix,
-            string hwScaleSuffix,
-            string videoFormat,
-            bool swapOutputWandH,
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight)
-        {
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            var isFormatFixed = !string.IsNullOrEmpty(videoFormat);
-            var isSizeFixed = !videoWidth.HasValue
-                || outWidth.Value != videoWidth.Value
-                || !videoHeight.HasValue
-                || outHeight.Value != videoHeight.Value;
-
-            var swpOutW = swapOutputWandH ? outHeight.Value : outWidth.Value;
-            var swpOutH = swapOutputWandH ? outWidth.Value : outHeight.Value;
-
-            var arg1 = isSizeFixed ? $"=w={swpOutW}:h={swpOutH}" : string.Empty;
-            var arg2 = isFormatFixed ? $"format={videoFormat}" : string.Empty;
-            if (isFormatFixed)
-            {
-                arg2 = (isSizeFixed ? ':' : '=') + arg2;
-            }
-
-            if (!string.IsNullOrEmpty(hwScaleSuffix) && (isSizeFixed || isFormatFixed))
-            {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "{0}_{1}{2}{3}",
-                    hwScalePrefix ?? "scale",
-                    hwScaleSuffix,
-                    arg1,
-                    arg2);
-            }
-
-            return string.Empty;
-        }
-
-        public static string GetGraphicalSubPreProcessFilters(
-            int? videoWidth,
-            int? videoHeight,
-            int? subtitleWidth,
-            int? subtitleHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight)
-        {
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            if (!outWidth.HasValue
-                || !outHeight.HasValue
-                || outWidth.Value <= 0
-                || outHeight.Value <= 0)
-            {
-                return string.Empty;
-            }
-
-            // Automatically add padding based on subtitle input
-            var filters = @"scale,scale=-1:{1}:fast_bilinear,crop,pad=max({0}\,iw):max({1}\,ih):(ow-iw)/2:(oh-ih)/2:black@0,crop={0}:{1}";
-
-            if (subtitleWidth.HasValue
-                && subtitleHeight.HasValue
-                && subtitleWidth.Value > 0
-                && subtitleHeight.Value > 0)
-            {
-                var videoDar = (double)outWidth.Value / outHeight.Value;
-                var subtitleDar = (double)subtitleWidth.Value / subtitleHeight.Value;
-
-                // No need to add padding when DAR is the same -> 1080p PGSSUB on 2160p video
-                if (Math.Abs(videoDar - subtitleDar) < 0.01f)
-                {
-                    filters = @"scale,scale={0}:{1}:fast_bilinear";
-                }
-            }
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                filters,
-                outWidth.Value,
-                outHeight.Value);
-        }
-
-        public static string GetAlphaSrcFilter(
-            EncodingJobInfo state,
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight,
-            float? framerate)
-        {
-            var reqTicks = state.BaseRequest.StartTimeTicks ?? 0;
-            var startTime = TimeSpan.FromTicks(reqTicks).ToString(@"hh\\\:mm\\\:ss\\\.fff", CultureInfo.InvariantCulture);
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            if (outWidth.HasValue && outHeight.HasValue)
-            {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "alphasrc=s={0}x{1}:r={2}:start='{3}'",
-                    outWidth.Value,
-                    outHeight.Value,
-                    framerate ?? 25,
-                    reqTicks > 0 ? startTime : 0);
-            }
-
-            return string.Empty;
-        }
-
-        private static string CaptureSoftwareDeinterlacing(EncodingJobInfo state, EncodingOptions options)
-            => SoftwarePipelineRenderer.RenderDeinterlacing(
-                options.DeinterlaceMethod.ToString().ToLowerInvariant(),
-                options.DeinterlaceDoubleRate && state.VideoStream?.ReferenceFrameRate <= 30);
-
-        public string GetHwDeinterlaceFilter(EncodingJobInfo state, EncodingOptions options, string hwDeintSuffix)
-        {
-            var doubleRateDeint = options.DeinterlaceDoubleRate && (state.VideoStream?.ReferenceFrameRate ?? 60) <= 30;
-            if (hwDeintSuffix.Contains("opencl", StringComparison.OrdinalIgnoreCase))
-            {
-                var useBwdif = options.DeinterlaceMethod == DeinterlaceMethod.bwdif;
-
-                if (_mediaEncoder.SupportsFilter("yadif_opencl")
-                    && _mediaEncoder.SupportsFilter("bwdif_opencl"))
-                {
-                    return string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0}_opencl={1}:-1:0",
-                        useBwdif ? "bwdif" : "yadif",
-                        doubleRateDeint ? "1" : "0");
-                }
-            }
-
-            if (hwDeintSuffix.Contains("vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "deinterlace_vaapi=rate={0}",
-                    doubleRateDeint ? "field" : "frame");
-            }
-
-            if (hwDeintSuffix.Contains("qsv", StringComparison.OrdinalIgnoreCase))
-            {
-                return "deinterlace_qsv=mode=2";
-            }
-
-            if (hwDeintSuffix.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase))
-            {
-                var useBwdif = options.DeinterlaceMethod == DeinterlaceMethod.bwdif && _mediaEncoder.SupportsFilter("bwdif_videotoolbox");
-
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "{0}_videotoolbox={1}:-1:0",
-                    useBwdif ? "bwdif" : "yadif",
-                    doubleRateDeint ? "1" : "0");
-            }
-
-            return string.Empty;
-        }
-
-        private string GetHwTonemapFilter(EncodingOptions options, string hwTonemapSuffix, string videoFormat, bool forceFullRange)
-        {
-            if (string.IsNullOrEmpty(hwTonemapSuffix))
-            {
-                return string.Empty;
-            }
-
-            var args = string.Empty;
-            var algorithm = options.TonemappingAlgorithm.ToString().ToLowerInvariant();
-            var mode = options.TonemappingMode.ToString().ToLowerInvariant();
-            var range = forceFullRange ? TonemappingRange.pc : options.TonemappingRange;
-            var rangeString = range.ToString().ToLowerInvariant();
-
-            if (string.Equals(hwTonemapSuffix, "vaapi", StringComparison.OrdinalIgnoreCase))
-            {
-                var doVaVppProcamp = false;
-                var procampParams = string.Empty;
-                if (options.VppTonemappingBrightness != 0
-                    && options.VppTonemappingBrightness >= -100
-                    && options.VppTonemappingBrightness <= 100)
-                {
-                    procampParams += "procamp_vaapi=b={0}";
-                    doVaVppProcamp = true;
-                }
-
-                if (options.VppTonemappingContrast > 1
-                    && options.VppTonemappingContrast <= 10)
-                {
-                    procampParams += doVaVppProcamp ? ":c={1}" : "procamp_vaapi=c={1}";
-                    doVaVppProcamp = true;
-                }
-
-                args = procampParams + "{2}tonemap_vaapi=format={3}:p=bt709:t=bt709:m=bt709:extra_hw_frames=32";
-
-                return string.Format(
-                        CultureInfo.InvariantCulture,
-                        args,
-                        options.VppTonemappingBrightness,
-                        options.VppTonemappingContrast,
-                        doVaVppProcamp ? "," : string.Empty,
-                        videoFormat ?? "nv12");
-            }
-            else
-            {
-                args = "tonemap_{0}=format={1}:p=bt709:t=bt709:m=bt709:tonemap={2}:peak={3}:desat={4}";
-
-                var useLegacyTonemapModes = _mediaEncoder.EncoderVersion >= _minFFmpegOclCuTonemapMode
-                                           && _legacyTonemapModes.Contains(options.TonemappingMode);
-
-                var useAdvancedTonemapModes = _mediaEncoder.EncoderVersion >= _minFFmpegAdvancedTonemapMode
-                                              && _advancedTonemapModes.Contains(options.TonemappingMode);
-
-                if (useLegacyTonemapModes || useAdvancedTonemapModes)
-                {
-                    args += ":tonemap_mode={5}";
-                }
-
-                if (options.TonemappingParam != 0)
-                {
-                    args += ":param={6}";
-                }
-
-                if (range == TonemappingRange.tv || range == TonemappingRange.pc)
-                {
-                    args += ":range={7}";
-                }
-            }
-
-            return string.Format(
-                    CultureInfo.InvariantCulture,
-                    args,
-                    hwTonemapSuffix,
-                    videoFormat ?? "nv12",
-                    algorithm,
-                    options.TonemappingPeak,
-                    options.TonemappingDesat,
-                    mode,
-                    options.TonemappingParam,
-                    rangeString);
-        }
-
-        private string GetLibplaceboFilter(
-            EncodingOptions options,
-            string videoFormat,
-            bool doTonemap,
-            int? videoWidth,
-            int? videoHeight,
-            int? requestedWidth,
-            int? requestedHeight,
-            int? requestedMaxWidth,
-            int? requestedMaxHeight,
-            bool forceFullRange)
-        {
-            var (outWidth, outHeight) = GetFixedOutputSize(
-                videoWidth,
-                videoHeight,
-                requestedWidth,
-                requestedHeight,
-                requestedMaxWidth,
-                requestedMaxHeight);
-
-            var isFormatFixed = !string.IsNullOrEmpty(videoFormat);
-            var isSizeFixed = !videoWidth.HasValue
-                || outWidth.Value != videoWidth.Value
-                || !videoHeight.HasValue
-                || outHeight.Value != videoHeight.Value;
-
-            var sizeArg = isSizeFixed ? (":w=" + outWidth.Value + ":h=" + outHeight.Value) : string.Empty;
-            var formatArg = isFormatFixed ? (":format=" + videoFormat) : string.Empty;
-            var tonemapArg = string.Empty;
-
-            if (doTonemap)
-            {
-                var algorithm = options.TonemappingAlgorithm;
-                var algorithmString = "clip";
-                var mode = options.TonemappingMode;
-                var range = forceFullRange ? TonemappingRange.pc : options.TonemappingRange;
-
-                if (algorithm == TonemappingAlgorithm.bt2390)
-                {
-                    algorithmString = "bt.2390";
-                }
-                else if (algorithm != TonemappingAlgorithm.none)
-                {
-                    algorithmString = algorithm.ToString().ToLowerInvariant();
-                }
-
-                tonemapArg = $":tonemapping={algorithmString}:peak_detect=0:color_primaries=bt709:color_trc=bt709:colorspace=bt709";
-
-                if (range == TonemappingRange.tv || range == TonemappingRange.pc)
-                {
-                    tonemapArg += ":range=" + range.ToString().ToLowerInvariant();
-                }
-            }
-
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                "libplacebo=upscaler=none:downscaler=none{0}{1}{2}",
-                sizeArg,
-                formatArg,
-                tonemapArg);
-        }
-
-        public string GetVideoTransposeDirection(EncodingJobInfo state)
-        {
-            return (state.VideoStream?.Rotation ?? 0) switch
-            {
-                90 => "cclock",
-                180 => "reversal",
-                -90 => "clock",
-                -180 => "reversal",
-                _ => string.Empty
+                DeinterlaceTarget.Software => SoftwarePipelineRenderer.RenderDeinterlacing(options.DeinterlaceMethod.ToString(), doubleRate),
+                DeinterlaceTarget.Cuda => NvidiaPipelineRenderer.RenderDeinterlacing(bwdif && _mediaEncoder.SupportsFilter("bwdif_cuda"), doubleRate),
+                DeinterlaceTarget.Vaapi => plan.Vaapi(),
+                DeinterlaceTarget.Qsv => VideoDeinterlacing.Qsv(),
+                DeinterlaceTarget.OpenCl => _mediaEncoder.SupportsFilter("yadif_opencl") && _mediaEncoder.SupportsFilter("bwdif_opencl")
+                    ? plan.OpenCl()
+                    : string.Empty,
+                DeinterlaceTarget.VideoToolbox => (plan with { UseBwdif = bwdif && _mediaEncoder.SupportsFilter("bwdif_videotoolbox") }).VideoToolbox(),
+                _ => throw new ArgumentOutOfRangeException(nameof(target))
             };
-        }
-
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderSoftwareFilterChain(
-            EncodingJobInfo state,
-            EncodingOptions options,
-            string videoEncoder)
-        {
-            var filters = SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, videoEncoder));
-            return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
         }
 
         // Capture once at the orchestration edge. The renderer cannot re-read the job, configuration
         // or capabilities, and cannot re-decide a retained Sessions execution request.
-        internal SoftwarePipelinePlan CaptureSoftwarePipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
+        internal SoftwarePipelinePlan CaptureSoftwarePipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder, HardwareDecoderPlan decoder)
         {
-            var softwareDecoder = string.IsNullOrEmpty(GetHardwareVideoDecoder(state, options));
-            var pixelFormat = softwareDecoder ? "yuv420p" : "nv12";
+            var signal = VideoSignal.From(state.VideoStream);
+            var pixelFormat = decoder.IsSoftware ? "yuv420p" : "nv12";
             if (string.Equals(videoEncoder, "libx265", StringComparison.OrdinalIgnoreCase)
-                && GetHevcOutputProfile(state, videoEncoder) == "main10")
+                && GetHevcOutputProfile(state, videoEncoder, signal) == "main10")
             {
                 pixelFormat = "yuv420p10le";
             }
@@ -3821,7 +649,7 @@ namespace Tesserafin.Controller.MediaEncoding
                 pixelFormat = "yuv420p";
             }
 
-            var tonemap = IsSwTonemapAvailable(state, options);
+            var tonemap = _hardware.SupportsSoftwareToneMapping(signal);
             var scaling = new SoftwareScalingPlan(
                 videoEncoder,
                 state.MediaSource.Video3DFormat,
@@ -3838,23 +666,16 @@ namespace Tesserafin.Controller.MediaEncoding
                 }
                 else
                 {
-                    var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90;
-                    subtitles = new SoftwarePipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(
-                        swap ? state.VideoStream?.Height : state.VideoStream?.Width,
-                        swap ? state.VideoStream?.Width : state.VideoStream?.Height,
-                        state.SubtitleStream.Width,
-                        state.SubtitleStream.Height,
-                        scaling.Width,
-                        scaling.Height,
-                        scaling.MaxWidth,
-                        scaling.MaxHeight));
+                    var swap = state.VideoStream?.Rotation is 90 or -90;
+                    var geometry = CaptureGeometry(state, swap, scaling.MaxHeight);
+                    subtitles = new SoftwarePipelinePlan.Subtitle.Graphical(geometry.GraphicalSubtitle(state.SubtitleStream.Width, state.SubtitleStream.Height));
                 }
             }
 
             return new SoftwarePipelinePlan(
                 pixelFormat,
-                GetOverwriteColorPropertiesParam(state, tonemap),
-                IsDeinterlaceAvailable(state) ? CaptureSoftwareDeinterlacing(state, options) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
+                CaptureDeinterlacing(state, options, DeinterlaceTarget.Software),
                 scaling,
                 tonemap ? new SoftwarePipelinePlan.ToneMapping(
                     options.TonemappingAlgorithm.ToString(),
@@ -3862,7 +683,7 @@ namespace Tesserafin.Controller.MediaEncoding
                     options.TonemappingPeak,
                     options.TonemappingParam,
                     options.TonemappingRange is TonemappingRange.tv or TonemappingRange.pc ? options.TonemappingRange.ToString() : null,
-                    state.VideoStream.VideoRangeType == VideoRangeType.DOVI ? "yuv420p" : pixelFormat) : null,
+                    signal.RequiresDoviReshaping ? "yuv420p" : pixelFormat) : null,
                 subtitles);
         }
 
@@ -3872,24 +693,23 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <param name="state">Encoding state.</param>
         /// <param name="options">Encoding options.</param>
         /// <param name="videoEncoder">Video encoder to use.</param>
-        /// <returns>The tuple contains three lists: main, sub and overlay filters.</returns>
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderNvidiaFilterChain(
+        /// <param name="videoDecoder">Decoder selected for this input.</param>
+        /// <returns>The main, subtitle and overlay filters.</returns>
+        private (ImmutableArray<string> MainFilters, ImmutableArray<string> SubFilters, ImmutableArray<string> OverlayFilters) RenderNvidiaFilterChain(
             EncodingJobInfo state,
             EncodingOptions options,
-            string videoEncoder)
+            string videoEncoder,
+            HardwareDecoderPlan videoDecoder)
         {
-            var videoDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            var softwareDecoder = string.IsNullOrEmpty(videoDecoder);
+            var softwareDecoder = videoDecoder.IsSoftware;
             var softwareEncoder = !videoEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
             if ((softwareDecoder && softwareEncoder)
-                || !IsCudaFullSupported()
-                || !_mediaEncoder.SupportsFilter("alphasrc"))
+                || !_hardware.SupportsCudaFrames(state.VideoStream, options))
             {
-                return RenderSoftwareFilterChain(state, options, videoEncoder);
+                return SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, videoEncoder, videoDecoder));
             }
 
-            var filters = NvidiaPipelineRenderer.Render(CaptureNvidiaPipeline(state, options, videoDecoder.Contains("cuda", StringComparison.OrdinalIgnoreCase), videoEncoder));
-            return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
+            return NvidiaPipelineRenderer.Render(CaptureNvidiaPipeline(state, options, videoDecoder.Backend == DecoderBackend.Cuda, videoEncoder));
         }
 
         // Resolve mutable state, hardware support and subtitle paths only at this boundary.
@@ -3897,14 +717,13 @@ namespace Tesserafin.Controller.MediaEncoding
         internal NvidiaPipelinePlan CaptureNvidiaPipeline(EncodingJobInfo state, EncodingOptions options, bool cudaInput, string videoEncoder)
         {
             var nvencOutput = videoEncoder.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
-            var tonemap = IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var tonemap = _hardware.ToneMapping(state.VideoStream, options, cudaInput ? DecoderBackend.Cuda : DecoderBackend.Software).Gpu;
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilter("transpose_cuda");
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90 && (!cudaInput || transpose);
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90 && (!cudaInput || transpose);
             var request = state.BaseRequest;
-            var cudaFormat = tonemap ? (IsVideoStreamHevcRext(state) ? "p010" : string.Empty) : "yuv420p";
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
+            var cudaFormat = tonemap ? (VideoSignal.IsHevcRangeExtension(state.VideoStream) ? "p010" : string.Empty) : "yuv420p";
             NvidiaPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
             {
@@ -3917,65 +736,50 @@ namespace Tesserafin.Controller.MediaEncoding
                     subtitles = cudaOverlay
                         ? new NvidiaPipelinePlan.Subtitle.CudaText(
                             GetTextSubtitlesFilter(state, true, true),
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, frameRate),
+                            geometry.AlphaSource(request.StartTimeTicks, frameRate),
                             _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayCudaAlphaFormat))
                         : new NvidiaPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new NvidiaPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(
-                        width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight));
+                    subtitles = new NvidiaPipelinePlan.Subtitle.Graphical(geometry.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
-            var deinterlace = IsDeinterlaceAvailable(state)
-                ? (cudaInput
-                    ? NvidiaPipelineRenderer.RenderDeinterlacing(
-                        options.DeinterlaceMethod == DeinterlaceMethod.bwdif && _mediaEncoder.SupportsFilter("bwdif_cuda"),
-                        options.DeinterlaceDoubleRate && (state.VideoStream?.ReferenceFrameRate ?? 60) <= 30)
-                    : CaptureSoftwareDeinterlacing(state, options))
-                : null;
+            var deinterlace = CaptureDeinterlacing(state, options, cudaInput ? DeinterlaceTarget.Cuda : DeinterlaceTarget.Software);
             return new NvidiaPipelinePlan(
                 cudaInput,
                 nvencOutput,
-                GetOverwriteColorPropertiesParam(state, tonemap),
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
                 deinterlace,
                 cudaInput && transpose ? rotation : null,
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
-                cudaInput ? GetHwScaleFilter("scale", "cuda", cudaFormat, false, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty,
-                tonemap ? GetHwTonemapFilter(options, "cuda", "yuv420p", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)) : null,
+                cudaInput ? geometry.Scale("scale_cuda", cudaFormat) : string.Empty,
+                tonemap ? CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_cuda", "yuv420p") : null,
                 subtitles);
         }
 
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderAmfFilterChain(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
+        internal AmfPipelinePlan CaptureAmfPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder, HardwareDecoderPlan decoder)
         {
-            var graph = AmfPipelineRenderer.Render(CaptureAmfPipeline(state, options, videoEncoder));
-            return (graph.MainFilters.ToList(), graph.SubFilters.ToList(), graph.OverlayFilters.ToList());
-        }
-
-        internal AmfPipelinePlan CaptureAmfPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
-        {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            if (!OperatingSystem.IsWindows() || !_mediaEncoder.SupportsHwaccel("d3d11va") || !IsOpenclFullSupported()
-                || !_mediaEncoder.SupportsFilter("alphasrc") || (decoder.Length == 0 && !videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase)))
+            if (!_hardware.SupportsPipeline(HardwareAccelerationType.amf, state.VideoStream?.Codec)
+                || (decoder.IsSoftware && !videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase)))
             {
-                return new AmfPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return new AmfPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder));
             }
 
-            return CaptureAmfHardwarePipeline(state, options, decoder, videoEncoder);
+            return CaptureAmfHardwarePipeline(state, options, decoder.Backend, videoEncoder);
         }
 
-        internal AmfPipelinePlan CaptureAmfHardwarePipeline(EncodingJobInfo state, EncodingOptions options, string decoder, string videoEncoder)
+        internal AmfPipelinePlan CaptureAmfHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder)
         {
-            var hardwareInput = decoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase);
+            var hardwareInput = decoder == DecoderBackend.D3d11;
             var hardwareOutput = videoEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase);
-            var tonemap = IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var tonemap = _hardware.ToneMapping(state.VideoStream, options, decoder).Gpu;
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilterWithOption(FilterOptionType.TransposeOpenclReversal);
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90 && (!hardwareInput || transpose);
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90 && (!hardwareInput || transpose);
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var hardwareOverlay = (hardwareInput && hardwareOutput) || (!hardwareInput && tonemap);
             AmfPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
@@ -3986,75 +790,62 @@ namespace Tesserafin.Controller.MediaEncoding
                     var fps = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = hardwareOverlay
                         ? new AmfPipelinePlan.Subtitle.OverlayText(
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, fps),
+                            geometry.AlphaSource(request.StartTimeTicks, fps),
                             GetTextSubtitlesFilter(state, true, true),
                             _mediaEncoder.SupportsFilterWithOption(FilterOptionType.OverlayOpenclAlphaFormat))
                         : new AmfPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new AmfPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight));
+                    subtitles = new AmfPipelinePlan.Subtitle.Graphical(geometry.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
             return new AmfPipelinePlan.Hardware(
                 hardwareInput,
                 hardwareOutput,
-                GetOverwriteColorPropertiesParam(state, tonemap),
-                IsDeinterlaceAvailable(state) ? (hardwareInput ? GetHwDeinterlaceFilter(state, options, "opencl") : CaptureSoftwareDeinterlacing(state, options)) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
+                CaptureDeinterlacing(state, options, hardwareInput ? DeinterlaceTarget.OpenCl : DeinterlaceTarget.Software),
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
                 transpose ? rotation : null,
-                hardwareInput ? GetHwScaleFilter("scale", "opencl", tonemap ? string.Empty : "nv12", false, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty,
-                tonemap ? GetHwTonemapFilter(options, "opencl", "nv12", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)) : null,
+                hardwareInput ? geometry.Scale("scale_opencl", tonemap ? string.Empty : "nv12") : string.Empty,
+                tonemap ? CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_opencl", "nv12") : null,
                 subtitles);
-        }
-
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderQsvFilterChain(
-            EncodingJobInfo state,
-            EncodingOptions options,
-            string videoEncoder)
-        {
-            var filters = QsvPipelineRenderer.Render(CaptureQsvPipeline(state, options, videoEncoder));
-            return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
         }
 
         // Resolve the native route once. This is a capability decision, not a client/server
         // compatibility branch; all graph composition is delegated to the pure renderer.
-        internal QsvPipelinePlan CaptureQsvPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
+        internal QsvPipelinePlan CaptureQsvPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder, HardwareDecoderPlan decoder)
         {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            var supported = _mediaEncoder.SupportsHwaccel("qsv") && IsOpenclFullSupported();
-            var vaapi = OperatingSystem.IsLinux() && IsVaapiSupported(state) && supported;
-            var d3d11 = OperatingSystem.IsWindows() && _mediaEncoder.SupportsHwaccel("d3d11va") && supported;
-            if ((decoder.Length == 0 && !videoEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase))
-                || (!vaapi && !d3d11) || !_mediaEncoder.SupportsFilter("alphasrc"))
+            if ((decoder.IsSoftware && !videoEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase))
+                || !_hardware.SupportsPipeline(HardwareAccelerationType.qsv, state.VideoStream?.Codec))
             {
-                return new QsvPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return new QsvPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder));
             }
 
-            return CaptureQsvHardwarePipeline(state, options, decoder, videoEncoder, vaapi);
+            return CaptureQsvHardwarePipeline(state, options, decoder.Backend, videoEncoder, _hardware.Linux);
         }
 
         // The native route supplies its selected backend and decoder. Keeping capture separate
         // also allows both backend renderers to be characterized without impersonating an OS.
-        internal QsvPipelinePlan CaptureQsvHardwarePipeline(EncodingJobInfo state, EncodingOptions options, string decoder, string videoEncoder, bool vaapi)
+        internal QsvPipelinePlan CaptureQsvHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder, bool vaapi)
         {
-            var surface = decoder.Contains("qsv", StringComparison.OrdinalIgnoreCase) ? QsvPipelinePlan.Surface.Qsv
-                : decoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase) ? QsvPipelinePlan.Surface.Vaapi
-                : decoder.Contains("d3d11va", StringComparison.OrdinalIgnoreCase) ? QsvPipelinePlan.Surface.D3d11 : QsvPipelinePlan.Surface.Memory;
+            var surface = decoder == DecoderBackend.Qsv ? QsvPipelinePlan.Surface.Qsv
+                : decoder == DecoderBackend.Vaapi ? QsvPipelinePlan.Surface.Vaapi
+                : decoder == DecoderBackend.D3d11 ? QsvPipelinePlan.Surface.D3d11 : QsvPipelinePlan.Surface.Memory;
             var hardwareInput = surface != QsvPipelinePlan.Surface.Memory;
             var qsvOutput = videoEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
             var mjpeg = videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase);
-            var vpp = IsIntelVppTonemapAvailable(state, options);
-            var opencl = !vpp && IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var support = _hardware.ToneMapping(state.VideoStream, options, decoder);
+            var vpp = support.IntelVpp;
+            var opencl = !vpp && support.Gpu;
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0;
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90;
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90;
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var hardwareOverlay = hardwareInput && qsvOutput;
-            var overlayMaxHeight = hardwareOverlay ? 1080 : request.MaxHeight;
+            var overlay = hardwareOverlay ? CaptureGeometry(state, swap, 1080) : geometry;
             QsvPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
             {
@@ -4065,95 +856,81 @@ namespace Tesserafin.Controller.MediaEncoding
                     var frameRate = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = hardwareOverlay
                         ? new QsvPipelinePlan.Subtitle.OverlayText(
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight, frameRate),
+                            overlay.AlphaSource(request.StartTimeTicks, frameRate),
                             GetTextSubtitlesFilter(state, true, true))
                         : new QsvPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new QsvPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(
-                        width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight));
+                    subtitles = new QsvPipelinePlan.Subtitle.Graphical(overlay.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
-            var rext = IsVideoStreamHevcRext(state);
-            double? brightness = options.VppTonemappingBrightness != 0 && options.VppTonemappingBrightness >= -100 && options.VppTonemappingBrightness <= 100 ? options.VppTonemappingBrightness : null;
-            double? contrast = options.VppTonemappingContrast > 1 && options.VppTonemappingContrast <= 10 ? options.VppTonemappingContrast : null;
-            var secondPass = !vaapi && vpp && (rext || brightness.HasValue || contrast.HasValue);
+            var rext = VideoSignal.IsHevcRangeExtension(state.VideoStream);
+            var adjustments = VideoProcAmp.Resolve(options.VppTonemappingBrightness, options.VppTonemappingContrast);
+            var secondPass = !vaapi && vpp && (rext || adjustments.Brightness.HasValue || adjustments.Contrast.HasValue);
             var format = vaapi
                 ? (vpp || opencl ? (((surface == QsvPipelinePlan.Surface.Qsv && transpose) || rext) ? "p010" : string.Empty) : "nv12")
                 : (secondPass ? "p010" : opencl ? (transpose || rext ? "p010" : string.Empty) : "nv12");
             var nativeVaapi = vaapi && surface == QsvPipelinePlan.Surface.Vaapi;
-            var suffix = nativeVaapi ? "vaapi" : "qsv";
-            var scaling = hardwareInput ? GetHwScaleFilter(nativeVaapi ? "scale" : "vpp", suffix, format, !nativeVaapi && transpose && swap, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty;
-            var (overlayWidth, overlayHeight) = GetFixedOutputSize(width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight);
+            var deinterlaceTarget = !hardwareInput ? DeinterlaceTarget.Software : nativeVaapi ? DeinterlaceTarget.Vaapi : DeinterlaceTarget.Qsv;
+            var scaling = hardwareInput ? geometry.Scale(nativeVaapi ? "scale_vaapi" : "vpp_qsv", format, !nativeVaapi && transpose && swap) : string.Empty;
             var input = new QsvPipelinePlan.Inputs(
                 surface,
                 qsvOutput,
                 mjpeg,
-                GetOverwriteColorPropertiesParam(state, vpp || opencl),
-                IsDeinterlaceAvailable(state) ? (hardwareInput ? GetHwDeinterlaceFilter(state, options, suffix) : CaptureSoftwareDeinterlacing(state, options)) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, vpp || opencl),
+                CaptureDeinterlacing(state, options, deinterlaceTarget),
                 transpose ? rotation : null,
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
                 scaling,
                 _mediaEncoder.EncoderVersion >= _minFFmpegQsvVppOutRangeOption,
                 _mediaEncoder.EncoderVersion >= _minFFmpegQsvVppScaleModeOption,
                 subtitles,
-                overlayWidth,
-                overlayHeight);
+                geometry.Width,
+                geometry.Height);
             QsvPipelinePlan.ToneMapping tone = null;
             if (opencl)
             {
-                tone = new QsvPipelinePlan.ToneMapping.OpenCl(GetHwTonemapFilter(options, "opencl", "nv12", mjpeg));
+                tone = new QsvPipelinePlan.ToneMapping.OpenCl(CaptureToneMapping(options, mjpeg).Render("tonemap_opencl", "nv12"));
             }
             else if (vpp)
             {
                 tone = vaapi
-                    ? new QsvPipelinePlan.ToneMapping.VaapiVpp(GetHwTonemapFilter(options, "vaapi", "nv12", mjpeg))
-                    : new QsvPipelinePlan.ToneMapping.WindowsVpp(secondPass, brightness, contrast, GetOverwriteColorPropertiesParam(state, false));
+                    ? new QsvPipelinePlan.ToneMapping.VaapiVpp(adjustments.VaapiToneMap())
+                    : new QsvPipelinePlan.ToneMapping.WindowsVpp(secondPass, adjustments.Brightness, adjustments.Contrast, VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, false));
             }
 
             return vaapi ? new QsvPipelinePlan.Vaapi(input, tone) : new QsvPipelinePlan.D3d11(input, tone);
         }
 
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderVaapiFilterChain(
-            EncodingJobInfo state,
-            EncodingOptions options,
-            string videoEncoder)
-        {
-            var filters = VaapiPipelineRenderer.Render(CaptureVaapiPipeline(state, options, videoEncoder));
-            return (filters.MainFilters.ToList(), filters.SubFilters.ToList(), filters.OverlayFilters.ToList());
-        }
-
         // Capture one strategy at the orchestration boundary. Renderers never query capabilities,
         // resolve paths or read the mutable retained-plan encoding request themselves.
-        internal VaapiPipelinePlan CaptureVaapiPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
+        internal VaapiPipelinePlan CaptureVaapiPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder, HardwareDecoderPlan decoder)
         {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            var vaapiInput = decoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
+            var vaapiInput = decoder.Backend == DecoderBackend.Vaapi;
             var vaapiOutput = videoEncoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
-            var fullSupport = OperatingSystem.IsLinux() && IsVaapiSupported(state) && IsVaapiFullSupported();
-            if ((!vaapiInput && !vaapiOutput) || !fullSupport || !IsOpenclFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc"))
+            if ((!vaapiInput && !vaapiOutput) || !_hardware.SupportsPipeline(HardwareAccelerationType.vaapi, state.VideoStream?.Codec))
             {
-                return new VaapiPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder), vaapiOutput);
+                return new VaapiPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder), vaapiOutput);
             }
 
-            var intel = _mediaEncoder.IsVaapiDeviceInteliHD;
-            var amd = !intel && _mediaEncoder.IsVaapiDeviceAmd && IsVulkanFullSupported()
-                && _mediaEncoder.IsVaapiDeviceSupportVulkanDrmInterop && Environment.OSVersion.Version >= _minKernelVersionAmdVkFmtModifier;
+            var driver = _hardware.VaapiDriver;
+            var intel = driver == HardwareDevicePlan.VaapiDriver.IntelIhd;
+            var amd = driver == HardwareDevicePlan.VaapiDriver.Amd && _hardware.AmdVulkanInterop;
             var mjpeg = videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase);
-            var vpp = intel && vaapiInput && IsIntelVppTonemapAvailable(state, options);
-            var opencl = !amd && !vpp && IsHwTonemapAvailable(state, options);
-            var vulkan = amd && IsVulkanHwTonemapAvailable(state, options);
+            var support = _hardware.ToneMapping(state.VideoStream, options, decoder.Backend);
+            var vpp = intel && vaapiInput && support.IntelVpp;
+            var opencl = !amd && !vpp && support.Gpu;
+            var vulkan = amd && support.Vulkan;
             var tonemap = vpp || opencl || vulkan;
-            var rotation = GetVideoTransposeDirection(state);
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && (intel || (amd && vaapiInput));
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90 && (!vaapiInput || transpose);
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90 && (!vaapiInput || transpose);
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var hardwareOverlay = amd || (intel && vaapiInput && vaapiOutput);
-            var overlayMaxHeight = intel && hardwareOverlay ? 1080 : request.MaxHeight;
+            var overlay = intel && hardwareOverlay ? CaptureGeometry(state, swap, 1080) : geometry;
             VaapiPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
             {
@@ -4164,33 +941,34 @@ namespace Tesserafin.Controller.MediaEncoding
                     var frameRate = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = hardwareOverlay
                         ? new VaapiPipelinePlan.Subtitle.OverlayText(
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight, frameRate),
+                            overlay.AlphaSource(request.StartTimeTicks, frameRate),
                             GetTextSubtitlesFilter(state, true, true))
                         : new VaapiPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new VaapiPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(
-                        width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight));
+                    subtitles = new VaapiPipelinePlan.Subtitle.Graphical(overlay.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
-            var hardwareFormat = tonemap && !amd ? (intel && IsVideoStreamHevcRext(state) ? "p010" : string.Empty) : "nv12";
+            var hardwareFormat = tonemap && !amd ? (intel && VideoSignal.IsHevcRangeExtension(state.VideoStream) ? "p010" : string.Empty) : "nv12";
+            var scaleGeometry = intel || !swap ? geometry : CaptureGeometry(state, false, request.MaxHeight);
             var input = new VaapiPipelinePlan.Inputs(
                 vaapiInput,
                 vaapiOutput,
                 mjpeg,
-                GetOverwriteColorPropertiesParam(state, tonemap),
-                IsDeinterlaceAvailable(state) ? (vaapiInput ? GetHwDeinterlaceFilter(state, options, "vaapi") : CaptureSoftwareDeinterlacing(state, options)) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
+                CaptureDeinterlacing(state, options, vaapiInput ? DeinterlaceTarget.Vaapi : DeinterlaceTarget.Software),
                 transpose ? rotation : null,
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
-                vaapiInput ? GetHwScaleFilter("scale", "vaapi", hardwareFormat, false, intel ? width : state.VideoStream?.Width, intel ? height : state.VideoStream?.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty,
+                vaapiInput ? scaleGeometry.Scale("scale_vaapi", hardwareFormat) : string.Empty,
                 subtitles);
             if (intel)
             {
-                var (overlayWidth, overlayHeight) = GetFixedOutputSize(width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight);
-                var tone = vpp || opencl ? new VaapiPipelinePlan.IntelToneMapping(vpp, GetHwTonemapFilter(options, vpp ? "vaapi" : "opencl", "nv12", mjpeg)) : null;
-                return new VaapiPipelinePlan.Intel(input, tone, overlayWidth, overlayHeight);
+                var tone = vpp || opencl ? new VaapiPipelinePlan.IntelToneMapping(vpp, vpp
+                    ? VideoProcAmp.Resolve(options.VppTonemappingBrightness, options.VppTonemappingContrast).VaapiToneMap()
+                    : CaptureToneMapping(options, mjpeg).Render("tonemap_opencl", "nv12")) : null;
+                return new VaapiPipelinePlan.Intel(input, tone, geometry.Width, geometry.Height);
             }
 
             if (amd)
@@ -4201,43 +979,36 @@ namespace Tesserafin.Controller.MediaEncoding
                         ? VaapiPipelinePlan.VulkanImport.DrmVulkanCopy
                         : transpose ? VaapiPipelinePlan.VulkanImport.DrmVulkan : VaapiPipelinePlan.VulkanImport.DrmPrime;
                 var libplacebo = vulkan || subtitles is not null
-                    ? GetLibplaceboFilter(options, "bgra", vulkan, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, mjpeg)
+                    ? CaptureToneMapping(options, mjpeg).Libplacebo(geometry, vulkan)
                     : null;
                 return new VaapiPipelinePlan.AmdVulkan(input, vulkan, libplacebo, import);
             }
 
-            return new VaapiPipelinePlan.Limited(input, _mediaEncoder.IsVaapiDeviceInteli965, opencl ? GetHwTonemapFilter(options, "opencl", "nv12", mjpeg) : null);
+            return new VaapiPipelinePlan.Limited(input, driver == HardwareDevicePlan.VaapiDriver.IntelI965, opencl ? CaptureToneMapping(options, mjpeg).Render("tonemap_opencl", "nv12") : null);
         }
 
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderVideoToolboxFilterChain(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
+        internal VideoToolboxPipelinePlan CaptureVideoToolboxPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder, HardwareDecoderPlan decoder)
         {
-            var graph = VideoToolboxPipelineRenderer.Render(CaptureVideoToolboxPipeline(state, options, videoEncoder));
-            return (graph.MainFilters.ToList(), graph.SubFilters.ToList(), graph.OverlayFilters.ToList());
-        }
-
-        internal VideoToolboxPipelinePlan CaptureVideoToolboxPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
-        {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
             var hardwareOutput = videoEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
-            if (!OperatingSystem.IsMacOS() || !IsVideoToolboxFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc")
-                || !(hardwareOutput || decoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase)))
+            if (!_hardware.SupportsPipeline(HardwareAccelerationType.videotoolbox, state.VideoStream?.Codec)
+                || !(hardwareOutput || decoder.Backend == DecoderBackend.VideoToolbox))
             {
-                return new VideoToolboxPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return new VideoToolboxPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder));
             }
 
-            return CaptureVideoToolboxHardwarePipeline(state, options, decoder, videoEncoder);
+            return CaptureVideoToolboxHardwarePipeline(state, options, decoder.Backend, videoEncoder);
         }
 
-        internal VideoToolboxPipelinePlan CaptureVideoToolboxHardwarePipeline(EncodingJobInfo state, EncodingOptions options, string decoder, string videoEncoder)
+        internal VideoToolboxPipelinePlan CaptureVideoToolboxHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder)
         {
-            var nativeTone = IsVideoToolboxTonemapAvailable(state, options);
-            var metalTone = !nativeTone && IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var support = _hardware.ToneMapping(state.VideoStream, options, decoder);
+            var nativeTone = support.NativeVideoToolbox;
+            var metalTone = !nativeTone && support.Gpu;
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0 && _mediaEncoder.SupportsFilter("transpose_vt");
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90 && transpose;
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90 && transpose;
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var format = string.Empty;
             if (!string.Equals(state.VideoStream.PixelFormat, "yuv420p", StringComparison.OrdinalIgnoreCase))
             {
@@ -4252,58 +1023,50 @@ namespace Tesserafin.Controller.MediaEncoding
                     var ass = string.Equals(subtitle.Codec, "ass", StringComparison.OrdinalIgnoreCase) || string.Equals(subtitle.Codec, "ssa", StringComparison.OrdinalIgnoreCase);
                     var fps = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = new VideoToolboxPipelinePlan.Subtitle.Text(
-                        GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, fps),
+                        geometry.AlphaSource(request.StartTimeTicks, fps),
                         GetTextSubtitlesFilter(state, true, true));
                 }
                 else
                 {
-                    subtitles = new VideoToolboxPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight));
+                    subtitles = new VideoToolboxPipelinePlan.Subtitle.Graphical(geometry.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
             VideoToolboxPipelinePlan.ToneMapping tone = nativeTone ? new VideoToolboxPipelinePlan.ToneMapping.Native()
-                : metalTone ? new VideoToolboxPipelinePlan.ToneMapping.Metal(GetHwTonemapFilter(options, "videotoolbox", "nv12", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase))) : null;
+                : metalTone ? new VideoToolboxPipelinePlan.ToneMapping.Metal(CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_videotoolbox", "nv12")) : null;
             return new VideoToolboxPipelinePlan.Hardware(
                 videoEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase),
-                decoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase) && _mediaEncoder.EncoderVersion >= _minFFmpegWorkingVtHwSurface,
-                IsDeinterlaceAvailable(state) ? GetHwDeinterlaceFilter(state, options, "videotoolbox") : null,
+                decoder == DecoderBackend.VideoToolbox && _hardware.VideoToolboxSurface,
+                CaptureDeinterlacing(state, options, DeinterlaceTarget.VideoToolbox),
                 transpose ? rotation : null,
-                GetHwScaleFilter("scale", "vt", format, false, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
+                geometry.Scale("scale_vt", format),
                 tone,
                 subtitles);
         }
 
-        private (List<string> MainFilters, List<string> SubFilters, List<string> OverlayFilters) RenderRkmppFilterChain(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
+        internal RkmppPipelinePlan CaptureRkmppPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder, HardwareDecoderPlan decoder)
         {
-            var graph = RkmppPipelineRenderer.Render(CaptureRkmppPipeline(state, options, videoEncoder));
-            return (graph.MainFilters.ToList(), graph.SubFilters.ToList(), graph.OverlayFilters.ToList());
-        }
-
-        internal RkmppPipelinePlan CaptureRkmppPipeline(EncodingJobInfo state, EncodingOptions options, string videoEncoder)
-        {
-            var decoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
-            if (!OperatingSystem.IsLinux() || !IsRkmppFullSupported() || !IsOpenclFullSupported() || !_mediaEncoder.SupportsFilter("alphasrc")
-                || (decoder.Length == 0 && !videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase)))
+            if (!_hardware.SupportsPipeline(HardwareAccelerationType.rkmpp, state.VideoStream?.Codec)
+                || (decoder.IsSoftware && !videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase)))
             {
-                return new RkmppPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder));
+                return new RkmppPipelinePlan.Software(CaptureSoftwarePipeline(state, options, videoEncoder, decoder));
             }
 
-            return CaptureRkmppHardwarePipeline(state, options, decoder, videoEncoder);
+            return CaptureRkmppHardwarePipeline(state, options, decoder.Backend, videoEncoder);
         }
 
-        internal RkmppPipelinePlan CaptureRkmppHardwarePipeline(EncodingJobInfo state, EncodingOptions options, string decoder, string videoEncoder)
+        internal RkmppPipelinePlan CaptureRkmppHardwarePipeline(EncodingJobInfo state, EncodingOptions options, DecoderBackend decoder, string videoEncoder)
         {
-            var hardwareInput = decoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
+            var hardwareInput = decoder == DecoderBackend.Rkmpp;
             var hardwareOutput = videoEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
-            var tonemap = IsHwTonemapAvailable(state, options);
-            var rotation = GetVideoTransposeDirection(state);
+            var tonemap = _hardware.ToneMapping(state.VideoStream, options, decoder).Gpu;
+            var rotation = VideoGeometry.Transpose(state.VideoStream?.Rotation);
             var transpose = rotation.Length > 0;
-            var swap = Math.Abs(state.VideoStream?.Rotation ?? 0) == 90;
-            var width = swap ? state.VideoStream?.Height : state.VideoStream?.Width;
-            var height = swap ? state.VideoStream?.Width : state.VideoStream?.Height;
+            var swap = state.VideoStream?.Rotation is 90 or -90;
             var request = state.BaseRequest;
+            var geometry = CaptureGeometry(state, swap, request.MaxHeight);
             var hardwareOverlay = hardwareInput && hardwareOutput;
-            var overlayMaxHeight = hardwareOverlay ? 1080 : request.MaxHeight;
+            var overlay = hardwareOverlay ? CaptureGeometry(state, swap, 1080) : geometry;
             RkmppPipelinePlan.Subtitle subtitles = null;
             if (state.SubtitleStream is { } subtitle && ShouldEncodeSubtitle(state))
             {
@@ -4313,37 +1076,36 @@ namespace Tesserafin.Controller.MediaEncoding
                     var fps = ass ? Math.Min(state.VideoStream?.RealFrameRate ?? 25, 60) : 10;
                     subtitles = hardwareOverlay
                         ? new RkmppPipelinePlan.Subtitle.OverlayText(
-                            GetAlphaSrcFilter(state, width, height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight, fps),
+                            overlay.AlphaSource(request.StartTimeTicks, fps),
                             GetTextSubtitlesFilter(state, true, true))
                         : new RkmppPipelinePlan.Subtitle.Text(GetTextSubtitlesFilter(state, false, false));
                 }
                 else
                 {
-                    subtitles = new RkmppPipelinePlan.Subtitle.Graphical(GetGraphicalSubPreProcessFilters(width, height, subtitle.Width, subtitle.Height, request.Width, request.Height, request.MaxWidth, overlayMaxHeight));
+                    subtitles = new RkmppPipelinePlan.Subtitle.Graphical(overlay.GraphicalSubtitle(subtitle.Width, subtitle.Height));
                 }
             }
 
             var swapOutput = transpose && swap;
-            var scaling = hardwareInput ? GetHwScaleFilter("vpp", "rkrga", tonemap ? "p010" : "nv12", swapOutput, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight) : string.Empty;
-            var scalingNeeded = hardwareInput && !string.IsNullOrEmpty(GetHwScaleFilter("vpp", "rkrga", string.Empty, swapOutput, width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight));
-            var singlePass = !hardwareInput || IsScaleRatioSupported(state.VideoStream?.Width, state.VideoStream?.Height, request.Width, request.Height, request.MaxWidth, request.MaxHeight, 8.0f);
-            var (overlayWidth, overlayHeight) = GetFixedOutputSize(width, height, request.Width, request.Height, request.MaxWidth, request.MaxHeight);
+            var scaling = hardwareInput ? geometry.Scale("vpp_rkrga", tonemap ? "p010" : "nv12", swapOutput) : string.Empty;
+            var scalingNeeded = hardwareInput && geometry.Resizes;
+            var singlePass = !hardwareInput || (swap ? HardwareInputPlanner.SourceGeometry(state).SupportsRatio(8) : geometry.SupportsRatio(8));
             return new RkmppPipelinePlan.Hardware(
                 hardwareInput,
                 hardwareOutput,
                 videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase),
                 hardwareOutput && (videoEncoder.Contains("h264", StringComparison.OrdinalIgnoreCase) || videoEncoder.Contains("hevc", StringComparison.OrdinalIgnoreCase)),
-                GetOverwriteColorPropertiesParam(state, tonemap),
-                !hardwareInput && IsDeinterlaceAvailable(state) ? CaptureSoftwareDeinterlacing(state, options) : null,
+                VideoFilterGraph.ColorProperties(state.VideoStream?.ColorTransfer, tonemap),
+                hardwareInput ? null : CaptureDeinterlacing(state, options, DeinterlaceTarget.Software),
                 new SoftwareScalingPlan(videoEncoder, state.MediaSource.Video3DFormat, request.Width, request.Height, request.MaxWidth, request.MaxHeight),
                 transpose ? rotation : null,
                 scaling,
                 scalingNeeded,
                 singlePass,
-                tonemap ? GetHwTonemapFilter(options, "opencl", "nv12", videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)) : null,
+                tonemap ? CaptureToneMapping(options, videoEncoder.Contains("mjpeg", StringComparison.OrdinalIgnoreCase)).Render("tonemap_opencl", "nv12") : null,
                 subtitles,
-                overlayWidth,
-                overlayHeight);
+                geometry.Width,
+                geometry.Height);
         }
 
         /// <summary>
@@ -4351,12 +1113,12 @@ namespace Tesserafin.Controller.MediaEncoding
         /// </summary>
         /// <param name="state">Encoding state.</param>
         /// <param name="options">Encoding options.</param>
-        /// <param name="outputVideoCodec">Video codec to use.</param>
+        /// <param name="video">Video plan selected for this input.</param>
         /// <returns>The video processing filters parameter.</returns>
         public string GetVideoProcessingFilterParam(
             EncodingJobInfo state,
             EncodingOptions options,
-            string outputVideoCodec)
+            VideoInputPlan video)
         {
             var videoStream = state.VideoStream;
             if (videoStream is null)
@@ -4364,949 +1126,37 @@ namespace Tesserafin.Controller.MediaEncoding
                 return string.Empty;
             }
 
-            var hasSubs = state.SubtitleStream is not null && ShouldEncodeSubtitle(state);
-            var hasTextSubs = hasSubs && state.SubtitleStream.IsTextSubtitleStream;
-            var hasGraphicalSubs = hasSubs && !state.SubtitleStream.IsTextSubtitleStream;
-
-            List<string> mainFilters;
-            List<string> subFilters;
-            List<string> overlayFilters;
-
-            (mainFilters, subFilters, overlayFilters) = options.HardwareAccelerationType switch
+            var chains = options.HardwareAccelerationType switch
             {
-                HardwareAccelerationType.vaapi => RenderVaapiFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.amf => RenderAmfFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.qsv => RenderQsvFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.nvenc => RenderNvidiaFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.videotoolbox => RenderVideoToolboxFilterChain(state, options, outputVideoCodec),
-                HardwareAccelerationType.rkmpp => RenderRkmppFilterChain(state, options, outputVideoCodec),
-                _ => RenderSoftwareFilterChain(state, options, outputVideoCodec),
+                HardwareAccelerationType.vaapi => VaapiPipelineRenderer.Render(CaptureVaapiPipeline(state, options, video.Encoder, video.Decoder)),
+                HardwareAccelerationType.amf => AmfPipelineRenderer.Render(CaptureAmfPipeline(state, options, video.Encoder, video.Decoder)),
+                HardwareAccelerationType.qsv => QsvPipelineRenderer.Render(CaptureQsvPipeline(state, options, video.Encoder, video.Decoder)),
+                HardwareAccelerationType.nvenc => RenderNvidiaFilterChain(state, options, video.Encoder, video.Decoder),
+                HardwareAccelerationType.videotoolbox => VideoToolboxPipelineRenderer.Render(CaptureVideoToolboxPipeline(state, options, video.Encoder, video.Decoder)),
+                HardwareAccelerationType.rkmpp => RkmppPipelineRenderer.Render(CaptureRkmppPipeline(state, options, video.Encoder, video.Decoder)),
+                _ => SoftwarePipelineRenderer.Render(CaptureSoftwarePipeline(state, options, video.Encoder, video.Decoder)),
             };
 
-            mainFilters?.RemoveAll(string.IsNullOrEmpty);
-            subFilters?.RemoveAll(string.IsNullOrEmpty);
-            overlayFilters?.RemoveAll(string.IsNullOrEmpty);
-
-            var framerate = GetFramerateParam(state);
-            if (mainFilters is not null && framerate.HasValue)
+            int? videoIndex = null;
+            int? subtitleIndex = null;
+            var subtitle = state.SubtitleStream;
+            if (!chains.OverlayFilters.IsEmpty && subtitle is not null && ShouldEncodeSubtitle(state))
             {
-                var doDeintH2645 = IsDeinterlaceAvailable(state);
-                var fpsFilter = string.Format(CultureInfo.InvariantCulture, "fps={0}", framerate.Value);
-
-                // For filter chain containing the deinterlace filter,
-                // place the fps filter at the end to preserve temporal info.
-                if (doDeintH2645)
+                videoIndex = StreamMapping.FindInputIndex(state.MediaSource.MediaStreams, videoStream);
+                if (!subtitle.IsTextSubtitleStream)
                 {
-                    mainFilters.Add(fpsFilter);
-                }
-                else
-                {
-                    mainFilters.Insert(0, fpsFilter);
+                    subtitleIndex = StreamMapping.FindInputIndex(state.MediaSource.MediaStreams, subtitle);
                 }
             }
 
-            var mainStr = string.Empty;
-            if (mainFilters?.Count > 0)
-            {
-                mainStr = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "{0}",
-                    string.Join(',', mainFilters));
-            }
-
-            if (overlayFilters?.Count == 0)
-            {
-                // -vf "scale..."
-                return string.IsNullOrEmpty(mainStr) ? string.Empty : " -vf \"" + mainStr + "\"";
-            }
-
-            if (overlayFilters?.Count > 0
-                && subFilters?.Count > 0
-                && state.SubtitleStream is not null)
-            {
-                // overlay graphical/text subtitles
-                var subStr = string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0}",
-                        string.Join(',', subFilters));
-
-                var overlayStr = string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0}",
-                        string.Join(',', overlayFilters));
-
-                var mapPrefix = Convert.ToInt32(state.SubtitleStream.IsExternal);
-                var subtitleStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.SubtitleStream);
-                var videoStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.VideoStream);
-
-                if (hasSubs)
-                {
-                    // -filter_complex "[0:s]scale=s[sub]..."
-                    var filterStr = string.IsNullOrEmpty(mainStr)
-                        ? " -filter_complex \"[{0}:{1}]{4}[sub];[0:{2}][sub]{5}\""
-                        : " -filter_complex \"[{0}:{1}]{4}[sub];[0:{2}]{3}[main];[main][sub]{5}\"";
-
-                    if (hasTextSubs)
-                    {
-                        filterStr = string.IsNullOrEmpty(mainStr)
-                            ? " -filter_complex \"{4}[sub];[0:{2}][sub]{5}\""
-                            : " -filter_complex \"{4}[sub];[0:{2}]{3}[main];[main][sub]{5}\"";
-                    }
-
-                    return string.Format(
-                        CultureInfo.InvariantCulture,
-                        filterStr,
-                        mapPrefix,
-                        subtitleStreamIndex,
-                        videoStreamIndex,
-                        mainStr,
-                        subStr,
-                        overlayStr);
-                }
-            }
-
-            return string.Empty;
-        }
-
-        public string GetOverwriteColorPropertiesParam(EncodingJobInfo state, bool isTonemapAvailable)
-        {
-            if (isTonemapAvailable)
-            {
-                return GetInputHdrParam(state.VideoStream?.ColorTransfer);
-            }
-
-            return GetOutputSdrParam(null);
-        }
-
-        public string GetInputHdrParam(string colorTransfer)
-        {
-            if (string.Equals(colorTransfer, "arib-std-b67", StringComparison.OrdinalIgnoreCase))
-            {
-                // HLG
-                return "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc";
-            }
-
-            // HDR10
-            return "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc";
-        }
-
-        public string GetOutputSdrParam(string tonemappingRange)
-        {
-            // SDR
-            if (string.Equals(tonemappingRange, "tv", StringComparison.OrdinalIgnoreCase))
-            {
-                return "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
-            }
-
-            if (string.Equals(tonemappingRange, "pc", StringComparison.OrdinalIgnoreCase))
-            {
-                return "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=pc";
-            }
-
-            return "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709";
-        }
-
-        public static int GetVideoColorBitDepth(EncodingJobInfo state)
-        {
-            var videoStream = state.VideoStream;
-            if (videoStream is not null)
-            {
-                if (videoStream.BitDepth.HasValue)
-                {
-                    return videoStream.BitDepth.Value;
-                }
-
-                if (string.Equals(videoStream.PixelFormat, "yuv420p", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuvj420p", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv422p", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv444p", StringComparison.OrdinalIgnoreCase))
-                {
-                    return 8;
-                }
-
-                if (string.Equals(videoStream.PixelFormat, "yuv420p10le", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv422p10le", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv444p10le", StringComparison.OrdinalIgnoreCase))
-                {
-                    return 10;
-                }
-
-                if (string.Equals(videoStream.PixelFormat, "yuv420p12le", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv422p12le", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.PixelFormat, "yuv444p12le", StringComparison.OrdinalIgnoreCase))
-                {
-                    return 12;
-                }
-
-                return 8;
-            }
-
-            return 0;
-        }
-
-        /// <summary>
-        /// Gets the ffmpeg option string for the hardware accelerated video decoder.
-        /// </summary>
-        /// <param name="state">The encoding job info.</param>
-        /// <param name="options">The encoding options.</param>
-        /// <returns>The option string or null if none available.</returns>
-        protected string GetHardwareVideoDecoder(EncodingJobInfo state, EncodingOptions options)
-        {
-            var videoStream = state.VideoStream;
-            var mediaSource = state.MediaSource;
-            if (videoStream is null || mediaSource is null)
-            {
-                return null;
-            }
-
-            // HWA decoders can handle both video files and video folders.
-            var videoType = state.VideoType;
-            if (videoType != VideoType.VideoFile
-                && videoType != VideoType.Iso
-                && videoType != VideoType.Dvd
-                && videoType != VideoType.BluRay)
-            {
-                return null;
-            }
-
-            if (IsCopyCodec(state.OutputVideoCodec))
-            {
-                return null;
-            }
-
-            var hardwareAccelerationType = options.HardwareAccelerationType;
-
-            if (!string.IsNullOrEmpty(videoStream.Codec) && hardwareAccelerationType != HardwareAccelerationType.none)
-            {
-                var bitDepth = GetVideoColorBitDepth(state);
-
-                // Only HEVC, VP9 and AV1 formats have 10-bit hardware decoder support for most platforms
-                if (bitDepth == 10
-                    && !(string.Equals(videoStream.Codec, "hevc", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoStream.Codec, "h265", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoStream.Codec, "vp9", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(videoStream.Codec, "av1", StringComparison.OrdinalIgnoreCase)))
-                {
-                    // RKMPP has H.264 Hi10P decoder
-                    bool hasHardwareHi10P = hardwareAccelerationType == HardwareAccelerationType.rkmpp;
-
-                    // VideoToolbox on Apple Silicon has H.264 Hi10P mode enabled after macOS 14.6
-                    if (hardwareAccelerationType == HardwareAccelerationType.videotoolbox)
-                    {
-                        var ver = Environment.OSVersion.Version;
-                        var arch = RuntimeInformation.OSArchitecture;
-                        if (arch.Equals(Architecture.Arm64) && ver >= new Version(14, 6))
-                        {
-                            hasHardwareHi10P = true;
-                        }
-                    }
-
-                    if (!hasHardwareHi10P
-                        && string.Equals(videoStream.Codec, "h264", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return null;
-                    }
-                }
-
-                // Block unsupported H.264 Hi422P and Hi444PP profiles, which can be encoded with 4:2:0 pixel format
-                if (string.Equals(videoStream.Codec, "h264", StringComparison.OrdinalIgnoreCase)
-                    && ((videoStream.Profile?.Contains("4:2:2", StringComparison.OrdinalIgnoreCase) ?? false)
-                        || (videoStream.Profile?.Contains("4:4:4", StringComparison.OrdinalIgnoreCase) ?? false)))
-                {
-                    // VideoToolbox on Apple Silicon has H.264 Hi444PP and theoretically also has Hi422P
-                    if (!(hardwareAccelerationType == HardwareAccelerationType.videotoolbox
-                          && RuntimeInformation.OSArchitecture.Equals(Architecture.Arm64)))
-                    {
-                        return null;
-                    }
-                }
-
-                var decoder = hardwareAccelerationType switch
-                {
-                    HardwareAccelerationType.vaapi => GetVaapiVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.amf => GetAmfVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.qsv => GetQsvHwVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.nvenc => GetNvdecVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.videotoolbox => GetVideotoolboxVidDecoder(state, options, videoStream, bitDepth),
-                    HardwareAccelerationType.rkmpp => GetRkmppVidDecoder(state, options, videoStream, bitDepth),
-                    _ => string.Empty
-                };
-
-                if (!string.IsNullOrEmpty(decoder))
-                {
-                    return decoder;
-                }
-            }
-
-            // leave blank so ffmpeg will decide
-            return null;
-        }
-
-        /// <summary>
-        /// Gets a hw decoder name.
-        /// </summary>
-        /// <param name="options">Encoding options.</param>
-        /// <param name="decoderPrefix">Decoder prefix.</param>
-        /// <param name="decoderSuffix">Decoder suffix.</param>
-        /// <param name="videoCodec">Video codec to use.</param>
-        /// <param name="bitDepth">Video color bit depth.</param>
-        /// <returns>Hardware decoder name.</returns>
-        public string GetHwDecoderName(EncodingOptions options, string decoderPrefix, string decoderSuffix, string videoCodec, int bitDepth)
-        {
-            if (string.IsNullOrEmpty(decoderPrefix) || string.IsNullOrEmpty(decoderSuffix))
-            {
-                return null;
-            }
-
-            var decoderName = decoderPrefix + '_' + decoderSuffix;
-
-            var isCodecAvailable = _mediaEncoder.SupportsDecoder(decoderName) && options.HardwareDecodingCodecs.Contains(videoCodec, StringComparison.OrdinalIgnoreCase);
-
-            // VideoToolbox decoders have built-in SW fallback
-            if (bitDepth == 10
-                && isCodecAvailable
-                && (options.HardwareAccelerationType != HardwareAccelerationType.videotoolbox))
-            {
-                if (string.Equals(videoCodec, "hevc", StringComparison.OrdinalIgnoreCase)
-                    && options.HardwareDecodingCodecs.Contains("hevc", StringComparison.OrdinalIgnoreCase)
-                    && !options.EnableDecodingColorDepth10Hevc)
-                {
-                    return null;
-                }
-
-                if (string.Equals(videoCodec, "vp9", StringComparison.OrdinalIgnoreCase)
-                    && options.HardwareDecodingCodecs.Contains("vp9", StringComparison.OrdinalIgnoreCase)
-                    && !options.EnableDecodingColorDepth10Vp9)
-                {
-                    return null;
-                }
-            }
-
-            if (string.Equals(decoderSuffix, "cuvid", StringComparison.OrdinalIgnoreCase) && options.EnableEnhancedNvdecDecoder)
-            {
-                return null;
-            }
-
-            if (string.Equals(decoderSuffix, "qsv", StringComparison.OrdinalIgnoreCase) && options.PreferSystemNativeHwDecoder)
-            {
-                return null;
-            }
-
-            if (string.Equals(decoderSuffix, "rkmpp", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-
-            return isCodecAvailable ? (" -c:v " + decoderName) : null;
-        }
-
-        /// <summary>
-        /// Gets a hwaccel type to use as a hardware decoder depending on the system.
-        /// </summary>
-        /// <param name="state">Encoding state.</param>
-        /// <param name="options">Encoding options.</param>
-        /// <param name="videoCodec">Video codec to use.</param>
-        /// <param name="bitDepth">Video color bit depth.</param>
-        /// <param name="outputHwSurface">Specifies if output hw surface.</param>
-        /// <returns>Hardware accelerator type.</returns>
-        public string GetHwaccelType(EncodingJobInfo state, EncodingOptions options, string videoCodec, int bitDepth, bool outputHwSurface)
-        {
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
-            var isMacOS = OperatingSystem.IsMacOS();
-            var isD3d11Supported = isWindows && _mediaEncoder.SupportsHwaccel("d3d11va");
-            var isVaapiSupported = isLinux && IsVaapiSupported(state);
-            var isCudaSupported = (isLinux || isWindows) && IsCudaFullSupported();
-            var isQsvSupported = (isLinux || isWindows) && _mediaEncoder.SupportsHwaccel("qsv");
-            var isVideotoolboxSupported = isMacOS && _mediaEncoder.SupportsHwaccel("videotoolbox");
-            var isRkmppSupported = isLinux && IsRkmppFullSupported();
-            var isCodecAvailable = options.HardwareDecodingCodecs.Contains(videoCodec, StringComparison.OrdinalIgnoreCase);
-            var hardwareAccelerationType = options.HardwareAccelerationType;
-
-            var ffmpegVersion = _mediaEncoder.EncoderVersion;
-
-            // Set the av1 codec explicitly to trigger hw accelerator, otherwise libdav1d will be used.
-            var isAv1 = ffmpegVersion < _minFFmpegImplicitHwaccel
-                && string.Equals(videoCodec, "av1", StringComparison.OrdinalIgnoreCase);
-
-            // Allow profile mismatch if decoding H.264 baseline with d3d11va and vaapi hwaccels.
-            var profileMismatch = string.Equals(videoCodec, "h264", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(state.VideoStream?.Profile, "baseline", StringComparison.OrdinalIgnoreCase);
-
-            // Disable the extra internal copy in nvdec. We already handle it in filter chain.
-            var nvdecNoInternalCopy = ffmpegVersion >= _minFFmpegHwaUnsafeOutput;
-
-            // Strip the display rotation side data from the transposed fmp4 output stream.
-            var stripRotationData = (state.VideoStream?.Rotation ?? 0) != 0
-                && ffmpegVersion >= _minFFmpegDisplayRotationOption;
-            var stripRotationDataArgs = stripRotationData ? " -display_rotation 0" : string.Empty;
-
-            // VideoToolbox decoders have built-in SW fallback
-            if (isCodecAvailable
-                && (options.HardwareAccelerationType != HardwareAccelerationType.videotoolbox))
-            {
-                if (string.Equals(videoCodec, "hevc", StringComparison.OrdinalIgnoreCase)
-                    && options.HardwareDecodingCodecs.Contains("hevc", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (IsVideoStreamHevcRext(state))
-                    {
-                        if (bitDepth <= 10 && !options.EnableDecodingColorDepth10HevcRext)
-                        {
-                            return null;
-                        }
-
-                        if (bitDepth == 12 && !options.EnableDecodingColorDepth12HevcRext)
-                        {
-                            return null;
-                        }
-
-                        if (hardwareAccelerationType == HardwareAccelerationType.vaapi
-                            && !_mediaEncoder.IsVaapiDeviceInteliHD)
-                        {
-                            return null;
-                        }
-                    }
-                    else if (bitDepth == 10 && !options.EnableDecodingColorDepth10Hevc)
-                    {
-                        return null;
-                    }
-                }
-
-                if (string.Equals(videoCodec, "vp9", StringComparison.OrdinalIgnoreCase)
-                    && options.HardwareDecodingCodecs.Contains("vp9", StringComparison.OrdinalIgnoreCase)
-                    && bitDepth == 10
-                    && !options.EnableDecodingColorDepth10Vp9)
-                {
-                    return null;
-                }
-            }
-
-            // Intel qsv/d3d11va/vaapi
-            if (hardwareAccelerationType == HardwareAccelerationType.qsv)
-            {
-                if (options.PreferSystemNativeHwDecoder)
-                {
-                    if (isVaapiSupported && isCodecAvailable)
-                    {
-                        return " -hwaccel vaapi" + (outputHwSurface ? " -hwaccel_output_format vaapi -noautorotate" + stripRotationDataArgs : string.Empty)
-                            + (profileMismatch ? " -hwaccel_flags +allow_profile_mismatch" : string.Empty) + (isAv1 ? " -c:v av1" : string.Empty);
-                    }
-
-                    if (isD3d11Supported && isCodecAvailable)
-                    {
-                        return " -hwaccel d3d11va" + (outputHwSurface ? " -hwaccel_output_format d3d11 -noautorotate" + stripRotationDataArgs : string.Empty)
-                            + (profileMismatch ? " -hwaccel_flags +allow_profile_mismatch" : string.Empty) + " -threads 2" + (isAv1 ? " -c:v av1" : string.Empty);
-                    }
-                }
-                else
-                {
-                    if (isQsvSupported && isCodecAvailable)
-                    {
-                        return " -hwaccel qsv" + (outputHwSurface ? " -hwaccel_output_format qsv -noautorotate" + stripRotationDataArgs : string.Empty);
-                    }
-                }
-            }
-
-            // Nvidia cuda
-            if (hardwareAccelerationType == HardwareAccelerationType.nvenc)
-            {
-                if (isCudaSupported && isCodecAvailable)
-                {
-                    if (options.EnableEnhancedNvdecDecoder)
-                    {
-                        // set -threads 1 to nvdec decoder explicitly since it doesn't implement threading support.
-                        return " -hwaccel cuda" + (outputHwSurface ? " -hwaccel_output_format cuda -noautorotate" + stripRotationDataArgs : string.Empty)
-                            + (nvdecNoInternalCopy ? " -hwaccel_flags +unsafe_output" : string.Empty) + " -threads 1" + (isAv1 ? " -c:v av1" : string.Empty);
-                    }
-
-                    // cuvid decoder doesn't have threading issue.
-                    return " -hwaccel cuda" + (outputHwSurface ? " -hwaccel_output_format cuda -noautorotate" + stripRotationDataArgs : string.Empty);
-                }
-            }
-
-            // Amd d3d11va
-            if (hardwareAccelerationType == HardwareAccelerationType.amf)
-            {
-                if (isD3d11Supported && isCodecAvailable)
-                {
-                    return " -hwaccel d3d11va" + (outputHwSurface ? " -hwaccel_output_format d3d11 -noautorotate" + stripRotationDataArgs : string.Empty)
-                        + (profileMismatch ? " -hwaccel_flags +allow_profile_mismatch" : string.Empty) + " -threads 2" + (isAv1 ? " -c:v av1" : string.Empty);
-                }
-            }
-
-            // Vaapi
-            if (hardwareAccelerationType == HardwareAccelerationType.vaapi
-                && isVaapiSupported
-                && isCodecAvailable)
-            {
-                return " -hwaccel vaapi" + (outputHwSurface ? " -hwaccel_output_format vaapi -noautorotate" + stripRotationDataArgs : string.Empty)
-                    + (profileMismatch ? " -hwaccel_flags +allow_profile_mismatch" : string.Empty) + (isAv1 ? " -c:v av1" : string.Empty);
-            }
-
-            // Apple videotoolbox
-            if (hardwareAccelerationType == HardwareAccelerationType.videotoolbox
-                && isVideotoolboxSupported
-                && isCodecAvailable)
-            {
-                return " -hwaccel videotoolbox" + (outputHwSurface ? " -hwaccel_output_format videotoolbox_vld" : string.Empty) + " -noautorotate" + stripRotationDataArgs;
-            }
-
-            // Rockchip rkmpp
-            if (hardwareAccelerationType == HardwareAccelerationType.rkmpp
-                && isRkmppSupported
-                && isCodecAvailable)
-            {
-                return " -hwaccel rkmpp" + (outputHwSurface ? " -hwaccel_output_format drm_prime -noautorotate" + stripRotationDataArgs : string.Empty);
-            }
-
-            return null;
-        }
-
-        public string GetQsvHwVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
-
-            if ((!isWindows && !isLinux)
-                || options.HardwareAccelerationType != HardwareAccelerationType.qsv)
-            {
-                return null;
-            }
-
-            var isQsvOclSupported = _mediaEncoder.SupportsHwaccel("qsv") && IsOpenclFullSupported();
-            var isIntelDx11OclSupported = isWindows
-                && _mediaEncoder.SupportsHwaccel("d3d11va")
-                && isQsvOclSupported;
-            var isIntelVaapiOclSupported = isLinux
-                && IsVaapiSupported(state)
-                && isQsvOclSupported;
-            var hwSurface = (isIntelDx11OclSupported || isIntelVaapiOclSupported)
-                && _mediaEncoder.SupportsFilter("alphasrc");
-
-            var is8bitSwFormatsQsv = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                     || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsQsv = is8bitSwFormatsQsv || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10_12bitSwFormatsQsv = is8_10bitSwFormatsQsv
-                || string.Equals("yuv422p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            // TODO: add more 8/10bit and 4:4:4 formats for Qsv after finishing the ffcheck tool
-
-            if (is8bitSwFormatsQsv)
-            {
-                if (string.Equals(videoStream.Codec, "avc", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.Codec, "h264", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, hwSurface) + GetHwDecoderName(options, "h264", "qsv", "h264", bitDepth);
-                }
-
-                if (string.Equals(videoStream.Codec, "vc1", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vc1", bitDepth, hwSurface) + GetHwDecoderName(options, "vc1", "qsv", "vc1", bitDepth);
-                }
-
-                if (string.Equals(videoStream.Codec, "vp8", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, hwSurface) + GetHwDecoderName(options, "vp8", "qsv", "vp8", bitDepth);
-                }
-
-                if (string.Equals(videoStream.Codec, "mpeg2video", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface) + GetHwDecoderName(options, "mpeg2", "qsv", "mpeg2video", bitDepth);
-                }
-            }
-
-            if (is8_10bitSwFormatsQsv)
-            {
-                if (string.Equals(videoStream.Codec, "vp9", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, hwSurface) + GetHwDecoderName(options, "vp9", "qsv", "vp9", bitDepth);
-                }
-
-                if (string.Equals(videoStream.Codec, "av1", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface) + GetHwDecoderName(options, "av1", "qsv", "av1", bitDepth);
-                }
-            }
-
-            if (is8_10_12bitSwFormatsQsv)
-            {
-                if (string.Equals(videoStream.Codec, "hevc", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.Codec, "h265", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, hwSurface) + GetHwDecoderName(options, "hevc", "qsv", "hevc", bitDepth);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetNvdecVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-                || options.HardwareAccelerationType != HardwareAccelerationType.nvenc)
-            {
-                return null;
-            }
-
-            var hwSurface = IsCudaFullSupported() && _mediaEncoder.SupportsFilter("alphasrc");
-            var is8bitSwFormatsNvdec = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                       || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsNvdec = is8bitSwFormatsNvdec || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10_12bitSwFormatsNvdec = is8_10bitSwFormatsNvdec
-                || string.Equals("yuv444p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            // TODO: add more 8/10/12bit and 4:4:4 formats for Nvdec after finishing the ffcheck tool
-
-            if (is8bitSwFormatsNvdec)
-            {
-                if (string.Equals("avc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, hwSurface) + GetHwDecoderName(options, "h264", "cuvid", "h264", bitDepth);
-                }
-
-                if (string.Equals("mpeg2video", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface) + GetHwDecoderName(options, "mpeg2", "cuvid", "mpeg2video", bitDepth);
-                }
-
-                if (string.Equals("vc1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vc1", bitDepth, hwSurface) + GetHwDecoderName(options, "vc1", "cuvid", "vc1", bitDepth);
-                }
-
-                if (string.Equals("mpeg4", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg4", bitDepth, hwSurface) + GetHwDecoderName(options, "mpeg4", "cuvid", "mpeg4", bitDepth);
-                }
-
-                if (string.Equals("vp8", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, hwSurface) + GetHwDecoderName(options, "vp8", "cuvid", "vp8", bitDepth);
-                }
-            }
-
-            if (is8_10bitSwFormatsNvdec)
-            {
-                if (string.Equals("vp9", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, hwSurface) + GetHwDecoderName(options, "vp9", "cuvid", "vp9", bitDepth);
-                }
-
-                if (string.Equals("av1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface) + GetHwDecoderName(options, "av1", "cuvid", "av1", bitDepth);
-                }
-            }
-
-            if (is8_10_12bitSwFormatsNvdec)
-            {
-                if (string.Equals("hevc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h265", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, hwSurface) + GetHwDecoderName(options, "hevc", "cuvid", "hevc", bitDepth);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetAmfVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            if (!OperatingSystem.IsWindows()
-                || options.HardwareAccelerationType != HardwareAccelerationType.amf)
-            {
-                return null;
-            }
-
-            var hwSurface = _mediaEncoder.SupportsHwaccel("d3d11va")
-                && IsOpenclFullSupported()
-                && _mediaEncoder.SupportsFilter("alphasrc");
-            var is8bitSwFormatsAmf = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                     || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsAmf = is8bitSwFormatsAmf || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-
-            if (is8bitSwFormatsAmf)
-            {
-                if (string.Equals("avc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("mpeg2video", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("vc1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vc1", bitDepth, hwSurface);
-                }
-            }
-
-            if (is8_10bitSwFormatsAmf)
-            {
-                if (string.Equals("hevc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h265", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("vp9", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("av1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetVaapiVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            if (!OperatingSystem.IsLinux()
-                || options.HardwareAccelerationType != HardwareAccelerationType.vaapi)
-            {
-                return null;
-            }
-
-            var hwSurface = IsVaapiSupported(state)
-                && IsVaapiFullSupported()
-                && IsOpenclFullSupported()
-                && _mediaEncoder.SupportsFilter("alphasrc");
-            var is8bitSwFormatsVaapi = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                       || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsVaapi = is8bitSwFormatsVaapi || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10_12bitSwFormatsVaapi = is8_10bitSwFormatsVaapi
-                || string.Equals("yuv422p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-
-            if (is8bitSwFormatsVaapi)
-            {
-                if (string.Equals("avc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("mpeg2video", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("vc1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vc1", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("vp8", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, hwSurface);
-                }
-            }
-
-            if (is8_10bitSwFormatsVaapi)
-            {
-                if (string.Equals("vp9", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, hwSurface);
-                }
-
-                if (string.Equals("av1", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface);
-                }
-            }
-
-            if (is8_10_12bitSwFormatsVaapi)
-            {
-                if (string.Equals("hevc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h265", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, hwSurface);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetVideotoolboxVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            if (!OperatingSystem.IsMacOS()
-                || options.HardwareAccelerationType != HardwareAccelerationType.videotoolbox)
-            {
-                return null;
-            }
-
-            var is8bitSwFormatsVt = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                    || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsVt = is8bitSwFormatsVt || string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10_12bitSwFormatsVt = is8_10bitSwFormatsVt
-                || string.Equals("yuv422p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv422p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                || string.Equals("yuv444p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var isAv1SupportedSwFormatsVt = is8_10bitSwFormatsVt || string.Equals("yuv420p12le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-
-            // The related patches make videotoolbox hardware surface working is only available in jellyfin-ffmpeg 7.0.1 at the moment.
-            bool useHwSurface = (_mediaEncoder.EncoderVersion >= _minFFmpegWorkingVtHwSurface) && IsVideoToolboxFullSupported();
-
-            if (is8bitSwFormatsVt)
-            {
-                if (string.Equals("vp8", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, useHwSurface);
-                }
-            }
-
-            if (is8_10bitSwFormatsVt)
-            {
-                if (string.Equals("avc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h264", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "h264", bitDepth, useHwSurface);
-                }
-
-                if (string.Equals("vp9", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp9", bitDepth, useHwSurface);
-                }
-            }
-
-            if (is8_10_12bitSwFormatsVt)
-            {
-                if (string.Equals("hevc", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals("h265", videoStream.Codec, StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "hevc", bitDepth, useHwSurface);
-                }
-
-                if (string.Equals("av1", videoStream.Codec, StringComparison.OrdinalIgnoreCase)
-                    && isAv1SupportedSwFormatsVt
-                    && _mediaEncoder.IsVideoToolboxAv1DecodeAvailable)
-                {
-                    return GetHwaccelType(state, options, "av1", bitDepth, useHwSurface);
-                }
-            }
-
-            return null;
-        }
-
-        public string GetRkmppVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
-        {
-            var isLinux = OperatingSystem.IsLinux();
-
-            if (!isLinux
-                || options.HardwareAccelerationType != HardwareAccelerationType.rkmpp)
-            {
-                return null;
-            }
-
-            var inW = state.VideoStream?.Width;
-            var inH = state.VideoStream?.Height;
-            var reqW = state.BaseRequest.Width;
-            var reqH = state.BaseRequest.Height;
-            var reqMaxW = state.BaseRequest.MaxWidth;
-            var reqMaxH = state.BaseRequest.MaxHeight;
-
-            // rkrga RGA2e supports range from 1/16 to 16
-            if (!IsScaleRatioSupported(inW, inH, reqW, reqH, reqMaxW, reqMaxH, 16.0f))
-            {
-                return null;
-            }
-
-            var isRkmppOclSupported = IsRkmppFullSupported() && IsOpenclFullSupported();
-            var hwSurface = isRkmppOclSupported
-                && _mediaEncoder.SupportsFilter("alphasrc");
-
-            // rkrga RGA3 supports range from 1/8 to 8
-            var isAfbcSupported = hwSurface && IsScaleRatioSupported(inW, inH, reqW, reqH, reqMaxW, reqMaxH, 8.0f);
-
-            // TODO: add more 8/10bit and 4:2:2 formats for Rkmpp after finishing the ffcheck tool
-            var is8bitSwFormatsRkmpp = string.Equals("yuv420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase)
-                                       || string.Equals("yuvj420p", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is10bitSwFormatsRkmpp = string.Equals("yuv420p10le", videoStream.PixelFormat, StringComparison.OrdinalIgnoreCase);
-            var is8_10bitSwFormatsRkmpp = is8bitSwFormatsRkmpp || is10bitSwFormatsRkmpp;
-
-            // nv15 and nv20 are bit-stream only formats
-            if (is10bitSwFormatsRkmpp && !hwSurface)
-            {
-                return null;
-            }
-
-            if (is8bitSwFormatsRkmpp)
-            {
-                if (string.Equals(videoStream.Codec, "mpeg1video", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg1video", bitDepth, hwSurface);
-                }
-
-                if (string.Equals(videoStream.Codec, "mpeg2video", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg2video", bitDepth, hwSurface);
-                }
-
-                if (string.Equals(videoStream.Codec, "mpeg4", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "mpeg4", bitDepth, hwSurface);
-                }
-
-                if (string.Equals(videoStream.Codec, "vp8", StringComparison.OrdinalIgnoreCase))
-                {
-                    return GetHwaccelType(state, options, "vp8", bitDepth, hwSurface);
-                }
-            }
-
-            if (is8_10bitSwFormatsRkmpp)
-            {
-                if (string.Equals(videoStream.Codec, "avc", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.Codec, "h264", StringComparison.OrdinalIgnoreCase))
-                {
-                    var accelType = GetHwaccelType(state, options, "h264", bitDepth, hwSurface);
-                    return accelType + ((!string.IsNullOrEmpty(accelType) && isAfbcSupported) ? " -afbc rga" : string.Empty);
-                }
-
-                if (string.Equals(videoStream.Codec, "hevc", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(videoStream.Codec, "h265", StringComparison.OrdinalIgnoreCase))
-                {
-                    var accelType = GetHwaccelType(state, options, "hevc", bitDepth, hwSurface);
-                    return accelType + ((!string.IsNullOrEmpty(accelType) && isAfbcSupported) ? " -afbc rga" : string.Empty);
-                }
-
-                if (string.Equals(videoStream.Codec, "vp9", StringComparison.OrdinalIgnoreCase))
-                {
-                    var accelType = GetHwaccelType(state, options, "vp9", bitDepth, hwSurface);
-                    return accelType + ((!string.IsNullOrEmpty(accelType) && isAfbcSupported) ? " -afbc rga" : string.Empty);
-                }
-
-                if (string.Equals(videoStream.Codec, "av1", StringComparison.OrdinalIgnoreCase))
-                {
-                    // there's an issue about AV1 AFBC on RK3588, disable it for now until it's fixed upstream
-                    return GetHwaccelType(state, options, "av1", bitDepth, hwSurface);
-                }
-            }
-
-            return null;
+            var frameRate = VideoRateArguments.GetFramerate(state);
+            return VideoFilterGraph.Render(
+                chains,
+                frameRate,
+                frameRate.HasValue && IsDeinterlaceAvailable(state),
+                videoIndex,
+                subtitleIndex,
+                subtitle?.IsExternal == true);
         }
 
         /// <summary>
@@ -5331,222 +1181,6 @@ namespace Tesserafin.Controller.MediaEncoding
         }
 
 #nullable disable
-        public void TryStreamCopy(EncodingJobInfo state, EncodingOptions options)
-        {
-            if (state.VideoStream is not null && CanStreamCopyVideo(state, state.VideoStream))
-            {
-                state.OutputVideoCodec = "copy";
-            }
-            else
-            {
-                var user = state.User;
-
-                // If the user doesn't have access to transcoding, then force stream copy, regardless of whether it will be compatible or not
-                if (user is not null && !user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding))
-                {
-                    state.OutputVideoCodec = "copy";
-                }
-            }
-
-            var preventHlsAudioCopy = state.TranscodingType is TranscodingJobType.Hls
-                && state.VideoStream is not null
-                && !IsCopyCodec(state.OutputVideoCodec)
-                && options.HlsAudioSeekStrategy is HlsAudioSeekStrategy.TranscodeAudio;
-
-            TranscodeReason audioCopyFailureReasons = 0;
-            if (state.AudioStream is not null
-                && CanStreamCopyAudio(state, state.AudioStream, state.SupportedAudioCodecs, out audioCopyFailureReasons)
-                && !preventHlsAudioCopy)
-            {
-                state.OutputAudioCodec = "copy";
-            }
-            else
-            {
-                var user = state.User;
-
-                // If the user doesn't have access to transcoding, then force stream copy, regardless of whether it will be compatible or not
-                if (user is not null && !user.HasPermission(PermissionKind.EnableAudioPlaybackTranscoding))
-                {
-                    state.OutputAudioCodec = "copy";
-                }
-                else if (state.AudioStream is not null && !IsCopyCodec(state.OutputAudioCodec))
-                {
-                    // Audio is actually being re-encoded although the playback determination may have considered the source copyable.
-                    // Only carry the primary "cannot be passed through" cause - the codec mismatch.
-                    // Bitrate/channels/sample-rate/bit-depth copy refusals are consequences of the chosen transcode target.
-                    state.AddTranscodeReason(audioCopyFailureReasons & TranscodeReason.AudioCodecNotSupported);
-                }
-            }
-        }
-
-        private string GetFfmpegAnalyzeDurationArg(EncodingJobInfo state)
-        {
-            var analyzeDurationArgument = string.Empty;
-
-            // Apply -analyzeduration as per the environment variable,
-            // otherwise ffmpeg will break on certain files due to default value is 0.
-            var ffmpegAnalyzeDuration = _config.GetFFmpegAnalyzeDuration() ?? string.Empty;
-
-            if (state.MediaSource.AnalyzeDurationMs > 0)
-            {
-                analyzeDurationArgument = "-analyzeduration " + (state.MediaSource.AnalyzeDurationMs.Value * 1000).ToString(CultureInfo.InvariantCulture);
-            }
-            else if (!string.IsNullOrEmpty(ffmpegAnalyzeDuration))
-            {
-                analyzeDurationArgument = "-analyzeduration " + ffmpegAnalyzeDuration;
-            }
-
-            return analyzeDurationArgument;
-        }
-
-        private string GetFfmpegProbesizeArg()
-        {
-            var ffmpegProbeSize = _config.GetFFmpegProbeSize();
-
-            if (!string.IsNullOrEmpty(ffmpegProbeSize))
-            {
-                return $"-probesize {ffmpegProbeSize}";
-            }
-
-            return string.Empty;
-        }
-
-        public string GetInputModifier(EncodingJobInfo state, EncodingOptions encodingOptions, string segmentContainer)
-        {
-            var inputModifier = string.Empty;
-            var analyzeDurationArgument = GetFfmpegAnalyzeDurationArg(state);
-
-            if (!string.IsNullOrEmpty(analyzeDurationArgument))
-            {
-                inputModifier += " " + analyzeDurationArgument;
-            }
-
-            inputModifier = inputModifier.Trim();
-
-            // Apply -probesize if configured
-            var ffmpegProbeSizeArgument = GetFfmpegProbesizeArg();
-
-            if (!string.IsNullOrEmpty(ffmpegProbeSizeArgument))
-            {
-                inputModifier += " " + ffmpegProbeSizeArgument;
-            }
-
-            // HTTP-protocol options are meaningless - and fatal - when the input is a pipe.
-            var readsFromPipe = ReadsFromDirectStreamPipe(state);
-
-            var userAgentParam = GetUserAgentParam(state);
-
-            if (!readsFromPipe && !string.IsNullOrEmpty(userAgentParam))
-            {
-                inputModifier += " " + userAgentParam;
-            }
-
-            inputModifier = inputModifier.Trim();
-
-            var refererParam = GetRefererParam(state);
-
-            if (!readsFromPipe && !string.IsNullOrEmpty(refererParam))
-            {
-                inputModifier += " " + refererParam;
-            }
-
-            inputModifier = inputModifier.Trim();
-
-            inputModifier += " " + GetFastSeekCommandLineParameter(state, encodingOptions, segmentContainer);
-            inputModifier = inputModifier.Trim();
-
-            if (state.InputProtocol == MediaProtocol.Rtsp)
-            {
-                inputModifier += " -rtsp_transport tcp+udp -rtsp_flags prefer_tcp";
-            }
-
-            if (!string.IsNullOrEmpty(state.InputAudioSync))
-            {
-                inputModifier += " -async " + state.InputAudioSync;
-            }
-
-            // The -fps_mode option cannot be applied to input
-            if (!string.IsNullOrEmpty(state.InputVideoSync) && _mediaEncoder.EncoderVersion < new Version(5, 1))
-            {
-                inputModifier += GetVideoSyncOption(state.InputVideoSync, _mediaEncoder.EncoderVersion);
-            }
-
-            int readrate = 0;
-            if (state.ReadInputAtNativeFramerate && state.InputProtocol != MediaProtocol.Rtsp)
-            {
-                readrate = 1;
-                inputModifier += " -re";
-            }
-            else if (encodingOptions.EnableSegmentDeletion
-                && state.VideoStream is not null
-                && state.TranscodingType == TranscodingJobType.Hls
-                && IsCopyCodec(state.OutputVideoCodec)
-                && _mediaEncoder.EncoderVersion >= _minFFmpegReadrateOption)
-            {
-                // Set an input read rate limit 10x for using SegmentDeletion with stream-copy
-                // to prevent ffmpeg from exiting prematurely (due to fast drive)
-                readrate = 10;
-                inputModifier += $" -readrate {readrate}";
-            }
-
-            // Set a larger catchup value to revert to the old behavior,
-            // otherwise, remuxing might stall due to this new option
-            if (readrate > 0 && _mediaEncoder.EncoderVersion >= _minFFmpegReadrateCatchupOption)
-            {
-                inputModifier += $" -readrate_catchup {readrate * 100}";
-            }
-
-            var flags = new List<string>();
-            if (state.IgnoreInputDts)
-            {
-                flags.Add("+igndts");
-            }
-
-            if (state.IgnoreInputIndex)
-            {
-                flags.Add("+ignidx");
-            }
-
-            if (state.GenPtsInput || IsCopyCodec(state.OutputVideoCodec))
-            {
-                flags.Add("+genpts");
-            }
-
-            if (state.DiscardCorruptFramesInput)
-            {
-                flags.Add("+discardcorrupt");
-            }
-
-            if (state.EnableFastSeekInput)
-            {
-                flags.Add("+fastseek");
-            }
-
-            if (flags.Count > 0)
-            {
-                inputModifier += " -fflags " + string.Join(string.Empty, flags);
-            }
-
-            if (state.IsVideoRequest)
-            {
-                if (!string.IsNullOrEmpty(state.InputContainer) && state.VideoType == VideoType.VideoFile && encodingOptions.HardwareAccelerationType != HardwareAccelerationType.none)
-                {
-                    var inputFormat = GetInputFormat(state.InputContainer);
-                    if (!string.IsNullOrEmpty(inputFormat))
-                    {
-                        inputModifier += " -f " + inputFormat;
-                    }
-                }
-            }
-
-            if (state.MediaSource.RequiresLooping && !readsFromPipe)
-            {
-                inputModifier += " -stream_loop -1 -reconnect_at_eof 1 -reconnect_streamed 1 -reconnect_delay_max 2";
-            }
-
-            return inputModifier;
-        }
-
         public void AttachMediaSourceInfo(
             EncodingJobInfo state,
             EncodingOptions encodingOptions,
@@ -5614,10 +1248,10 @@ namespace Tesserafin.Controller.MediaEncoding
                     videoRequest.VideoCodec = InferVideoCodec(requestedUrl);
                 }
 
-                state.VideoStream = GetMediaStream(mediaStreams, videoRequest.VideoStreamIndex, MediaStreamType.Video);
-                state.SubtitleStream = GetMediaStream(mediaStreams, videoRequest.SubtitleStreamIndex, MediaStreamType.Subtitle, false);
+                state.VideoStream = StreamMapping.Select(mediaStreams, videoRequest.VideoStreamIndex, MediaStreamType.Video);
+                state.SubtitleStream = StreamMapping.Select(mediaStreams, videoRequest.SubtitleStreamIndex, MediaStreamType.Subtitle, false);
                 state.SubtitleDeliveryMethod = videoRequest.SubtitleMethod;
-                state.AudioStream = GetMediaStream(mediaStreams, videoRequest.AudioStreamIndex, MediaStreamType.Audio);
+                state.AudioStream = StreamMapping.Select(mediaStreams, videoRequest.AudioStreamIndex, MediaStreamType.Audio);
 
                 if (state.SubtitleStream is not null && !state.SubtitleStream.IsExternal)
                 {
@@ -5630,7 +1264,7 @@ namespace Tesserafin.Controller.MediaEncoding
             }
             else
             {
-                state.AudioStream = GetMediaStream(mediaStreams, null, MediaStreamType.Audio, true);
+                state.AudioStream = StreamMapping.Select(mediaStreams, null, MediaStreamType.Audio, true);
             }
 
             state.MediaSource = mediaSource;
@@ -5749,338 +1383,18 @@ namespace Tesserafin.Controller.MediaEncoding
             }
         }
 
-        public string GetSubtitleEmbedArguments(EncodingJobInfo state)
-        {
-            if (state.SubtitleStream is null || state.SubtitleDeliveryMethod != SubtitleDeliveryMethod.Embed)
-            {
-                return string.Empty;
-            }
-
-            var format = state.SupportedSubtitleCodecs.FirstOrDefault();
-            string codec;
-
-            if (string.IsNullOrEmpty(format) || string.Equals(format, state.SubtitleStream.Codec, StringComparison.OrdinalIgnoreCase))
-            {
-                codec = "copy";
-            }
-            else
-            {
-                codec = format;
-            }
-
-            return " -codec:s:0 " + codec + " -disposition:s:0 default";
-        }
-
-        public FfmpegCommand GetProgressiveVideoCommand(EncodingJobInfo state, EncodingOptions encodingOptions, EncoderPreset defaultPreset)
-        {
-            // Get the output codec name
-            var videoCodec = GetVideoEncoder(state, encodingOptions);
-
-            var format = string.Empty;
-            var keyFrame = string.Empty;
-            var outputPath = state.OutputFilePath;
-
-            if (Path.GetExtension(outputPath.AsSpan()).Equals(".mp4", StringComparison.OrdinalIgnoreCase)
-                && state.BaseRequest.Context == EncodingContext.Streaming)
-            {
-                // Comparison: https://github.com/jansmolders86/mediacenterjs/blob/master/lib/transcoding/desktop.js
-                format = " -f mp4 -movflags frag_keyframe+empty_moov+delay_moov";
-            }
-
-            var threads = GetNumberOfThreads(state, encodingOptions, videoCodec);
-
-            var inputModifier = GetInputModifier(state, encodingOptions, null);
-
-            var input = GetInputArgument(state, encodingOptions, null);
-            var arguments = string.Format(
-                CultureInfo.InvariantCulture,
-                "{0} {1}{2} {3} {4} -map_metadata -1 -map_chapters -1 -threads {5} {6}{7}{8} -y \"{9}\"",
-                inputModifier,
-                input.ArgumentLine,
-                keyFrame,
-                GetMapArgs(state),
-                GetProgressiveVideoArguments(state, encodingOptions, videoCodec, defaultPreset),
-                threads,
-                GetProgressiveVideoAudioArguments(state, encodingOptions),
-                GetSubtitleEmbedArguments(state),
-                format,
-                outputPath).Trim();
-            return FfmpegCommand.FromArgumentLine(_mediaEncoder.EncoderPath, arguments, input.EnvironmentVariables);
-        }
-
-        public string GetOutputFFlags(EncodingJobInfo state)
-        {
-            var flags = new List<string>();
-            if (state.GenPtsOutput)
-            {
-                flags.Add("+genpts");
-            }
-
-            if (flags.Count > 0)
-            {
-                return " -fflags " + string.Join(string.Empty, flags);
-            }
-
-            return string.Empty;
-        }
-
-        public string GetProgressiveVideoArguments(EncodingJobInfo state, EncodingOptions encodingOptions, string videoCodec, EncoderPreset defaultPreset)
-        {
-            var args = "-codec:v:0 " + videoCodec;
-
-            if (state.BaseRequest.EnableMpegtsM2TsMode)
-            {
-                args += " -mpegts_m2ts_mode 1";
-            }
-
-            if (IsCopyCodec(videoCodec))
-            {
-                if (state.VideoStream is not null
-                    && string.Equals(state.OutputContainer, "ts", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(state.VideoStream.NalLengthSize, "0", StringComparison.OrdinalIgnoreCase))
-                {
-                    string bitStreamArgs = GetBitStreamArgs(state, MediaStreamType.Video);
-                    if (!string.IsNullOrEmpty(bitStreamArgs))
-                    {
-                        args += " " + bitStreamArgs;
-                    }
-                }
-
-                if (state.RunTimeTicks.HasValue && state.BaseRequest.CopyTimestamps)
-                {
-                    args += " -copyts -avoid_negative_ts disabled -start_at_zero";
-                }
-
-                if (!state.RunTimeTicks.HasValue)
-                {
-                    args += " -fflags +genpts";
-                }
-            }
-            else
-            {
-                var keyFrameArg = string.Format(
-                    CultureInfo.InvariantCulture,
-                    " -force_key_frames \"expr:gte(t,n_forced*{0})\"",
-                    5);
-
-                args += keyFrameArg;
-
-                var hasGraphicalSubs = state.SubtitleStream is not null && !state.SubtitleStream.IsTextSubtitleStream && ShouldEncodeSubtitle(state);
-
-                var hasCopyTs = false;
-
-                // video processing filters.
-                var videoProcessParam = GetVideoProcessingFilterParam(state, encodingOptions, videoCodec);
-
-                var negativeMapArgs = GetNegativeMapArgsByFilters(state, videoProcessParam);
-
-                args = negativeMapArgs + args + videoProcessParam;
-
-                hasCopyTs = videoProcessParam.Contains("copyts", StringComparison.OrdinalIgnoreCase);
-
-                if (state.RunTimeTicks.HasValue && state.BaseRequest.CopyTimestamps)
-                {
-                    if (!hasCopyTs)
-                    {
-                        args += " -copyts";
-                    }
-
-                    args += " -avoid_negative_ts disabled";
-
-                    if (!(state.SubtitleStream is not null && state.SubtitleStream.IsExternal && !state.SubtitleStream.IsTextSubtitleStream))
-                    {
-                        args += " -start_at_zero";
-                    }
-                }
-
-                var qualityParam = GetVideoQualityParam(state, videoCodec, encodingOptions, defaultPreset);
-
-                if (!string.IsNullOrEmpty(qualityParam))
-                {
-                    args += " " + qualityParam.Trim();
-                }
-            }
-
-            if (!string.IsNullOrEmpty(state.OutputVideoSync))
-            {
-                args += GetVideoSyncOption(state.OutputVideoSync, _mediaEncoder.EncoderVersion);
-            }
-
-            args += GetOutputFFlags(state);
-
-            return args;
-        }
-
-        public string GetProgressiveVideoAudioArguments(EncodingJobInfo state, EncodingOptions encodingOptions)
-        {
-            // If the video doesn't have an audio stream, return a default.
-            if (state.AudioStream is null && state.VideoStream is not null)
-            {
-                return string.Empty;
-            }
-
-            // Get the output codec name
-            var codec = GetAudioEncoder(state);
-
-            var args = "-codec:a:0 " + codec;
-
-            if (IsCopyCodec(codec))
-            {
-                return args;
-            }
-
-            var channels = state.OutputAudioChannels;
-
-            var useDownMixAlgorithm = state.AudioStream is not null
-                                      && DownMixAlgorithmsHelper.AlgorithmFilterStrings.ContainsKey((encodingOptions.DownMixStereoAlgorithm, DownMixAlgorithmsHelper.InferChannelLayout(state.AudioStream)));
-
-            if (channels.HasValue && !useDownMixAlgorithm)
-            {
-                args += " -ac " + channels.Value;
-            }
-
-            var bitrate = state.OutputAudioBitrate;
-            if (bitrate.HasValue && !LosslessAudioCodecs.Contains(codec, StringComparison.OrdinalIgnoreCase))
-            {
-                var vbrParam = GetAudioVbrModeParam(codec, bitrate.Value, channels ?? 2);
-                if (encodingOptions.EnableAudioVbr && state.EnableAudioVbrEncoding && vbrParam is not null)
-                {
-                    args += vbrParam;
-                }
-                else
-                {
-                    args += " -ab " + bitrate.Value.ToString(CultureInfo.InvariantCulture);
-                }
-            }
-
-            if (state.OutputAudioSampleRate.HasValue)
-            {
-                args += " -ar " + state.OutputAudioSampleRate.Value.ToString(CultureInfo.InvariantCulture);
-            }
-
-            args += GetAudioFilterParam(state, encodingOptions);
-
-            return args;
-        }
-
-        public FfmpegCommand GetProgressiveAudioCommand(EncodingJobInfo state, EncodingOptions encodingOptions, string outputPath)
-        {
-            var audioTranscodeParams = new List<string>();
-
-            var bitrate = state.OutputAudioBitrate;
-            var channels = state.OutputAudioChannels;
-            var outputCodec = state.OutputAudioCodec;
-
-            if (bitrate.HasValue && !LosslessAudioCodecs.Contains(outputCodec, StringComparison.OrdinalIgnoreCase))
-            {
-                var vbrParam = GetAudioVbrModeParam(GetAudioEncoder(state), bitrate.Value, channels ?? 2);
-                if (encodingOptions.EnableAudioVbr && state.EnableAudioVbrEncoding && vbrParam is not null)
-                {
-                    audioTranscodeParams.Add(vbrParam);
-                }
-                else
-                {
-                    audioTranscodeParams.Add("-ab " + bitrate.Value.ToString(CultureInfo.InvariantCulture));
-                }
-            }
-
-            if (channels.HasValue)
-            {
-                audioTranscodeParams.Add("-ac " + state.OutputAudioChannels.Value.ToString(CultureInfo.InvariantCulture));
-            }
-
-            if (!string.IsNullOrEmpty(outputCodec))
-            {
-                audioTranscodeParams.Add("-acodec " + GetAudioEncoder(state));
-            }
-
-            if (GetAudioEncoder(state).StartsWith("pcm_", StringComparison.Ordinal))
-            {
-                audioTranscodeParams.Add(string.Concat("-f ", GetAudioEncoder(state).AsSpan(4)));
-                audioTranscodeParams.Add("-ar " + state.BaseRequest.AudioBitRate);
-            }
-
-            var sampleRate = state.OutputAudioSampleRate;
-            if (sampleRate.HasValue)
-            {
-                var sampleRateValue = sampleRate.Value;
-                if (string.Equals(outputCodec, "opus", StringComparison.OrdinalIgnoreCase))
-                {
-                    // opus only supports specific sampling rates
-                    sampleRateValue = sampleRate.Value switch
-                    {
-                        <= 8000 => 8000,
-                        <= 12000 => 12000,
-                        <= 16000 => 16000,
-                        <= 24000 => 24000,
-                        _ => 48000
-                    };
-                }
-
-                audioTranscodeParams.Add("-ar " + sampleRateValue.ToString(CultureInfo.InvariantCulture));
-            }
-
-            // Copy the movflags from GetProgressiveVideoFullCommandLine
-            // See #9248 and the associated PR for why this is needed
-            if (_mp4ContainerNames.Contains(state.OutputContainer))
-            {
-                audioTranscodeParams.Add("-movflags empty_moov+delay_moov");
-            }
-
-            var threads = GetNumberOfThreads(state, encodingOptions, null);
-
-            var inputModifier = GetInputModifier(state, encodingOptions, null);
-
-            var input = GetInputArgument(state, encodingOptions, null);
-            var arguments = string.Format(
-                CultureInfo.InvariantCulture,
-                "{0} {1}{7}{8} -threads {2}{3} {4} -id3v2_version 3 -write_id3v1 1{6} -y \"{5}\"",
-                inputModifier,
-                input.ArgumentLine,
-                threads,
-                " -vn",
-                string.Join(' ', audioTranscodeParams),
-                outputPath,
-                string.Empty,
-                string.Empty,
-                string.Empty).Trim();
-            return FfmpegCommand.FromArgumentLine(_mediaEncoder.EncoderPath, arguments, input.EnvironmentVariables);
-        }
-
-        public static int FindIndex(IReadOnlyList<MediaStream> mediaStreams, MediaStream streamToFind)
-        {
-            var index = 0;
-            var length = mediaStreams.Count;
-
-            for (var i = 0; i < length; i++)
-            {
-                var currentMediaStream = mediaStreams[i];
-                if (currentMediaStream == streamToFind)
-                {
-                    return index;
-                }
-
-                if (string.Equals(currentMediaStream.Path, streamToFind.Path, StringComparison.Ordinal))
-                {
-                    index++;
-                }
-            }
-
-            return -1;
-        }
-
         public static bool IsCopyCodec(string codec)
         {
             return string.Equals(codec, "copy", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool ShouldEncodeSubtitle(EncodingJobInfo state)
+        internal static bool ShouldEncodeSubtitle(EncodingJobInfo state)
         {
             return state.SubtitleDeliveryMethod == SubtitleDeliveryMethod.Encode
                    || (state.BaseRequest.AlwaysBurnInSubtitleWhenTranscoding && !IsCopyCodec(state.OutputVideoCodec));
         }
 
-        private static bool NeedsExternalSubtitleMuxing(EncodingJobInfo state)
+        internal static bool NeedsExternalSubtitleMuxing(EncodingJobInfo state)
         {
             return state.SubtitleStream is not null
                 && state.SubtitleStream.IsExternal

@@ -64,6 +64,15 @@ public sealed class ProbePipeArgumentTests
         Assert.DoesNotContain("-rtsp_transport", Encoder().GetExtraArguments(request), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void APipedProbe_ConvertsLongDurationsToMicrosecondsWithoutOverflow()
+    {
+        var request = Request(new FakeDirectStreamProvider());
+        request.MediaSource.AnalyzeDurationMs = 3000000;
+
+        Assert.Contains("-analyzeduration 3000000000", Encoder().GetExtraArguments(request), StringComparison.Ordinal);
+    }
+
     private static MediaEncoder Encoder() => new(
         Mock.Of<ILogger<MediaEncoder>>(),
         Mock.Of<IServerConfigurationManager>(),

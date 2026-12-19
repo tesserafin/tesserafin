@@ -72,9 +72,9 @@
       },
       "mutations": [
         {
-          "file": "Tesserafin.Controller/MediaEncoding/EncodingHelper.cs",
-          "find": "        public static bool ReadsFromDirectStreamPipe(EncodingJobInfo state)\n            => state is StreamState { DirectStreamProvider: not null };",
-          "replace": "        public static bool ReadsFromDirectStreamPipe(EncodingJobInfo state)\n            => false;",
+          "file": "Tesserafin.Controller/MediaEncoding/FfmpegInputBuilder.cs",
+          "find": "        var pipe = state is StreamState { DirectStreamProvider: not null };",
+          "replace": "        var pipe = false;",
           "count": 1
         }
       ]
@@ -131,9 +131,9 @@
       },
       "mutations": [
         {
-          "file": "Tesserafin.Controller/MediaEncoding/EncodingHelper.cs",
-          "find": "        public static bool ReadsFromDirectStreamPipe(EncodingJobInfo state)\n            => state is StreamState { DirectStreamProvider: not null };",
-          "replace": "        public static bool ReadsFromDirectStreamPipe(EncodingJobInfo state)\n            => true;",
+          "file": "Tesserafin.Controller/MediaEncoding/FfmpegInputBuilder.cs",
+          "find": "        var pipe = state is StreamState { DirectStreamProvider: not null };",
+          "replace": "        var pipe = true;",
           "count": 1
         }
       ]
@@ -249,9 +249,9 @@
       },
       "mutations": [
         {
-          "file": "Tesserafin.Controller/MediaEncoding/EncodingHelper.cs",
-          "find": "                arg.Append(\" -i pipe:0\");",
-          "replace": "                arg.Append(\" -headers \").Append(\"\\\"X-Emby-Token: \" + state.MediaSource.LiveStreamId + \"\\\" \");\n                arg.Append(\" -i pipe:0\");",
+          "file": "Tesserafin.Controller/MediaEncoding/FfmpegInputBuilder.cs",
+          "find": "            arg.Append(\" -i pipe:0\");",
+          "replace": "            arg.Append(\" -headers \").Append(\"\\\"X-Emby-Token: \" + state.MediaSource.LiveStreamId + \"\\\" \");\n            arg.Append(\" -i pipe:0\");",
           "count": 1
         }
       ]

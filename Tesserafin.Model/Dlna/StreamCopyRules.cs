@@ -4,7 +4,7 @@ namespace Tesserafin.Model.Dlna;
 
 /// <summary>
 /// Stream-copy rules that the decision (the v2 engine) and the execution
-/// (<c>EncodingHelper.CanStreamCopyVideo</c>) have to agree on (#374).
+/// (<c>StreamCopyDecider.CanCopyVideo</c>) have to agree on (#374).
 /// </summary>
 public static class StreamCopyRules
 {

@@ -40,7 +40,7 @@ public sealed class RemainingPipelineCharacterizationTests
         Assert.SkipUnless(OperatingSystem.IsLinux(), "RKMPP production routing requires Linux");
         var scenario = Scenarios().Single(value => value.Name == name);
         var (helper, state, options, _) = Create(scenario);
-        Assert.Equal(ReadFixture()[name].LinuxProduction, helper.GetVideoProcessingFilterParam(state, options, scenario.Encoder));
+        Assert.Equal(ReadFixture()[name].LinuxProduction, helper.GetVideoProcessingFilterParam(state, options, new VideoInputPlan(scenario.Encoder, helper.Hardware.SelectDecoder(state, options))));
     }
 
     internal static Graph Render(EncodingHelper helper, EncodingJobInfo state, EncodingOptions options, Scenario scenario)
@@ -70,11 +70,11 @@ public sealed class RemainingPipelineCharacterizationTests
     internal static Graph Snapshot(IEnumerable<string> main, IEnumerable<string> subtitles, IEnumerable<string> overlay)
         => new(main.ToArray(), subtitles.ToArray(), overlay.ToArray(), null);
 
-    internal static string Decoder(Scenario scenario) => !scenario.Hardware ? string.Empty : scenario.Backend switch
+    internal static DecoderBackend Decoder(Scenario scenario) => !scenario.Hardware ? DecoderBackend.Software : scenario.Backend switch
     {
-        "Amf" => " -hwaccel d3d11va",
-        "VideoToolbox" => " -hwaccel videotoolbox",
-        _ => " -hwaccel rkmpp",
+        "Amf" => DecoderBackend.D3d11,
+        "VideoToolbox" => DecoderBackend.VideoToolbox,
+        _ => DecoderBackend.Rkmpp,
     };
 
     internal static Dictionary<string, Graph> ReadFixture() => JsonSerializer.Deserialize<Dictionary<string, Graph>>(File.ReadAllText(FixturePath()))!;

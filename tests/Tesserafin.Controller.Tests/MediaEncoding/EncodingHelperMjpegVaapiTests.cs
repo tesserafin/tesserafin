@@ -45,7 +45,7 @@ public class EncodingHelperMjpegVaapiTests
         var helper = CreateHelper(out var mediaEncoder);
         StubInteliHDWithMjpegVaapi(mediaEncoder);
 
-        var args = BuildProgressiveVideoArguments(helper);
+        var args = BuildProgressiveVideoArguments(helper, mediaEncoder);
 
         // The transcode job must be handed to the software MJPEG encoder.
         Assert.Contains("-codec:v:0 mjpeg ", args, StringComparison.Ordinal);
@@ -63,7 +63,7 @@ public class EncodingHelperMjpegVaapiTests
         var helper = CreateHelper(out var mediaEncoder);
         StubInteliHDWithMjpegVaapi(mediaEncoder);
 
-        var args = BuildProgressiveVideoArguments(helper);
+        var args = BuildProgressiveVideoArguments(helper, mediaEncoder);
 
         // No quality target is specified anywhere in the configuration, so none may be invented.
         Assert.DoesNotContain("global_quality", args, StringComparison.OrdinalIgnoreCase);
@@ -121,13 +121,14 @@ public class EncodingHelperMjpegVaapiTests
         }
     }
 
-    private static string BuildProgressiveVideoArguments(EncodingHelper helper)
+    private static string BuildProgressiveVideoArguments(EncodingHelper helper, Mock<IMediaEncoder> mediaEncoder)
     {
         var state = BuildMjpegState();
         var options = VaapiOptions();
-        var videoCodec = helper.GetVideoEncoder(state, options);
+        var video = helper.Hardware.Plan(state, options);
 
-        return helper.GetProgressiveVideoArguments(state, options, videoCodec, EncoderPreset.veryfast);
+        return new FfmpegCommandAssembler(helper, mediaEncoder.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<FfmpegCommandAssembler>.Instance)
+            .GetProgressiveVideoArguments(state, options, video);
     }
 
     private static EncodingOptions VaapiOptions()
@@ -160,7 +161,7 @@ public class EncodingHelperMjpegVaapiTests
             MediaPath = "/tmp/input.mkv",
             OutputVideoCodec = "mjpeg",
 
-            // Exactly what GetVideoBitrateParamValue produces when neither the request nor the
+            // Exactly what VideoRateArguments.GetBitrate produces when neither the request nor the
             // source stream carries a usable bitrate.
             OutputVideoBitrate = 0,
         };

@@ -550,6 +550,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IFfmpegProcessRunner, Tesserafin.MediaEncoding.Encoder.FfmpegProcessRunner>();
             serviceCollection.AddSingleton<IMediaEncoder, Tesserafin.MediaEncoding.Encoder.MediaEncoder>();
             serviceCollection.AddSingleton<EncodingHelper>();
+            serviceCollection.AddSingleton<FfmpegCommandAssembler>();
             serviceCollection.AddSingleton<IPathManager, PathManager>();
             serviceCollection.AddSingleton<IExternalDataManager, ExternalDataManager>();
 

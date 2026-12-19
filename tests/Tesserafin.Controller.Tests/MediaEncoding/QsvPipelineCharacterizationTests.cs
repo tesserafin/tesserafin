@@ -38,7 +38,7 @@ public sealed class QsvPipelineCharacterizationTests
         Assert.SkipUnless(OperatingSystem.IsLinux(), "The production fixture was captured on Linux");
         var scenario = Scenarios().Single(value => value.Name == name);
         var (helper, state, options, _) = Create(scenario);
-        Assert.Equal(ReadFixture()[name].LinuxProduction, helper.GetVideoProcessingFilterParam(state, options, scenario.Encoder));
+        Assert.Equal(ReadFixture()[name].LinuxProduction, helper.GetVideoProcessingFilterParam(state, options, new VideoInputPlan(scenario.Encoder, helper.Hardware.SelectDecoder(state, options))));
     }
 
     internal static Dictionary<string, Graph> ReadFixture()
@@ -56,11 +56,11 @@ public sealed class QsvPipelineCharacterizationTests
         return Path.Combine(directory.FullName, "tests", "Tesserafin.Controller.Tests", "MediaEncoding", "QsvPipelineCharacterization.json");
     }
 
-    internal static string Decoder(Scenario scenario) => scenario.Decoder switch
+    internal static DecoderBackend Decoder(Scenario scenario) => scenario.Decoder switch
     {
-        "memory" => string.Empty,
-        "qsv" => " -hwaccel qsv",
-        _ => scenario.Vaapi ? " -hwaccel vaapi" : " -hwaccel d3d11va",
+        "memory" => DecoderBackend.Software,
+        "qsv" => DecoderBackend.Qsv,
+        _ => scenario.Vaapi ? DecoderBackend.Vaapi : DecoderBackend.D3d11,
     };
 
     internal static IEnumerable<Scenario> Scenarios()

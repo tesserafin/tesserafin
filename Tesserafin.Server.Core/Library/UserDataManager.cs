@@ -608,6 +608,16 @@ namespace Tesserafin.Server.Core.Library
         }
 
         /// <inheritdoc />
+        public void ForgetCachedUserData(Guid userId, BaseItem item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+
+            _cache.TryRemove(GetCacheKey(userId, item.Id));
+            using var dbContext = _repository.CreateDbContext();
+            item.UserData = dbContext.UserData.Where(e => e.ItemId == item.Id).AsNoTracking().ToArray();
+        }
+
+        /// <inheritdoc />
         public void ForgetCachedUserData(BaseItem item)
         {
             ArgumentNullException.ThrowIfNull(item);

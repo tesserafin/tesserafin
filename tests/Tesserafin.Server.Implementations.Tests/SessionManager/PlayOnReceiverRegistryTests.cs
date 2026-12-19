@@ -31,10 +31,12 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
     private readonly ConcurrentQueue<(string Target, object Command)> _sent = new();
     private readonly User _alice;
     private readonly User _bob;
+#pragma warning disable CA2213 // Disposed through _sessions in DisposeAsync; the analyzer only sees direct field disposal.
     private readonly SessionInfo _receiver;
     private readonly SessionInfo _phone;
     private readonly SessionInfo _tablet;
     private readonly SessionInfo _bobPhone;
+#pragma warning restore CA2213
     private readonly PlayOnReceiverRegistry _registry;
 
     /// <summary>
@@ -43,7 +45,9 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
     /// registration lock both admissions meet there, both having passed the comparison; with the lock the
     /// first waits out the short timeout alone. This makes the race deterministic instead of timing-dependent.
     /// </summary>
+#pragma warning disable CA2213 // Borrowed: the race test owns the barrier in a using and clears this field.
     private Barrier? _rendezvous;
+#pragma warning restore CA2213
 
     public PlayOnReceiverRegistryTests()
     {
@@ -71,7 +75,16 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
         _registry = new PlayOnReceiverRegistry(_sessionManager.Object, _userManager.Object, _time, NullLogger<PlayOnReceiverRegistry>.Instance);
     }
 
-    public ValueTask DisposeAsync() => _registry.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _registry.DisposeAsync();
+
+        // _receiver, _phone, _tablet and _bobPhone are in _sessions with every other session.
+        foreach (var session in _sessions)
+        {
+            await session.DisposeAsync();
+        }
+    }
 
     [Fact]
     public void Register_AssignsAnOpaqueReferenceAtRevisionZero()

@@ -601,7 +601,7 @@ namespace Tesserafin.MediaEncoding.Subtitles
                     var outputCodec = IsCodecCopyable(subtitleStream.Codec) ? "copy" : "srt";
                     // FFmpeg does not provide an .idx/.sub muxer, so VobSub streams must be written as MKS files.
                     var outputFormatOption = MediaStream.IsVobSubFormat(subtitleStream.Codec) ? " -f matroska" : string.Empty;
-                    var streamIndex = EncodingHelper.FindIndex(mediaSource.MediaStreams, subtitleStream);
+                    var streamIndex = StreamMapping.FindInputIndex(mediaSource.MediaStreams, subtitleStream);
 
                     if (streamIndex == -1)
                     {
@@ -657,7 +657,7 @@ namespace Tesserafin.MediaEncoding.Subtitles
                 var outputCodec = IsCodecCopyable(subtitleStream.Codec) ? "copy" : "srt";
                 // FFmpeg does not provide an .idx/.sub muxer, so VobSub streams must be written as MKS files.
                 var outputFormatOption = MediaStream.IsVobSubFormat(subtitleStream.Codec) ? " -f matroska" : string.Empty;
-                var streamIndex = EncodingHelper.FindIndex(mediaSource.MediaStreams, subtitleStream);
+                var streamIndex = StreamMapping.FindInputIndex(mediaSource.MediaStreams, subtitleStream);
 
                 if (streamIndex == -1)
                 {
@@ -753,7 +753,7 @@ namespace Tesserafin.MediaEncoding.Subtitles
             {
                 if (!File.Exists(outputPath) || _fileSystem.GetFileInfo(outputPath).Length == 0)
                 {
-                    var subtitleStreamIndex = EncodingHelper.FindIndex(mediaSource.MediaStreams, subtitleStream);
+                    var subtitleStreamIndex = StreamMapping.FindInputIndex(mediaSource.MediaStreams, subtitleStream);
 
                     var args = _mediaEncoder.GetInputArgument(mediaSource.Path, mediaSource);
 

@@ -62,7 +62,7 @@ public sealed class VideoToolboxPipelineSnapshotTests
     {
         var scenario = new RemainingPipelineCharacterizationTests.Scenario("capability", "VideoToolbox", Encoder: "h264_videotoolbox", MissingFilter: "alphasrc");
         var (helper, state, options, _) = RemainingPipelineCharacterizationTests.Create(scenario);
-        Assert.IsType<VideoToolboxPipelinePlan.Software>(helper.CaptureVideoToolboxPipeline(state, options, scenario.Encoder));
+        Assert.IsType<VideoToolboxPipelinePlan.Software>(helper.CaptureVideoToolboxPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options)));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class VideoToolboxPipelineSnapshotTests
     {
         var scenario = new RemainingPipelineCharacterizationTests.Scenario("platform", "VideoToolbox", Encoder: "h264_videotoolbox");
         var (helper, state, options, _) = RemainingPipelineCharacterizationTests.Create(scenario);
-        var plan = helper.CaptureVideoToolboxPipeline(state, options, scenario.Encoder);
+        var plan = helper.CaptureVideoToolboxPipeline(state, options, scenario.Encoder, helper.Hardware.SelectDecoder(state, options));
         if (OperatingSystem.IsMacOS())
         {
             Assert.IsType<VideoToolboxPipelinePlan.Hardware>(plan);

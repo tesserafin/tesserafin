@@ -64,7 +64,7 @@ public class EncodingHelperVideoEncoderSelectionTests
         var state = BuildVideoFileState();
         var options = new EncodingOptions { HardwareAccelerationType = hwType, EnableHardwareEncoding = true };
 
-        Assert.Equal(expected, helper.GetH264Encoder(state, options));
+        Assert.Equal(expected, helper.GetVideoEncoder(WithCodec(state, "h264"), options));
     }
 
     [Theory]
@@ -76,7 +76,7 @@ public class EncodingHelperVideoEncoderSelectionTests
         var state = BuildVideoFileState();
         var options = new EncodingOptions { HardwareAccelerationType = hwType, EnableHardwareEncoding = true };
 
-        Assert.Equal(expected, helper.GetH265Encoder(state, options));
+        Assert.Equal(expected, helper.GetVideoEncoder(WithCodec(state, "hevc"), options));
     }
 
     [Theory]
@@ -88,7 +88,7 @@ public class EncodingHelperVideoEncoderSelectionTests
         var state = BuildVideoFileState();
         var options = new EncodingOptions { HardwareAccelerationType = hwType, EnableHardwareEncoding = true };
 
-        Assert.Equal(expected, helper.GetAv1Encoder(state, options));
+        Assert.Equal(expected, helper.GetVideoEncoder(WithCodec(state, "av1"), options));
     }
 
     [Theory]
@@ -106,7 +106,7 @@ public class EncodingHelperVideoEncoderSelectionTests
         var state = BuildVideoFileState();
         var options = new EncodingOptions { HardwareAccelerationType = hwType, EnableHardwareEncoding = true };
 
-        Assert.Equal("libx264", helper.GetH264Encoder(state, options));
+        Assert.Equal("libx264", helper.GetVideoEncoder(WithCodec(state, "h264"), options));
     }
 
     [Theory]
@@ -118,7 +118,7 @@ public class EncodingHelperVideoEncoderSelectionTests
         var state = BuildVideoFileState();
         var options = new EncodingOptions { HardwareAccelerationType = hwType, EnableHardwareEncoding = false };
 
-        Assert.Equal("libx264", helper.GetH264Encoder(state, options));
+        Assert.Equal("libx264", helper.GetVideoEncoder(WithCodec(state, "h264"), options));
     }
 
     [Theory]
@@ -132,7 +132,7 @@ public class EncodingHelperVideoEncoderSelectionTests
         var state = BuildVideoFileState(videoType);
         var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.vaapi, EnableHardwareEncoding = true };
 
-        Assert.Equal("libx264", helper.GetH264Encoder(state, options));
+        Assert.Equal("libx264", helper.GetVideoEncoder(WithCodec(state, "h264"), options));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class EncodingHelperVideoEncoderSelectionTests
         var state = BuildVideoFileState();
         var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.none, EnableHardwareEncoding = true };
 
-        Assert.Equal("libx264", helper.GetH264Encoder(state, options));
+        Assert.Equal("libx264", helper.GetVideoEncoder(WithCodec(state, "h264"), options));
     }
 
     [Fact]

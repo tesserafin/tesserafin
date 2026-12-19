@@ -198,6 +198,133 @@ lancement de FFmpeg restent aux étages existants. Le diagnostic `TranscodePlan`
 un diagnostic ; le plan d'exécution Sessions conservé reste autoritaire. L'étape 5 de #129
 reste ouverte pour ces responsabilités et le découpage des services de bibliothèque.
 
+## Préréglages et contrôle du débit vidéo — consolidation, 2026-12-17
+
+Pour HLS et la lecture progressive, `EncodingHelper.CaptureVideoQuality` rassemble les
+décisions qui dépendent du flux, du pilote, du noyau et de la version de FFmpeg. Le plan
+immuable `VideoQualityPlan` contient notamment le profil validé, le niveau plafonné, la
+cadence et le plan de débit `VideoRateControlPlan`. La configuration fournit toujours
+un préréglage, ce qui a permis de supprimer la valeur de secours des contrôleurs.
+
+`VideoQualityRenderer` produit les options dans l’ordre attendu par les commandes
+existantes. Les options Intel précèdent le préréglage et le débit, délégués à
+`VideoRateControlRenderer`. Suivent la cadence, le profil, le niveau et les paramètres
+propres à l’encodeur. Les deux moteurs de rendu fonctionnent sans accès aux services.
+Les niveaux non finis sont ignorés et la conversion HEVC QSV utilise un point décimal
+quelle que soit la langue du serveur.
+
+Les tests couvrent les arguments logiciels et matériels, les bornes du CRF, les débits
+absents, la saturation des tampons QSV et les restrictions de profil et de niveau.
+Les tests de lecture progressive et de transcodage vérifient séparément les parcours
+sur serveur. Le démarrage sur matériel reste à valider. La sélection des périphériques
+et des codecs et l’assemblage final restent à traiter dans l’étape 5 de #129.
+
+## Sélection du décodeur matériel — consolidation, 2026-12-17
+
+`HardwareInputPlanner.SelectDecoder` rassemble les capacités du système et de FFmpeg
+pour le périphérique configuré. `HardwareDecoderSelector` valide les formats acceptés par
+chaque famille et construit un `HardwareDecoderPlan`. Ce plan distingue le décodeur
+d’entrée de l’encodeur de sortie. Par exemple, QSV peut utiliser VAAPI sous Linux ou
+D3D11VA sous Windows pour le décodage natif.
+
+Les filtres et le tone mapping utilisent directement le champ `Backend`. Seul
+`HardwareDecoderRenderer` traduit le plan en options d’entrée FFmpeg. La commande
+d’entrée réutilise la même décision pour `-noautoscale`. Le plan par défaut laisse
+FFmpeg choisir le décodeur sans forcer une accélération.
+
+- Les alias AVC et H.265 suivent les règles H.264 et HEVC, y compris les extensions
+  de plage HEVC. Les formats de pixels 10 et 12 bits conservent leur profondeur quand
+  les métadonnées du conteneur sont incohérentes.
+- Un décodeur nommé QSV ou CUVID exige une accélération disponible et un format
+  autorisé. Il ne peut plus réactiver une profondeur désactivée.
+- RKMPP conserve les limites de redimensionnement 16× et 8× pour AFBC, avec exclusion
+  d’AV1 pour AFBC. VideoToolbox conserve ses restrictions Apple Silicon et macOS.
+
+Les tests du sélecteur simulent les capacités et vérifient les arguments par plateforme.
+Les références de filtres restent inchangées. Le scénario de repli VAAPI simule
+une panne de FFmpeg. Ces vérifications laissent la validation physique des GPU ouverte.
+
+## Encodeurs et initialisation des périphériques — consolidation, 2026-12-17
+
+`VideoEncoderSelection` représente l’encodeur retenu et le périphérique qu’il utilise.
+La sélection vérifie les capacités de FFmpeg, le type de source et les autorisations du
+serveur et de la tâche. Pour MJPEG sur VAAPI, seule l’extraction d’images sur Intel iHD
+fournit une qualité explicite. Le transcodage MJPEG reste donc logiciel sur VAAPI.
+
+`HardwareInputPlanner.Plan` choisit l’encodeur, le décodeur et le périphérique pour
+une invocation de FFmpeg. `EncodingHelper.BuildInput` retourne les arguments d’entrée
+et ce `VideoInputPlan`. La commande HLS, la lecture progressive et l’extraction d’images
+réutilisent le décodeur retenu pour les filtres. Les réglages de qualité QSV utilisent
+également ce choix pour le contournement i915. L’extraction peut conserver le décodage matériel
+quand elle désactive l’encodage matériel. Si les deux sont logiciels, aucune initialisation
+de périphérique ni variable de pilote n’est ajoutée.
+
+`HardwareDevicePlan` contient les choix propres à chaque plateforme. Le rendu commence
+par les périphériques parents, puis les périphériques dérivés, le choix du périphérique
+des filtres et les options du décodeur. Les variables i965 et AMD restent limitées au
+processus enfant. Les essais de démarrage utilisent le même rendu pour initialiser
+les périphériques. Ils gardent une source synthétique et leurs propres filtres de transfert.
+L’essai AMF initialise désormais le périphérique D3D11 du fournisseur AMD.
+
+Sous Linux, la sonde et la lecture choisissent le nœud de rendu QSV dans le même ordre.
+Si `QsvDevice` est vide, elles consultent `VaapiDevice`. Un chemin QSV explicite absent
+ne déclenche pas ce repli. La sonde exige un fichier existant. En lecture, sans nœud
+utilisable, FFmpeg peut chercher le périphérique Intel par identifiant fournisseur ou
+pilote du noyau selon sa version.
+
+L’assemblage final des commandes et l’exécution restent distincts de cette extraction.
+Les tests de rendu ne remplacent pas la validation des pilotes sur les machines cibles.
+
+## Entrées FFmpeg et analyse des flux — consolidation, 2026-12-17
+
+`FfmpegInputBuilder` assemble les entrées dans l’ordre attendu par `StreamMapping`.
+La source principale précède les sous-titres externes puis l’audio externe. Le constructeur
+calcule une seule position de reprise et la répète avant chaque entrée. Pour un remux HLS,
+il ajoute une demi-seconde pour viser la bonne image clé, puis limite la position pour
+laisser cinq secondes de contenu si la durée est connue.
+
+`GetFFmpegProbeOptions` applique les mêmes valeurs à FFmpeg et à ffprobe. La durée
+d’analyse de la source, convertie en microsecondes sur 64 bits, prime sur la configuration
+du serveur. Une entrée TV fournie par le serveur utilise `pipe:0` sans options HTTP ou RTSP.
+L’extraction d’images conserve ses propres options de lecture et de positionnement.
+
+## Filtres vidéo communs — consolidation, 2026-12-17
+
+`EncodingHelper` choisit la surface de désentrelacement et vérifie les capacités du pilote.
+Les composants de `MediaEncoding/Filters` utilisent ensuite uniquement les valeurs capturées.
+
+- `VideoGeometry` calcule les dimensions paires, les contraintes de rapport de taille et
+  les dimensions des sous-titres. Si une dimension manque et que la requête ne la fournit
+  pas, le filtre peut encore convertir le format sans imposer de taille.
+- `VideoToneMapping` rend les paramètres HDR selon le filtre et les modes disponibles dans
+  FFmpeg. `VideoProcAmp` applique les mêmes bornes de luminosité et de contraste à QSV et VA-API.
+- `VideoDeinterlacing` autorise le doublement de cadence sur demande jusqu’à 30 images
+  par seconde. QSV conserve son mode fixe.
+- `VideoFilterGraph` relie les chaînes immuables des sept moteurs. Il place la conversion
+  de cadence après le désentrelacement quand celui-ci est actif. Les sous-titres graphiques
+  utilisent la piste sélectionnée, les superpositions de texte génèrent leur source alpha.
+
+## Capacités matérielles et sélection HDR — consolidation, 2026-12-17
+
+Au démarrage, `HardwareSelectionPlanner` choisit un périphérique après un essai d’encodage.
+Pour chaque lecture, `VideoPipelineCapabilities` consulte les résultats de détection exposés
+par `IMediaEncoder`. La plateforme, l’architecture et la version du système sont explicites
+pour permettre de tester les règles Linux, Windows et macOS sur une même machine.
+
+Le choix du décodeur, la possibilité de conserver les images en mémoire vidéo et la
+disponibilité des filtres sont trois décisions distinctes. Si un filtre requis manque,
+certains décodeurs peuvent encore renvoyer les images en mémoire centrale. VideoToolbox
+possède en plus un seuil de version FFmpeg pour les surfaces matérielles.
+
+`VideoSignal` regroupe la plage dynamique, son type et la profondeur détectée. Le format
+des pixels prime sur la profondeur annoncée par le conteneur. `ToneMappingSupport` indique
+les conversions possibles pour le décodeur déjà retenu. Par exemple, un flux Dolby Vision
+sans couche de base HDR10 exige que le décodeur expose les métadonnées RPU. Pour RKMPP,
+ce chemin requiert HEVC et FFmpeg 7.1.1 ou ultérieur.
+
+Les tests de `VideoPipelineCapabilitiesTests` simulent les capacités. Les essais sur GPU
+physique restent nécessaires pour valider chaque combinaison de pilote et de matériel.
+
 Les sections suivantes conservent le diagnostic et le séquencement historiques ; leurs noms
 `MediaBrowser.*` et numéros de ligne ne décrivent pas l'arbre après cette extraction.
 

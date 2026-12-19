@@ -87,7 +87,7 @@ public static class StreamingHelpers
 
         if (string.IsNullOrEmpty(streamingRequest.AudioCodec))
         {
-            streamingRequest.AudioCodec = encodingHelper.InferAudioCodec(url);
+            streamingRequest.AudioCodec = AudioEncodingArguments.InferCodec(url);
         }
 
         var state = new StreamState(mediaSourceManager, transcodingJobType, transcodeManager)
@@ -235,14 +235,14 @@ public static class StreamingHelpers
         var outputAudioCodec = streamingRequest.AudioCodec;
         state.OutputAudioCodec = outputAudioCodec;
         state.OutputContainer = (containerInternal ?? string.Empty).TrimStart('.');
-        state.OutputAudioChannels = encodingHelper.GetNumAudioChannelsParam(state, state.AudioStream, state.OutputAudioCodec);
-        if (EncodingHelper.LosslessAudioCodecs.Contains(outputAudioCodec))
+        state.OutputAudioChannels = AudioEncodingArguments.GetChannels(state, state.AudioStream, state.OutputAudioCodec, mediaEncoder);
+        if (AudioEncodingArguments.LosslessCodecs.Contains(outputAudioCodec))
         {
             state.OutputAudioBitrate = state.AudioStream.BitRate ?? 0;
         }
         else
         {
-            state.OutputAudioBitrate = encodingHelper.GetAudioBitrateParam(streamingRequest.AudioBitRate, streamingRequest.AudioCodec, state.AudioStream, state.OutputAudioChannels) ?? 0;
+            state.OutputAudioBitrate = AudioEncodingArguments.GetBitrate(streamingRequest.AudioBitRate, streamingRequest.AudioCodec, state.AudioStream, state.OutputAudioChannels) ?? 0;
         }
 
         if (outputAudioCodec.StartsWith("pcm_", StringComparison.Ordinal))
@@ -253,9 +253,9 @@ public static class StreamingHelpers
         if (state.VideoRequest is not null)
         {
             state.OutputVideoCodec = state.Request.VideoCodec;
-            state.OutputVideoBitrate = encodingHelper.GetVideoBitrateParamValue(state.VideoRequest, state.VideoStream, state.OutputVideoCodec);
+            state.OutputVideoBitrate = VideoRateArguments.GetBitrate(state.VideoRequest, state.VideoStream, state.OutputVideoCodec);
 
-            encodingHelper.TryStreamCopy(state, encodingOptions);
+            StreamCopyDecider.Apply(state, encodingOptions, mediaEncoder);
 
             // No bitrate limit requested means no reason to reduce the resolution either.
             if (!EncodingHelper.IsCopyCodec(state.OutputVideoCodec) && state.OutputVideoBitrate.HasValue && state.VideoRequest.VideoBitRate.HasValue)
@@ -281,7 +281,7 @@ public static class StreamingHelpers
                 }
                 else
                 {
-                    var h264EquivalentBitrate = EncodingHelper.ScaleBitrate(
+                    var h264EquivalentBitrate = VideoRateArguments.ScaleBitrate(
                         state.OutputVideoBitrate.Value,
                         state.ActualOutputVideoCodec,
                         "h264");
@@ -300,7 +300,7 @@ public static class StreamingHelpers
 
             if (state.AudioStream is not null && !EncodingHelper.IsCopyCodec(state.OutputAudioCodec) && string.Equals(state.AudioStream.Codec, state.OutputAudioCodec, StringComparison.OrdinalIgnoreCase) && state.OutputAudioBitrate.HasValue)
             {
-                state.OutputAudioCodec = state.SupportedAudioCodecs.Where(c => !EncodingHelper.LosslessAudioCodecs.Contains(c)).FirstOrDefault(mediaEncoder.CanEncodeToAudioCodec);
+                state.OutputAudioCodec = state.SupportedAudioCodecs.Where(c => !AudioEncodingArguments.LosslessCodecs.Contains(c)).FirstOrDefault(mediaEncoder.CanEncodeToAudioCodec);
             }
         }
 

@@ -38,12 +38,12 @@ public class EncodingHelperHevcMain10Tests
         var helper = CreateHelper(probed);
         var state = State(profile, maxDepth);
         Assert.Equal(expected, helper.GetHevcOutputProfile(state, encoder));
-        var quality = helper.GetVideoQualityParam(state, encoder, Options(), EncoderPreset.ultrafast);
+        var quality = helper.GetVideoQualityParam(state, new VideoInputPlan(encoder), Options());
         Assert.Contains(" -profile:v:0 " + expected, quality, StringComparison.Ordinal);
 
         if (encoder == "libx265")
         {
-            var (filters, _, _) = SoftwarePipelineRenderer.Render(helper.CaptureSoftwarePipeline(state, Options(), encoder));
+            var (filters, _, _) = SoftwarePipelineRenderer.Render(helper.CaptureSoftwarePipeline(state, Options(), encoder, default));
             Assert.Contains("format=" + (expected == "main10" ? "yuv420p10le" : "yuv420p"), filters);
         }
     }
@@ -72,7 +72,7 @@ public class EncodingHelperHevcMain10Tests
         var state = State("main10", 10);
         state.SubtitleStream = new MediaStream { Index = 1, Type = MediaStreamType.Subtitle, Codec = "hdmv_pgs_subtitle", Width = 320, Height = 180 };
         state.SubtitleDeliveryMethod = SubtitleDeliveryMethod.Encode;
-        var (_, _, overlays) = SoftwarePipelineRenderer.Render(CreateHelper(true).CaptureSoftwarePipeline(state, Options(), "libx265"));
+        var (_, _, overlays) = SoftwarePipelineRenderer.Render(CreateHelper(true).CaptureSoftwarePipeline(state, Options(), "libx265", default));
         Assert.Contains("overlay=format=yuv420p10:eof_action=pass:repeatlast=0", overlays);
     }
 

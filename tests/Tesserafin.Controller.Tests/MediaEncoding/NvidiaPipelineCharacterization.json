@@ -65,5 +65,10 @@
   "cuda-copyback-no-yadif": " -vf \"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=trunc(160/2)*2:trunc(90/2)*2,format=yuv420p\"",
   "cuda-limited-dimensions": " -vf \"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale_cuda=w=160:h=90:format=yuv420p\"",
   "cuda-fps-after-deinterlace": " -vf \"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,bwdif_cuda=1:-1:0,scale_cuda=w=160:h=90:format=yuv420p,fps=15\"",
-  "cuda-fps-before-filters": " -vf \"fps=15,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale_cuda=w=160:h=90:format=yuv420p\""
+  "cuda-fps-before-filters": " -vf \"fps=15,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale_cuda=w=160:h=90:format=yuv420p\"",
+  "cuda-upstream-sdr": " -vf \"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale_cuda=w=160:h=90:format=yuv420p\"",
+  "cuda-upstream-hdr": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=nv12:param=0.25:range=tv\"",
+  "cuda-upstream-hdr-pgs": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=nv12:param=0.25:range=tv[main];[main][sub]overlay=eof_action=pass:repeatlast=0\"",
+  "cuda-upstream-hdr-no-tone": " -vf \"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale_cuda=w=160:h=90:format=yuv420p\"",
+  "memory-upstream-hdr": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv\""
 }

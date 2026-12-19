@@ -341,6 +341,880 @@
         },
         "type": "object"
       },
+      "AdoptionApplyDto": {
+        "additionalProperties": false,
+        "description": "Applies the plan the administrator reviewed.",
+        "properties": {
+          "NewAccounts": {
+            "description": "Gets or sets one entry per account the plan creates and that does not exist yet.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionNewAccountDto"
+            },
+            "type": "array"
+          },
+          "PlanSha256": {
+            "description": "Gets or sets the digest of the reviewed plan. The apply is refused if the plan changed since.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "PlanSha256"
+        ],
+        "type": "object"
+      },
+      "AdoptionApplyOutcome": {
+        "description": "What happened to an importable record when the plan was applied.",
+        "enum": [
+          "Imported",
+          "TargetChanged",
+          "ItemMissing",
+          "AccountMissing"
+        ],
+        "type": "string"
+      },
+      "AdoptionFailureReason": {
+        "description": "Why a Jellyfin capture failed. Each value is a fixed reason; no failure carries source data.",
+        "enum": [
+          "Unreachable",
+          "Unauthorized",
+          "NotJellyfin",
+          "UnsupportedVersion",
+          "SourceChanged",
+          "LimitExceeded",
+          "InvalidResponse",
+          "Redirected",
+          "Interrupted"
+        ],
+        "type": "string"
+      },
+      "AdoptionMappingDto": {
+        "additionalProperties": false,
+        "description": "The account and folder mapping of an import. A suggestion until the administrator confirms it.",
+        "properties": {
+          "Paths": {
+            "description": "Gets or sets the folder prefixes. A path that no prefix covers is compared unchanged.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionPathMappingDto"
+            },
+            "type": "array"
+          },
+          "Users": {
+            "description": "Gets or sets one entry per Jellyfin account.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionUserMappingDto"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AdoptionNewAccountDto": {
+        "additionalProperties": false,
+        "description": "What an account the import creates starts with. Never stored: the password only sets the\naccount\u0027s password.",
+        "properties": {
+          "LibraryIds": {
+            "description": "Gets or sets the libraries the new account may see. Empty: none.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "Password": {
+            "description": "Gets or sets the new account\u0027s password: at least eight characters, and different for each account.",
+            "type": "string"
+          },
+          "SourceUserId": {
+            "description": "Gets or sets the Jellyfin account the new account replaces.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "Password",
+          "SourceUserId"
+        ],
+        "type": "object"
+      },
+      "AdoptionPathMappingDto": {
+        "additionalProperties": false,
+        "description": "One folder prefix: Jellyfin\u0027s path on the left, the Tesserafin path to the same files on the right.",
+        "properties": {
+          "Source": {
+            "description": "Gets or sets the Jellyfin folder prefix.",
+            "type": "string"
+          },
+          "Target": {
+            "description": "Gets or sets the Tesserafin folder prefix.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "Source",
+          "Target"
+        ],
+        "type": "object"
+      },
+      "AdoptionPlanAccountDto": {
+        "additionalProperties": false,
+        "description": "The plan of one Jellyfin account.",
+        "properties": {
+          "Action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionUserAction"
+              }
+            ],
+            "description": "Gets or sets the action.",
+            "enum": [
+              "Map",
+              "Create",
+              "Skip"
+            ]
+          },
+          "Conflict": {
+            "description": "Gets or sets the number of conflicting records.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "Ignored": {
+            "description": "Gets or sets the number of ignored records.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "Import": {
+            "description": "Gets or sets the number of records to import.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "NewAccountName": {
+            "description": "Gets or sets the name of the account to create, with Tesserafin.Model.Adoption.AdoptionUserAction.Create.",
+            "nullable": true,
+            "type": "string"
+          },
+          "SourceName": {
+            "description": "Gets or sets the Jellyfin user name.",
+            "type": "string"
+          },
+          "SourceUserId": {
+            "description": "Gets or sets the Jellyfin user id.",
+            "type": "string"
+          },
+          "TargetUserId": {
+            "description": "Gets or sets the existing Tesserafin account, with Tesserafin.Model.Adoption.AdoptionUserAction.Map.",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "Unmatched": {
+            "description": "Gets or sets the number of unmatched records.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "SourceName",
+          "SourceUserId"
+        ],
+        "type": "object"
+      },
+      "AdoptionPlanDto": {
+        "additionalProperties": false,
+        "description": "The summary of a plan, for review. Records are paged separately.",
+        "properties": {
+          "Accounts": {
+            "description": "Gets or sets the per-account summary.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionPlanAccountDto"
+            },
+            "type": "array"
+          },
+          "BuiltAt": {
+            "description": "Gets or sets when the plan was built, in UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "SessionId": {
+            "description": "Gets or sets the session id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "Sha256": {
+            "description": "Gets or sets the SHA-256 digest that apply must present.",
+            "type": "string"
+          },
+          "StatusCounts": {
+            "additionalProperties": false,
+            "description": "Gets or sets the record count of each status present in the plan.",
+            "properties": {
+              "AmbiguousPath": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "AmbiguousSourcePath": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "Import": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "ItemUnmatched": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "NoSourceState": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "NonemptyTargetNotSupported": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "ProviderConflict": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "ProviderReview": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "ResumeRuntimeConflict": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "ResumeRuntimeUnknown": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "SourceStateUnknown": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "TargetStateConflict": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "Unchanged": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "UnsupportedItem": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "UserSkipped": {
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "Sha256"
+        ],
+        "type": "object"
+      },
+      "AdoptionPlanRecordDto": {
+        "additionalProperties": false,
+        "description": "One Jellyfin account and item, and what the plan does with it.",
+        "properties": {
+          "ApplyOutcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionApplyOutcome"
+              }
+            ],
+            "description": "Gets or sets what the apply did with this record; \u0060null\u0060 before it reached it.",
+            "enum": [
+              "Imported",
+              "TargetChanged",
+              "ItemMissing",
+              "AccountMissing"
+            ],
+            "nullable": true
+          },
+          "CandidateItemIds": {
+            "description": "Gets or sets the Tesserafin items sharing a provider identity, with Tesserafin.Model.Adoption.AdoptionRecordStatus.ProviderReview.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "Category": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionRecordCategory"
+              }
+            ],
+            "description": "Gets or sets the report category.",
+            "enum": [
+              "Import",
+              "Ignored",
+              "Conflict",
+              "Unmatched"
+            ]
+          },
+          "MappedPath": {
+            "description": "Gets or sets the Jellyfin item path after folder mapping.",
+            "nullable": true,
+            "type": "string"
+          },
+          "RollbackOutcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionRollbackOutcome"
+              }
+            ],
+            "description": "Gets or sets what the rollback did with this record; \u0060null\u0060 before it reached it.",
+            "enum": [
+              "Restored",
+              "ChangedSinceImport"
+            ],
+            "nullable": true
+          },
+          "SourceItemId": {
+            "description": "Gets or sets the Jellyfin item id.",
+            "type": "string"
+          },
+          "SourceItemName": {
+            "description": "Gets or sets the Jellyfin item name.",
+            "nullable": true,
+            "type": "string"
+          },
+          "SourceState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionUserStateDto"
+              }
+            ],
+            "description": "Gets or sets the Jellyfin state.",
+            "nullable": true
+          },
+          "SourceUserId": {
+            "description": "Gets or sets the Jellyfin user id.",
+            "type": "string"
+          },
+          "Status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionRecordStatus"
+              }
+            ],
+            "description": "Gets or sets the status.",
+            "enum": [
+              "Import",
+              "Unchanged",
+              "UserSkipped",
+              "SourceStateUnknown",
+              "NoSourceState",
+              "UnsupportedItem",
+              "AmbiguousSourcePath",
+              "AmbiguousPath",
+              "ItemUnmatched",
+              "ProviderReview",
+              "ProviderConflict",
+              "ResumeRuntimeUnknown",
+              "ResumeRuntimeConflict",
+              "TargetStateConflict",
+              "NonemptyTargetNotSupported"
+            ]
+          },
+          "TargetItemId": {
+            "description": "Gets or sets the matched Tesserafin item.",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "TargetState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionUserStateDto"
+              }
+            ],
+            "description": "Gets or sets the Tesserafin state when the plan was built, for a matched item.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "SourceItemId",
+          "SourceUserId"
+        ],
+        "type": "object"
+      },
+      "AdoptionPlanRecordDtoQueryResult": {
+        "additionalProperties": false,
+        "description": "Query result container.",
+        "properties": {
+          "Items": {
+            "description": "Gets or sets the items.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionPlanRecordDto"
+            },
+            "type": "array"
+          },
+          "StartIndex": {
+            "description": "Gets or sets the index of the first record in Items.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "TotalRecordCount": {
+            "description": "Gets or sets the total number of records available.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "AdoptionRecordCategory": {
+        "description": "The report category of one plan record.",
+        "enum": [
+          "Import",
+          "Ignored",
+          "Conflict",
+          "Unmatched"
+        ],
+        "type": "string"
+      },
+      "AdoptionRecordStatus": {
+        "description": "The planning outcome of one Jellyfin account and item. Only Tesserafin.Model.Adoption.AdoptionRecordStatus.Import is ever written.",
+        "enum": [
+          "Import",
+          "Unchanged",
+          "UserSkipped",
+          "SourceStateUnknown",
+          "NoSourceState",
+          "UnsupportedItem",
+          "AmbiguousSourcePath",
+          "AmbiguousPath",
+          "ItemUnmatched",
+          "ProviderReview",
+          "ProviderConflict",
+          "ResumeRuntimeUnknown",
+          "ResumeRuntimeConflict",
+          "TargetStateConflict",
+          "NonemptyTargetNotSupported"
+        ],
+        "type": "string"
+      },
+      "AdoptionReportAccountDto": {
+        "additionalProperties": false,
+        "description": "One Jellyfin account in the final report.",
+        "properties": {
+          "AccountCreated": {
+            "description": "Gets or sets a value indicating whether this import created the Tesserafin account.",
+            "type": "boolean"
+          },
+          "AccountRollback": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionRollbackOutcome"
+              }
+            ],
+            "description": "Gets or sets what the rollback did with a created account.",
+            "enum": [
+              "Restored",
+              "ChangedSinceImport"
+            ],
+            "nullable": true
+          },
+          "Action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionUserAction"
+              }
+            ],
+            "description": "Gets or sets the action the mapping chose.",
+            "enum": [
+              "Map",
+              "Create",
+              "Skip"
+            ]
+          },
+          "ChangedSinceImport": {
+            "description": "Gets or sets the imported records the rollback left because they changed after the import.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "Conflict": {
+            "description": "Gets or sets the records in conflict, at plan time or when applied.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "Ignored": {
+            "description": "Gets or sets the records ignored.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "Imported": {
+            "description": "Gets or sets the records written.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "RolledBack": {
+            "description": "Gets or sets the imported records the rollback restored.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "SourceName": {
+            "description": "Gets or sets the Jellyfin account name.",
+            "type": "string"
+          },
+          "SourceUserId": {
+            "description": "Gets or sets the Jellyfin account id.",
+            "type": "string"
+          },
+          "TargetUserId": {
+            "description": "Gets or sets the Tesserafin account, once known.",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "Unmatched": {
+            "description": "Gets or sets the records with no Tesserafin item.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "SourceName",
+          "SourceUserId"
+        ],
+        "type": "object"
+      },
+      "AdoptionReportDto": {
+        "additionalProperties": false,
+        "description": "The final report of an import: what was imported, ignored, in conflict and not matched, and\nwhat a rollback restored.",
+        "properties": {
+          "Accounts": {
+            "description": "Gets or sets one entry per Jellyfin account.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionReportAccountDto"
+            },
+            "type": "array"
+          },
+          "AppliedAt": {
+            "description": "Gets or sets when the apply finished.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "PlanSha256": {
+            "description": "Gets or sets the digest of the applied plan.",
+            "type": "string"
+          },
+          "RolledBackAt": {
+            "description": "Gets or sets when the rollback finished.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "SessionId": {
+            "description": "Gets or sets the session id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "State": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionSessionState"
+              }
+            ],
+            "description": "Gets or sets the session state.",
+            "enum": [
+              "Capturing",
+              "Captured",
+              "Planned",
+              "Failed",
+              "Applying",
+              "Applied",
+              "ApplyInterrupted",
+              "RollingBack",
+              "RolledBack",
+              "RollbackInterrupted"
+            ]
+          }
+        },
+        "required": [
+          "PlanSha256"
+        ],
+        "type": "object"
+      },
+      "AdoptionRollbackOutcome": {
+        "description": "What happened to an imported record or a created account when the import was rolled back.",
+        "enum": [
+          "Restored",
+          "ChangedSinceImport"
+        ],
+        "type": "string"
+      },
+      "AdoptionSessionDto": {
+        "additionalProperties": false,
+        "description": "A Jellyfin import session. It never carries the Jellyfin API key.",
+        "properties": {
+          "CreatedAt": {
+            "description": "Gets or sets when the session was created, in UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "Failure": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionFailureReason"
+              }
+            ],
+            "description": "Gets or sets why the capture failed, when Tesserafin.Model.Adoption.AdoptionSessionDto.State is Tesserafin.Model.Adoption.AdoptionSessionState.Failed.",
+            "enum": [
+              "Unreachable",
+              "Unauthorized",
+              "NotJellyfin",
+              "UnsupportedVersion",
+              "SourceChanged",
+              "LimitExceeded",
+              "InvalidResponse",
+              "Redirected",
+              "Interrupted"
+            ],
+            "nullable": true
+          },
+          "Id": {
+            "description": "Gets or sets the session id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "ItemCount": {
+            "description": "Gets or sets the number of movies, episodes and audio tracks captured.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "Mapping": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionMappingDto"
+              }
+            ],
+            "description": "Gets or sets the mapping the administrator confirmed, once planned.",
+            "nullable": true
+          },
+          "PlanSha256": {
+            "description": "Gets or sets the SHA-256 digest of the current plan, once planned.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Progress": {
+            "description": "Gets or sets how many importable records the running or last apply or rollback has handled.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "SourceLibraries": {
+            "description": "Gets or sets the captured libraries.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionSourceLibraryDto"
+            },
+            "type": "array"
+          },
+          "SourceServerName": {
+            "description": "Gets or sets the Jellyfin server name, once captured.",
+            "nullable": true,
+            "type": "string"
+          },
+          "SourceUrl": {
+            "description": "Gets or sets the Jellyfin server address.",
+            "type": "string"
+          },
+          "SourceUsers": {
+            "description": "Gets or sets the captured accounts.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionSourceUserDto"
+            },
+            "type": "array"
+          },
+          "SourceVersion": {
+            "description": "Gets or sets the Jellyfin version, once known.",
+            "nullable": true,
+            "type": "string"
+          },
+          "State": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionSessionState"
+              }
+            ],
+            "description": "Gets or sets the state.",
+            "enum": [
+              "Capturing",
+              "Captured",
+              "Planned",
+              "Failed",
+              "Applying",
+              "Applied",
+              "ApplyInterrupted",
+              "RollingBack",
+              "RolledBack",
+              "RollbackInterrupted"
+            ]
+          },
+          "SuggestedMapping": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionMappingDto"
+              }
+            ],
+            "description": "Gets or sets the mapping the server suggests, once captured.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "SourceUrl"
+        ],
+        "type": "object"
+      },
+      "AdoptionSessionState": {
+        "description": "Where a Jellyfin import session stands.",
+        "enum": [
+          "Capturing",
+          "Captured",
+          "Planned",
+          "Failed",
+          "Applying",
+          "Applied",
+          "ApplyInterrupted",
+          "RollingBack",
+          "RolledBack",
+          "RollbackInterrupted"
+        ],
+        "type": "string"
+      },
+      "AdoptionSourceLibraryDto": {
+        "additionalProperties": false,
+        "description": "A Jellyfin library as captured.",
+        "properties": {
+          "CollectionType": {
+            "description": "Gets or sets the collection type, when Jellyfin reports one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Locations": {
+            "description": "Gets or sets the folders of the library, as Jellyfin sees them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "Name": {
+            "description": "Gets or sets the library name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "Name"
+        ],
+        "type": "object"
+      },
+      "AdoptionSourceUserDto": {
+        "additionalProperties": false,
+        "description": "A Jellyfin account as captured.",
+        "properties": {
+          "Id": {
+            "description": "Gets or sets the Jellyfin user id.",
+            "type": "string"
+          },
+          "Name": {
+            "description": "Gets or sets the Jellyfin user name.",
+            "type": "string"
+          },
+          "StateCount": {
+            "description": "Gets or sets the number of items for which this account holds state.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Id",
+          "Name"
+        ],
+        "type": "object"
+      },
+      "AdoptionUserAction": {
+        "description": "What happens to one Jellyfin account.",
+        "enum": [
+          "Map",
+          "Create",
+          "Skip"
+        ],
+        "type": "string"
+      },
+      "AdoptionUserMappingDto": {
+        "additionalProperties": false,
+        "description": "What happens to one Jellyfin account.",
+        "properties": {
+          "Action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionUserAction"
+              }
+            ],
+            "description": "Gets or sets the action.",
+            "enum": [
+              "Map",
+              "Create",
+              "Skip"
+            ]
+          },
+          "NewAccountName": {
+            "description": "Gets or sets the name of the account to create. Required with Tesserafin.Model.Adoption.AdoptionUserAction.Create.",
+            "nullable": true,
+            "type": "string"
+          },
+          "SourceUserId": {
+            "description": "Gets or sets the Jellyfin user id.",
+            "type": "string"
+          },
+          "TargetUserId": {
+            "description": "Gets or sets the existing Tesserafin account. Required with Tesserafin.Model.Adoption.AdoptionUserAction.Map.",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "SourceUserId"
+        ],
+        "type": "object"
+      },
+      "AdoptionUserStateDto": {
+        "additionalProperties": false,
+        "description": "The five per-user fields the import moves.",
+        "properties": {
+          "IsFavorite": {
+            "description": "Gets a value indicating whether the item is a favourite.",
+            "type": "boolean"
+          },
+          "LastPlayedDate": {
+            "description": "Gets the last played date, in UTC.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "PlayCount": {
+            "description": "Gets the play count.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "PlaybackPositionTicks": {
+            "description": "Gets the resume position, in ticks.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "Played": {
+            "description": "Gets a value indicating whether the item is watched.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "AlbumInfo": {
         "additionalProperties": false,
         "properties": {
@@ -13656,6 +14530,27 @@
         },
         "type": "object"
       },
+      "StartJellyfinAdoptionRequest": {
+        "additionalProperties": false,
+        "description": "Starts a Jellyfin import.",
+        "properties": {
+          "ApiKey": {
+            "description": "Gets or sets a Jellyfin administrator API key. It is used for the capture only, then\nforgotten: it is never stored, logged or returned.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "ServerUrl": {
+            "description": "Gets or sets the Jellyfin server address, such as \u0060http://192.168.1.10:8096\u0060.\nPlain HTTP is accepted only for local-network addresses.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ApiKey",
+          "ServerUrl"
+        ],
+        "type": "object"
+      },
       "StartupConfigurationDto": {
         "additionalProperties": false,
         "description": "The startup configuration DTO.",
@@ -16474,6 +17369,1242 @@
   },
   "openapi": "3.0.4",
   "paths": {
+    "/Adoption/Jellyfin/Sessions": {
+      "get": {
+        "operationId": "GetJellyfinImportSessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdoptionSessionDto"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdoptionSessionDto"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdoptionSessionDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Sessions returned."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Gets the import sessions, newest first.",
+        "tags": [
+          "Adoption"
+        ]
+      },
+      "post": {
+        "operationId": "StartJellyfinImport",
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/StartJellyfinAdoptionRequest"
+                  }
+                ],
+                "description": "Starts a Jellyfin import."
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/StartJellyfinAdoptionRequest"
+                  }
+                ],
+                "description": "Starts a Jellyfin import."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/StartJellyfinAdoptionRequest"
+                  }
+                ],
+                "description": "Starts a Jellyfin import."
+              }
+            }
+          },
+          "description": "The server address and API key.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              }
+            },
+            "description": "Capture started. Poll the session until it leaves \u0060Capturing\u0060."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The address or key is refused."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A capture is already running."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Starts capturing a Jellyfin server.",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/Adoption/Jellyfin/Sessions/{sessionId}": {
+      "delete": {
+        "operationId": "DeleteJellyfinImportSession",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session deleted."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Session not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The session holds changes a rollback has not undone."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Deletes an import session, stopping its capture if one runs.",
+        "tags": [
+          "Adoption"
+        ]
+      },
+      "get": {
+        "operationId": "GetJellyfinImportSession",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              }
+            },
+            "description": "Session returned."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Session not found."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Gets one import session.",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/Adoption/Jellyfin/Sessions/{sessionId}/Apply": {
+      "post": {
+        "operationId": "ApplyJellyfinImport",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdoptionApplyDto"
+                  }
+                ],
+                "description": "Applies the plan the administrator reviewed."
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdoptionApplyDto"
+                  }
+                ],
+                "description": "Applies the plan the administrator reviewed."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdoptionApplyDto"
+                  }
+                ],
+                "description": "Applies the plan the administrator reviewed."
+              }
+            }
+          },
+          "description": "The reviewed plan digest, and the password and libraries of each account to create.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              }
+            },
+            "description": "Apply started. Poll the session until it leaves \u0060Applying\u0060."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A new account is refused."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Session not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The plan changed, the session is not planned, or another import operation runs."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Applies the reviewed plan in the background.",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/Adoption/Jellyfin/Sessions/{sessionId}/Plan": {
+      "get": {
+        "operationId": "GetJellyfinImportPlan",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanDto"
+                }
+              }
+            },
+            "description": "Plan summary returned."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Session not found, or it has no plan."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Gets the plan summary.",
+        "tags": [
+          "Adoption"
+        ]
+      },
+      "put": {
+        "operationId": "BuildJellyfinImportPlan",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdoptionMappingDto"
+                  }
+                ],
+                "description": "The account and folder mapping of an import. A suggestion until the administrator confirms it."
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdoptionMappingDto"
+                  }
+                ],
+                "description": "The account and folder mapping of an import. A suggestion until the administrator confirms it."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdoptionMappingDto"
+                  }
+                ],
+                "description": "The account and folder mapping of an import. A suggestion until the administrator confirms it."
+              }
+            }
+          },
+          "description": "The confirmed mapping.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanDto"
+                }
+              }
+            },
+            "description": "Plan built."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The mapping is refused."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Session not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The session is not captured."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Builds the plan from a confirmed mapping, replacing any earlier plan.",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/Adoption/Jellyfin/Sessions/{sessionId}/Plan/Records": {
+      "get": {
+        "operationId": "GetJellyfinImportPlanRecords",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this Jellyfin account.",
+            "in": "query",
+            "name": "sourceUserId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this category.",
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/AdoptionRecordCategory"
+                }
+              ],
+              "enum": [
+                "Import",
+                "Ignored",
+                "Conflict",
+                "Unmatched"
+              ]
+            }
+          },
+          {
+            "description": "The first record.",
+            "in": "query",
+            "name": "startIndex",
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The most records to return, at most 500.",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanRecordDtoQueryResult"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanRecordDtoQueryResult"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionPlanRecordDtoQueryResult"
+                }
+              }
+            },
+            "description": "Records returned."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Session not found, or it has no plan."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Gets plan records, in plan order.",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/Adoption/Jellyfin/Sessions/{sessionId}/Report": {
+      "get": {
+        "operationId": "GetJellyfinImportReport",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionReportDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionReportDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionReportDto"
+                }
+              }
+            },
+            "description": "Report returned."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Session not found, or not applied."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Gets the final report of an applied import.",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/Adoption/Jellyfin/Sessions/{sessionId}/Rollback": {
+      "post": {
+        "operationId": "RollbackJellyfinImport",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionSessionDto"
+                }
+              }
+            },
+            "description": "Rollback started. Poll the session until it leaves \u0060RollingBack\u0060."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Session not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The session was not applied, or another import operation runs."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Undoes an applied import in the background, from its journal.",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
     "/Albums/{itemId}/InstantMix": {
       "get": {
         "operationId": "GetInstantMixFromAlbum",
@@ -60335,6 +62466,9 @@
     },
     {
       "name": "ItemUpdate"
+    },
+    {
+      "name": "Adoption"
     },
     {
       "name": "LibraryStructure"

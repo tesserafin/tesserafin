@@ -536,29 +536,7 @@ namespace Tesserafin.MediaEncoding.Encoder
 
         internal string GetExtraArguments(MediaInfoRequest request)
         {
-            var ffmpegAnalyzeDuration = _config.GetFFmpegAnalyzeDuration() ?? string.Empty;
-            var ffmpegProbeSize = _config.GetFFmpegProbeSize() ?? string.Empty;
-            var analyzeDuration = string.Empty;
-            var extraArgs = string.Empty;
-
-            if (request.MediaSource.AnalyzeDurationMs > 0)
-            {
-                analyzeDuration = "-analyzeduration " + (request.MediaSource.AnalyzeDurationMs * 1000);
-            }
-            else if (!string.IsNullOrEmpty(ffmpegAnalyzeDuration))
-            {
-                analyzeDuration = "-analyzeduration " + ffmpegAnalyzeDuration;
-            }
-
-            if (!string.IsNullOrEmpty(analyzeDuration))
-            {
-                extraArgs = analyzeDuration;
-            }
-
-            if (!string.IsNullOrEmpty(ffmpegProbeSize))
-            {
-                extraArgs += " -probesize " + ffmpegProbeSize;
-            }
+            var extraArgs = _config.GetFFmpegProbeOptions(request.MediaSource.AnalyzeDurationMs);
 
             // #153-LTV-R1. ffmpeg resolves protocol options against the INPUT's protocol, and
             // `pipe:` has none: -user_agent on a pipe input makes it refuse the whole invocation
@@ -896,10 +874,9 @@ namespace Tesserafin.MediaEncoding.Encoder
                 OutputVideoCodec = "mjpeg",
                 EncoderUsage = VideoEncoderUsage.ImageExtraction
             };
-            var vidEncoder = enableHwEncoding ? encodingHelper.GetVideoEncoder(jobState, options) : jobState.OutputVideoCodec;
 
-            // Get input and filter arguments
-            var input = encodingHelper.GetInputArgument(jobState, options, container);
+            var (input, video) = encodingHelper.BuildInput(jobState, options, enableHwEncoding);
+            var vidEncoder = video.Encoder;
             var inputArg = input.ArgumentLine.Trim();
             if (string.IsNullOrWhiteSpace(inputArg))
             {
@@ -917,7 +894,7 @@ namespace Tesserafin.MediaEncoding.Encoder
                 inputArg = "-hwaccel_flags +low_priority " + inputArg;
             }
 
-            var filterParam = encodingHelper.GetVideoProcessingFilterParam(jobState, options, vidEncoder).Trim();
+            var filterParam = encodingHelper.GetVideoProcessingFilterParam(jobState, options, video).Trim();
             if (string.IsNullOrWhiteSpace(filterParam))
             {
                 throw new InvalidOperationException("EncodingHelper returned empty or invalid filter parameters.");

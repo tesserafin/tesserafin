@@ -119,6 +119,10 @@ tree_is_dirty() {
 #             <major>                          MUTABLE
 #             latest                           MUTABLE; stable releases only
 #             sha-<40-char commit>             immutable
+#
+# Pre-launch (core major 0, docs/versioning-policy.md §4.1): prerelease and stable
+# derive ONLY their immutable exact tag and sha-<commit>. No mutable tag — no
+# `preview`, `<major>.<minor>`, `<major>` or `latest` — exists before 1.0.0.
 derive_tags() { # $1=channel $2=canonical core $3=commit $4=release tag ("" for dev) $5=registry
   local channel="$1" core="$2" commit="$3" release="$4" registry="$5"
   local short="${commit:0:12}"
@@ -134,7 +138,11 @@ derive_tags() { # $1=channel $2=canonical core $3=commit $4=release tag ("" for 
       split_release_version "${release}"
       [[ -n "${RV_PRE}" ]] || die "release tag '${release}' has no pre-release identifier — use --channel stable"
       [[ "${RV_CORE}" == "${core}" ]] || die "release tag core '${RV_CORE}' != canonical version '${core}' (SharedVersion.cs)"
-      tags+=("${registry}:${RV_CORE}-${RV_PRE}" "${registry}:preview" "${registry}:sha-${commit}")
+      if [[ "${RV_CORE%%.*}" == "0" ]]; then
+        tags+=("${registry}:${RV_CORE}-${RV_PRE}" "${registry}:sha-${commit}")
+      else
+        tags+=("${registry}:${RV_CORE}-${RV_PRE}" "${registry}:preview" "${registry}:sha-${commit}")
+      fi
       ;;
     stable)
       [[ -n "${release}" ]] || usage_die "--release-tag is required for the stable channel"
@@ -143,8 +151,12 @@ derive_tags() { # $1=channel $2=canonical core $3=commit $4=release tag ("" for 
       [[ "${RV_CORE}" == "${core}" ]] || die "release tag core '${RV_CORE}' != canonical version '${core}' (SharedVersion.cs)"
       local major="${RV_CORE%%.*}" rest="${RV_CORE#*.}"
       local minor="${rest%%.*}"
-      tags+=("${registry}:${RV_CORE}" "${registry}:${major}.${minor}" "${registry}:${major}"
-             "${registry}:latest" "${registry}:sha-${commit}")
+      if [[ "${major}" == "0" ]]; then
+        tags+=("${registry}:${RV_CORE}" "${registry}:sha-${commit}")
+      else
+        tags+=("${registry}:${RV_CORE}" "${registry}:${major}.${minor}" "${registry}:${major}"
+               "${registry}:latest" "${registry}:sha-${commit}")
+      fi
       ;;
     *)
       usage_die "unknown --channel '${channel}' (expected dev, prerelease or stable)"

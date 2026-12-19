@@ -51,8 +51,16 @@ namespace Tesserafin.Server.Integration.Tests
         /// 32 again since tesserafin#129 step 7: <c>CastReceiverApplication</c> (required
         /// <c>Id</c>, <c>Name</c>) left the contract with the Cast fields; no remaining schema's
         /// <c>required</c> array moves.
+        /// 41 since RFC-0010 S2 (Jellyfin import): nine new schemas, each from <c>required</c>
+        /// members — <c>AdoptionPathMappingDto</c>, <c>AdoptionPlanAccountDto</c>,
+        /// <c>AdoptionPlanDto</c>, <c>AdoptionPlanRecordDto</c>, <c>AdoptionSessionDto</c>,
+        /// <c>AdoptionSourceLibraryDto</c>, <c>AdoptionSourceUserDto</c>,
+        /// <c>AdoptionUserMappingDto</c> and <c>StartJellyfinAdoptionRequest</c>. No existing
+        /// schema's <c>required</c> array moves.
+        /// 45 since RFC-0010 S4 (apply, rollback, report): <c>AdoptionApplyDto</c>,
+        /// <c>AdoptionNewAccountDto</c>, <c>AdoptionReportAccountDto</c> and <c>AdoptionReportDto</c>.
         /// </remarks>
-        private const int RequiredOutsideNamespace = 32;
+        private const int RequiredOutsideNamespace = 45;
 
         /// <summary>
         /// The 18 members, across 8 schemas, that are primary-constructor parameters of

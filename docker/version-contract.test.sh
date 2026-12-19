@@ -143,6 +143,20 @@ expect_fail "stable refuses build metadata" "${PRE}" \
   "build metadata is not allowed" \
   tags --channel stable --release-tag v1.1.0+build.5 --commit "${COMMIT}"
 
+echo "== 4b. pre-launch (0.x) releases carry no mutable tag =="
+PRELAUNCH="$(mk_sandbox 0.3.0)"
+expect_ok "0.x stable derives only the exact version + sha" "${PRELAUNCH}" \
+  "${REG}:0.3.0
+${REG}:sha-${COMMIT}" \
+  tags --channel stable --release-tag v0.3.0 --commit "${COMMIT}"
+expect_ok "0.x prerelease derives only the exact version + sha, never preview" "${PRELAUNCH}" \
+  "${REG}:0.3.0-rc.1
+${REG}:sha-${COMMIT}" \
+  tags --channel prerelease --release-tag v0.3.0-rc.1 --commit "${COMMIT}"
+expect_fail "0.x stable still refuses a tag/source mismatch" "${PRELAUNCH}" \
+  "!= canonical version '0.3.0'" \
+  tags --channel stable --release-tag v0.4.0 --commit "${COMMIT}"
+
 echo "== 5. commit provenance =="
 expect_fail "refuses a short commit" "${GOOD}" \
   "is not a full 40-character lowercase SHA" tags --commit deadbeef
