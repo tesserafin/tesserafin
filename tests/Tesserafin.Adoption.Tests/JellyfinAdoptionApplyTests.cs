@@ -485,8 +485,8 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
                 EnabledFolders = p.EnabledFolders
             }))
             .Returns(Task.CompletedTask);
-        users.Setup(u => u.ChangePassword(It.IsAny<Guid>(), It.IsAny<string>()))
-            .Callback((Guid _, string password) => _passwords.Enqueue(password))
+        users.Setup(u => u.ChangePassword(It.IsAny<Guid>(), It.IsAny<string>(), true))
+            .Callback((Guid _, string password, bool _) => _passwords.Enqueue(password))
             .Returns(Task.CompletedTask);
         users.Setup(u => u.DeleteUserAsync(It.IsAny<Guid>())).Callback((Guid id) => _users.Remove(id)).Returns(Task.CompletedTask);
 

@@ -66,7 +66,13 @@ namespace Tesserafin.Api.Auth
                 new Claim(InternalClaimTypes.IsApiKey, authorizationInfo.IsApiKey.ToString(CultureInfo.InvariantCulture))
             };
 
-            return new ClaimsIdentity(claims, authenticationScheme);
+            var identity = new ClaimsIdentity(claims, authenticationScheme);
+            if (authorizationInfo.User?.MustUpdatePassword == true)
+            {
+                identity.AddClaim(new Claim("MustUpdatePassword", "true"));
+            }
+
+            return identity;
         }
 
         /// <summary>

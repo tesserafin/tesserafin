@@ -108,8 +108,9 @@ namespace Tesserafin.Controller.Library
         /// </summary>
         /// <param name="userId">The users id.</param>
         /// <param name="newPassword">New password to use.</param>
+        /// <param name="mustUpdatePassword">Require a new password at sign-in.</param>
         /// <returns>Awaitable task.</returns>
-        Task ChangePassword(Guid userId, string newPassword);
+        Task ChangePassword(Guid userId, string newPassword, bool mustUpdatePassword = false);
 
         /// <summary>
         /// Gets the user dto.

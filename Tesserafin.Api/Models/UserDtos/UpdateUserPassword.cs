@@ -6,6 +6,11 @@ namespace Tesserafin.Api.Models.UserDtos;
 public class UpdateUserPassword
 {
     /// <summary>
+    /// Gets or sets a value indicating whether the user must change their password at sign-in.
+    /// </summary>
+    public bool MustUpdatePassword { get; set; }
+
+    /// <summary>
     /// Gets or sets the current sha1-hashed password.
     /// </summary>
     public string? CurrentPassword { get; set; }

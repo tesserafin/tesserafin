@@ -102,7 +102,9 @@ account may see, empty by default (`new-account-library-unknown`). Missing or ex
 
 - **Accounts.** A new account is created disabled, never an administrator, with
   `EnableAllFolders` off and only the chosen libraries; its password is then set, and only then is
-  it enabled. The password is held in memory by the running apply only: it is never stored,
+  it enabled. The password write also sets `MustUpdatePassword`. When the authentication result
+  has `User.MustUpdatePassword` set, clients must send the current and new passwords to
+  `POST /Users/Password` before using the session for other requests. The password is held in memory by the running apply only: it is never stored,
   logged, returned or reported. An intent row is journaled before the account is created, so a
   restart between the two adopts the account only if it was never used.
 - **Records.** Only `Import` records are written. Each is a compare-and-write on every user data

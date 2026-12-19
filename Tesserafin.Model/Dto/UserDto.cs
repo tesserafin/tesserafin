@@ -21,6 +21,11 @@ namespace Tesserafin.Model.Dto
         }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the user must change their password at sign-in.
+        /// </summary>
+        public bool MustUpdatePassword { get; set; }
+
+        /// <summary>
         /// Gets or sets the name.
         /// </summary>
         /// <value>The name.</value>
