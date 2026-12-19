@@ -59,10 +59,13 @@ public static class LibraryItemSeeder
     /// <param name="parentId">The folder the item is in, for a test that restricts a user by library.</param>
     /// <param name="configure">Anything else a test wants the item to carry before it is saved.</param>
     /// <param name="kind">
-    /// What the item is. <see cref="SeededVideoKind.Episode"/> seeds an episode of its own new
+    /// What the item is. <see cref="SeededVideoKind.Episode"/> by default seeds an episode of its own new
     /// series (the series takes <paramref name="parentId"/>); <see cref="SeededVideoKind.HomeVideo"/> seeds
     /// a plain <see cref="Video"/>. <paramref name="configure"/> applies to a film only.
     /// </param>
+    /// <param name="episodeSeries">Existing series for a subsequent episode.</param>
+    /// <param name="seasonNumber">Episode season number.</param>
+    /// <param name="episodeNumber">Episode number within the season.</param>
     /// <returns>The new item's id.</returns>
     public static Guid SeedVideo(
         IItemWriteCommands writes,
@@ -75,7 +78,10 @@ public static class LibraryItemSeeder
         string[]? tags = null,
         Guid parentId = default,
         Action<Movie>? configure = null,
-        SeededVideoKind kind = SeededVideoKind.Film)
+        SeededVideoKind kind = SeededVideoKind.Film,
+        Series? episodeSeries = null,
+        int seasonNumber = 1,
+        int episodeNumber = 1)
     {
         ArgumentNullException.ThrowIfNull(writes);
         ArgumentNullException.ThrowIfNull(mediaStreamRepository);
@@ -97,23 +103,28 @@ public static class LibraryItemSeeder
         {
             // A real episode is never a library's direct child: it sits under its series, which
             // takes the folder the caller named.
-            var series = new Series
+            var series = episodeSeries;
+            if (series is null)
             {
-                Id = Guid.NewGuid(),
-                Name = name + " series",
-                Path = Path.Combine(Path.GetDirectoryName(mediaPath)!, "series-" + Guid.NewGuid().ToString("N")),
-                ParentId = parentId,
-                DateCreated = DateTime.UtcNow,
-                DateModified = DateTime.UtcNow,
-            };
-            series.PresentationUniqueKey = series.CreatePresentationUniqueKey();
-            writes.CreateItems([series], null, CancellationToken.None);
+                series = new Series
+                {
+                    Id = Guid.NewGuid(),
+                    Name = name + " series",
+                    Path = Path.Combine(Path.GetDirectoryName(mediaPath)!, "series-" + Guid.NewGuid().ToString("N")),
+                    ParentId = parentId,
+                    DateCreated = DateTime.UtcNow,
+                    DateModified = DateTime.UtcNow,
+                };
+                series.PresentationUniqueKey = series.CreatePresentationUniqueKey();
+                writes.CreateItems([series], null, CancellationToken.None);
+            }
+
             episode.ParentId = series.Id;
             episode.SeriesId = series.Id;
             episode.SeriesName = series.Name;
             episode.SeriesPresentationUniqueKey = series.PresentationUniqueKey;
-            episode.ParentIndexNumber = 1;
-            episode.IndexNumber = 1;
+            episode.ParentIndexNumber = seasonNumber;
+            episode.IndexNumber = episodeNumber;
         }
 
         Video Fill(Video video)
