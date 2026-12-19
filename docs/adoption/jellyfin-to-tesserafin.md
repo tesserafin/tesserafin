@@ -47,7 +47,9 @@ needed; nothing is written yet.
 
 For each account the plan creates, give a password (at least 8 characters, different for each
 account, not the account name) and the libraries that account may see. A new account sees **no
-library** unless you tick one, and it is **never an administrator**. The password is not kept:
+library** unless you tick one, and it is **never an administrator**. Give each viewer their temporary password privately.
+They must replace it at first sign-in before they can use the server. Existing accounts keep
+their current passwords. The import does not retain temporary passwords:
 give it to the person.
 
 **Import** writes only the records sorted *Import*, and only where Tesserafin still holds nothing

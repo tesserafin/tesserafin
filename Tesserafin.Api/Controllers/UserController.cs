@@ -284,13 +284,15 @@ public class UserController : BaseTesserafinApiController
             return NotFound();
         }
 
-        if (!RequestHelpers.AssertCanUpdateUser(User, user, true))
+        // A mandatory credential change must also work for viewers without preference access.
+        var requiredChange = User.HasClaim("MustUpdatePassword", "true");
+        if (!RequestHelpers.AssertCanUpdateUser(User, user, !requiredChange))
         {
             return StatusCode(StatusCodes.Status403Forbidden, "User is not allowed to update the password.");
         }
 
         var changingOwnPassword = requestUserId.Equals(User.GetUserId());
-        if (User.HasClaim("MustUpdatePassword", "true")
+        if (requiredChange
             && (!changingOwnPassword || request.ResetPassword || string.IsNullOrWhiteSpace(request.NewPw)
                 || string.Equals(request.CurrentPw, request.NewPw, StringComparison.Ordinal)))
         {

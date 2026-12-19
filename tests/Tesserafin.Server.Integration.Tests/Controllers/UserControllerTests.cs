@@ -60,6 +60,14 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
             using var reused = await client.PostAsJsonAsync("Users/Password", change, _jsonOptions, cancellation);
             Assert.Equal(HttpStatusCode.Forbidden, reused.StatusCode);
             change.NewPw = "Personal-606!";
+            change.ResetPassword = true;
+            using var reset = await client.PostAsJsonAsync("Users/Password", change, _jsonOptions, cancellation);
+            Assert.Equal(HttpStatusCode.Forbidden, reset.StatusCode);
+            change.ResetPassword = false;
+            change.CurrentPw = "incorrect";
+            using var invalid = await client.PostAsJsonAsync("Users/Password", change, _jsonOptions, cancellation);
+            Assert.Equal(HttpStatusCode.Forbidden, invalid.StatusCode);
+            change.CurrentPw = account.Password;
             using var changed = await client.PostAsJsonAsync("Users/Password", change, _jsonOptions, cancellation);
             Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
             using var restored = await client.GetAsync("Users/Me", cancellation);
