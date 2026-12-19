@@ -276,6 +276,17 @@ namespace Tesserafin.Server
                 mainApp.UseTesserafinApiSwagger(_serverConfigurationManager);
                 mainApp.UseQueryStringDecoding();
                 mainApp.UseRouting();
+                mainApp.Use(async (context, next) =>
+                {
+                    if (context.User.HasClaim("MustUpdatePassword", "true")
+                        && context.GetEndpoint()?.Metadata.GetMetadata<Tesserafin.Api.Auth.PasswordChangeAttribute>() is null)
+                    {
+                        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        return;
+                    }
+
+                    await next(context).ConfigureAwait(false);
+                });
                 mainApp.UseAuthorization();
 
                 mainApp.UseIPBasedAccessValidation();

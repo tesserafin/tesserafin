@@ -268,6 +268,7 @@ public class UserController : BaseTesserafinApiController
     /// <response code="404">User not found.</response>
     /// <returns>A <see cref="NoContentResult"/> indicating success or a <see cref="ForbidResult"/> or a <see cref="NotFoundResult"/> on failure.</returns>
     [HttpPost("Password")]
+    [Tesserafin.Api.Auth.PasswordChange]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -286,6 +287,20 @@ public class UserController : BaseTesserafinApiController
         if (!RequestHelpers.AssertCanUpdateUser(User, user, true))
         {
             return StatusCode(StatusCodes.Status403Forbidden, "User is not allowed to update the password.");
+        }
+
+        var changingOwnPassword = requestUserId.Equals(User.GetUserId());
+        if (User.HasClaim("MustUpdatePassword", "true")
+            && (!changingOwnPassword || request.ResetPassword || string.IsNullOrWhiteSpace(request.NewPw)
+                || string.Equals(request.CurrentPw, request.NewPw, StringComparison.Ordinal)))
+        {
+            return Forbid();
+        }
+
+        if (request.MustUpdatePassword
+            && (!User.IsInRole(UserRoles.Administrator) || changingOwnPassword || request.ResetPassword || string.IsNullOrWhiteSpace(request.NewPw)))
+        {
+            return BadRequest();
         }
 
         if (request.ResetPassword)
@@ -315,7 +330,7 @@ public class UserController : BaseTesserafinApiController
         }
         else
         {
-            if (!User.IsInRole(UserRoles.Administrator) || (userId.HasValue && User.GetUserId().Equals(userId.Value)))
+            if (!User.IsInRole(UserRoles.Administrator) || changingOwnPassword)
             {
                 var success = await _userManager.AuthenticateUser(
                     user.Username,
@@ -329,7 +344,7 @@ public class UserController : BaseTesserafinApiController
                 }
             }
 
-            await _userManager.ChangePassword(user.Id, request.NewPw ?? string.Empty).ConfigureAwait(false);
+            await _userManager.ChangePassword(user.Id, request.NewPw ?? string.Empty, request.MustUpdatePassword).ConfigureAwait(false);
 
             var currentToken = User.GetToken();
 
@@ -540,12 +555,18 @@ public class UserController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<UserDto>> CreateUserByName([FromBody, Required] CreateUserByName request)
     {
+        if (request.MustUpdatePassword && string.IsNullOrWhiteSpace(request.Password))
+        {
+            return BadRequest();
+        }
+
         var newUser = await _userManager.CreateUserAsync(request.Name).ConfigureAwait(false);
 
         // no need to authenticate password for new user
         if (request.Password is not null)
         {
-            await _userManager.ChangePassword(newUser.Id, request.Password).ConfigureAwait(false);
+            await _userManager.ChangePassword(newUser.Id, request.Password, request.MustUpdatePassword).ConfigureAwait(false);
+            newUser.MustUpdatePassword = request.MustUpdatePassword;
         }
 
         var result = _userManager.GetUserDto(newUser, HttpContext.GetNormalizedRemoteIP().ToString());

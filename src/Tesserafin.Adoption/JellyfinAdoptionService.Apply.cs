@@ -506,7 +506,7 @@ public sealed partial class JellyfinAdoptionService
             policy.EnableAllFolders = false;
             policy.EnabledFolders = (input.LibraryIds ?? []).ToArray();
             await _userManager.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
-            await _userManager.ChangePassword(user.Id, input.Password).ConfigureAwait(false);
+            await _userManager.ChangePassword(user.Id, input.Password, mustUpdatePassword: true).ConfigureAwait(false);
             policy.IsDisabled = false;
             await _userManager.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
 

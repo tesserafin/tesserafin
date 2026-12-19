@@ -34,6 +34,41 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
             => httpClient.PostAsJsonAsync("Users/" + userId.ToString("N", CultureInfo.InvariantCulture) + "/Password", request, _jsonOptions);
 
         [Fact]
+        [Priority(3)]
+        public async Task TemporaryPassword_RestrictsSessionUntilChanged()
+        {
+            var cancellation = TestContext.Current.CancellationToken;
+            using var admin = _factory.CreateClient();
+            admin.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(admin));
+            var account = new CreateUserByName { Name = "temporary-user", Password = "Temporary-606!", MustUpdatePassword = true };
+            using var created = await CreateUserByName(admin, account);
+            created.EnsureSuccessStatusCode();
+
+            using var client = _factory.CreateClient();
+            using var login = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
+            login.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, AuthHelper.DummyAuthHeader.Replace("69420", "606", StringComparison.Ordinal));
+            login.Content = JsonContent.Create(new AuthenticateUserByName { Username = account.Name, Pw = account.Password }, options: _jsonOptions);
+            using var response = await client.SendAsync(login, cancellation);
+            response.EnsureSuccessStatusCode();
+            var session = await response.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions, cancellation);
+            Assert.True(session.GetProperty("User").GetProperty("MustUpdatePassword").GetBoolean());
+            client.DefaultRequestHeaders.AddAuthHeader(session.GetProperty("AccessToken").GetString()!);
+
+            using var denied = await client.GetAsync("Users/Me", cancellation);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+            var change = new UpdateUserPassword { CurrentPw = account.Password, NewPw = account.Password };
+            using var reused = await client.PostAsJsonAsync("Users/Password", change, _jsonOptions, cancellation);
+            Assert.Equal(HttpStatusCode.Forbidden, reused.StatusCode);
+            change.NewPw = "Personal-606!";
+            using var changed = await client.PostAsJsonAsync("Users/Password", change, _jsonOptions, cancellation);
+            Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+            using var restored = await client.GetAsync("Users/Me", cancellation);
+            restored.EnsureSuccessStatusCode();
+            var viewer = await restored.Content.ReadFromJsonAsync<UserDto>(_jsonOptions, cancellation);
+            Assert.False(viewer!.MustUpdatePassword);
+        }
+
+        [Fact]
         [Priority(-1)]
         public async Task GetPublicUsers_Valid_Success()
         {

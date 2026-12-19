@@ -376,7 +376,7 @@ namespace Tesserafin.Server.Implementations.Users
         }
 
         /// <inheritdoc/>
-        public async Task ChangePassword(Guid userId, string newPassword)
+        public async Task ChangePassword(Guid userId, string newPassword, bool mustUpdatePassword = false)
         {
             User dbUser = null!;
             using (await _userLock.LockAsync(userId).ConfigureAwait(false))
@@ -389,11 +389,12 @@ namespace Tesserafin.Server.Implementations.Users
                         .FirstOrDefaultAsync(u => u.Id == userId)
                         .ConfigureAwait(false)
                         ?? throw new ResourceNotFoundException(nameof(userId));
-                    if (dbUser.HasPermission(PermissionKind.IsAdministrator) && string.IsNullOrWhiteSpace(newPassword))
+                    if ((mustUpdatePassword || dbUser.HasPermission(PermissionKind.IsAdministrator)) && string.IsNullOrWhiteSpace(newPassword))
                     {
-                        throw new ArgumentException("Admin user passwords must not be empty", nameof(newPassword));
+                        throw new ArgumentException("Temporary and administrator passwords must not be empty", nameof(newPassword));
                     }
 
+                    dbUser.MustUpdatePassword = mustUpdatePassword;
                     await GetAuthenticationProvider(dbUser).ChangePassword(dbUser, newPassword).ConfigureAwait(false);
                     await dbContext.SaveChangesAsync().ConfigureAwait(false);
                 }
@@ -407,6 +408,7 @@ namespace Tesserafin.Server.Implementations.Users
         {
             return new UserDto
             {
+                MustUpdatePassword = user.MustUpdatePassword,
                 Name = user.Username,
                 Id = user.Id,
                 ServerId = _appHost.SystemId,
