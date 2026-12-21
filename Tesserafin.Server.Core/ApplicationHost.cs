@@ -260,10 +260,10 @@ namespace Tesserafin.Server.Core
         public string ApplicationUserAgent { get; }
 
         /// <summary>
-        /// Gets the email address for use within a comment section of a user agent field.
+        /// Gets the project URL for use within a comment section of a user agent field.
         /// Presently used to provide contact information to MusicBrainz service.
         /// </summary>
-        public string ApplicationUserAgentAddress => "team@jellyfin.org";
+        public string ApplicationUserAgentAddress => "https://github.com/tesserafin/tesserafin";
 
         /// <summary>
         /// Gets the current application name.
