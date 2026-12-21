@@ -23,6 +23,22 @@ namespace Tesserafin.Api.Controllers;
 [Tags("DisplayPreference")]
 public class DisplayPreferencesController : BaseTesserafinApiController
 {
+    /// <summary>
+    /// Most custom preferences one request may store for an item and client.
+    /// </summary>
+    public const int MaxCustomPrefs = 512;
+
+    /// <summary>
+    /// Longest custom preference key, in UTF-16 code units.
+    /// </summary>
+    public const int MaxCustomPrefKeyLength = 128;
+
+    /// <summary>
+    /// Longest custom preference value, in UTF-16 code units. A Theme Studio snapshot is the largest
+    /// value a client stores here; the Web client caps it at the same 65,536 characters.
+    /// </summary>
+    public const int MaxCustomPrefValueLength = 65_536;
+
     private readonly IDisplayPreferencesManager _displayPreferencesManager;
     private readonly ILogger<DisplayPreferencesController> _logger;
 
@@ -117,6 +133,14 @@ public class DisplayPreferencesController : BaseTesserafinApiController
         [FromBody, Required] DisplayPreferencesDto displayPreferences)
     {
         userId = RequestHelpers.GetUserId(User, userId);
+
+        // The store kept whatever it was sent: a client could grow one user's preferences without
+        // bound. Refuse the whole update rather than store part of it.
+        var limitError = ValidateCustomPrefs(displayPreferences);
+        if (limitError is not null)
+        {
+            return BadRequest(limitError);
+        }
 
         HomeSectionType[] defaults =
         {
@@ -217,5 +241,28 @@ public class DisplayPreferencesController : BaseTesserafinApiController
         _displayPreferencesManager.UpdateItemDisplayPreferences(itemPrefs);
         _displayPreferencesManager.UpdateDisplayPreferences(existingDisplayPreferences);
         return NoContent();
+    }
+
+    private static string? ValidateCustomPrefs(DisplayPreferencesDto displayPreferences)
+    {
+        if (displayPreferences.CustomPrefs.Count > MaxCustomPrefs)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"At most {MaxCustomPrefs} custom preferences may be stored.");
+        }
+
+        foreach (var (key, value) in displayPreferences.CustomPrefs)
+        {
+            if (key.Length > MaxCustomPrefKeyLength)
+            {
+                return string.Create(CultureInfo.InvariantCulture, $"A custom preference key may be at most {MaxCustomPrefKeyLength} characters.");
+            }
+
+            if (value is not null && value.Length > MaxCustomPrefValueLength)
+            {
+                return string.Create(CultureInfo.InvariantCulture, $"A custom preference value may be at most {MaxCustomPrefValueLength} characters.");
+            }
+        }
+
+        return null;
     }
 }
