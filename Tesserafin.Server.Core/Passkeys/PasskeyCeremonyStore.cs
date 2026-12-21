@@ -8,14 +8,23 @@ namespace Tesserafin.Server.Core.Passkeys;
 /// <summary>
 /// Pending WebAuthn ceremonies, in memory (RFC-0012 §4.4): single use, five minutes, bounded per person and in total.
 /// A restart drops them, which only means "try again".
+/// Anonymous sign-in ceremonies have their own bound: every sign-in page holds one open for autofill, so they must
+/// neither share a per-person bound (a handful of open pages would cancel everyone else's) nor push out the
+/// registrations of signed-in people.
 /// </summary>
 public sealed class PasskeyCeremonyStore
 {
-    /// <summary>The most ceremonies one person (or, for sign-in, nobody yet) may have pending.</summary>
+    /// <summary>The most ceremonies one signed-in person may have pending.</summary>
     public const int MaxPerOwner = 5;
 
+    /// <summary>The most ceremonies of signed-in people pending at once.</summary>
+    public const int MaxOwned = 500;
+
+    /// <summary>The most anonymous sign-in ceremonies pending at once; the oldest goes first.</summary>
+    public const int MaxAnonymous = 500;
+
     /// <summary>The most ceremonies pending at once.</summary>
-    public const int MaxTotal = 1000;
+    public const int MaxTotal = MaxOwned + MaxAnonymous;
 
     /// <summary>How long a ceremony stays valid.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
@@ -34,7 +43,7 @@ public sealed class PasskeyCeremonyStore
     /// <summary>Gets the number of ceremonies held, expired ones included until the next add.</summary>
     public int Count => _entries.Count;
 
-    /// <summary>Starts a ceremony, evicting the oldest ones of the same owner, or overall, beyond the bounds.</summary>
+    /// <summary>Starts a ceremony, evicting the oldest ones of the same owner, or of the same kind, beyond the bounds.</summary>
     /// <param name="ownerId">The person it belongs to, or <see cref="Guid.Empty"/> for an anonymous sign-in.</param>
     /// <param name="state">What the ceremony must be verified against.</param>
     /// <returns>The ceremony id.</returns>
@@ -49,8 +58,16 @@ public sealed class PasskeyCeremonyStore
                 _entries.TryRemove(expired, out _);
             }
 
-            Evict(_entries.Where(e => e.Value.OwnerId.Equals(ownerId)), MaxPerOwner - 1);
-            Evict(_entries, MaxTotal - 1);
+            if (ownerId.Equals(Guid.Empty))
+            {
+                Evict(_entries.Where(e => e.Value.OwnerId.Equals(Guid.Empty)), MaxAnonymous - 1);
+            }
+            else
+            {
+                Evict(_entries.Where(e => e.Value.OwnerId.Equals(ownerId)), MaxPerOwner - 1);
+                Evict(_entries.Where(e => !e.Value.OwnerId.Equals(Guid.Empty)), MaxOwned - 1);
+            }
+
             _entries[id] = new Entry(ownerId, state, now, now + Lifetime);
         }
 

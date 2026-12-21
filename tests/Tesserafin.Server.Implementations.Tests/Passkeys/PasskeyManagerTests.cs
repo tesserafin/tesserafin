@@ -229,12 +229,34 @@ public sealed class PasskeyManagerTests : IDisposable
         Assert.Equal(PasskeyCeremonyStore.MaxPerOwner - 1, store.Take(others[^1], _alice.Id));
         Assert.Equal("bob", store.Take(bobs, _bob.Id));
 
-        for (var i = 0; i < PasskeyCeremonyStore.MaxTotal + 10; i++)
+        for (var i = 0; i < PasskeyCeremonyStore.MaxOwned + 10; i++)
         {
             store.Add(Guid.NewGuid(), i);
         }
 
-        Assert.Equal(PasskeyCeremonyStore.MaxTotal, store.Count);
+        Assert.Equal(PasskeyCeremonyStore.MaxOwned, store.Count);
+    }
+
+    [Fact]
+    public void OpenSignInPagesNeitherCancelEachOtherNorPushOutRegistrations()
+    {
+        var store = new PasskeyCeremonyStore(_time);
+        var registration = store.Add(_alice.Id, "registration");
+        var firstPage = store.Add(Guid.Empty, "first page");
+        for (var i = 0; i < PasskeyCeremonyStore.MaxPerOwner * 2; i++)
+        {
+            store.Add(Guid.Empty, i);
+        }
+
+        Assert.Equal("first page", store.Take(firstPage, Guid.Empty));
+
+        for (var i = 0; i < PasskeyCeremonyStore.MaxAnonymous + 10; i++)
+        {
+            store.Add(Guid.Empty, i);
+        }
+
+        Assert.Equal(PasskeyCeremonyStore.MaxAnonymous + 1, store.Count);
+        Assert.Equal("registration", store.Take(registration, _alice.Id));
     }
 
     [Fact]
