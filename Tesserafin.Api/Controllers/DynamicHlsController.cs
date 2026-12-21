@@ -544,8 +544,6 @@ public partial class DynamicHlsController : BaseTesserafinApiController
                     state.Dispose();
                     throw;
                 }
-
-                // await WaitForMinimumSegmentCount(playlistPath, 1, cancellationTokenSource.Token).ConfigureAwait(false);
             }
             else
             {
