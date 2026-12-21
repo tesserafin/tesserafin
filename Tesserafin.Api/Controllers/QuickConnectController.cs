@@ -94,6 +94,39 @@ public class QuickConnectController : BaseTesserafinApiController
     }
 
     /// <summary>
+    /// Gets the device behind a Quick Connect code that is waiting for approval.
+    /// </summary>
+    /// <remarks>
+    /// Lets the person approving a code — typed, or opened from the QR code a device shows — see which
+    /// device and app will be signed in before calling <c>Authorize</c>. The secret is never returned.
+    /// </remarks>
+    /// <param name="code">Quick connect code to look up.</param>
+    /// <response code="200">The pending request.</response>
+    /// <response code="401">Quick connect is not active on this server.</response>
+    /// <response code="404">The code is unknown, expired or already used.</response>
+    /// <returns>A <see cref="QuickConnectPendingRequest"/>.</returns>
+    [HttpGet("Pending")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<QuickConnectPendingRequest> GetQuickConnectPendingRequest([FromQuery, Required] string code)
+    {
+        try
+        {
+            return _quickConnect.GetPendingRequest(code);
+        }
+        catch (ResourceNotFoundException)
+        {
+            return NotFound("Unknown code");
+        }
+        catch (AuthenticationException)
+        {
+            return Unauthorized("Quick connect is disabled");
+        }
+    }
+
+    /// <summary>
     /// Authorizes a pending quick connect request.
     /// </summary>
     /// <param name="code">Quick connect code to authorize.</param>

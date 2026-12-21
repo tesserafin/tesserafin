@@ -31,6 +31,14 @@ namespace Tesserafin.Controller.QuickConnect
         QuickConnectResult CheckRequestStatus(string secret);
 
         /// <summary>
+        /// Gets the device behind a code that is waiting for approval, so it can be shown before
+        /// the code is authorized.
+        /// </summary>
+        /// <param name="code">Identifying code for the request.</param>
+        /// <returns>The pending request; throws if the code is unknown, expired or already used.</returns>
+        QuickConnectPendingRequest GetPendingRequest(string code);
+
+        /// <summary>
         /// Authorizes a quick connect request to connect as the calling user.
         /// </summary>
         /// <param name="userId">User id.</param>

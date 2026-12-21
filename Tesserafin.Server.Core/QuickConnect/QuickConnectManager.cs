@@ -111,6 +111,25 @@ namespace Tesserafin.Server.Core.QuickConnect
             return result;
         }
 
+        /// <inheritdoc/>
+        public QuickConnectPendingRequest GetPendingRequest(string code)
+        {
+            AssertActive();
+            ExpireRequests();
+
+            if (!_currentRequests.TryGetValue(code, out QuickConnectResult? result) || result.Authenticated)
+            {
+                throw new ResourceNotFoundException("Unable to find a pending request");
+            }
+
+            return new QuickConnectPendingRequest(
+                result.DeviceName,
+                result.AppName,
+                result.AppVersion,
+                result.DateAdded,
+                result.DateAdded.AddMinutes(Timeout));
+        }
+
         /// <summary>
         /// Generates a short code to display to the user to uniquely identify this request.
         /// </summary>

@@ -135,5 +135,47 @@ namespace Tesserafin.Server.Implementations.Tests.QuickConnect
             var res = _quickConnectManager.TryConnect(_quickConnectAuthInfo);
             Assert.True(await _quickConnectManager.AuthorizeRequest(Guid.Empty, res.Code));
         }
+
+        [Fact]
+        public void GetPendingRequest_QuickConnectUnavailable_ThrowsAuthenticationException()
+        {
+            _config.QuickConnectAvailable = false;
+            Assert.Throws<AuthenticationException>(() => _quickConnectManager.GetPendingRequest(string.Empty));
+        }
+
+        [Fact]
+        public void GetPendingRequest_UnknownCode_ThrowsResourceNotFoundException()
+        {
+            _config.QuickConnectAvailable = true;
+            Assert.Throws<ResourceNotFoundException>(() => _quickConnectManager.GetPendingRequest("000000"));
+        }
+
+        [Fact]
+        public void GetPendingRequest_PendingCode_ReturnsTheRequestingDeviceWithoutItsSecret()
+        {
+            _config.QuickConnectAvailable = true;
+            var res = _quickConnectManager.TryConnect(_quickConnectAuthInfo);
+
+            var pending = _quickConnectManager.GetPendingRequest(res.Code);
+
+            Assert.Equal("Device", pending.DeviceName);
+            Assert.Equal("Client", pending.AppName);
+            Assert.Equal("1.0.0", pending.AppVersion);
+            Assert.Equal(res.DateAdded, pending.DateAdded);
+            Assert.Equal(res.DateAdded.AddMinutes(10), pending.ExpiresAt);
+            Assert.DoesNotContain(
+                typeof(Tesserafin.Model.QuickConnect.QuickConnectPendingRequest).GetProperties(),
+                property => property.Name is "Secret" or "Code" or "DeviceId");
+        }
+
+        [Fact]
+        public async Task GetPendingRequest_AuthorizedCode_ThrowsResourceNotFoundException()
+        {
+            _config.QuickConnectAvailable = true;
+            var res = _quickConnectManager.TryConnect(_quickConnectAuthInfo);
+            await _quickConnectManager.AuthorizeRequest(Guid.Empty, res.Code);
+
+            Assert.Throws<ResourceNotFoundException>(() => _quickConnectManager.GetPendingRequest(res.Code));
+        }
     }
 }

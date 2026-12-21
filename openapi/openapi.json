@@ -11405,6 +11405,35 @@
         ],
         "type": "object"
       },
+      "QuickConnectPendingRequest": {
+        "additionalProperties": false,
+        "description": "What a signed-in person sees before approving a Quick Connect code: the device that asked for it,\nnever its secret.",
+        "properties": {
+          "AppName": {
+            "description": "The requesting app name.",
+            "type": "string"
+          },
+          "AppVersion": {
+            "description": "The requesting app version.",
+            "type": "string"
+          },
+          "DateAdded": {
+            "description": "When the request was created (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "DeviceName": {
+            "description": "The requesting device name.",
+            "type": "string"
+          },
+          "ExpiresAt": {
+            "description": "When the code stops being accepted (UTC).",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "QuickConnectResult": {
         "additionalProperties": false,
         "description": "Stores the state of an quick connect request.",
@@ -49305,6 +49334,123 @@
           }
         },
         "summary": "Initiate a new quick connect request.",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/QuickConnect/Pending": {
+      "get": {
+        "description": "Lets the person approving a code \u2014 typed, or opened from the QR code a device shows \u2014 see which\ndevice and app will be signed in before calling \u0060Authorize\u0060. The secret is never returned.",
+        "operationId": "GetQuickConnectPendingRequest",
+        "parameters": [
+          {
+            "description": "Quick connect code to look up.",
+            "in": "query",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickConnectPendingRequest"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickConnectPendingRequest"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickConnectPendingRequest"
+                }
+              }
+            },
+            "description": "The pending request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Quick connect is not active on this server."
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The code is unknown, expired or already used."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Gets the device behind a Quick Connect code that is waiting for approval.",
         "tags": [
           "Authentication"
         ]
