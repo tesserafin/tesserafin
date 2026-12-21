@@ -224,6 +224,9 @@ public class E2eApplicationFactory : WebApplicationFactory<Startup>
                     .AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         [Tesserafin.Controller.Extensions.ConfigurationExtensions.FfmpegSkipValidationKey] = bool.FalseString,
+                        // These journeys sign in more often than the production per-address limit allows.
+                        [Tesserafin.Api.Auth.SignInRateLimit.PermitsPerWindowKey] = "1000000",
+                        [Tesserafin.Api.Auth.SignInRateLimit.PollingPermitsPerWindowKey] = "1000000",
                     });
             })
             .ConfigureServices(e => e

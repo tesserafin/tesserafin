@@ -6,7 +6,9 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Api.Auth;
 using Tesserafin.Api.Constants;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
@@ -174,8 +176,11 @@ public class UserController : BaseTesserafinApiController
     /// <response code="200">User authenticated.</response>
     /// <response code="403">Sha1-hashed password only is not allowed.</response>
     /// <response code="404">User not found.</response>
+    /// <response code="429">Too many sign-in attempts from this address.</response>
     /// <returns>A <see cref="Task"/> containing an <see cref="AuthenticationResult"/>.</returns>
     [HttpPost("{userId}/Authenticate")]
+    [EnableRateLimiting(SignInRateLimit.Policy)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -205,8 +210,11 @@ public class UserController : BaseTesserafinApiController
     /// </summary>
     /// <param name="request">The <see cref="AuthenticateUserByName"/> request.</param>
     /// <response code="200">User authenticated.</response>
+    /// <response code="429">Too many sign-in attempts from this address.</response>
     /// <returns>A <see cref="Task"/> containing an <see cref="AuthenticationRequest"/> with information about the new session.</returns>
     [HttpPost("AuthenticateByName")]
+    [EnableRateLimiting(SignInRateLimit.Policy)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [Tags("Authentication")]
     public async Task<ActionResult<AuthenticationResult>> AuthenticateUserByName([FromBody, Required] AuthenticateUserByName request)
@@ -241,8 +249,11 @@ public class UserController : BaseTesserafinApiController
     /// <param name="request">The <see cref="QuickConnectDto"/> request.</param>
     /// <response code="200">User authenticated.</response>
     /// <response code="400">Missing token.</response>
+    /// <response code="429">Too many sign-in attempts from this address.</response>
     /// <returns>A <see cref="Task"/> containing an <see cref="AuthenticationRequest"/> with information about the new session.</returns>
     [HttpPost("AuthenticateWithQuickConnect")]
+    [EnableRateLimiting(SignInRateLimit.Policy)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [Tags("Authentication")]
     public ActionResult<AuthenticationResult> AuthenticateWithQuickConnect([FromBody, Required] QuickConnectDto request)
@@ -581,8 +592,11 @@ public class UserController : BaseTesserafinApiController
     /// </summary>
     /// <param name="forgotPasswordRequest">The forgot password request containing the entered username.</param>
     /// <response code="200">Password reset process started.</response>
+    /// <response code="429">Too many sign-in attempts from this address.</response>
     /// <returns>A <see cref="Task"/> containing a <see cref="ForgotPasswordResult"/>.</returns>
     [HttpPost("ForgotPassword")]
+    [EnableRateLimiting(SignInRateLimit.Policy)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [Tags("Authentication")]
     public async Task<ActionResult<ForgotPasswordResult>> ForgotPassword([FromBody, Required] ForgotPasswordDto forgotPasswordRequest)
@@ -606,8 +620,11 @@ public class UserController : BaseTesserafinApiController
     /// </summary>
     /// <param name="forgotPasswordPinRequest">The forgot password pin request containing the entered pin.</param>
     /// <response code="200">Pin reset process started.</response>
+    /// <response code="429">Too many sign-in attempts from this address.</response>
     /// <returns>A <see cref="Task"/> containing a <see cref="PinRedeemResult"/>.</returns>
     [HttpPost("ForgotPassword/Pin")]
+    [EnableRateLimiting(SignInRateLimit.Policy)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [Tags("Authentication")]
     public async Task<ActionResult<PinRedeemResult>> ForgotPasswordPin([FromBody, Required] ForgotPasswordPinDto forgotPasswordPinRequest)

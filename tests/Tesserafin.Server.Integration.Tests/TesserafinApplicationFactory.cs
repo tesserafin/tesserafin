@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using Microsoft.AspNetCore.Hosting;
@@ -13,6 +14,7 @@ using Moq;
 using Serilog;
 using Serilog.Core;
 using Serilog.Extensions.Logging;
+using Tesserafin.Api.Auth;
 using Tesserafin.Common;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
@@ -42,6 +44,17 @@ namespace Tesserafin.Server.Integration.Tests
                 .CreateLogger();
             StartupHelpers.PerformStaticInitialization();
         }
+
+        /// <summary>
+        /// Gets configuration applied last. By default the sign-in rate limits are raised out of reach: the suites
+        /// sign in far more often than 20 times a minute from the one in-memory address. A factory that tests the
+        /// limits themselves returns none.
+        /// </summary>
+        protected virtual IEnumerable<KeyValuePair<string, string?>> ConfigurationOverrides =>
+        [
+            new(SignInRateLimit.PermitsPerWindowKey, "1000000"),
+            new(SignInRateLimit.PollingPermitsPerWindowKey, "1000000")
+        ];
 
         /// <inheritdoc/>
         protected override IHostBuilder CreateHostBuilder()
@@ -97,7 +110,8 @@ namespace Tesserafin.Server.Integration.Tests
                         .SetBasePath(appPaths.ConfigurationDirectoryPath)
                         .AddInMemoryCollection(ConfigurationOptions.DefaultConfiguration)
                         .AddEnvironmentVariables("TESSERAFIN_")
-                        .AddInMemoryCollection(commandLineOpts.ConvertToConfig());
+                        .AddInMemoryCollection(commandLineOpts.ConvertToConfig())
+                        .AddInMemoryCollection(ConfigurationOverrides);
                 })
                 .ConfigureServices(e => e
                     .AddSingleton<IStartupLogger, NullStartupLogger<object>>()
