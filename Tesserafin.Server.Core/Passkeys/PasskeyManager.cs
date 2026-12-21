@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
+using Tesserafin.Controller.Authentication;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Passkeys;
@@ -169,6 +170,83 @@ public sealed class PasskeyManager : IPasskeyManager
     }
 
     /// <inheritdoc/>
+    public PasskeyCeremony BeginSignIn()
+    {
+        var options = CreateFido2().GetAssertionOptions(new GetAssertionOptionsParams
+        {
+            AllowedCredentials = [],
+            UserVerification = UserVerificationRequirement.Required
+        });
+
+        var ceremonyId = _ceremonies.Add(Guid.Empty, options);
+        return new PasskeyCeremony(ceremonyId, JsonSerializer.SerializeToElement(options, FidoModelSerializerContext.Default.AssertionOptions));
+    }
+
+    /// <inheritdoc/>
+    public async Task<PasskeySignIn> VerifySignInAsync(Guid ceremonyId, JsonElement credential, string? deviceName, string remoteEndPoint, CancellationToken cancellationToken)
+    {
+        var fido = CreateFido2();
+        if (_ceremonies.Take(ceremonyId, Guid.Empty) is not AssertionOptions options)
+        {
+            throw Refused();
+        }
+
+        AuthenticatorAssertionRawResponse? response;
+        try
+        {
+            response = credential.Deserialize(FidoModelSerializerContext.Default.AuthenticatorAssertionRawResponse);
+        }
+        catch (JsonException)
+        {
+            response = null;
+        }
+
+        if (response?.RawId is not { Length: > 0 } credentialId)
+        {
+            throw Refused();
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var passkey = await db.PasskeyCredentials.FirstOrDefaultAsync(p => p.CredentialId == credentialId, cancellationToken).ConfigureAwait(false);
+        if (passkey is null)
+        {
+            _logger.LogInformation("Refused a passkey sign-in with an unknown passkey (IP: {IP})", remoteEndPoint);
+            throw Refused();
+        }
+
+        VerifyAssertionResult result;
+        try
+        {
+            result = await fido.MakeAssertionAsync(
+                new MakeAssertionParams
+                {
+                    AssertionResponse = response,
+                    OriginalOptions = options,
+                    StoredPublicKey = passkey.PublicKey,
+                    StoredSignatureCounter = passkey.SignCount,
+                    IsUserHandleOwnerOfCredentialIdCallback = (args, _) => Task.FromResult(
+                        args.UserHandle.AsSpan().SequenceEqual(passkey.UserHandle)
+                        && args.CredentialId.AsSpan().SequenceEqual(passkey.CredentialId))
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Fido2VerificationException ex)
+        {
+            _logger.LogWarning("Refused a sign-in with passkey {PasskeyId} of user {UserId} (IP: {IP}): {Reason}", passkey.Id, passkey.UserId, remoteEndPoint, ex.Message);
+            await _users.RecordFailedSignInAsync(passkey.UserId, remoteEndPoint).ConfigureAwait(false);
+            throw Refused();
+        }
+
+        passkey.SignCount = result.SignCount;
+        passkey.BackedUp = result.IsBackedUp;
+        passkey.LastUsedAt = _time.GetUtcNow().UtcDateTime;
+        passkey.LastUsedDeviceName = CleanName(deviceName);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation("User {UserId} signed in with passkey {PasskeyId} ({PasskeyName}) (IP: {IP})", passkey.UserId, passkey.Id, passkey.Name, remoteEndPoint);
+        return new PasskeySignIn(passkey.UserId, passkey.Id, passkey.Name);
+    }
+
+    /// <inheritdoc/>
     public IReadOnlyList<PasskeyDto> GetPasskeys(Guid userId)
     {
         using var db = _dbFactory.CreateDbContext();
@@ -208,6 +286,8 @@ public sealed class PasskeyManager : IPasskeyManager
         _logger.LogInformation("Deleted all {Count} passkeys of user {UserId}", count, userId);
         return count;
     }
+
+    private static AuthenticationException Refused() => new("The passkey did not sign you in.");
 
     private static PasskeyCredential Find(TesserafinDbContext db, Guid userId, Guid passkeyId)
         => db.PasskeyCredentials.FirstOrDefault(p => p.Id.Equals(passkeyId) && p.UserId.Equals(userId))

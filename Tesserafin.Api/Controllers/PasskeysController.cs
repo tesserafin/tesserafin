@@ -6,10 +6,16 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Tesserafin.Api.Auth;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Common.Api;
+using Tesserafin.Common.Extensions;
+using Tesserafin.Controller.Authentication;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Net;
 using Tesserafin.Controller.Passkeys;
+using Tesserafin.Controller.Session;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Passkeys;
 
@@ -24,14 +30,77 @@ public class PasskeysController : BaseTesserafinApiController
 {
     private readonly IPasskeyManager _passkeys;
     private readonly IUserManager _users;
+    private readonly ISessionManager _sessions;
+    private readonly IAuthorizationContext _authContext;
 
     /// <summary>Initializes a new instance of the <see cref="PasskeysController"/> class.</summary>
     /// <param name="passkeys">The passkey manager.</param>
     /// <param name="users">The user manager.</param>
-    public PasskeysController(IPasskeyManager passkeys, IUserManager users)
+    /// <param name="sessions">The session manager.</param>
+    /// <param name="authContext">The authorization context, for the signing-in client's identity.</param>
+    public PasskeysController(IPasskeyManager passkeys, IUserManager users, ISessionManager sessions, IAuthorizationContext authContext)
     {
         _passkeys = passkeys;
         _users = users;
+        _sessions = sessions;
+        _authContext = authContext;
+    }
+
+    /// <summary>Starts a passkey sign-in. Takes no username and reveals none.</summary>
+    /// <response code="200">Request options for <c>navigator.credentials.get</c>.</response>
+    /// <response code="404">Passkeys are not enabled.</response>
+    /// <response code="429">Too many sign-in attempts from this address.</response>
+    /// <returns>The ceremony.</returns>
+    [HttpPost("AuthenticateWithPasskey/Options")]
+    [EnableRateLimiting(SignInRateLimit.Policy)]
+    [Tags("Authentication")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public ActionResult<PasskeyCeremony> GetPasskeySignInOptions() => _passkeys.BeginSignIn();
+
+    /// <summary>
+    /// Signs in with a passkey: the same policy, session rules and lockout as a password sign-in (RFC-0012 §4.5).
+    /// </summary>
+    /// <param name="request">The browser's assertion.</param>
+    /// <param name="cancellationToken">Cancels the verification.</param>
+    /// <response code="200">Signed in.</response>
+    /// <response code="401">The passkey did not sign anyone in. Never says why.</response>
+    /// <response code="403">The account's policy refuses the sign-in.</response>
+    /// <response code="404">Passkeys are not enabled.</response>
+    /// <response code="429">Too many sign-in attempts from this address.</response>
+    /// <returns>The new session.</returns>
+    [HttpPost("AuthenticateWithPasskey")]
+    [EnableRateLimiting(SignInRateLimit.Policy)]
+    [Tags("Authentication")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AuthenticationResult>> AuthenticateWithPasskey([FromBody, Required] AuthenticateWithPasskeyRequest request, CancellationToken cancellationToken)
+    {
+        var auth = await _authContext.GetAuthorizationInfo(Request).ConfigureAwait(false);
+        var remote = HttpContext.GetNormalizedRemoteIP().ToString();
+        var signIn = await _passkeys.VerifySignInAsync(request.CeremonyId, request.Credential, auth.Device, remote, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _users.AuthenticateVerifiedUserAsync(signIn.UserId, remote).ConfigureAwait(false);
+            return await _sessions.AuthenticateDirect(new AuthenticationRequest
+            {
+                UserId = signIn.UserId,
+                App = auth.Client,
+                AppVersion = auth.Version,
+                DeviceId = auth.DeviceId,
+                DeviceName = auth.Device,
+                RemoteEndPoint = remote
+            }).ConfigureAwait(false);
+        }
+        catch (SecurityException e)
+        {
+            // rethrow adding the IP address to the message, as a password sign-in does
+            throw new SecurityException($"[{remote}] {e.Message}", e);
+        }
     }
 
     /// <summary>Starts registering a passkey for the signed-in person.</summary>

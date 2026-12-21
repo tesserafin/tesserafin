@@ -20,6 +20,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Primitives;
 using Prometheus;
 using Tesserafin.Adoption.Extensions;
+using Tesserafin.Api.Auth;
 using Tesserafin.Api.Middleware;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
@@ -88,6 +89,7 @@ namespace Tesserafin.Server
             services.AddCustomAuthentication();
 
             services.AddTesserafinApiAuthorization();
+            services.AddSignInRateLimit();
 
             // R1-P (#248): the R1-A remote-access diagnostic engine and its production sources.
             // Registered here rather than inside AddTesserafinApi so that the HTTP surface and the
@@ -276,6 +278,7 @@ namespace Tesserafin.Server
                 mainApp.UseTesserafinApiSwagger(_serverConfigurationManager);
                 mainApp.UseQueryStringDecoding();
                 mainApp.UseRouting();
+                mainApp.UseRateLimiter();
                 mainApp.Use(async (context, next) =>
                 {
                     if (context.User.HasClaim("MustUpdatePassword", "true")

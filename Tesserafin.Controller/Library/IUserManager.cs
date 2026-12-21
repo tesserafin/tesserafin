@@ -131,6 +131,27 @@ namespace Tesserafin.Controller.Library
         Task<User?> AuthenticateUser(string username, string password, string remoteEndPoint, bool isUserSession);
 
         /// <summary>
+        /// Signs in a person whose identity something other than their password proved, for example a passkey:
+        /// applies the same policy as a password sign-in (disabled account, remote access, access schedule) and
+        /// the same bookkeeping (last login, failed attempts reset).
+        /// </summary>
+        /// <param name="userId">The person.</param>
+        /// <param name="remoteEndPoint">The client address.</param>
+        /// <returns>The user.</returns>
+        /// <exception cref="Authentication.AuthenticationException">The user does not exist.</exception>
+        /// <exception cref="Net.SecurityException">The user's policy refuses the sign-in.</exception>
+        Task<User> AuthenticateVerifiedUserAsync(Guid userId, string remoteEndPoint);
+
+        /// <summary>
+        /// Counts a failed sign-in against a person, as a wrong password does, disabling the account once
+        /// <c>LoginAttemptsBeforeLockout</c> is reached.
+        /// </summary>
+        /// <param name="userId">The person.</param>
+        /// <param name="remoteEndPoint">The client address.</param>
+        /// <returns>A task.</returns>
+        Task RecordFailedSignInAsync(Guid userId, string remoteEndPoint);
+
+        /// <summary>
         /// Starts the forgot password process.
         /// </summary>
         /// <param name="enteredUsername">The entered username.</param>

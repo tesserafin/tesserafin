@@ -35,6 +35,7 @@ public sealed class PasskeyManagerTests : IDisposable
     private readonly IDbContextFactory<TesserafinDbContext> _factory;
     private readonly PasskeyManager _manager;
     private readonly SoftwareAuthenticator _phone = new(_iCloudKeychain);
+    private readonly Mock<IUserManager> _users = new();
 
     public PasskeyManagerTests()
     {
@@ -62,10 +63,9 @@ public sealed class PasskeyManagerTests : IDisposable
         configuration.SetupGet(c => c.Configuration).Returns(_config);
         var host = new Mock<IServerApplicationHost>();
         host.SetupGet(h => h.FriendlyName).Returns("Living room server");
-        var users = new Mock<IUserManager>();
-        users.Setup(u => u.GetUserById(_alice.Id)).Returns(_alice);
-        users.Setup(u => u.GetUserById(_bob.Id)).Returns(_bob);
-        _manager = new PasskeyManager(_factory, configuration.Object, host.Object, users.Object, new PasskeyCeremonyStore(_time), _time, NullLogger<PasskeyManager>.Instance);
+        _users.Setup(u => u.GetUserById(_alice.Id)).Returns(_alice);
+        _users.Setup(u => u.GetUserById(_bob.Id)).Returns(_bob);
+        _manager = new PasskeyManager(_factory, configuration.Object, host.Object, _users.Object, new PasskeyCeremonyStore(_time), _time, NullLogger<PasskeyManager>.Instance);
     }
 
     public void Dispose()
@@ -235,6 +235,97 @@ public sealed class PasskeyManagerTests : IDisposable
         }
 
         Assert.Equal(PasskeyCeremonyStore.MaxTotal, store.Count);
+    }
+
+    [Fact]
+    public async Task SignsInWithoutAUsernameAndRecordsTheUse()
+    {
+        var passkey = await Register(_alice, _phone);
+        var ceremony = _manager.BeginSignIn();
+        Assert.Equal("media.example.org", ceremony.Options.GetProperty("rpId").GetString());
+        Assert.Equal("required", ceremony.Options.GetProperty("userVerification").GetString());
+        Assert.True(!ceremony.Options.TryGetProperty("allowCredentials", out var allowed) || allowed.GetArrayLength() == 0);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var signIn = await _manager.VerifySignInAsync(ceremony.CeremonyId, _phone.Get(ceremony.Options, Origin), "Living room TV", "10.0.0.5", CancellationToken.None);
+
+        Assert.Equal(new Tesserafin.Controller.Passkeys.PasskeySignIn(_alice.Id, passkey.Id, passkey.Name), signIn);
+        var used = Assert.Single(_manager.GetPasskeys(_alice.Id));
+        Assert.Equal(_time.GetUtcNow().UtcDateTime, used.LastUsedAt);
+        Assert.Equal("Living room TV", used.LastUsedDeviceName);
+        _users.Verify(u => u.RecordFailedSignInAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ACounterThatDoesNotMoveForwardIsRefusedAndCountsAsAFailedSignIn()
+    {
+        using var key = new SoftwareAuthenticator(Guid.Empty) { SignCount = 10 };
+        await Register(_alice, key);
+        key.SignCount = 11;
+        await SignIn(key);
+
+        var clone = _manager.BeginSignIn();
+        await Assert.ThrowsAsync<Tesserafin.Controller.Authentication.AuthenticationException>(() => _manager.VerifySignInAsync(clone.CeremonyId, key.Get(clone.Options, Origin), null, "10.0.0.5", CancellationToken.None));
+        _users.Verify(u => u.RecordFailedSignInAsync(_alice.Id, "10.0.0.5"), Times.Once);
+    }
+
+    [Fact]
+    public async Task ASyncedPasskeyWithoutCounterSignsInRepeatedly()
+    {
+        await Register(_alice, _phone);
+        await SignIn(_phone);
+        await SignIn(_phone);
+        _users.Verify(u => u.RecordFailedSignInAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RefusalsSayNothingAndOnlyKnownPasskeysCountAgainstTheirOwner()
+    {
+        await Register(_alice, _phone);
+
+        using var stranger = new SoftwareAuthenticator(Guid.Empty);
+        var c1 = _manager.BeginSignIn();
+        var unknown = await Assert.ThrowsAsync<Tesserafin.Controller.Authentication.AuthenticationException>(() => _manager.VerifySignInAsync(c1.CeremonyId, stranger.Get(c1.Options, Origin), null, "ip", CancellationToken.None));
+
+        var c2 = _manager.BeginSignIn();
+        var wrongOrigin = await Assert.ThrowsAsync<Tesserafin.Controller.Authentication.AuthenticationException>(() => _manager.VerifySignInAsync(c2.CeremonyId, _phone.Get(c2.Options, "https://evil.example"), null, "ip", CancellationToken.None));
+        Assert.Equal(unknown.Message, wrongOrigin.Message);
+
+        var handle = _phone.UserHandle;
+        _phone.UserHandle = SoftwareAuthenticator.Base64Url(new byte[32]);
+        var c3 = _manager.BeginSignIn();
+        await Assert.ThrowsAsync<Tesserafin.Controller.Authentication.AuthenticationException>(() => _manager.VerifySignInAsync(c3.CeremonyId, _phone.Get(c3.Options, Origin), null, "ip", CancellationToken.None));
+        _phone.UserHandle = handle;
+
+        _phone.Flags = SoftwareAuthenticator.FlagUserPresent;
+        var c4 = _manager.BeginSignIn();
+        await Assert.ThrowsAsync<Tesserafin.Controller.Authentication.AuthenticationException>(() => _manager.VerifySignInAsync(c4.CeremonyId, _phone.Get(c4.Options, Origin), null, "ip", CancellationToken.None));
+
+        _users.Verify(u => u.RecordFailedSignInAsync(_alice.Id, "ip"), Times.Exactly(3));
+        Assert.Null(Assert.Single(_manager.GetPasskeys(_alice.Id)).LastUsedAt);
+    }
+
+    [Fact]
+    public async Task ASignInCeremonyIsSingleUseAndShortLived()
+    {
+        await Register(_alice, _phone);
+        var ceremony = _manager.BeginSignIn();
+        var answer = _phone.Get(ceremony.Options, Origin);
+        await _manager.VerifySignInAsync(ceremony.CeremonyId, answer, null, "ip", CancellationToken.None);
+        await Assert.ThrowsAsync<Tesserafin.Controller.Authentication.AuthenticationException>(() => _manager.VerifySignInAsync(ceremony.CeremonyId, answer, null, "ip", CancellationToken.None));
+
+        var late = _manager.BeginSignIn();
+        _time.Advance(PasskeyCeremonyStore.Lifetime);
+        await Assert.ThrowsAsync<Tesserafin.Controller.Authentication.AuthenticationException>(() => _manager.VerifySignInAsync(late.CeremonyId, _phone.Get(late.Options, Origin), null, "ip", CancellationToken.None));
+
+        _config.PasskeysEnabled = false;
+        Assert.Throws<ResourceNotFoundException>(() => _manager.BeginSignIn());
+    }
+
+    private async Task SignIn(SoftwareAuthenticator authenticator)
+    {
+        var ceremony = _manager.BeginSignIn();
+        await _manager.VerifySignInAsync(ceremony.CeremonyId, authenticator.Get(ceremony.Options, Origin), null, "10.0.0.5", CancellationToken.None);
     }
 
     private async Task<Model.Passkeys.PasskeyDto> Register(User user, SoftwareAuthenticator authenticator)

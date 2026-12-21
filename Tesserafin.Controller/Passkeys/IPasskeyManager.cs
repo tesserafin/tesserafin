@@ -32,6 +32,23 @@ public interface IPasskeyManager
     /// <exception cref="ArgumentException">The ceremony is unknown, expired or not this person's, or the credential does not verify.</exception>
     Task<PasskeyDto> CompleteRegistrationAsync(Guid userId, Guid ceremonyId, JsonElement credential, string? name, string? deviceName, CancellationToken cancellationToken);
 
+    /// <summary>Starts a passkey sign-in: discoverable, so no username is asked and none is revealed.</summary>
+    /// <returns>The request options for <c>navigator.credentials.get</c>.</returns>
+    PasskeyCeremony BeginSignIn();
+
+    /// <summary>
+    /// Verifies a passkey assertion. A failure for a known passkey counts against its owner as a wrong password does.
+    /// The person's policy is not checked here.
+    /// </summary>
+    /// <param name="ceremonyId">The ceremony being answered; consumed whatever the outcome.</param>
+    /// <param name="credential">The assertion JSON.</param>
+    /// <param name="deviceName">The device signing in, recorded as the passkey's last device.</param>
+    /// <param name="remoteEndPoint">The client address.</param>
+    /// <param name="cancellationToken">Cancels the verification.</param>
+    /// <returns>Who signed in, with which passkey.</returns>
+    /// <exception cref="Authentication.AuthenticationException">The assertion does not prove anyone; the message never says why.</exception>
+    Task<PasskeySignIn> VerifySignInAsync(Guid ceremonyId, JsonElement credential, string? deviceName, string remoteEndPoint, CancellationToken cancellationToken);
+
     /// <summary>Lists a person's passkeys, most recently created first.</summary>
     /// <param name="userId">The person.</param>
     /// <returns>The passkeys.</returns>

@@ -62,8 +62,10 @@ namespace Tesserafin.Server.Integration.Tests
         /// 47 since RFC-0012 P1 (passkeys): <c>RegisterPasskeyRequest</c> (<c>CeremonyId</c>,
         /// <c>Credential</c>) and <c>RenamePasskeyRequest</c> (<c>Name</c>), both from explicit
         /// <c>[Required]</c>. No existing schema's <c>required</c> array moves.
+        /// 48 since RFC-0012 P2: <c>AuthenticateWithPasskeyRequest</c> (<c>CeremonyId</c>,
+        /// <c>Credential</c>), explicit <c>[Required]</c>.
         /// </remarks>
-        private const int RequiredOutsideNamespace = 47;
+        private const int RequiredOutsideNamespace = 48;
 
         /// <summary>
         /// The 18 members, across 8 schemas, that are primary-constructor parameters of

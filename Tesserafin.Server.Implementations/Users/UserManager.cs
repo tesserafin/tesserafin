@@ -572,90 +572,135 @@ namespace Tesserafin.Server.Implementations.Users
                     throw new AuthenticationException("Invalid username or password entered.");
                 }
 
-                if (user.HasPermission(PermissionKind.IsDisabled))
-                {
-                    _logger.LogInformation(
-                        "Authentication request for {UserName} has been denied because this account is currently disabled (IP: {IP}).",
-                        username.ToSingleLogLine(),
-                        remoteEndPoint);
-                    throw new SecurityException(
-                        $"The {user.Username} account is currently disabled. Please consult with your administrator.");
-                }
+                EnsureMayAuthenticate(user, username, remoteEndPoint);
 
-                if (!user.HasPermission(PermissionKind.EnableRemoteAccess) &&
-                    !_networkManager.IsInLocalNetwork(remoteEndPoint))
-                {
-                    _logger.LogInformation(
-                        "Authentication request for {UserName} forbidden: remote access disabled and user not in local network (IP: {IP}).",
-                        username.ToSingleLogLine(),
-                        remoteEndPoint);
-                    throw new SecurityException("Forbidden.");
-                }
-
-                if (!user.IsParentalScheduleAllowed())
-                {
-                    _logger.LogInformation(
-                        "Authentication request for {UserName} is not allowed at this time due parental restrictions (IP: {IP}).",
-                        username.ToSingleLogLine(),
-                        remoteEndPoint);
-                    throw new SecurityException("User is not allowed access at this time.");
-                }
-
-                // Update LastActivityDate and LastLoginDate, then save
                 if (success)
                 {
-                    if (isUserSession)
-                    {
-                        var date = DateTime.UtcNow;
-                        await dbContext.Users
-                            .Where(e => e.Id == user.Id)
-                            .ExecuteUpdateAsync(e => e
-                                .SetProperty(f => f.LastActivityDate, date)
-                                .SetProperty(f => f.LastLoginDate, date))
-                            .ConfigureAwait(false);
-                    }
-
-                    await dbContext.Users
-                        .Where(e => e.Id == user.Id)
-                        .ExecuteUpdateAsync(e => e.SetProperty(f => f.InvalidLoginAttemptCount, 0))
-                        .ConfigureAwait(false);
-                    _logger.LogInformation("Authentication request for {UserName} has succeeded.", user.Username);
+                    await RecordSuccessfulSignInAsync(dbContext, user, isUserSession).ConfigureAwait(false);
                 }
                 else
                 {
-                    // UserQuery does not track, so the failed attempt and any lockout are written
-                    // through a tracked row; mutating `user` alone would never reach the database.
-                    var trackedUser = await dbContext.Users
-                        .Include(e => e.Permissions)
-                        .FirstAsync(e => e.Id == user.Id)
-                        .ConfigureAwait(false);
-                    trackedUser.InvalidLoginAttemptCount++;
-                    int? maxInvalidLogins = trackedUser.LoginAttemptsBeforeLockout;
-                    var lockedOut = maxInvalidLogins.HasValue && trackedUser.InvalidLoginAttemptCount >= maxInvalidLogins;
-                    if (lockedOut)
-                    {
-                        trackedUser.SetPermission(PermissionKind.IsDisabled, true);
-                    }
-
-                    await dbContext.SaveChangesAsync().ConfigureAwait(false);
-
-                    if (lockedOut)
-                    {
-                        await _eventManager.PublishAsync(new UserLockedOutEventArgs(trackedUser)).ConfigureAwait(false);
-                        _logger.LogWarning(
-                            "Disabling user {Username} due to {Attempts} unsuccessful login attempts.",
-                            trackedUser.Username,
-                            trackedUser.InvalidLoginAttemptCount);
-                    }
-
-                    _logger.LogInformation(
-                        "Authentication request for {UserName} has been denied (IP: {IP}).",
-                        user.Username,
-                        remoteEndPoint);
+                    await RecordFailedSignInAsync(dbContext, user.Id, remoteEndPoint).ConfigureAwait(false);
                 }
             }
 
             return success ? user : null;
+        }
+
+        /// <inheritdoc/>
+        public async Task<User> AuthenticateVerifiedUserAsync(Guid userId, string remoteEndPoint)
+        {
+            using (await _userLock.LockAsync(userId).ConfigureAwait(false))
+            {
+                using var dbContext = _dbProvider.CreateDbContext();
+                var user = await UserQuery(dbContext).FirstOrDefaultAsync(e => e.Id == userId).ConfigureAwait(false)
+                    ?? throw new AuthenticationException("Invalid username or password entered.");
+                EnsureMayAuthenticate(user, user.Username, remoteEndPoint);
+                await RecordSuccessfulSignInAsync(dbContext, user, true).ConfigureAwait(false);
+                return user;
+            }
+        }
+
+        /// <inheritdoc/>
+        public async Task RecordFailedSignInAsync(Guid userId, string remoteEndPoint)
+        {
+            using (await _userLock.LockAsync(userId).ConfigureAwait(false))
+            {
+                using var dbContext = _dbProvider.CreateDbContext();
+                if (await dbContext.Users.AnyAsync(e => e.Id == userId).ConfigureAwait(false))
+                {
+                    await RecordFailedSignInAsync(dbContext, userId, remoteEndPoint).ConfigureAwait(false);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Refuses a sign-in the user's policy forbids, whatever proved their identity: a disabled account, remote
+        /// access when it is off, or a time outside the access schedule.
+        /// </summary>
+        private void EnsureMayAuthenticate(User user, string username, string remoteEndPoint)
+        {
+            if (user.HasPermission(PermissionKind.IsDisabled))
+            {
+                _logger.LogInformation(
+                    "Authentication request for {UserName} has been denied because this account is currently disabled (IP: {IP}).",
+                    username.ToSingleLogLine(),
+                    remoteEndPoint);
+                throw new SecurityException(
+                    $"The {user.Username} account is currently disabled. Please consult with your administrator.");
+            }
+
+            if (!user.HasPermission(PermissionKind.EnableRemoteAccess) &&
+                !_networkManager.IsInLocalNetwork(remoteEndPoint))
+            {
+                _logger.LogInformation(
+                    "Authentication request for {UserName} forbidden: remote access disabled and user not in local network (IP: {IP}).",
+                    username.ToSingleLogLine(),
+                    remoteEndPoint);
+                throw new SecurityException("Forbidden.");
+            }
+
+            if (!user.IsParentalScheduleAllowed())
+            {
+                _logger.LogInformation(
+                    "Authentication request for {UserName} is not allowed at this time due parental restrictions (IP: {IP}).",
+                    username.ToSingleLogLine(),
+                    remoteEndPoint);
+                throw new SecurityException("User is not allowed access at this time.");
+            }
+        }
+
+        private async Task RecordSuccessfulSignInAsync(TesserafinDbContext dbContext, User user, bool isUserSession)
+        {
+            if (isUserSession)
+            {
+                var date = DateTime.UtcNow;
+                await dbContext.Users
+                    .Where(e => e.Id == user.Id)
+                    .ExecuteUpdateAsync(e => e
+                        .SetProperty(f => f.LastActivityDate, date)
+                        .SetProperty(f => f.LastLoginDate, date))
+                    .ConfigureAwait(false);
+            }
+
+            await dbContext.Users
+                .Where(e => e.Id == user.Id)
+                .ExecuteUpdateAsync(e => e.SetProperty(f => f.InvalidLoginAttemptCount, 0))
+                .ConfigureAwait(false);
+            _logger.LogInformation("Authentication request for {UserName} has succeeded.", user.Username);
+        }
+
+        private async Task RecordFailedSignInAsync(TesserafinDbContext dbContext, Guid userId, string remoteEndPoint)
+        {
+            // UserQuery does not track, so the failed attempt and any lockout are written
+            // through a tracked row; mutating `user` alone would never reach the database.
+            var trackedUser = await dbContext.Users
+                .Include(e => e.Permissions)
+                .FirstAsync(e => e.Id == userId)
+                .ConfigureAwait(false);
+            trackedUser.InvalidLoginAttemptCount++;
+            int? maxInvalidLogins = trackedUser.LoginAttemptsBeforeLockout;
+            var lockedOut = maxInvalidLogins.HasValue && trackedUser.InvalidLoginAttemptCount >= maxInvalidLogins;
+            if (lockedOut)
+            {
+                trackedUser.SetPermission(PermissionKind.IsDisabled, true);
+            }
+
+            await dbContext.SaveChangesAsync().ConfigureAwait(false);
+
+            if (lockedOut)
+            {
+                await _eventManager.PublishAsync(new UserLockedOutEventArgs(trackedUser)).ConfigureAwait(false);
+                _logger.LogWarning(
+                    "Disabling user {Username} due to {Attempts} unsuccessful login attempts.",
+                    trackedUser.Username,
+                    trackedUser.InvalidLoginAttemptCount);
+            }
+
+            _logger.LogInformation(
+                "Authentication request for {UserName} has been denied (IP: {IP}).",
+                trackedUser.Username,
+                remoteEndPoint);
         }
 
         /// <inheritdoc/>

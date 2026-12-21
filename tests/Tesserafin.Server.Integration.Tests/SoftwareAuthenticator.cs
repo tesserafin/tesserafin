@@ -37,6 +37,9 @@ public sealed class SoftwareAuthenticator : IDisposable
 
     public uint SignCount { get; set; }
 
+    /// <summary>Gets or sets the user handle the authenticator stored at registration.</summary>
+    public string? UserHandle { get; set; }
+
     public static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     public static byte[] FromBase64Url(string value)
@@ -53,6 +56,7 @@ public sealed class SoftwareAuthenticator : IDisposable
     public JsonElement Create(JsonElement options, string origin, string? rpIdOverride = null)
     {
         var rpId = rpIdOverride ?? options.GetProperty("rp").GetProperty("id").GetString()!;
+        UserHandle = options.GetProperty("user").GetProperty("id").GetString();
         var clientData = Encoding.UTF8.GetBytes(new JsonObject
         {
             ["type"] = "webauthn.create",
@@ -84,6 +88,41 @@ public sealed class SoftwareAuthenticator : IDisposable
                 ["clientDataJSON"] = Base64Url(clientData),
                 ["attestationObject"] = Base64Url(attestation.Encode()),
                 ["transports"] = new JsonArray("internal", "hybrid")
+            },
+            ["clientExtensionResults"] = new JsonObject()
+        });
+    }
+
+    /// <summary>Answers sign-in options the way a browser would after the person approved, signing with this key.</summary>
+    /// <param name="options">The request options the server sent.</param>
+    /// <param name="origin">The page origin the browser would report.</param>
+    /// <param name="rpIdOverride">A relying-party id to sign for instead of the one in the options.</param>
+    /// <returns>The assertion, shaped like <c>PublicKeyCredential.toJSON()</c>.</returns>
+    public JsonElement Get(JsonElement options, string origin, string? rpIdOverride = null)
+    {
+        var rpId = rpIdOverride ?? options.GetProperty("rpId").GetString()!;
+        var clientData = Encoding.UTF8.GetBytes(new JsonObject
+        {
+            ["type"] = "webauthn.get",
+            ["challenge"] = options.GetProperty("challenge").GetString(),
+            ["origin"] = origin,
+            ["crossOrigin"] = false
+        }.ToJsonString());
+
+        var authData = AuthenticatorData(rpId, Flags, []);
+        var signature = _key.SignData([.. authData, .. SHA256.HashData(clientData)], HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        var id = Base64Url(_credentialId);
+        return JsonSerializer.SerializeToElement(new JsonObject
+        {
+            ["id"] = id,
+            ["rawId"] = id,
+            ["type"] = "public-key",
+            ["response"] = new JsonObject
+            {
+                ["clientDataJSON"] = Base64Url(clientData),
+                ["authenticatorData"] = Base64Url(authData),
+                ["signature"] = Base64Url(signature),
+                ["userHandle"] = UserHandle
             },
             ["clientExtensionResults"] = new JsonObject()
         });

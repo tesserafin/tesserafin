@@ -2,7 +2,9 @@ using System;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Tesserafin.Api.Models.UserDtos;
 using Tesserafin.Extensions.Json;
@@ -148,6 +150,86 @@ public sealed class PasskeysControllerTests : IClassFixture<TesserafinApplicatio
 
         using var begin = await admin.PostAsync("Users/Me/Passkeys/RegistrationOptions", null, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, begin.StatusCode);
+    }
+
+    [Fact]
+    public async Task APasskeySignsInWithoutAUsernameAndOpensARealSession()
+    {
+        var admin = await AdminClientAsync();
+        await SetPasskeysAsync(admin, enabled: true, "localhost");
+        var (alice, aliceId) = await OrdinaryUserAsync("passkey-signin");
+        using var authenticator = new SoftwareAuthenticator(Guid.Empty);
+        await RegisterAsync(alice, authenticator);
+
+        var result = await SignInAsync(authenticator, HttpStatusCode.OK);
+        var token = result!.Value.GetProperty("AccessToken").GetString()!;
+        var session = _factory.CreateClient();
+        session.DefaultRequestHeaders.AddAuthHeader(token);
+        var me = await session.GetFromJsonAsync<JsonElement>("Users/Me", _jsonOptions, TestContext.Current.CancellationToken);
+        Assert.Equal(aliceId, Guid.Parse(me.GetProperty("Id").GetString()!));
+
+        var passkey = Assert.Single((await session.GetFromJsonAsync<PasskeyDto[]>("Users/Me/Passkeys", _jsonOptions, TestContext.Current.CancellationToken))!);
+        Assert.NotNull(passkey.LastUsedAt);
+        Assert.Equal("Apple II", passkey.LastUsedDeviceName);
+    }
+
+    [Fact]
+    public async Task FailedPasskeyAssertionsLockTheAccountLikeWrongPasswords()
+    {
+        var admin = await AdminClientAsync();
+        await SetPasskeysAsync(admin, enabled: true, "localhost");
+        var (bob, bobId) = await OrdinaryUserAsync("passkey-lockout");
+        using var authenticator = new SoftwareAuthenticator(Guid.Empty);
+        await RegisterAsync(bob, authenticator);
+
+        var user = await admin.GetFromJsonAsync<JsonElement>($"Users/{bobId}", _jsonOptions, TestContext.Current.CancellationToken);
+        var policy = JsonNode.Parse(user.GetProperty("Policy").GetRawText())!;
+        policy["LoginAttemptsBeforeLockout"] = 2;
+        using (var saved = await admin.PostAsync($"Users/{bobId}/Policy", new StringContent(policy.ToJsonString(), Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        }
+
+        // A known passkey answering from a page on another origin fails, twice.
+        await SignInAsync(authenticator, HttpStatusCode.Unauthorized, origin: "http://localhost.evil.example");
+        await SignInAsync(authenticator, HttpStatusCode.Unauthorized, origin: "http://localhost.evil.example");
+
+        // The account is now disabled: even a valid assertion is refused by the policy.
+        await SignInAsync(authenticator, HttpStatusCode.Forbidden);
+        var after = await admin.GetFromJsonAsync<JsonElement>($"Users/{bobId}", _jsonOptions, TestContext.Current.CancellationToken);
+        Assert.True(after.GetProperty("Policy").GetProperty("IsDisabled").GetBoolean());
+    }
+
+    private async Task RegisterAsync(HttpClient client, SoftwareAuthenticator authenticator)
+    {
+        using var begin = await client.PostAsync("Users/Me/Passkeys/RegistrationOptions", null, TestContext.Current.CancellationToken);
+        var ceremony = await begin.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions, TestContext.Current.CancellationToken);
+        using var registered = await client.PostAsJsonAsync(
+            "Users/Me/Passkeys",
+            new { CeremonyId = Guid.Parse(ceremony.GetProperty("CeremonyId").GetString()!), Credential = authenticator.Create(ceremony.GetProperty("Options"), Origin) },
+            _jsonOptions,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+    }
+
+    private async Task<JsonElement?> SignInAsync(SoftwareAuthenticator authenticator, HttpStatusCode expected, string origin = Origin)
+    {
+        var anonymous = _factory.CreateClient();
+        using var begin = new HttpRequestMessage(HttpMethod.Post, "Users/AuthenticateWithPasskey/Options");
+        using var options = await anonymous.SendAsync(begin, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, options.StatusCode);
+        var ceremony = await options.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions, TestContext.Current.CancellationToken);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "Users/AuthenticateWithPasskey");
+        request.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, AuthHelper.DummyAuthHeader);
+        request.Content = JsonContent.Create(
+            new { CeremonyId = Guid.Parse(ceremony.GetProperty("CeremonyId").GetString()!), Credential = authenticator.Get(ceremony.GetProperty("Options"), origin) },
+            options: _jsonOptions);
+        using var response = await anonymous.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, response.StatusCode);
+        return response.IsSuccessStatusCode
+            ? await response.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions, TestContext.Current.CancellationToken)
+            : null;
     }
 
     private async Task SetPasskeysAsync(HttpClient admin, bool enabled, string? rpId)
