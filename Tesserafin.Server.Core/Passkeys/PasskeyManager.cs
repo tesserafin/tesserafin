@@ -19,6 +19,7 @@ using Tesserafin.Controller.Passkeys;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.ModelConfiguration;
+using Tesserafin.Extensions;
 using Tesserafin.Model.Passkeys;
 
 namespace Tesserafin.Server.Core.Passkeys;
@@ -141,7 +142,7 @@ public sealed class PasskeyManager : IPasskeyManager
         }
         catch (Fido2VerificationException ex)
         {
-            _logger.LogInformation("Refused a passkey registration for user {UserId}: {Reason}", userId, ex.Message);
+            _logger.LogInformation("Refused a passkey registration for user {UserId}: {Reason}", userId, ex.Message.ToSingleLogLine());
             throw new ArgumentException("The passkey could not be verified.", ex);
         }
 
@@ -165,7 +166,7 @@ public sealed class PasskeyManager : IPasskeyManager
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         db.PasskeyCredentials.Add(entity);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        _logger.LogInformation("User {UserId} registered passkey {PasskeyId} ({PasskeyName})", userId, entity.Id, entity.Name);
+        _logger.LogInformation("User {UserId} registered passkey {PasskeyId} ({PasskeyName})", userId, entity.Id, entity.Name.ToSingleLogLine());
         return ToDto(entity);
     }
 
@@ -210,7 +211,7 @@ public sealed class PasskeyManager : IPasskeyManager
         var passkey = await db.PasskeyCredentials.FirstOrDefaultAsync(p => p.CredentialId == credentialId, cancellationToken).ConfigureAwait(false);
         if (passkey is null)
         {
-            _logger.LogInformation("Refused a passkey sign-in with an unknown passkey (IP: {IP})", remoteEndPoint);
+            _logger.LogInformation("Refused a passkey sign-in with an unknown passkey (IP: {IP})", remoteEndPoint.ToSingleLogLine());
             throw Refused();
         }
 
@@ -232,7 +233,7 @@ public sealed class PasskeyManager : IPasskeyManager
         }
         catch (Fido2VerificationException ex)
         {
-            _logger.LogWarning("Refused a sign-in with passkey {PasskeyId} of user {UserId} (IP: {IP}): {Reason}", passkey.Id, passkey.UserId, remoteEndPoint, ex.Message);
+            _logger.LogWarning("Refused a sign-in with passkey {PasskeyId} of user {UserId} (IP: {IP}): {Reason}", passkey.Id, passkey.UserId, remoteEndPoint.ToSingleLogLine(), ex.Message.ToSingleLogLine());
             await _users.RecordFailedSignInAsync(passkey.UserId, remoteEndPoint).ConfigureAwait(false);
             throw Refused();
         }
@@ -242,7 +243,7 @@ public sealed class PasskeyManager : IPasskeyManager
         passkey.LastUsedAt = _time.GetUtcNow().UtcDateTime;
         passkey.LastUsedDeviceName = CleanName(deviceName);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        _logger.LogInformation("User {UserId} signed in with passkey {PasskeyId} ({PasskeyName}) (IP: {IP})", passkey.UserId, passkey.Id, passkey.Name, remoteEndPoint);
+        _logger.LogInformation("User {UserId} signed in with passkey {PasskeyId} ({PasskeyName}) (IP: {IP})", passkey.UserId, passkey.Id, passkey.Name.ToSingleLogLine(), remoteEndPoint.ToSingleLogLine());
         return new PasskeySignIn(passkey.UserId, passkey.Id, passkey.Name);
     }
 
