@@ -72,7 +72,7 @@ namespace Tesserafin.LiveTv
         public string Name => ServiceName;
 
         /// <inheritdoc />
-        public string HomePageUrl => "https://github.com/jellyfin/jellyfin";
+        public string HomePageUrl => "https://github.com/tesserafin/tesserafin";
 
         public async Task RefreshSeriesTimers(CancellationToken cancellationToken)
         {

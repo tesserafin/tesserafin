@@ -68,7 +68,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, IHasEmbedde
     public override string ConfigurationFileName => "Tesserafin.Plugin.MusicBrainz.xml";
 
     /// <inheritdoc />
-    public string ImageResourceName => GetType().Namespace + ".reefin-plugin-musicbrainz.svg";
+    public string ImageResourceName => GetType().Namespace + ".tesserafin-plugin-musicbrainz.svg";
 
     /// <summary>
     /// Gets the current MusicBrainz query client.
