@@ -51,5 +51,16 @@ namespace Tesserafin.Model.System
         /// </remarks>
         /// <value>The startup completion status.</value>]
         public bool? StartupWizardCompleted { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether passkey sign-in is offered (RFC-0012).
+        /// </summary>
+        public bool PasskeysEnabled { get; set; }
+
+        /// <summary>
+        /// Gets or sets the domain passkeys are bound to, set when <see cref="PasskeysEnabled"/> is true.
+        /// Clients hide passkeys on any other host.
+        /// </summary>
+        public string PasskeyRelyingPartyId { get; set; }
     }
 }

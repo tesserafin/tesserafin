@@ -106,6 +106,9 @@ public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, 
     /// <summary>Gets the per-series track preferences.</summary>
     public DbSet<SeriesTrackPreference> SeriesTrackPreferences => Set<SeriesTrackPreference>();
 
+    /// <summary>Gets the passkeys people registered (RFC-0012).</summary>
+    public DbSet<PasskeyCredential> PasskeyCredentials => Set<PasskeyCredential>();
+
     /// <summary>
     /// Gets the <see cref="DbSet{TEntity}"/> containing the user data.
     /// </summary>

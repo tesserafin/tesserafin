@@ -46,6 +46,7 @@ using Tesserafin.Controller.Lyrics;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Net;
+using Tesserafin.Controller.Passkeys;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Playlists;
 using Tesserafin.Controller.Providers;
@@ -103,6 +104,7 @@ using Tesserafin.Server.Core.Library.Search;
 using Tesserafin.Server.Core.Library.SimilarItems;
 using Tesserafin.Server.Core.Library.Validators;
 using Tesserafin.Server.Core.Localization;
+using Tesserafin.Server.Core.Passkeys;
 using Tesserafin.Server.Core.Playlists;
 using Tesserafin.Server.Core.Plugins;
 using Tesserafin.Server.Core.QuickConnect;
@@ -523,6 +525,8 @@ namespace Tesserafin.Server.Core
 
             serviceCollection.AddSingleton<IUserDataManager, UserDataManager>();
             serviceCollection.AddSingleton<ISeriesTrackPreferences, SeriesTrackPreferences>();
+            serviceCollection.AddSingleton<PasskeyCeremonyStore>();
+            serviceCollection.AddSingleton<IPasskeyManager, PasskeyManager>();
 
             serviceCollection.AddSingleton<BaseItemRepository>();
             serviceCollection.AddSingleton<IItemRepository>(sp => sp.GetRequiredService<BaseItemRepository>());

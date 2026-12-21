@@ -59,8 +59,11 @@ namespace Tesserafin.Server.Integration.Tests
         /// schema's <c>required</c> array moves.
         /// 45 since RFC-0010 S4 (apply, rollback, report): <c>AdoptionApplyDto</c>,
         /// <c>AdoptionNewAccountDto</c>, <c>AdoptionReportAccountDto</c> and <c>AdoptionReportDto</c>.
+        /// 47 since RFC-0012 P1 (passkeys): <c>RegisterPasskeyRequest</c> (<c>CeremonyId</c>,
+        /// <c>Credential</c>) and <c>RenamePasskeyRequest</c> (<c>Name</c>), both from explicit
+        /// <c>[Required]</c>. No existing schema's <c>required</c> array moves.
         /// </remarks>
-        private const int RequiredOutsideNamespace = 45;
+        private const int RequiredOutsideNamespace = 47;
 
         /// <summary>
         /// The 18 members, across 8 schemas, that are primary-constructor parameters of

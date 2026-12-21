@@ -283,4 +283,21 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// Gets or sets a value indicating whether old authorization methods are allowed.
     /// </summary>
     public bool EnableLegacyAuthorization { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether people may register and use passkeys (RFC-0012).
+    /// Requires <see cref="PasskeyRelyingPartyId"/>.
+    /// </summary>
+    public bool PasskeysEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the domain name passkeys are bound to, for example <c>media.example.org</c>. Never an IP address.
+    /// </summary>
+    public string? PasskeyRelyingPartyId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the origins allowed to use passkeys, each on the passkey domain or a subdomain.
+    /// Empty means <c>https://</c> on the passkey domain, default port.
+    /// </summary>
+    public string[] PasskeyAllowedOrigins { get; set; } = [];
 }
