@@ -202,6 +202,10 @@ namespace Tesserafin.Server
                 exitCode = await RunServerAsync(options).ConfigureAwait(false);
             }
 
+            // The log file is written in the background. Without this the process can end before its
+            // last lines, the ones that say why, are written.
+            await Log.CloseAndFlushAsync().ConfigureAwait(false);
+
             if (exitCode != 0)
             {
                 // Environment.ExitCode alone is a promise kept only if nothing else keeps the
@@ -232,14 +236,37 @@ namespace Tesserafin.Server
             // Create an instance of the application configuration to use for application startup
             IConfiguration startupConfig = CreateAppConfiguration(options, appPaths);
             StartupHelpers.InitializeLoggingFramework(startupConfig, appPaths);
-            _setupServer = new SetupServer(static () => _reefinHost?.Services?.GetService<INetworkManager>(), appPaths, static () => _appHost, _loggerFactory, startupConfig);
-            await _setupServer.RunAsync().ConfigureAwait(false);
             _logger = _loggerFactory.CreateLogger("Main");
             StartupLogger.Logger = new StartupLogger(_logger);
 
             // Use the logging framework for uncaught exceptions instead of std error
-            AppDomain.CurrentDomain.UnhandledException += (_, e)
-                => _logger.LogCritical((Exception)e.ExceptionObject, "Unhandled Exception");
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                _logger.LogCritical((Exception)e.ExceptionObject, "Unhandled Exception");
+                Log.CloseAndFlush();
+            };
+
+            try
+            {
+                _setupServer = new SetupServer(static () => _reefinHost?.Services?.GetService<INetworkManager>(), appPaths, static () => _appHost, _loggerFactory, startupConfig);
+                return await RunServerAsync(appPaths, options, startupConfig, _setupServer).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // StartServer reports its own failures. This one is for what comes before it, such as
+                // a damaged configuration file or a failed startup migration.
+                _logger.LogCritical(ex, "Error while starting server");
+                return StartupFailureExitCode;
+            }
+            finally
+            {
+                _setupServer?.Dispose();
+            }
+        }
+
+        private static async Task<int> RunServerAsync(ServerApplicationPaths appPaths, StartupOptions options, IConfiguration startupConfig, SetupServer setupServer)
+        {
+            await setupServer.RunAsync().ConfigureAwait(false);
 
             _logger.LogInformation(
                 "Tesserafin version: {Version}",
@@ -280,12 +307,11 @@ namespace Tesserafin.Server
                 if (_restartOnShutdown)
                 {
                     _startTimestamp = Stopwatch.GetTimestamp();
-                    await _setupServer.StopAsync().ConfigureAwait(false);
-                    await _setupServer.RunAsync().ConfigureAwait(false);
+                    await setupServer.StopAsync().ConfigureAwait(false);
+                    await setupServer.RunAsync().ConfigureAwait(false);
                 }
             } while (_restartOnShutdown);
 
-            _setupServer.Dispose();
             return exitCode;
         }
 

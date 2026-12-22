@@ -101,6 +101,32 @@ public sealed class FatalStartupExitCodeTests
     }
 
     /// <summary>
+    /// These files are read before the host is built. A failure there used to end the process with an
+    /// unhandled exception: a core dump, and nothing in the log file.
+    /// </summary>
+    /// <param name="file">The name of the damaged file.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
+    [Theory]
+    [InlineData("system.xml")]
+    [InlineData("network.xml")]
+    public async Task DamagedConfiguration_FatalStartup_IsLoggedAndExitsNonZero(string file)
+    {
+        using var sandbox = new ServerSandbox();
+        var path = sandbox.DamageConfiguration(file);
+
+        var result = await sandbox.RunAsync(Array.Empty<string>());
+
+        Assert.False(
+            result.TimedOut,
+            $"The server never exited within {_startupBudget}. Output:\n{result.Output}");
+        Assert.Equal(Program.StartupFailureExitCode, result.ExitCode);
+        Assert.Contains(path, result.Output, StringComparison.Ordinal);
+
+        // The log file is written in the background, so it also proves the flush before the exit.
+        Assert.Contains(path, sandbox.ReadLogFile(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// W3-A1: the decision itself, both ways, on any platform.
     /// </summary>
     /// <remarks>
@@ -209,6 +235,16 @@ public sealed class FatalStartupExitCodeTests
             using var stream = File.Create(path);
             new XmlSerializer(typeof(NetworkConfiguration)).Serialize(stream, configuration);
         }
+
+        internal string DamageConfiguration(string file)
+        {
+            var path = Path.Combine(ConfigDir, file);
+            File.WriteAllText(path, "<Truncat");
+            return path;
+        }
+
+        internal string ReadLogFile()
+            => File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_root, "log"), "log_*.log")));
 
         /// <summary>
         /// Points <c>TranscodingTempPath</c> at a directory that cannot be created, because a file
