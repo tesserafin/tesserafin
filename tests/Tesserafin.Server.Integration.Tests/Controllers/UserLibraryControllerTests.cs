@@ -22,7 +22,7 @@ public sealed class UserLibraryControllerTests : IClassFixture<TesserafinApplica
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(client));
 
-        var response = await client.GetAsync($"Users/{Guid.NewGuid()}/Items/Root", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync($"Items/Root?userId={Guid.NewGuid()}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -36,11 +36,10 @@ public sealed class UserLibraryControllerTests : IClassFixture<TesserafinApplica
     }
 
     [Theory]
-    [InlineData("Users/{0}/Items/{1}")]
-    [InlineData("Users/{0}/Items/{1}/Intros")]
-    [InlineData("Users/{0}/Items/{1}/LocalTrailers")]
-    [InlineData("Users/{0}/Items/{1}/SpecialFeatures")]
-    [InlineData("Users/{0}/Items/{1}/Lyrics")]
+    [InlineData("Items/{1}?userId={0}")]
+    [InlineData("Items/{1}/Intros?userId={0}")]
+    [InlineData("Items/{1}/LocalTrailers?userId={0}")]
+    [InlineData("Items/{1}/SpecialFeatures?userId={0}")]
     public async Task GetItem_NonexistentUserId_NotFound(string format)
     {
         var client = _factory.CreateClient();
@@ -53,11 +52,11 @@ public sealed class UserLibraryControllerTests : IClassFixture<TesserafinApplica
     }
 
     [Theory]
-    [InlineData("Users/{0}/Items/{1}")]
-    [InlineData("Users/{0}/Items/{1}/Intros")]
-    [InlineData("Users/{0}/Items/{1}/LocalTrailers")]
-    [InlineData("Users/{0}/Items/{1}/SpecialFeatures")]
-    [InlineData("Users/{0}/Items/{1}/Lyrics")]
+    [InlineData("Items/{1}?userId={0}")]
+    [InlineData("Items/{1}/Intros?userId={0}")]
+    [InlineData("Items/{1}/LocalTrailers?userId={0}")]
+    [InlineData("Items/{1}/SpecialFeatures?userId={0}")]
+    [InlineData("Audio/{1}/Lyrics")]
     public async Task GetItem_NonexistentItemId_NotFound(string format)
     {
         var client = _factory.CreateClient();

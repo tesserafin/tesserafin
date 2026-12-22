@@ -236,7 +236,7 @@ public sealed class ContentPacksControllerTests : IClassFixture<TesserafinApplic
         user.Configuration.ContentPackBrowsingPreference = global::Tesserafin.Data.Enums.ContentPackBrowsingPreference.ContentPackFirst;
 
         using (var update = await client.PostAsJsonAsync(
-            $"Users/{user.Id:N}/Configuration",
+            $"Users/Configuration?userId={user.Id:N}",
             user.Configuration,
             _jsonOptions,
             TestContext.Current.CancellationToken))
@@ -252,7 +252,7 @@ public sealed class ContentPacksControllerTests : IClassFixture<TesserafinApplic
         // Put it back so the shared fixture is left as it was found.
         reread.Configuration.ContentPackBrowsingPreference = original;
         using var restore = await client.PostAsJsonAsync(
-            $"Users/{user.Id:N}/Configuration",
+            $"Users/Configuration?userId={user.Id:N}",
             reread.Configuration,
             _jsonOptions,
             TestContext.Current.CancellationToken);

@@ -76,14 +76,13 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         { "Items?ids={ids}&limit=10&startIndex=0&sortBy=SortName" },
         { "Items?ids={ids}&parentId={openLibrary}" },
         { "Items?ids={ids}&searchTerm=SECURITY" },
-        { "Users/{user}/Items?ids={ids}" },
         { "Trailers?ids={ids}&userId={user}" },
     };
 
     public static TheoryData<string, string> RoutesNamingTheWithheldItem => new()
     {
         { "GET", "Items/{hidden}" },
-        { "GET", "Users/{user}/Items/{hidden}" },
+        { "GET", "Items/{hidden}?userId={user}" },
         { "GET", "Items?parentId={hidden}" },
         { "GET", "Items?parentId={hiddenFolder}" },
         { "GET", "Items?parentId={hiddenFolder}&recursive=true" },
@@ -457,9 +456,8 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         [
             "Items?ids={ids}&userId={user}",
             "Items?ids={ids}&recursive=true",
-            "Users/{user}/Items?ids={ids}",
             "Items/{ids}",
-            "Users/{user}/Items/{ids}",
+            "Items/{ids}?userId={user}",
             "Videos/{ids}/AdditionalParts",
             "Items?recursive=true&includeItemTypes=Movie",
             "Items?parentId={openLibrary}",
@@ -501,7 +499,7 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         var (allowed, allowedId) = await SignInAsync("smr3-allowed-" + _suffix, [_openLibrary, _withheldLibrary], TestContext.Current.CancellationToken);
         using (allowed)
         {
-            foreach (var template in new[] { "Items?ids={ids}&userId={user}", "Items?ids={ids}", "Users/{user}/Items?ids={ids}", "Items?ids={ids}&recursive=true&includeItemTypes=Movie" })
+            foreach (var template in new[] { "Items?ids={ids}&userId={user}", "Items?ids={ids}", "Items?ids={ids}&recursive=true&includeItemTypes=Movie" })
             {
                 var answer = await SendAsync(allowed, "GET", FillAs(template, allowedId, _hidden, _visible) + "&" + Everything, TestContext.Current.CancellationToken);
 

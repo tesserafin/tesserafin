@@ -423,26 +423,21 @@ public sealed partial class DynamicHlsFailedAttemptTests
     }
 
     [Theory]
-    [InlineData("owner", false)]
-    [InlineData("owner", true)]
-    [InlineData("stranger", false)]
-    [InlineData("stranger", true)]
-    [InlineData("owner's other device", false)]
-    [InlineData("owner's other device", true)]
-    public async Task PlaybackStopReport_StopsTheReportersOwnTranscode_NotTheOneItsPlaySessionIdNames(string reporter, bool legacyRoute)
+    [InlineData("owner")]
+    [InlineData("stranger")]
+    [InlineData("owner's other device")]
+    public async Task PlaybackStopReport_StopsTheReportersOwnTranscode_NotTheOneItsPlaySessionIdNames(string reporter)
     {
-        // Both routes a stop is reported on: POST Sessions/Playing/Stopped, and the obsolete
-        // DELETE PlayingItems/{itemId} that older clients still send.
         var reportedByItsOwner = reporter == "owner";
-        var path = legacyRoute ? FormattableString.Invariant($"/PlayingItems/{_item:N}") : "/Sessions/Playing/Stopped";
+        const string Path = "/Sessions/Playing/Stopped";
         var theirs = await StartPlayback(hardware: false, segments: 6);
         _sessionManager
             .Setup(s => s.LogSessionActivity(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<Tesserafin.Data.Entities.User?>()))
             .ReturnsAsync(() => new SessionInfo(_sessionManager.Object, NullLogger.Instance) { Id = "a-session" });
 
         var httpContext = reporter == "stranger"
-            ? Context(path, _stranger, OtherDevice, out _)
-            : Context(path, null, reportedByItsOwner ? OwnerDevice : OtherDevice, out _);
+            ? Context(Path, _stranger, OtherDevice, out _)
+            : Context(Path, null, reportedByItsOwner ? OwnerDevice : OtherDevice, out _);
         var controller = new PlaystateController(
             Mock.Of<IUserManager>(),
             Mock.Of<IUserDataManager>(),
@@ -456,23 +451,17 @@ public sealed partial class DynamicHlsFailedAttemptTests
             ControllerContext = new ControllerContext { HttpContext = httpContext }
         };
 
-#pragma warning disable CS0618 // The obsolete route is one of the two under test.
         var result = await Task.Run(
-            () => legacyRoute
-                ? controller.OnPlaybackStopped(_item, null, null, null, null, SessionA)
-                : controller.ReportPlaybackStopped(new PlaybackStopInfo { PlaySessionId = SessionA }),
+            () => controller.ReportPlaybackStopped(new PlaybackStopInfo { PlaySessionId = SessionA }),
             TestContext.Current.CancellationToken);
-#pragma warning restore CS0618
 
         Assert.IsType<NoContentResult>(result);
         Assert.Equal(reportedByItsOwner, Stopped(theirs));
         Assert.Equal(reportedByItsOwner, _manager!.GetTranscodingJob(theirs.Job.Path!, TranscodingJobType.Hls) is null);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PlaybackStopReport_IsRecorded_EvenWhenTheTranscodeCouldNotBeStopped(bool legacyRoute)
+    [Fact]
+    public async Task PlaybackStopReport_IsRecorded_EvenWhenTheTranscodeCouldNotBeStopped()
     {
         // The same probe as StopThatDoesNotEndTheProcess: a stop that ends nothing.
         var mine = await StartPlayback(hardware: false, segments: 6);
@@ -493,13 +482,9 @@ public sealed partial class DynamicHlsFailedAttemptTests
             ControllerContext = new ControllerContext { HttpContext = Context("/Sessions/Playing/Stopped", null, OwnerDevice, out _) }
         };
 
-#pragma warning disable CS0618 // The obsolete route is one of the two under test.
         var error = await Assert.ThrowsAsync<AggregateException>(() => Task.Run(
-            () => legacyRoute
-                ? controller.OnPlaybackStopped(_item, null, null, null, null, SessionA)
-                : controller.ReportPlaybackStopped(new PlaybackStopInfo { PlaySessionId = SessionA }),
+            () => controller.ReportPlaybackStopped(new PlaybackStopInfo { PlaySessionId = SessionA }),
             TestContext.Current.CancellationToken));
-#pragma warning restore CS0618
 
         Assert.Contains(error.Flatten().InnerExceptions, e => e is TimeoutException);
         _sessionManager.Verify(s => s.OnPlaybackStopped(It.Is<PlaybackStopInfo>(i => i.PlaySessionId == SessionA && i.SessionId == "a-session")), Times.Once);

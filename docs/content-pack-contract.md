@@ -355,7 +355,7 @@ server. The preference is therefore:
 * carried by the existing cross-client **user configuration**
   (`UserConfiguration.ContentPackBrowsingPreference`, persisted on the `Users`
   row, read and written through `GET /Users/Me` and
-  `POST /Users/{userId}/Configuration`). It is deliberately **not** a
+  `POST /Users/Configuration?userId={userId}`). It is deliberately **not** a
   `DisplayPreferences` record: those are scoped to one client and one display,
   which is the opposite of what a cross-client product preference needs.
 * **not** a column on either content pack table, and **not** a global server

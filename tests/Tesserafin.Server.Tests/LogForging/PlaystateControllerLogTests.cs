@@ -21,16 +21,15 @@ namespace Tesserafin.Server.Tests.LogForging
 {
     /// <summary>
     /// <see cref="PlaystateController"/> writes the client-supplied <c>PlaySessionId</c> into a log
-    /// record at two statements, before anything looks the value up: once from the
-    /// <c>POST Sessions/Playing/Stopped</c> body, once from the <c>DELETE PlayingItems/{itemId}</c>
-    /// query string. Nothing parses, encodes or validates the value first — the play session id is
-    /// an opaque client-chosen string everywhere in this server — so the caller chooses the bytes
+    /// record before anything looks the value up, from the <c>POST Sessions/Playing/Stopped</c> body.
+    /// Nothing parses, encodes or validates the value first — the play session id is an opaque
+    /// client-chosen string everywhere in this server — so the caller chooses the bytes
     /// the formatter writes.
     /// </summary>
     /// <remarks>
     /// The controller carries <see cref="AuthorizeAttribute"/>: the caller must hold a session. That
     /// is stated rather than glossed. An ordinary authenticated user is still an untrusted source
-    /// for a log value, which is what puts these two statements in this tranche — the shape of the
+    /// for a log value, which is what puts this statement in this tranche — the shape of the
     /// value, not the strength of the gate.
     /// </remarks>
     public sealed class PlaystateControllerLogTests
@@ -62,22 +61,6 @@ namespace Tesserafin.Server.Tests.LogForging
             Assert.DoesNotContain('\r', probe.Raw);
         }
 
-        [Theory]
-        [InlineData("play\rsession")]
-        [InlineData("play\nsession")]
-        [InlineData("play\r\nsession")]
-        [InlineData("play-session-42\r\n" + RealFormatterLogProbe.ForgedRecordPrefix)]
-        public async Task OnPlaybackStopped_HostileQueryPlaySessionId_WritesExactlyOnePhysicalRecord(string playSessionId)
-        {
-            using var probe = RealFormatterLogProbe.Text(LogEventLevel.Verbose);
-
-            await ReportStoppedFromQuery(probe, playSessionId).ConfigureAwait(true);
-
-            Assert.Single(probe.Lines());
-            Assert.Equal(1, probe.TextRecordCount());
-            Assert.DoesNotContain('\r', probe.Raw);
-        }
-
         [Fact]
         public async Task ReportPlaybackStopped_ForgedRecordPrefix_StaysInsideTheRealRecord()
         {
@@ -99,39 +82,11 @@ namespace Tesserafin.Server.Tests.LogForging
         }
 
         [Fact]
-        public async Task OnPlaybackStopped_ForgedRecordPrefix_StaysInsideTheRealRecord()
-        {
-            using var probe = RealFormatterLogProbe.Text(LogEventLevel.Verbose);
-
-            await ReportStoppedFromQuery(probe, Ordinary + "\r\n" + RealFormatterLogProbe.ForgedRecordPrefix)
-                .ConfigureAwait(true);
-
-            var record = Assert.Single(probe.Lines());
-
-            Assert.Contains("[DBG] [1] Tesserafin.Api.Controllers.PlaystateController:", record, StringComparison.Ordinal);
-            Assert.Contains(
-                "ReportPlaybackStopped PlaySessionId: play-session-42\\r\\n[12:00:00.000] [ERR]",
-                record,
-                StringComparison.Ordinal);
-        }
-
-        [Fact]
         public async Task ReportPlaybackStopped_OrdinaryPlaySessionId_LogsTheSameLineItLoggedBefore()
         {
             using var probe = RealFormatterLogProbe.Text(LogEventLevel.Verbose);
 
             await ReportStoppedFromBody(probe, Ordinary).ConfigureAwait(true);
-
-            var record = Assert.Single(probe.Lines());
-            Assert.EndsWith("ReportPlaybackStopped PlaySessionId: play-session-42", record.TrimEnd('\r'), StringComparison.Ordinal);
-        }
-
-        [Fact]
-        public async Task OnPlaybackStopped_OrdinaryPlaySessionId_LogsTheSameLineItLoggedBefore()
-        {
-            using var probe = RealFormatterLogProbe.Text(LogEventLevel.Verbose);
-
-            await ReportStoppedFromQuery(probe, Ordinary).ConfigureAwait(true);
 
             var record = Assert.Single(probe.Lines());
             Assert.EndsWith("ReportPlaybackStopped PlaySessionId: play-session-42", record.TrimEnd('\r'), StringComparison.Ordinal);
@@ -164,9 +119,6 @@ namespace Tesserafin.Server.Tests.LogForging
 
         private static async Task ReportStoppedFromBody(RealFormatterLogProbe probe, string? playSessionId)
             => await new Fixture(probe).ReportStoppedFromBody(playSessionId).ConfigureAwait(true);
-
-        private static async Task ReportStoppedFromQuery(RealFormatterLogProbe probe, string? playSessionId)
-            => await new Fixture(probe).ReportStoppedFromQuery(playSessionId).ConfigureAwait(true);
 
         private sealed class Fixture
         {
@@ -227,17 +179,6 @@ namespace Tesserafin.Server.Tests.LogForging
 
                 Assert.IsType<NoContentResult>(result);
             }
-
-#pragma warning disable CS0618 // the endpoint is obsolete but still routed, and still logs
-            public async Task ReportStoppedFromQuery(string? playSessionId)
-            {
-                var result = await _controller
-                    .OnPlaybackStopped(Guid.NewGuid(), null, null, null, null, playSessionId)
-                    .ConfigureAwait(true);
-
-                Assert.IsType<NoContentResult>(result);
-            }
-#pragma warning restore CS0618
         }
     }
 }

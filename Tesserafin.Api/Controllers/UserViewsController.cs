@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Linq;
 using Microsoft.AspNetCore.Authorization;
@@ -108,26 +107,6 @@ public class UserViewsController : BaseTesserafinApiController
     }
 
     /// <summary>
-    /// Get user views.
-    /// </summary>
-    /// <param name="userId">User id.</param>
-    /// <param name="includeExternalContent">Whether or not to include external views such as channels or live tv.</param>
-    /// <param name="presetViews">Preset views.</param>
-    /// <param name="includeHidden">Whether or not to include hidden content.</param>
-    /// <response code="200">User views returned.</response>
-    /// <returns>An <see cref="OkResult"/> containing the user views.</returns>
-    [HttpGet("Users/{userId}/Views")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [Obsolete("Kept for backwards compatibility")]
-    [ApiExplorerSettings(IgnoreApi = true)]
-    public QueryResult<BaseItemDto> GetUserViewsLegacy(
-        [FromRoute, Required] Guid userId,
-        [FromQuery] bool? includeExternalContent,
-        [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] CollectionType?[] presetViews,
-        [FromQuery] bool includeHidden = false)
-        => GetUserViews(userId, includeExternalContent, presetViews, includeHidden);
-
-    /// <summary>
     /// Get user view grouping options.
     /// </summary>
     /// <param name="userId">User id.</param>
@@ -161,23 +140,4 @@ public class UserViewsController : BaseTesserafinApiController
             .OrderBy(i => i.Name)
             .AsEnumerable());
     }
-
-    /// <summary>
-    /// Get user view grouping options.
-    /// </summary>
-    /// <param name="userId">User id.</param>
-    /// <response code="200">User view grouping options returned.</response>
-    /// <response code="404">User not found.</response>
-    /// <returns>
-    /// An <see cref="OkResult"/> containing the user view grouping options
-    /// or a <see cref="NotFoundResult"/> if user not found.
-    /// </returns>
-    [HttpGet("Users/{userId}/GroupingOptions")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [Obsolete("Kept for backwards compatibility")]
-    [ApiExplorerSettings(IgnoreApi = true)]
-    public ActionResult<IEnumerable<SpecialViewOptionDto>> GetGroupingOptionsLegacy(
-        [FromRoute, Required] Guid userId)
-        => GetGroupingOptions(userId);
 }
