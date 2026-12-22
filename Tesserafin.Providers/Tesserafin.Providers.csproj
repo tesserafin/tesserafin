@@ -53,8 +53,8 @@
   <ItemGroup>
     <None Remove="Plugins\AudioDb\Configuration\config.html" />
     <EmbeddedResource Include="Plugins\AudioDb\Configuration\config.html" />
-    <None Remove="Plugins\AudioDb\reefin-plugin-tadb.svg" />
-    <EmbeddedResource Include="Plugins\AudioDb\reefin-plugin-tadb.svg" />
+    <None Remove="Plugins\AudioDb\tesserafin-plugin-tadb.svg" />
+    <EmbeddedResource Include="Plugins\AudioDb\tesserafin-plugin-tadb.svg" />
   </ItemGroup>
 
   <!-- ListenBrainz -->
@@ -71,31 +71,31 @@
   <ItemGroup>
     <None Remove="Plugins\MusicBrainz\Configuration\config.html" />
     <EmbeddedResource Include="Plugins\MusicBrainz\Configuration\config.html" />
-    <None Remove="Plugins\MusicBrainz\reefin-plugin-musicbrainz.svg" />
-    <EmbeddedResource Include="Plugins\MusicBrainz\reefin-plugin-musicbrainz.svg" />
+    <None Remove="Plugins\MusicBrainz\tesserafin-plugin-musicbrainz.svg" />
+    <EmbeddedResource Include="Plugins\MusicBrainz\tesserafin-plugin-musicbrainz.svg" />
   </ItemGroup>
 
   <!-- Omdb -->
   <ItemGroup>
     <None Remove="Plugins\Omdb\Configuration\config.html" />
     <EmbeddedResource Include="Plugins\Omdb\Configuration\config.html" />
-    <None Remove="Plugins\Omdb\reefin-plugin-omdb.png" />
-    <EmbeddedResource Include="Plugins\Omdb\reefin-plugin-omdb.png" />
+    <None Remove="Plugins\Omdb\tesserafin-plugin-omdb.png" />
+    <EmbeddedResource Include="Plugins\Omdb\tesserafin-plugin-omdb.png" />
   </ItemGroup>
 
   <!-- StudioImages -->
   <ItemGroup>
     <None Remove="Plugins\StudioImages\Configuration\config.html" />
     <EmbeddedResource Include="Plugins\StudioImages\Configuration\config.html" />
-    <None Remove="Plugins\StudioImages\reefin-plugin-studioimages.svg" />
-    <EmbeddedResource Include="Plugins\StudioImages\reefin-plugin-studioimages.svg" />
+    <None Remove="Plugins\StudioImages\tesserafin-plugin-studioimages.svg" />
+    <EmbeddedResource Include="Plugins\StudioImages\tesserafin-plugin-studioimages.svg" />
   </ItemGroup>
 
   <!-- Tmdb -->
   <ItemGroup>
     <None Remove="Plugins\Tmdb\Configuration\config.html" />
     <EmbeddedResource Include="Plugins\Tmdb\Configuration\config.html" />
-    <None Remove="Plugins\Tmdb\reefin-plugin-tmdb.svg" />
-    <EmbeddedResource Include="Plugins\Tmdb\reefin-plugin-tmdb.svg" />
+    <None Remove="Plugins\Tmdb\tesserafin-plugin-tmdb.svg" />
+    <EmbeddedResource Include="Plugins\Tmdb\tesserafin-plugin-tmdb.svg" />
   </ItemGroup>
 </Project>

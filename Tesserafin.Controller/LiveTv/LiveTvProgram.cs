@@ -112,15 +112,6 @@ namespace Tesserafin.Controller.LiveTv
         [JsonIgnore]
         public override string ContainingFolderPath => Path;
 
-        // [JsonIgnore]
-        // public override string MediaType
-        // {
-        //    get
-        //    {
-        //        return ChannelType == ChannelType.TV ? Model.Entities.MediaType.Video : Model.Entities.MediaType.Audio;
-        //    }
-        // }
-
         [JsonIgnore]
         public bool IsAiring
         {

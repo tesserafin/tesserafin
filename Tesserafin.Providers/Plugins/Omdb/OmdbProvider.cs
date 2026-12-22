@@ -103,13 +103,6 @@ namespace Tesserafin.Providers.Plugins.Omdb
                 item.CriticRating = tomatoScore;
             }
 
-            if (!string.IsNullOrEmpty(result.imdbVotes)
-                && int.TryParse(result.imdbVotes, NumberStyles.Number, CultureInfo.InvariantCulture, out var voteCount)
-                && voteCount >= 0)
-            {
-                // item.VoteCount = voteCount;
-            }
-
             if (float.TryParse(result.imdbRating, CultureInfo.InvariantCulture, out var imdbRating)
                 && imdbRating >= 0)
             {
@@ -213,13 +206,6 @@ namespace Tesserafin.Providers.Plugins.Omdb
             if (tomatoScore.HasValue)
             {
                 item.CriticRating = tomatoScore;
-            }
-
-            if (!string.IsNullOrEmpty(result.imdbVotes)
-                && int.TryParse(result.imdbVotes, NumberStyles.Number, CultureInfo.InvariantCulture, out var voteCount)
-                && voteCount >= 0)
-            {
-                // item.VoteCount = voteCount;
             }
 
             if (float.TryParse(result.imdbRating, CultureInfo.InvariantCulture, out var imdbRating)

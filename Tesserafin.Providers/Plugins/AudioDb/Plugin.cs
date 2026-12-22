@@ -30,7 +30,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
         // TODO remove when plugin removed from server.
         public override string ConfigurationFileName => "Tesserafin.Plugin.AudioDb.xml";
 
-        public string ImageResourceName => GetType().Namespace + ".reefin-plugin-tadb.svg";
+        public string ImageResourceName => GetType().Namespace + ".tesserafin-plugin-tadb.svg";
 
         public IEnumerable<PluginPageInfo> GetPages()
         {

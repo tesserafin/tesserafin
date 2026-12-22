@@ -246,7 +246,6 @@ debian/.debhelper/
 debian/*.debhelper
 debian/debhelper-build-stamp
 debian/files
-debian/reefin.substvars
 debian/jellyfin/
 # Don't ignore the debian/bin folder
 !debian/bin/
