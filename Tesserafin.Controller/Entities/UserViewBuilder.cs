@@ -63,16 +63,6 @@ namespace Tesserafin.Controller.Entities
         {
             var user = query.User;
 
-            // if (query.IncludeItemTypes is not null &&
-            //    query.IncludeItemTypes.Length == 1 &&
-            //    string.Equals(query.IncludeItemTypes[0], "Playlist", StringComparison.OrdinalIgnoreCase))
-            // {
-            //    if (!string.Equals(viewType, CollectionType.Playlists, StringComparison.OrdinalIgnoreCase))
-            //    {
-            //        return await FindPlaylists(queryParent, user, query).ConfigureAwait(false);
-            //    }
-            // }
-
             switch (viewType)
             {
                 case CollectionType.folders:

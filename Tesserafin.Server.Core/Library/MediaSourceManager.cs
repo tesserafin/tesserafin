@@ -860,8 +860,6 @@ namespace Tesserafin.Server.Core.Library
                     {
                         await JsonSerializer.SerializeAsync(createStream, mediaInfo, _jsonOptions, cancellationToken).ConfigureAwait(false);
                     }
-
-                    // _logger.LogDebug("Saved media info to {0}", cacheFilePath);
                 }
             }
 

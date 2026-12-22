@@ -126,11 +126,6 @@ public static class StreamCopyDecider
         // If client is requesting a specific video profile, it must match the source
         if (requestedProfiles.Length > 0)
         {
-            if (string.IsNullOrEmpty(videoStream.Profile))
-            {
-                // return false;
-            }
-
             var requestedProfile = requestedProfiles[0];
             // strip spaces because they may be stripped out on the query string as well
             if (!string.IsNullOrEmpty(videoStream.Profile)
@@ -266,11 +261,6 @@ public static class StreamCopyDecider
         var level = state.GetRequestedLevel(videoStream.Codec);
         if (double.TryParse(level, CultureInfo.InvariantCulture, out var requestLevel))
         {
-            if (!videoStream.Level.HasValue)
-            {
-                // return false;
-            }
-
             if (videoStream.Level.HasValue && videoStream.Level.Value > requestLevel)
             {
                 return false;

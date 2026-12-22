@@ -952,7 +952,6 @@ namespace Tesserafin.Controller.Entities
 
             AppendChunk(builder, isDigitChunk, name.Slice(chunkStart));
 
-            // logger.LogDebug("ModifySortChunks Start: {0} End: {1}", name, builder.ToString());
             var result = builder.ToString().RemoveDiacritics();
             if (!result.All(char.IsAscii))
             {

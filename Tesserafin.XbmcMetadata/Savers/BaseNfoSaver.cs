@@ -415,8 +415,6 @@ namespace Tesserafin.XbmcMetadata.Savers
 
                     if (item is Video video)
                     {
-                        // AddChapters(video, builder, itemRepository);
-
                         if (video.Video3DFormat.HasValue)
                         {
                             switch (video.Video3DFormat.Value)
