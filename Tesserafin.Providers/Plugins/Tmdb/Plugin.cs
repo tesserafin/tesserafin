@@ -46,7 +46,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         public override string ConfigurationFileName => "Tesserafin.Plugin.Tmdb.xml";
 
         /// <inheritdoc/>
-        public string ImageResourceName => GetType().Namespace + ".reefin-plugin-tmdb.svg";
+        public string ImageResourceName => GetType().Namespace + ".tesserafin-plugin-tmdb.svg";
 
         /// <summary>
         /// Return the plugin configuration page.

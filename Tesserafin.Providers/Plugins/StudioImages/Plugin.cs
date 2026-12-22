@@ -52,7 +52,7 @@ namespace Tesserafin.Providers.Plugins.StudioImages
         public override string ConfigurationFileName => "Tesserafin.Plugin.StudioImages.xml";
 
         /// <inheritdoc/>
-        public string ImageResourceName => GetType().Namespace + ".reefin-plugin-studioimages.svg";
+        public string ImageResourceName => GetType().Namespace + ".tesserafin-plugin-studioimages.svg";
 
         /// <inheritdoc/>
         public IEnumerable<PluginPageInfo> GetPages()

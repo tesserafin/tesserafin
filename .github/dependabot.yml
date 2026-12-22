@@ -21,15 +21,6 @@
 # --include-transitive` reported a High advisory on a transitive package
 # (SQLitePCLRaw.lib.e_sqlite3, GHSA-2m69-gcr7-jv3q). The workflow resolves the
 # real graph — 197 distinct packages — and is the gate that fails closed.
-#
-# CodeQL and GitHub's dependency-review action remain unavailable: both need
-# GitHub Advanced Security, which a private repository on a free organisation
-# plan does not have. That is tracked separately by #94 (C1).
-#
-# `.github/renovate.json` is inherited from the upstream Jellyfin tree and is
-# inert: it extends a preset from a `tesserafin` org that is not this one, and
-# the Renovate app is not installed on `tesserafin`. It is left
-# untouched here rather than deleted, which is a separate decision.
 version: 2
 
 updates:

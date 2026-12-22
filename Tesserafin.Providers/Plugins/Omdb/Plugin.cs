@@ -30,7 +30,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
         // TODO remove when plugin removed from server.
         public override string ConfigurationFileName => "Tesserafin.Plugin.Omdb.xml";
 
-        public string ImageResourceName => GetType().Namespace + ".reefin-plugin-omdb.png";
+        public string ImageResourceName => GetType().Namespace + ".tesserafin-plugin-omdb.png";
 
         public IEnumerable<PluginPageInfo> GetPages()
         {
