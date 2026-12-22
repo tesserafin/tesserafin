@@ -555,7 +555,7 @@ public sealed class ItemPlayedStateEndToEndTests : IClassFixture<HlsIsolationApp
         }
 
         user.Configuration!.DisplayMissingEpisodes = displayMissingEpisodes;
-        using (var configured = await _admin.PostAsJsonAsync("Users/" + created.Id + "/Configuration", user.Configuration, JsonDefaults.Options, TestContext.Current.CancellationToken))
+        using (var configured = await _admin.PostAsJsonAsync("Users/Configuration?userId=" + created.Id, user.Configuration, JsonDefaults.Options, TestContext.Current.CancellationToken))
         {
             configured.EnsureSuccessStatusCode();
         }

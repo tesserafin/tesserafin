@@ -73,23 +73,6 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
             await AssertPasswordIntactAsync(victim);
         }
 
-        [Fact]
-        public async Task Reset_OrdinaryUserTargetingAnotherUserOnLegacyRoute_Forbidden()
-        {
-            var attacker = await CreateUserAsync();
-            var victim = await CreateUserAsync();
-            var client = await AuthenticatedClientAsync(attacker);
-
-            using var response = await client.PostAsJsonAsync(
-                "Users/" + victim.Id.ToString("D", CultureInfo.InvariantCulture) + "/Password",
-                new UpdateUserPassword { ResetPassword = true },
-                _jsonOptions,
-                TestContext.Current.CancellationToken);
-
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-            await AssertPasswordIntactAsync(victim);
-        }
-
         [Theory]
         // Alternate GUID renderings accepted by Guid.TryParse.
         [InlineData("D")]

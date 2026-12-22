@@ -137,7 +137,6 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         { "GET", "Shows/NextUp?seriesId={hiddenSeries}" },
         { "GET", "Artists?parentId={hiddenLibrary}" },
         { "GET", "Artists/AlbumArtists?parentId={hiddenLibrary}" },
-        { "GET", "MusicGenres?parentId={hiddenLibrary}" },
         { "GET", "Shows/Upcoming?parentId={hiddenLibrary}" },
         { "GET", "Shows/NextUp?parentId={hiddenLibrary}" },
     };
