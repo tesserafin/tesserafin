@@ -74,11 +74,16 @@ public sealed class LibraryOptionsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Get_UnreadableFile_IsDefaultOptions()
+    public void Get_DamagedFile_IsDefaultOptions_AndSurvivesTheNextSave()
     {
-        File.WriteAllText(Path.Combine(_library, "options.xml"), "<not-options");
+        var file = Path.Combine(_library, "options.xml");
+        File.WriteAllText(file, "<not-options");
 
-        Assert.Null(_store.Get(_library).PreferredMetadataLanguage);
+        var options = _store.Get(_library);
+        _store.Save(_library, options);
+
+        Assert.Null(options.PreferredMetadataLanguage);
+        Assert.Equal("<not-options", File.ReadAllText(file + ".damaged"));
     }
 
     [Fact]

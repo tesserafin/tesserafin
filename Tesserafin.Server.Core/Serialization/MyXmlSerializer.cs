@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Xml;
 using System.Xml.Serialization;
+using Tesserafin.Extensions;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Serialization;
 
@@ -64,17 +65,12 @@ namespace Tesserafin.Server.Core.Serialization
             }
         }
 
-        /// <summary>
-        /// Serializes to file.
-        /// </summary>
-        /// <param name="obj">The obj.</param>
-        /// <param name="file">The file.</param>
+        /// <inheritdoc />
         public void SerializeToFile(object obj, string file)
         {
-            using (var stream = new FileStream(file, FileMode.Create, FileAccess.Write))
-            {
-                SerializeToStream(obj, stream);
-            }
+            using var stream = new MemoryStream();
+            SerializeToStream(obj, stream);
+            FileHelper.WriteAtomically(file, stream.GetBuffer().AsSpan(0, (int)stream.Length));
         }
 
         /// <summary>

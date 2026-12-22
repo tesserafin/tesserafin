@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 
 namespace Tesserafin.LiveTv.Timers
@@ -48,30 +49,21 @@ namespace Tesserafin.LiveTv.Timers
 
                 try
                 {
-                    var bytes = File.ReadAllBytes(_dataPath);
-                    _items = JsonSerializer.Deserialize<T[]>(bytes, _jsonOptions);
-                    if (_items is null)
-                    {
-                        Logger.LogError("Error deserializing {Path}, data was null", _dataPath);
-                        _items = Array.Empty<T>();
-                    }
-
-                    return;
+                    _items = JsonSerializer.Deserialize<T[]>(File.ReadAllBytes(_dataPath), _jsonOptions);
                 }
                 catch (JsonException ex)
                 {
-                    Logger.LogError(ex, "Error deserializing {Path}", _dataPath);
+                    Logger.LogError(ex, "{Path} is damaged. Starting from an empty list; the file was copied to {Copy}", _dataPath, FileHelper.KeepDamagedCopy(_dataPath));
                 }
             }
 
-            _items = Array.Empty<T>();
+            _items ??= [];
         }
 
         private void SaveList()
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_dataPath) ?? throw new ArgumentException("Path can't be a root directory.", nameof(_dataPath)));
-            var jsonString = JsonSerializer.Serialize(_items, _jsonOptions);
-            File.WriteAllText(_dataPath, jsonString);
+            FileHelper.WriteAtomically(_dataPath, JsonSerializer.SerializeToUtf8Bytes(_items, _jsonOptions));
         }
 
         public IReadOnlyList<T> GetAll()

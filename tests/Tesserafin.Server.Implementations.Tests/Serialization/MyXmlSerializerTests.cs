@@ -338,10 +338,9 @@ public sealed class MyXmlSerializerTests
     /// <summary>
     /// tesserafin#129 step 7: a <c>system.xml</c> written before the shadow comparison and the cast
     /// receivers were removed still carries <c>PlaybackShadow</c> and <c>CastReceiverApplications</c>.
-    /// Loading it must keep every setting the server still has. <see cref="ConfigurationHelper"/>
-    /// falls back to a DEFAULT configuration, silently, when deserialisation throws, so "it did not
-    /// throw" is not enough: a value next to the removed elements has to survive, and the file the
-    /// helper writes back drops what the server no longer has.
+    /// Loading it must keep every setting the server still has: a value next to the removed elements
+    /// has to survive, and the file <see cref="ConfigurationHelper"/> writes back drops what the
+    /// server no longer has.
     /// </summary>
     [Fact]
     public void ServerConfiguration_WrittenWithRemovedElements_LoadsKeepingItsSettings()

@@ -16,6 +16,7 @@ using Tesserafin.Common.Net;
 using Tesserafin.Common.Plugins;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Plugins;
+using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Extensions.Json.Converters;
 using Tesserafin.Model.Configuration;
@@ -365,8 +366,7 @@ namespace Tesserafin.Server.Core.Plugins
         {
             try
             {
-                var data = JsonSerializer.Serialize(manifest, _jsonOptions);
-                File.WriteAllText(Path.Combine(path, MetafileName), data);
+                FileHelper.WriteAtomically(Path.Combine(path, MetafileName), JsonSerializer.SerializeToUtf8Bytes(manifest, _jsonOptions));
                 return true;
             }
             catch (ArgumentException e)

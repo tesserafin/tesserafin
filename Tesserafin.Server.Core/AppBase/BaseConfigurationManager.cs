@@ -141,7 +141,8 @@ namespace Tesserafin.Server.Core.AppBase
         }
 
         /// <summary>
-        /// Adds parts.
+        /// Adds parts, and reads their configuration files so that a damaged one is reported when the
+        /// server starts rather than by the first request that needs it.
         /// </summary>
         /// <param name="factories">The configuration factories.</param>
         public virtual void AddParts(IEnumerable<IConfigurationFactory> factories)
@@ -151,6 +152,11 @@ namespace Tesserafin.Server.Core.AppBase
             _configurationStores = _configurationFactories
                 .SelectMany(i => i.GetConfigurations())
                 .ToArray();
+
+            foreach (var store in _configurationStores)
+            {
+                GetConfiguration(store.Key);
+            }
         }
 
         /// <summary>
@@ -295,28 +301,10 @@ namespace Tesserafin.Server.Core.AppBase
 
                     lock (configurationManager._configurationSyncLock)
                     {
-                        return configurationManager.LoadConfiguration(file, configurationType);
+                        return ConfigurationHelper.ReadXmlConfiguration(configurationType, file, configurationManager.XmlSerializer);
                     }
                 },
                 this);
-        }
-
-        private object LoadConfiguration(string path, Type configurationType)
-        {
-            try
-            {
-                if (File.Exists(path))
-                {
-                    return XmlSerializer.DeserializeFromFile(configurationType, path);
-                }
-            }
-            catch (Exception ex) when (ex is not IOException)
-            {
-                Logger.LogError(ex, "Error loading configuration file: {Path}", path);
-            }
-
-            return Activator.CreateInstance(configurationType)
-                ?? throw new InvalidOperationException("Configuration type can't be Nullable<T>.");
         }
 
         /// <inheritdoc />

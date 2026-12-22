@@ -16,6 +16,13 @@ and website updates (#386). The changelog links to the original commits.
 
 ### Fixed
 
+- **A damaged configuration file no longer resets the server.** A file that was there but could not
+  be read was replaced by the default settings, without a word in the case of `system.xml`: the
+  server went back to its setup wizard and the previous settings were gone. It now refuses to start,
+  names the file and leaves it untouched. The files the server keeps its own state in are also
+  replaced in one step, so that a crash or a full disk during a save no longer damages them.
+  Recording timers, task triggers, library options and plugin settings that cannot be read are
+  copied to `<file>.damaged` before the defaults take over.
 - **A hardware transcode that fails no longer ends the playback or the server's ability to
   transcode** ([#119](https://github.com/tesserafin/tesserafin/issues/119)). When
   ffmpeg's own output positively identifies a hardware failure, the playback continues in

@@ -24,7 +24,7 @@ namespace Tesserafin.Model.Serialization
         void SerializeToStream(object obj, Stream stream);
 
         /// <summary>
-        /// Serializes to file.
+        /// Serializes to file. The file is replaced in one step: when this fails, its previous contents are whole.
         /// </summary>
         /// <param name="obj">The obj.</param>
         /// <param name="file">The file.</param>

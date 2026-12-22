@@ -7,6 +7,7 @@ using Tesserafin.Controller;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
+using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Serialization;
@@ -77,9 +78,10 @@ namespace Tesserafin.Server.Core.Library
 
         private LibraryOptions Load(string libraryPath)
         {
+            var path = Path.Combine(libraryPath, FileName);
             try
             {
-                if (_xmlSerializer.DeserializeFromFile(typeof(LibraryOptions), Path.Combine(libraryPath, FileName)) is not LibraryOptions result)
+                if (_xmlSerializer.DeserializeFromFile(typeof(LibraryOptions), path) is not LibraryOptions result)
                 {
                     return new LibraryOptions();
                 }
@@ -94,13 +96,18 @@ namespace Tesserafin.Server.Core.Library
 
                 return result;
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
                 return new LibraryOptions();
             }
-            catch (Exception ex)
+            catch (InvalidOperationException ex)
             {
-                _logger.LogError(ex, "Error loading library options");
+                _logger.LogError(ex, "Library options {Path} are damaged. Using the default options; the file was copied to {Copy}", path, FileHelper.KeepDamagedCopy(path));
+                return new LibraryOptions();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Library options {Path} cannot be read. Using the default options", path);
                 return new LibraryOptions();
             }
         }

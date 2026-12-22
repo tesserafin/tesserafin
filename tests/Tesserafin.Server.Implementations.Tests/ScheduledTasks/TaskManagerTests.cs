@@ -146,10 +146,67 @@ public sealed class TaskManagerTests : IDisposable
         Assert.Equal(TaskCompletionStatus.Aborted, worker.LastExecutionResult.Status);
     }
 
+    [Fact]
+    public void InvalidTriggerIsRejectedWithoutBeingSaved()
+    {
+        var task = new OtherTask();
+        _manager.AddTasks([task]);
+        var worker = Assert.Single(_manager.ScheduledTasks);
+        worker.Triggers = [new TaskTriggerInfo { Type = TaskTriggerInfoType.StartupTrigger }];
+
+        // A daily trigger needs a time of day.
+        Assert.Throws<ArgumentException>(() => worker.Triggers = [new TaskTriggerInfo { Type = TaskTriggerInfoType.DailyTrigger }]);
+
+        Assert.Equal(TaskTriggerInfoType.StartupTrigger, Assert.Single(worker.Triggers).Type);
+        Assert.Equal(TaskTriggerInfoType.StartupTrigger, Assert.Single(Restart(task).Triggers).Type);
+    }
+
+    [Fact]
+    public void DamagedTriggerFileDoesNotStopTheServerFromStarting()
+    {
+        var task = new DailyByDefaultTask();
+        var path = SaveTriggerFile(task, "[{\"Type\":\"Startup");
+
+        var worker = Restart(task);
+
+        Assert.Equal(TaskTriggerInfoType.DailyTrigger, Assert.Single(worker.Triggers).Type);
+        Assert.Equal("[{\"Type\":\"Startup", File.ReadAllText(path + ".damaged"));
+    }
+
+    [Fact]
+    public void InvalidTriggerInTheFileDoesNotDiscardTheValidOnes()
+    {
+        var task = new DailyByDefaultTask();
+        SaveTriggerFile(task, "[{\"Type\":\"WeeklyTrigger\"},{\"Type\":\"StartupTrigger\"}]");
+
+        var worker = Restart(task);
+
+        Assert.Equal(TaskTriggerInfoType.StartupTrigger, Assert.Single(worker.Triggers).Type);
+    }
+
     public void Dispose()
     {
         _manager.Dispose();
         _directory.Delete(true);
+    }
+
+    private ScheduledTaskWorker Restart(IScheduledTask task)
+    {
+        var paths = new Mock<IApplicationPaths>();
+        paths.SetupGet(p => p.ConfigurationDirectoryPath).Returns(_directory.FullName);
+        paths.SetupGet(p => p.DataPath).Returns(_directory.FullName);
+        using var manager = new TaskManager(paths.Object, NullLogger<TaskManager>.Instance);
+        manager.AddTasks([task]);
+        return Assert.IsType<ScheduledTaskWorker>(Assert.Single(manager.ScheduledTasks));
+    }
+
+    private string SaveTriggerFile(IScheduledTask task, string content)
+    {
+        using var worker = Restart(task);
+        var directory = _directory.CreateSubdirectory("ScheduledTasks");
+        var path = Path.Combine(directory.FullName, new Guid(worker.Id) + ".js");
+        File.WriteAllText(path, content);
+        return path;
     }
 
     private static Task Wait(Task task) => task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
@@ -199,5 +256,21 @@ public sealed class TaskManagerTests : IDisposable
     private sealed class OtherTask : PausedTask
     {
         public override Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class DailyByDefaultTask : IScheduledTask
+    {
+        public string Name => GetType().Name;
+
+        public string Key => Name;
+
+        public string Description => Name;
+
+        public string Category => Name;
+
+        public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
+            => [new TaskTriggerInfo { Type = TaskTriggerInfoType.DailyTrigger, TimeOfDayTicks = 0 }];
+
+        public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

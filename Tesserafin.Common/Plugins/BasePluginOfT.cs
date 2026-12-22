@@ -6,6 +6,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Tesserafin.Common.Configuration;
+using Tesserafin.Extensions;
 using Tesserafin.Model.Plugins;
 using Tesserafin.Model.Serialization;
 
@@ -189,12 +190,19 @@ namespace Tesserafin.Common.Plugins
             {
                 return (TConfigurationType)XmlSerializer.DeserializeFromFile(typeof(TConfigurationType), path);
             }
-            catch
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                var config = Activator.CreateInstance<TConfigurationType>();
-                SaveConfiguration(config);
-                return config;
+                // First run of the plugin.
             }
+            catch (InvalidOperationException)
+            {
+                // The defaults saved below would destroy what is left of the settings.
+                FileHelper.KeepDamagedCopy(path);
+            }
+
+            var config = Activator.CreateInstance<TConfigurationType>();
+            SaveConfiguration(config);
+            return config;
         }
     }
 }

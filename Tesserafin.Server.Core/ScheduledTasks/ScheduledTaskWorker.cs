@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Data.Events;
+using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Tasks;
 using Tesserafin.Server.Core.ScheduledTasks.Triggers;
@@ -127,9 +128,7 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
 
             lock (_lastExecutionResultSyncLock)
             {
-                using FileStream createStream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
-                using Utf8JsonWriter jsonStream = new Utf8JsonWriter(createStream);
-                JsonSerializer.Serialize(jsonStream, value, _jsonOptions);
+                FileHelper.WriteAtomically(path, JsonSerializer.SerializeToUtf8Bytes(value, _jsonOptions));
             }
         }
     }
@@ -201,9 +200,12 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
             // This null check is not great, but is needed to handle bad user input, or user mucking with the config file incorrectly
             var triggerList = value.Where(i => i is not null).ToArray();
 
+            // An invalid trigger throws here, before it reaches the file the server reads when it starts.
+            var triggers = Array.ConvertAll(triggerList, i => new Tuple<TaskTriggerInfo, ITaskTrigger>(i, GetTrigger(i)));
+
             SaveTriggers(triggerList);
 
-            InternalTriggers = Array.ConvertAll(triggerList, i => new Tuple<TaskTriggerInfo, ITaskTrigger>(i, GetTrigger(i)));
+            InternalTriggers = triggers;
         }
     }
 
@@ -508,15 +510,26 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
     }
 
     /// <summary>
-    /// Loads the triggers.
+    /// Loads the triggers. Every task is loaded while the server starts, so a file edited by hand or
+    /// damaged costs a trigger, never the start.
     /// </summary>
-    /// <returns>IEnumerable{BaseTaskTrigger}.</returns>
+    /// <returns>The valid triggers.</returns>
     private Tuple<TaskTriggerInfo, ITaskTrigger>[] LoadTriggers()
     {
-        // This null check is not great, but is needed to handle bad user input, or user mucking with the config file incorrectly
-        var settings = LoadTriggerSettings().Where(i => i is not null);
+        var triggers = new List<Tuple<TaskTriggerInfo, ITaskTrigger>>();
+        foreach (var info in LoadTriggerSettings().Where(i => i is not null))
+        {
+            try
+            {
+                triggers.Add(new Tuple<TaskTriggerInfo, ITaskTrigger>(info, GetTrigger(info)));
+            }
+            catch (ArgumentException ex)
+            {
+                _logger.LogError(ex, "Ignoring an invalid {Type} of scheduled task {Name}", info.Type, Name);
+            }
+        }
 
-        return settings.Select(i => new Tuple<TaskTriggerInfo, ITaskTrigger>(i, GetTrigger(i))).ToArray();
+        return [.. triggers];
     }
 
     private TaskTriggerInfo[] LoadTriggerSettings()
@@ -525,8 +538,14 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
         TaskTriggerInfo[] list = null;
         if (File.Exists(path))
         {
-            var bytes = File.ReadAllBytes(path);
-            list = JsonSerializer.Deserialize<TaskTriggerInfo[]>(bytes, _jsonOptions);
+            try
+            {
+                list = JsonSerializer.Deserialize<TaskTriggerInfo[]>(File.ReadAllBytes(path), _jsonOptions);
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogError(ex, "Trigger file {Path} is damaged. Using the default triggers; the file was copied to {Copy}", path, FileHelper.KeepDamagedCopy(path));
+            }
         }
 
         // Return defaults if file doesn't exist.
@@ -561,9 +580,7 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
         var path = GetConfigurationFilePath();
 
         Directory.CreateDirectory(Path.GetDirectoryName(path));
-        using FileStream createStream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
-        using Utf8JsonWriter jsonWriter = new Utf8JsonWriter(createStream);
-        JsonSerializer.Serialize(jsonWriter, triggers, _jsonOptions);
+        FileHelper.WriteAtomically(path, JsonSerializer.SerializeToUtf8Bytes(triggers, _jsonOptions));
     }
 
     /// <summary>
