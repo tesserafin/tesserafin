@@ -73,7 +73,6 @@ namespace Tesserafin.Server.Core.Library
                     await using (jsonStream.ConfigureAwait(false))
                     {
                         mediaInfo = await JsonSerializer.DeserializeAsync<MediaInfo>(jsonStream, _jsonOptions, cancellationToken).ConfigureAwait(false);
-                        // _logger.LogDebug("Found cached media info");
                     }
                 }
                 catch (IOException ex)

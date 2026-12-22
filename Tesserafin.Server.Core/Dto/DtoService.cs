@@ -1199,37 +1199,13 @@ namespace Tesserafin.Server.Core.Dto
                         dto.AlbumNormalizationGain = albumParent.NormalizationGain;
                     }
                 }
-
-                // if (options.ContainsField(ItemFields.MediaSourceCount))
-                // {
-                // Songs always have one
-                // }
             }
 
             if (item is IHasArtist hasArtist)
             {
                 dto.Artists = hasArtist.Artists;
 
-                // var artistItems = _libraryManager.GetArtists(new InternalItemsQuery
-                // {
-                //    EnableTotalRecordCount = false,
-                //    ItemIds = new[] { item.Id.ToString("N", CultureInfo.InvariantCulture) }
-                // });
-
-                // dto.ArtistItems = artistItems.Items
-                //    .Select(i =>
-                //    {
-                //        var artist = i.Item1;
-                //        return new NameIdPair
-                //        {
-                //            Name = artist.Name,
-                //            Id = artist.Id.ToString("N", CultureInfo.InvariantCulture)
-                //        };
-                //    })
-                //    .ToList();
-
                 // Include artists that are not in the database yet, e.g., just added via metadata editor
-                // var foundArtists = artistItems.Items.Select(i => i.Item1.Name).ToList();
                 var artistsLookup = artistsBatch
                     ?? _libraryManager.GetArtists([.. hasArtist.Artists.Where(e => !string.IsNullOrWhiteSpace(e))]);
 
@@ -1246,24 +1222,6 @@ namespace Tesserafin.Server.Core.Dto
             if (item is IHasAlbumArtist hasAlbumArtist)
             {
                 dto.AlbumArtist = hasAlbumArtist.AlbumArtists.FirstOrDefault();
-
-                // var artistItems = _libraryManager.GetAlbumArtists(new InternalItemsQuery
-                // {
-                //    EnableTotalRecordCount = false,
-                //    ItemIds = new[] { item.Id.ToString("N", CultureInfo.InvariantCulture) }
-                // });
-
-                // dto.AlbumArtists = artistItems.Items
-                //    .Select(i =>
-                //    {
-                //        var artist = i.Item1;
-                //        return new NameIdPair
-                //        {
-                //            Name = artist.Name,
-                //            Id = artist.Id.ToString("N", CultureInfo.InvariantCulture)
-                //        };
-                //    })
-                //    .ToList();
 
                 var albumArtistsLookup = artistsBatch
                     ?? _libraryManager.GetArtists([.. hasAlbumArtist.AlbumArtists.Where(e => !string.IsNullOrWhiteSpace(e))]);
@@ -1390,18 +1348,14 @@ namespace Tesserafin.Server.Core.Dto
 
                 Series? episodeSeries = null;
 
-                // this block will add the series poster for episodes without a poster
-                // TODO maybe remove the if statement entirely
-                // if (options.ContainsField(ItemFields.SeriesPrimaryImage))
+                // Use the series poster for episodes without a poster
+                episodeSeries ??= episode.Series;
+                if (episodeSeries is not null)
                 {
-                    episodeSeries ??= episode.Series;
-                    if (episodeSeries is not null)
+                    dto.SeriesPrimaryImageTag = GetTagAndFillBlurhash(dto, episodeSeries, ImageType.Primary);
+                    if (dto.ImageTags is null || !dto.ImageTags.ContainsKey(ImageType.Primary))
                     {
-                        dto.SeriesPrimaryImageTag = GetTagAndFillBlurhash(dto, episodeSeries, ImageType.Primary);
-                        if (dto.ImageTags is null || !dto.ImageTags.ContainsKey(ImageType.Primary))
-                        {
-                            AttachPrimaryImageAspectRatio(dto, episodeSeries);
-                        }
+                        AttachPrimaryImageAspectRatio(dto, episodeSeries);
                     }
                 }
 
@@ -1477,18 +1431,14 @@ namespace Tesserafin.Server.Core.Dto
                     }
                 }
 
-                // this block will add the series poster for seasons without a poster
-                // TODO maybe remove the if statement entirely
-                // if (options.ContainsField(ItemFields.SeriesPrimaryImage))
+                // Use the series poster for seasons without a poster
+                series ??= season.Series;
+                if (series is not null)
                 {
-                    series ??= season.Series;
-                    if (series is not null)
+                    dto.SeriesPrimaryImageTag = GetTagAndFillBlurhash(dto, series, ImageType.Primary);
+                    if (dto.ImageTags is null || !dto.ImageTags.ContainsKey(ImageType.Primary))
                     {
-                        dto.SeriesPrimaryImageTag = GetTagAndFillBlurhash(dto, series, ImageType.Primary);
-                        if (dto.ImageTags is null || !dto.ImageTags.ContainsKey(ImageType.Primary))
-                        {
-                            AttachPrimaryImageAspectRatio(dto, series);
-                        }
+                        AttachPrimaryImageAspectRatio(dto, series);
                     }
                 }
             }

@@ -78,7 +78,6 @@ namespace Tesserafin.Providers.Plugins.Tmdb.TV
 
             result.Item.TrySetProviderId(MetadataProvider.Tvdb, seasonResult.ExternalIds?.TvdbId);
 
-            // TODO why was this disabled?
             var credits = seasonResult.Credits;
 
             if (credits?.Cast is not null)

@@ -13,7 +13,6 @@ using Tesserafin.Model.IO;
 namespace Tesserafin.Server.Core.Library;
 
 internal sealed class LibraryScanTraversal(
-    IItemImageService images,
     IFolderValidationServices validation,
     ILibraryRootFolderProvider roots,
     IUserRootFolderProvider userRoots,
@@ -22,8 +21,6 @@ internal sealed class LibraryScanTraversal(
     IItemCacheStore cache,
     DotIgnoreIgnoreRule ignore) : ILibraryScanTraversal
 {
-    private readonly IItemImageService _images = images;
-
     private readonly IFolderValidationServices _validation = validation;
 
     public async Task RefreshTopFoldersAsync(CancellationToken cancellationToken, bool removeRoot)

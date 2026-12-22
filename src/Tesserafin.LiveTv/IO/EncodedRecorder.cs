@@ -177,10 +177,6 @@ namespace Tesserafin.LiveTv.IO
 
             var subtitleArgs = CopySubtitles ? " -codec:s copy" : " -sn";
 
-            // var outputParam = string.Equals(Path.GetExtension(targetFile), ".mp4", StringComparison.OrdinalIgnoreCase) ?
-            //    " -f mp4 -movflags frag_keyframe+empty_moov" :
-            //    string.Empty;
-
             var outputParam = string.Empty;
 
             var threads = EncodingHelper.GetNumberOfThreads(null, _serverConfigurationManager.GetEncodingOptions(), null);
