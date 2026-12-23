@@ -110,7 +110,7 @@ public class PlaylistsController : BaseTesserafinApiController
     /// Updates a playlist.
     /// </summary>
     /// <param name="playlistId">The playlist id.</param>
-    /// <param name="updatePlaylistRequest">The <see cref="UpdatePlaylistDto"/> id.</param>
+    /// <param name="updatePlaylistRequest">What to change in the playlist.</param>
     /// <response code="204">Playlist updated.</response>
     /// <response code="403">Access forbidden.</response>
     /// <response code="404">Playlist not found.</response>
@@ -272,7 +272,7 @@ public class PlaylistsController : BaseTesserafinApiController
     /// </summary>
     /// <param name="playlistId">The playlist id.</param>
     /// <param name="userId">The user id.</param>
-    /// <param name="updatePlaylistUserRequest">The <see cref="UpdatePlaylistUserDto"/>.</param>
+    /// <param name="updatePlaylistUserRequest">The new permission of the user.</param>
     /// <response code="204">User's permissions modified.</response>
     /// <response code="403">Access forbidden.</response>
     /// <response code="404">Playlist not found.</response>

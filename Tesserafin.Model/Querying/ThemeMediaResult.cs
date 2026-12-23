@@ -4,7 +4,7 @@ using Tesserafin.Model.Dto;
 namespace Tesserafin.Model.Querying
 {
     /// <summary>
-    /// Class ThemeMediaResult.
+    /// The theme songs or videos of an item.
     /// </summary>
     public class ThemeMediaResult : QueryResult<BaseItemDto>
     {

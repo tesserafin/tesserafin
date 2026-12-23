@@ -7,7 +7,7 @@ using Tesserafin.Model.Extensions;
 namespace Tesserafin.Model.Dlna;
 
 /// <summary>
-/// Defines the <see cref="ContainerProfile"/>.
+/// The limits of a device for some containers.
 /// </summary>
 public class ContainerProfile
 {

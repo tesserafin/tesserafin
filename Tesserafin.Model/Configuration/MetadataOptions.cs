@@ -6,7 +6,7 @@ using System;
 namespace Tesserafin.Model.Configuration
 {
     /// <summary>
-    /// Class MetadataOptions.
+    /// The metadata settings of one kind of item.
     /// </summary>
     public class MetadataOptions
     {

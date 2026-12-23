@@ -4,7 +4,7 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Model.Dto
 {
     /// <summary>
-    /// Class ImageInfo.
+    /// An image of an item.
     /// </summary>
     public class ImageInfo
     {

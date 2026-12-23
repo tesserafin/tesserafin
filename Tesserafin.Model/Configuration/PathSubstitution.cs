@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Configuration
 {
     /// <summary>
-    /// Defines the <see cref="PathSubstitution" />.
+    /// A path prefix to replace, and what replaces it.
     /// </summary>
     public class PathSubstitution
     {

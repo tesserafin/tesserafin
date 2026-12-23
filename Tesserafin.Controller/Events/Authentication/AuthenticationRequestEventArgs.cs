@@ -4,7 +4,7 @@ using Tesserafin.Controller.Session;
 namespace Tesserafin.Controller.Events.Authentication;
 
 /// <summary>
-/// A class representing an authentication result event.
+/// A refused sign-in.
 /// </summary>
 public class AuthenticationRequestEventArgs : EventArgs
 {

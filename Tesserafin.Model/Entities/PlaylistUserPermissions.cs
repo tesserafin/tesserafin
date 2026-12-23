@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Model.Entities;
 
 /// <summary>
-/// Class to hold data on user permissions for playlists.
+/// The permission of a user on a playlist.
 /// </summary>
 public class PlaylistUserPermissions
 {

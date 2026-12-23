@@ -5,10 +5,7 @@ namespace Tesserafin.Playback.Decision;
 /// <summary>
 /// One target format the server can produce for this client when it must transcode, distinct from
 /// what the client can already read as-is (<see cref="DecodeCapabilities"/>). A client can declare
-/// several of these on <see cref="ClientCapabilities.OutputProfiles"/>; their list order is the
-/// client's preference order, most preferred first - PR102 exists precisely so that order survives
-/// from the legacy <c>TranscodingProfile</c> list all the way to the engine, instead of being
-/// collapsed into a flat capability set and replaced by hardcoded server-side preferences.
+/// several of these on <see cref="ClientCapabilities.OutputProfiles"/>, most preferred first.
 /// </summary>
 /// <param name="Type">Whether this profile targets audio-only or video output.</param>
 /// <param name="Protocol">The streaming protocol this output is delivered over.</param>

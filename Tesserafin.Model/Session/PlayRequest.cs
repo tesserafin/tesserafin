@@ -6,7 +6,7 @@ using System;
 namespace Tesserafin.Model.Session
 {
     /// <summary>
-    /// Class PlayRequest.
+    /// A request to play items on a session.
     /// </summary>
     public class PlayRequest
     {

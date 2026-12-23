@@ -6,7 +6,7 @@ using Tesserafin.Data.Enums;
 namespace Tesserafin.Data.Queries;
 
 /// <summary>
-/// A class representing a query to the activity logs.
+/// A query over the activity log.
 /// </summary>
 public class ActivityLogQuery : PaginatedQuery
 {

@@ -4,7 +4,7 @@ using Tesserafin.Model.Dto;
 namespace Tesserafin.Model.Session
 {
     /// <summary>
-    /// Class UserDataChangeInfo.
+    /// The items whose play state or rating changed for a user.
     /// </summary>
     public class UserDataChangeInfo
     {

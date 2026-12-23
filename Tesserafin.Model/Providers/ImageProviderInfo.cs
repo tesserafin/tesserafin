@@ -3,7 +3,7 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Model.Providers
 {
     /// <summary>
-    /// Class ImageProviderInfo.
+    /// A provider of images, and the kinds of image it offers.
     /// </summary>
     public class ImageProviderInfo
     {

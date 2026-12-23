@@ -6,7 +6,7 @@ using Tesserafin.Model.Users;
 namespace Tesserafin.Model.Dto
 {
     /// <summary>
-    /// Class UserDto.
+    /// A user account.
     /// </summary>
     public class UserDto : IItemDto, IHasServerId
     {

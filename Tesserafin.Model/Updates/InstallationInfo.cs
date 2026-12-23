@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace Tesserafin.Model.Updates
 {
     /// <summary>
-    /// Class InstallationInfo.
+    /// The version of a plugin to install.
     /// </summary>
     public class InstallationInfo
     {

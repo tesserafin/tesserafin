@@ -53,7 +53,7 @@ namespace Tesserafin.Model.System
         public bool? StartupWizardCompleted { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether passkey sign-in is offered (RFC-0012).
+        /// Gets or sets a value indicating whether passkey sign-in is offered.
         /// </summary>
         public bool PasskeysEnabled { get; set; }
 

@@ -3,8 +3,7 @@ using System.Collections.Generic;
 namespace Tesserafin.Playback.Decision;
 
 /// <summary>
-/// A frozen snapshot of a media source, decoupled from any probing/model type. Carries no file
-/// paths, URLs, or tokens: the domain performs no I/O (RFC PR91 §8, question 4).
+/// A frozen snapshot of a media source. It carries no file path, URL or token: a decision does no I/O.
 /// </summary>
 /// <param name="MediaSourceId">The identifier of the source within its item.</param>
 /// <param name="Container">The normalized container name (for example <c>"mkv"</c>).</param>

@@ -7,7 +7,7 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Model.Configuration;
 
 /// <summary>
-/// Class EncodingOptions.
+/// The transcoding settings of the server.
 /// </summary>
 public class EncodingOptions
 {

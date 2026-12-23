@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace Tesserafin.Model.Globalization
 {
     /// <summary>
-    /// Class CultureDto.
+    /// A language, its names and its codes.
     /// </summary>
     public class CultureDto
     {

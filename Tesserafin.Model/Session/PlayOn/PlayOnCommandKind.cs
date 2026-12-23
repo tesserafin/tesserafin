@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Session.PlayOn;
 
 /// <summary>
-/// A command a controller can send to a Play on receiver (RFC-0009 §4).
+/// A command a controller can send to a Play on receiver.
 /// </summary>
 public enum PlayOnCommandKind
 {

@@ -8,7 +8,7 @@ using Tesserafin.Model.Updates;
 namespace Tesserafin.Model.System;
 
 /// <summary>
-/// Class SystemInfo.
+/// The state of the server.
 /// </summary>
 public class SystemInfo : PublicSystemInfo
 {

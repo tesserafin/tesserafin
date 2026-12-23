@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Updates
 {
     /// <summary>
-    /// Class RepositoryInfo.
+    /// A repository plugins are installed from.
     /// </summary>
     public class RepositoryInfo
     {

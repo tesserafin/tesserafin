@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Entities;
 
 /// <summary>
-/// Class MediaAttachment.
+/// A file attached to a media source, such as a font.
 /// </summary>
 public class MediaAttachment
 {

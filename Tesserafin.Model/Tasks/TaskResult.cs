@@ -4,7 +4,7 @@ using System;
 namespace Tesserafin.Model.Tasks
 {
     /// <summary>
-    /// Class TaskExecutionInfo.
+    /// The result of a run of a scheduled task.
     /// </summary>
     public class TaskResult
     {

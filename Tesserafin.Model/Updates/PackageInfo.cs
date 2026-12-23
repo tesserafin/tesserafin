@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Tesserafin.Model.Updates
 {
     /// <summary>
-    /// Class PackageInfo.
+    /// A plugin a repository offers, with its versions.
     /// </summary>
     public class PackageInfo
     {

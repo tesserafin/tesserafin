@@ -1,12 +1,12 @@
 namespace Tesserafin.Database.Implementations.DbConfiguration;
 
 /// <summary>
-/// Options to configure reefins managed database.
+/// The options of the server's database.
 /// </summary>
 public class DatabaseConfigurationOptions
 {
     /// <summary>
-    /// Gets or Sets the type of database reefin should use.
+    /// Gets or sets the type of the database.
     /// </summary>
     public required string DatabaseType { get; set; }
 
@@ -16,7 +16,7 @@ public class DatabaseConfigurationOptions
     public CustomDatabaseOptions? CustomProviderOptions { get; set; }
 
     /// <summary>
-    /// Gets or Sets the kind of locking behavior reefin should perform. Possible options are "NoLock", "Pessimistic", "Optimistic".
+    /// Gets or sets how writes to the database are locked: "NoLock", "Pessimistic" or "Optimistic".
     /// Defaults to "NoLock".
     /// </summary>
     public DatabaseLockingBehaviorTypes LockingBehavior { get; set; }

@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Plugins
 {
     /// <summary>
-    /// Class BasePluginConfiguration.
+    /// The settings of a plugin.
     /// </summary>
     public class BasePluginConfiguration
     {

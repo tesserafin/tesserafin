@@ -2,7 +2,7 @@
 namespace Tesserafin.Model.Providers
 {
     /// <summary>
-    /// Class RemoteImageResult.
+    /// The images the providers offer for an item.
     /// </summary>
     public class RemoteImageResult
     {

@@ -4,7 +4,7 @@ using System;
 namespace Tesserafin.Model.Tasks
 {
     /// <summary>
-    /// Class TaskTriggerInfo.
+    /// What starts a scheduled task.
     /// </summary>
     public class TaskTriggerInfo
     {

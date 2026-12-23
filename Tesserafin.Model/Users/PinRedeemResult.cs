@@ -7,7 +7,7 @@ namespace Tesserafin.Model.Users
     public class PinRedeemResult
     {
         /// <summary>
-        /// Gets or sets a value indicating whether this <see cref="PinRedeemResult"/> is success.
+        /// Gets or sets a value indicating whether the PIN was accepted.
         /// </summary>
         /// <value><c>true</c> if success; otherwise, <c>false</c>.</value>
         public bool Success { get; set; }

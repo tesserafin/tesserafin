@@ -1,12 +1,13 @@
 namespace Tesserafin.Playback.Decision;
 
 /// <summary>
-/// A closed, stable, string-serialized reason code identifying a single leaf fact in a
-/// <see cref="ReasonNode"/> tree. The constraint members mirror
-/// <c>Tesserafin.Model.Session.TranscodeReason</c> one-to-one (that flags enum lists which walls a
-/// legacy decision hit, without saying why); the positive/decision members and
-/// <see cref="NoViablePlan"/> have no legacy equivalent.
+/// The code of one fact behind a playback decision. Most members name a limit the source does not meet;
+/// the others, from <see cref="StreamCopyable"/> on, name what was decided.
 /// </summary>
+/// <remarks>
+/// The members that name a limit have the same names as those of
+/// <c>Tesserafin.Model.Session.TranscodeReason</c>.
+/// </remarks>
 public enum ReasonCode
 {
     /// <summary>
@@ -191,16 +192,14 @@ public enum ReasonCode
     NoViablePlan,
 
     /// <summary>
-    /// The client declared no <c>PlaybackOutputProfile</c> matching the requested media kind, so
-    /// the engine fell back to its named legacy default transcoding target (PR102).
+    /// The client declared no <see cref="PlaybackOutputProfile"/> for the requested media kind, so the
+    /// engine used its own default target.
     /// </summary>
     OutputProfileFallbackUsed,
 
     /// <summary>
-    /// The request named a specific <c>MediaSourceId</c>, but no source with that id was present
-    /// on the item (PR103). Distinct from a requested source that exists but is not viable: that
-    /// case carries the usual non-viability reasons scoped to the requested source instead, and the
-    /// engine never falls back to a different source either way.
+    /// The request named a media source the item does not have. A source that exists but cannot be played
+    /// gives its own reasons instead. The engine falls back to another source in neither case.
     /// </summary>
     RequestedSourceNotFound,
 }

@@ -364,7 +364,7 @@ public class UserLibraryController : BaseTesserafinApiController
     /// </summary>
     /// <param name="userId">User id.</param>
     /// <param name="itemId">Item id.</param>
-    /// <param name="likes">Whether this <see cref="UpdateUserItemRating" /> is likes.</param>
+    /// <param name="likes">Whether the user likes the item.</param>
     /// <response code="200">Item rating updated.</response>
     /// <returns>An <see cref="OkResult"/> containing the <see cref="UserItemDataDto"/>.</returns>
     [HttpPost("UserItems/{itemId}/Rating")]
@@ -398,7 +398,7 @@ public class UserLibraryController : BaseTesserafinApiController
     /// </summary>
     /// <param name="userId">User id.</param>
     /// <param name="itemId">Item id.</param>
-    /// <param name="likes">Whether this <see cref="UpdateUserItemRating" /> is likes.</param>
+    /// <param name="likes">Whether the user likes the item.</param>
     /// <response code="200">Item rating updated.</response>
     /// <returns>An <see cref="OkResult"/> containing the <see cref="UserItemDataDto"/>.</returns>
     [HttpPost("Users/{userId}/Items/{itemId}/Rating")]
@@ -416,7 +416,7 @@ public class UserLibraryController : BaseTesserafinApiController
     /// </summary>
     /// <param name="userId">User id.</param>
     /// <param name="itemId">Item id.</param>
-    /// <response code="200">An <see cref="OkResult"/> containing the item's local trailers.</response>
+    /// <response code="200">The local trailers of the item.</response>
     /// <returns>The items local trailers.</returns>
     [HttpGet("Items/{itemId}/LocalTrailers")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -450,7 +450,7 @@ public class UserLibraryController : BaseTesserafinApiController
     /// </summary>
     /// <param name="userId">User id.</param>
     /// <param name="itemId">Item id.</param>
-    /// <response code="200">An <see cref="OkResult"/> containing the item's local trailers.</response>
+    /// <response code="200">The local trailers of the item.</response>
     /// <returns>The items local trailers.</returns>
     [HttpGet("Users/{userId}/Items/{itemId}/LocalTrailers")]
     [ProducesResponseType(StatusCodes.Status200OK)]

@@ -60,7 +60,7 @@ public class PasskeysController : BaseTesserafinApiController
     public ActionResult<PasskeyCeremony> GetPasskeySignInOptions() => _passkeys.BeginSignIn();
 
     /// <summary>
-    /// Signs in with a passkey: the same policy, session rules and lockout as a password sign-in (RFC-0012 §4.5).
+    /// Signs in with a passkey: the same policy, session rules and lockout as a password sign-in.
     /// </summary>
     /// <param name="request">The browser's assertion.</param>
     /// <param name="cancellationToken">Cancels the verification.</param>

@@ -5,7 +5,7 @@ using System;
 namespace Tesserafin.Common.Net;
 
 /// <summary>
-/// Defines the <see cref="NetworkConfiguration" />.
+/// The network settings of the server.
 /// </summary>
 public class NetworkConfiguration
 {
@@ -149,7 +149,7 @@ public class NetworkConfiguration
     public bool IgnoreVirtualInterfaces { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets a value indicating the interface name prefixes that should be ignored. The list can be comma separated and values are case-insensitive. <seealso cref="IgnoreVirtualInterfaces"/>.
+    /// Gets or sets the name prefixes of the interfaces <see cref="IgnoreVirtualInterfaces"/> ignores. Values are case-insensitive.
     /// </summary>
     public string[] VirtualInterfaceNames { get; set; } = new string[] { "veth" };
 

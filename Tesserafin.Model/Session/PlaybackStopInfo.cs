@@ -7,7 +7,7 @@ using Tesserafin.Model.Dto;
 namespace Tesserafin.Model.Session
 {
     /// <summary>
-    /// Class PlaybackStopInfo.
+    /// The end of a playback, as its client reports it.
     /// </summary>
     public class PlaybackStopInfo
     {
@@ -54,7 +54,7 @@ namespace Tesserafin.Model.Session
         public string PlaySessionId { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether this <see cref="PlaybackStopInfo"/> is failed.
+        /// Gets or sets a value indicating whether the playback failed.
         /// </summary>
         /// <value><c>true</c> if failed; otherwise, <c>false</c>.</value>
         public bool Failed { get; set; }

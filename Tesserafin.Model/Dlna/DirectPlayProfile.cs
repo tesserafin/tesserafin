@@ -4,7 +4,7 @@ using Tesserafin.Model.Extensions;
 namespace Tesserafin.Model.Dlna;
 
 /// <summary>
-/// Defines the <see cref="DirectPlayProfile"/>.
+/// A combination of container and codecs a device plays without transcoding.
 /// </summary>
 public class DirectPlayProfile
 {

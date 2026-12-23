@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Tesserafin.Model.Entities;
 
 /// <summary>
-/// A class representing a parental rating system.
+/// The parental rating system of one country.
 /// </summary>
 public class ParentalRatingSystem
 {

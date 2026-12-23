@@ -4,7 +4,7 @@ using SysVersion = System.Version;
 namespace Tesserafin.Model.Updates
 {
     /// <summary>
-    /// Defines the <see cref="VersionInfo"/> class.
+    /// A version of a plugin.
     /// </summary>
     public class VersionInfo
     {

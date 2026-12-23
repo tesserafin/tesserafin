@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Controller.MediaEncoding;
 
 /// <summary>
-/// Opaque identifier for a <see cref="PlaybackSession"/>.
+/// The opaque identifier of a playback session.
 /// </summary>
 /// <param name="Value">The underlying identifier value.</param>
 public readonly record struct PlaybackSessionId(Guid Value) : IParsable<PlaybackSessionId>

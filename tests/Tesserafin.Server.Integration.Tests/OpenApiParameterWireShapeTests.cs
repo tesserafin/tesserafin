@@ -54,7 +54,7 @@ namespace Tesserafin.Server.Integration.Tests
         /// scalar mapping that dropped it would be a documentation regression.
         /// </summary>
         private const string PlaybackSessionIdDescription =
-            "Opaque identifier for a Tesserafin.Controller.MediaEncoding.PlaybackSession.";
+            "The opaque identifier of a playback session.";
 
         /// <summary>
         /// The five path parameters bound to <c>PlaybackSessionId</c>.

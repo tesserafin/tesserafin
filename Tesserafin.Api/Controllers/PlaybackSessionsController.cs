@@ -190,9 +190,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
     }
 
     /// <summary>
-    /// Fully re-plans an existing session with a complete new set of options. Decision v1 (PR92
-    /// §3): this replaces the misnamed <c>PATCH</c> the point-1 protocol shipped with, which
-    /// already required a complete body — <c>PUT</c> states that honestly.
+    /// Fully re-plans an existing session with a complete new set of options.
     /// </summary>
     /// <param name="id">The session to replace.</param>
     /// <param name="request">The complete new options to plan.</param>
@@ -355,22 +353,17 @@ public class PlaybackSessionsController : BaseTesserafinApiController
     }
 
     /// <summary>
-    /// PR117 (docs/pr116d-url-contract-design.md §2): resolves the executable URL for a session
-    /// already planned via <see cref="CreatePlaybackSession"/>/<see cref="ReplacePlaybackSession"/>.
-    /// A read, not a decision (§2.2): re-projects <c>session.Plan</c>/<c>session.Request</c> that
-    /// already exist, re-evaluating the kill switch/stop-threshold guard/plan resolution at THIS
-    /// call (§3.1) - the same live-wiring decision the legacy <c>PlaybackInfo</c> path makes on
-    /// every request, never cached from the original <c>POST</c>/<c>PUT</c>.
+    /// Gets where to read the stream of a planned session. This decides nothing: the plan is the one the
+    /// session was created or last replaced with.
     /// </summary>
     /// <param name="id">The session to resolve a stream URL for.</param>
     /// <param name="startTimeTicks">
-    /// The position, in ticks, playback should start from - a property of the moment a client asks
-    /// to read, not of the session's own planning decision (§2.2, option (i)).
+    /// The position, in ticks, to start reading from. It belongs to this request, not to the session's plan.
     /// </param>
     /// <response code="200">Descriptor resolved.</response>
     /// <response code="403">The caller is neither the session's owner nor an administrator.</response>
     /// <response code="404">Session not found.</response>
-    /// <response code="409">The session has no <c>PlaySessionId</c> - re-request via <see cref="ReplacePlaybackSession"/> supplying one.</response>
+    /// <response code="409">The session has no play session id. Replace it with a request that gives one.</response>
     /// <response code="422">The session has no plannable stream - nothing can be served for it.</response>
     /// <returns>The resolved stream descriptor.</returns>
     [HttpGet("{id}/Stream")]

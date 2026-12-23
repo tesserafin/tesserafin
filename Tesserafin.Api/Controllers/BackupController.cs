@@ -89,7 +89,7 @@ public class BackupController : BaseTesserafinApiController
     /// </summary>
     /// <param name="path">The data to start a restore process.</param>
     /// <response code="200">Backup archive manifest.</response>
-    /// <response code="204">Not a valid reefin Archive.</response>
+    /// <response code="204">Not a valid backup archive.</response>
     /// <response code="404">Not a valid path.</response>
     /// <response code="403">User does not have permission to retrieve information.</response>
     /// <returns>The backup manifest.</returns>

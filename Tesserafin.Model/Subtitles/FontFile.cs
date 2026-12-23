@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Model.Subtitles
 {
     /// <summary>
-    /// Class FontFile.
+    /// A font available to render subtitles.
     /// </summary>
     public class FontFile
     {

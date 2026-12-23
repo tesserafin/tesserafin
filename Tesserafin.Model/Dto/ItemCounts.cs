@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Dto
 {
     /// <summary>
-    /// Class LibrarySummary.
+    /// The number of items of each kind.
     /// </summary>
     public class ItemCounts
     {

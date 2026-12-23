@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Session.PlayOn;
 
 /// <summary>
-/// A command together with the receiver state the controller last observed (RFC-0009 §5.4).
+/// A command together with the receiver state the controller last observed.
 /// </summary>
 public class PlayOnCommandRequest
 {

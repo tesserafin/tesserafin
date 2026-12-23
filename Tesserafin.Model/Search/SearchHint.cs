@@ -6,7 +6,7 @@ using Tesserafin.Data.Enums;
 namespace Tesserafin.Model.Search
 {
     /// <summary>
-    /// Class SearchHintResult.
+    /// An item found by a search.
     /// </summary>
     public class SearchHint
     {

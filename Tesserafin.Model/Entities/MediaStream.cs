@@ -16,7 +16,7 @@ using Tesserafin.Model.MediaInfo;
 namespace Tesserafin.Model.Entities
 {
     /// <summary>
-    /// Class MediaStream.
+    /// A video, audio, subtitle or other stream of a media source.
     /// </summary>
     public class MediaStream
     {

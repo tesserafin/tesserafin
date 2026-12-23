@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.IO
 {
     /// <summary>
-    /// Class FileSystemEntryInfo.
+    /// A file or folder of the server.
     /// </summary>
     public class FileSystemEntryInfo
     {

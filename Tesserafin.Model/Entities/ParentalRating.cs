@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Entities;
 
 /// <summary>
-/// Class ParentalRating.
+/// A parental rating and its score.
 /// </summary>
 public class ParentalRating
 {

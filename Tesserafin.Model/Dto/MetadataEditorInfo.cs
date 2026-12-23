@@ -7,7 +7,7 @@ using Tesserafin.Model.Providers;
 namespace Tesserafin.Model.Dto;
 
 /// <summary>
-/// A class representing metadata editor information.
+/// What the metadata editor needs to edit one item: the choices it offers.
 /// </summary>
 public class MetadataEditorInfo
 {

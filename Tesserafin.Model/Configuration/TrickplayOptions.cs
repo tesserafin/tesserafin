@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace Tesserafin.Model.Configuration;
 
 /// <summary>
-/// Class TrickplayOptions.
+/// The settings for generating trickplay images.
 /// </summary>
 public class TrickplayOptions
 {

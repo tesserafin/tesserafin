@@ -54,7 +54,7 @@ namespace Tesserafin.Model.Dto
         public bool? IsResumeDismissed { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether this <see cref="UpdateUserItemDataDto" /> is likes.
+        /// Gets or sets a value indicating whether the user likes the item.
         /// </summary>
         /// <value><c>null</c> if [likes] contains no value, <c>true</c> if [likes]; otherwise, <c>false</c>.</value>
         public bool? Likes { get; set; }
@@ -66,7 +66,7 @@ namespace Tesserafin.Model.Dto
         public DateTime? LastPlayedDate { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether this <see cref="UserItemDataDto" /> is played.
+        /// Gets or sets a value indicating whether the user has played the item.
         /// </summary>
         /// <value><c>true</c> if played; otherwise, <c>false</c>.</value>
         public bool? Played { get; set; }

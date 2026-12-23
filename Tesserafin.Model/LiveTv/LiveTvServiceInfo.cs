@@ -6,7 +6,7 @@ using System;
 namespace Tesserafin.Model.LiveTv
 {
     /// <summary>
-    /// Class ServiceInfo.
+    /// A Live TV service and its tuners.
     /// </summary>
     public class LiveTvServiceInfo
     {

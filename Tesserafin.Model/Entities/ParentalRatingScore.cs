@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Tesserafin.Model.Entities;
 
 /// <summary>
-/// A class representing an parental rating score.
+/// A parental rating as a number that can be compared.
 /// </summary>
 public class ParentalRatingScore
 {

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Tesserafin.Model.Tasks
 {
     /// <summary>
-    /// Class TaskInfo.
+    /// A scheduled task.
     /// </summary>
     public class TaskInfo
     {

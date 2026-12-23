@@ -1,17 +1,12 @@
 namespace Tesserafin.Playback.Decision;
 
 /// <summary>
-/// How a user wants subtitles auto-selected when no explicit stream index is requested. Mirrors
-/// the legacy <c>Tesserafin.Data.Enums.SubtitlePlaybackMode</c> (same member names
-/// and numeric values) without depending on it: the domain assembly references nothing outside
-/// itself (RFC PR91 §4/§7), so this is a domain-local copy of the vocabulary, not a reuse of the
-/// legacy type.
+/// How a subtitle is chosen when the request names no subtitle stream.
 /// </summary>
 /// <remarks>
-/// PR103: consumed by <c>PlaybackEngine</c>'s subtitle auto-selection, which reproduces
-/// <c>Tesserafin.Server.Core.Library.MediaStreamSelector.GetDefaultSubtitleStreamIndex</c>
-/// (MediaStreamSelector.cs:31-87) mode-by-mode - see the engine's <c>SelectDefaultSubtitle</c> for
-/// the per-mode semantics each member drives.
+/// Same member names and values as <c>Tesserafin.Data.Enums.SubtitlePlaybackMode</c>: this assembly
+/// references no other. The engine applies each mode the way
+/// <c>MediaStreamSelector.GetDefaultSubtitleStreamIndex</c> does.
 /// </remarks>
 public enum SubtitlePlaybackMode
 {

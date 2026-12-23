@@ -6,7 +6,7 @@ using Tesserafin.Model.Plugins;
 namespace Tesserafin.Common.Plugins
 {
     /// <summary>
-    /// Defines the <see cref="IPlugin" />.
+    /// A plugin.
     /// </summary>
     public interface IPlugin
     {

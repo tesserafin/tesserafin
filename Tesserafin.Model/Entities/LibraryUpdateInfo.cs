@@ -5,7 +5,7 @@ using System;
 namespace Tesserafin.Model.Entities
 {
     /// <summary>
-    /// Class LibraryUpdateInfo.
+    /// What changed in the library: the items and folders added, updated or removed.
     /// </summary>
     public class LibraryUpdateInfo
     {

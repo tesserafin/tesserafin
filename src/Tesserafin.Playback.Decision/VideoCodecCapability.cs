@@ -6,12 +6,8 @@ namespace Tesserafin.Playback.Decision;
 /// A video codec a client can decode, and the limits within which it can decode it.
 /// </summary>
 /// <remarks>
-/// PR102b: <see cref="MaxResolution"/> and <see cref="MaxBitrate"/> moved here from the old global
-/// <c>DecodeCapabilities.MaxResolution</c>/<c>MaxVideoBitrate</c> fields - those limits come from a
-/// legacy <c>CodecProfile</c>'s <c>Width</c>/<c>Height</c>/<c>VideoBitrate</c> conditions, which are
-/// themselves scoped to the codec(s) the profile applies to. A client limiting H.264 to 1080p and
-/// HEVC to 2160p was previously collapsed to a single global 1080p ceiling (the minimum of the
-/// two); each codec now carries its own limit.
+/// The limits belong to this codec, not to the device as a whole: a client may decode H.264 up to 1080p
+/// and HEVC up to 2160p.
 /// </remarks>
 /// <param name="Codec">The normalized codec name (for example <c>"h264"</c>).</param>
 /// <param name="Profiles">The codec profiles the client supports. Empty means no profile restriction is expressed.</param>

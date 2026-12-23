@@ -3,12 +3,7 @@ namespace Tesserafin.Playback.Decision;
 /// <summary>
 /// An audio codec a client can decode, and the limits within which it can decode it.
 /// </summary>
-/// <remarks>
-/// PR102b: <see cref="MaxBitrate"/> moved here from the old global
-/// <c>DecodeCapabilities.MaxAudioBitrate</c> field, for the same reason as
-/// <see cref="VideoCodecCapability.MaxResolution"/>/<see cref="VideoCodecCapability.MaxBitrate"/> -
-/// it is a per-codec limit in the legacy model, not a device-wide one.
-/// </remarks>
+/// <remarks>The limits belong to this codec, not to the device as a whole.</remarks>
 /// <param name="Codec">The normalized codec name (for example <c>"aac"</c>).</param>
 /// <param name="MaxChannels">The highest channel count the client supports, or <see langword="null"/> if unbounded/unknown.</param>
 /// <param name="MaxSampleRate">The highest sample rate (Hz) the client supports, or <see langword="null"/> if unbounded/unknown.</param>

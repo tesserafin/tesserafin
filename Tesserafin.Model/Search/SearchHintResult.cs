@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Tesserafin.Model.Search
 {
     /// <summary>
-    /// Class SearchHintResult.
+    /// The items found by a search.
     /// </summary>
     public class SearchHintResult
     {

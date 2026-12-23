@@ -2,7 +2,7 @@
 namespace Tesserafin.Model.Globalization
 {
     /// <summary>
-    /// Class CountryInfo.
+    /// A country and its codes.
     /// </summary>
     public class CountryInfo
     {

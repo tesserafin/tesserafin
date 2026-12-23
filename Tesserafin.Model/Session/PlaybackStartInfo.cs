@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Session
 {
     /// <summary>
-    /// Class PlaybackStartInfo.
+    /// The start of a playback, as its client reports it.
     /// </summary>
     public class PlaybackStartInfo : PlaybackProgressInfo
     {

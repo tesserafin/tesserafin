@@ -10,36 +10,30 @@ namespace Tesserafin.Playback.Decision;
 /// <param name="VideoRange">The normalized output video range type, or <see langword="null"/> if not applicable/unchanged.</param>
 /// <param name="AudioChannels">The output audio channel count, or <see langword="null"/> if not applicable/unchanged.</param>
 /// <param name="TotalBitrate">
-/// The output's overall bitrate ceiling (PR103), or <see langword="null"/> if not
-/// applicable/unbounded. Populated only when transcoding, as the narrowest of
-/// <see cref="PlaybackConstraints.MaxBitrate"/> (the request's global cap) and the sum of
-/// <see cref="VideoBitrate"/>/<see cref="AudioBitrate"/> when both are known - never a fabricated
-/// value out of unknown per-stream ceilings.
+/// The output's overall bitrate ceiling, or <see langword="null"/> if not applicable or unbounded. Set
+/// only when transcoding: the lower of the request's own limit
+/// (<see cref="PlaybackConstraints.MaxBitrate"/>) and the sum of <see cref="VideoBitrate"/> and
+/// <see cref="AudioBitrate"/>, when both are known.
 /// </param>
 /// <param name="VideoBitrate">
-/// The output video stream's bitrate ceiling (PR103), or <see langword="null"/> if not
-/// applicable/unbounded. Populated only when the video is being transcoded, as the narrowest of the
-/// used <see cref="PlaybackOutputProfile.MaxVideoBitrate"/> and the target codec's
+/// The output video stream's bitrate ceiling, or <see langword="null"/> if not applicable or unbounded.
+/// Set only when the video is transcoded: the lower of the output profile's
+/// <see cref="PlaybackOutputProfile.MaxVideoBitrate"/> and the target codec's
 /// <see cref="VideoCodecCapability.MaxBitrate"/>.
 /// </param>
 /// <param name="AudioBitrate">
-/// The output audio stream's bitrate ceiling (PR103), or <see langword="null"/> if not
-/// applicable/unbounded. Populated only when the audio is being transcoded, as the narrowest of the
-/// used <see cref="PlaybackOutputProfile.MaxAudioBitrate"/> and the target codec's
+/// The output audio stream's bitrate ceiling, or <see langword="null"/> if not applicable or unbounded.
+/// Set only when the audio is transcoded: the lower of the output profile's
+/// <see cref="PlaybackOutputProfile.MaxAudioBitrate"/> and the target codec's
 /// <see cref="AudioCodecCapability.MaxBitrate"/>.
 /// </param>
 /// <param name="Protocol">
-/// The transport protocol this output is delivered over (PR102b). For Direct Play and Remux,
-/// always <see cref="StreamingProtocol.Http"/> - a protocol only diverges from plain HTTP when the
-/// server produces the encoding, i.e. when transcoding to a client-declared
-/// <see cref="PlaybackOutputProfile"/>. Non-nullable: <see cref="StreamingProtocol.Http"/> is the
-/// neutral value for the "not applicable" case too, so this decision never leaves the delivery
-/// protocol unstated.
+/// The transport protocol this output is delivered over: the one of the output profile it was produced
+/// for, and <see cref="StreamingProtocol.Http"/> when there is none.
 /// </param>
 /// <param name="SubtitleFormat">
-/// The format the client will actually receive the selected subtitle in, mirroring legacy
-/// <c>StreamInfo.SubtitleFormat</c>, or <see langword="null"/> if not applicable/no subtitle
-/// selected.
+/// The format in which the client receives the selected subtitle, or <see langword="null"/> if not
+/// applicable or no subtitle is selected.
 /// </param>
 public sealed record OutputSpec(
     string? Container,

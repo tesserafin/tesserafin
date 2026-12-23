@@ -4,11 +4,9 @@ using System.Collections.Generic;
 namespace Tesserafin.Playback.Decision;
 
 /// <summary>
-/// Whether one text subtitle format can be re-encoded into another, mirroring legacy
-/// <c>Tesserafin.Model.Entities.MediaStream.SupportsSubtitleConversionTo</c> (MediaStream.cs:772): any
-/// text subtitle format converts to any other, except that <c>ass</c>/<c>ssa</c> can neither be
-/// converted from nor converted to. Deliberately has no <c>srt</c>/<c>vtt</c> literals of its own -
-/// extensible by construction to any text format pair the caller already knows are both text-based.
+/// Whether one text subtitle format can be converted into another: any can, except <c>ass</c> and
+/// <c>ssa</c>, which convert neither from nor to another format. Same rule as
+/// <c>MediaStream.SupportsSubtitleConversionTo</c>.
 /// </summary>
 public static class SubtitleTextConversion
 {

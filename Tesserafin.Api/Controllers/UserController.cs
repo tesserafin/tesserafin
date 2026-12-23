@@ -208,7 +208,7 @@ public class UserController : BaseTesserafinApiController
     /// <summary>
     /// Authenticates a user by name.
     /// </summary>
-    /// <param name="request">The <see cref="AuthenticateUserByName"/> request.</param>
+    /// <param name="request">The user's name and password.</param>
     /// <response code="200">User authenticated.</response>
     /// <response code="429">Too many sign-in attempts from this address.</response>
     /// <returns>A <see cref="Task"/> containing an <see cref="AuthenticationRequest"/> with information about the new session.</returns>
@@ -246,7 +246,7 @@ public class UserController : BaseTesserafinApiController
     /// <summary>
     /// Authenticates a user with quick connect.
     /// </summary>
-    /// <param name="request">The <see cref="QuickConnectDto"/> request.</param>
+    /// <param name="request">The secret of the quick connect request.</param>
     /// <response code="200">User authenticated.</response>
     /// <response code="400">Missing token.</response>
     /// <response code="429">Too many sign-in attempts from this address.</response>
@@ -273,7 +273,7 @@ public class UserController : BaseTesserafinApiController
     /// Updates a user's password.
     /// </summary>
     /// <param name="userId">The user id.</param>
-    /// <param name="request">The <see cref="UpdateUserPassword"/> request.</param>
+    /// <param name="request">The current and the new password.</param>
     /// <response code="204">Password successfully reset.</response>
     /// <response code="403">User is not allowed to update the password.</response>
     /// <response code="404">User not found.</response>
@@ -371,7 +371,7 @@ public class UserController : BaseTesserafinApiController
     /// Updates a user's password.
     /// </summary>
     /// <param name="userId">The user id.</param>
-    /// <param name="request">The <see cref="UpdateUserPassword"/> request.</param>
+    /// <param name="request">The current and the new password.</param>
     /// <response code="204">Password successfully reset.</response>
     /// <response code="403">User is not allowed to update the password.</response>
     /// <response code="404">User not found.</response>

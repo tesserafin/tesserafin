@@ -4,7 +4,7 @@ using System;
 namespace Tesserafin.Model.Session
 {
     /// <summary>
-    /// Class SessionUserInfo.
+    /// A user who takes part in a session.
     /// </summary>
     public class SessionUserInfo
     {

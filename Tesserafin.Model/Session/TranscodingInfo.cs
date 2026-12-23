@@ -5,7 +5,7 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Model.Session;
 
 /// <summary>
-/// Class holding information on a running transcode.
+/// A running transcode.
 /// </summary>
 public class TranscodingInfo
 {

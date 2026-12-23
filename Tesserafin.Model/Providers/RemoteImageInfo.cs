@@ -5,7 +5,7 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Model.Providers
 {
     /// <summary>
-    /// Class RemoteImageInfo.
+    /// An image a provider offers for an item.
     /// </summary>
     public class RemoteImageInfo
     {

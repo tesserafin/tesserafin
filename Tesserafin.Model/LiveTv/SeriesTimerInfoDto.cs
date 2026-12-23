@@ -16,7 +16,7 @@ namespace Tesserafin.Model.LiveTv
     }
 
     /// <summary>
-    /// Class SeriesTimerInfoDto.
+    /// A rule that records the programs of a series.
     /// </summary>
     public class SeriesTimerInfoDto : BaseTimerInfoDto
     {

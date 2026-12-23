@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Model.Plugins
 {
     /// <summary>
-    /// This is a serializable stub class that is used by the api to provide information about installed plugins.
+    /// An installed plugin.
     /// </summary>
     public class PluginInfo
     {

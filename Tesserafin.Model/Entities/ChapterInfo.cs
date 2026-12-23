@@ -5,7 +5,7 @@ using System;
 namespace Tesserafin.Model.Entities
 {
     /// <summary>
-    /// Class ChapterInfo.
+    /// A chapter of a video.
     /// </summary>
     public class ChapterInfo
     {

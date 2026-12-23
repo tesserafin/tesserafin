@@ -7,7 +7,7 @@ using Tesserafin.Model.Dto;
 namespace Tesserafin.Model.Session
 {
     /// <summary>
-    /// Class PlaybackProgressInfo.
+    /// The progress of a playback, as its client reports it.
     /// </summary>
     public class PlaybackProgressInfo
     {

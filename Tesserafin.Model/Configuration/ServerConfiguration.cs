@@ -284,7 +284,7 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public bool EnableLegacyAuthorization { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether people may register and use passkeys (RFC-0012).
+    /// Gets or sets a value indicating whether people may register and use passkeys.
     /// Requires <see cref="PasskeyRelyingPartyId"/>.
     /// </summary>
     public bool PasskeysEnabled { get; set; }

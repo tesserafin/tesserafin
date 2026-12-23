@@ -3,43 +3,23 @@ using Tesserafin.Playback.Decision;
 namespace Tesserafin.Api.Models.PlaybackSessionDtos;
 
 /// <summary>
-/// PR117 (docs/pr116d-url-contract-design.md §2.2): the companion, client-facing descriptor of the
-/// executable URL for a session already planned via <c>Playback/Sessions</c> - returned only from
-/// <c>GET Playback/Sessions/{id}/Stream</c>. Neither URL carries a credential: the client authenticates
-/// each request for the resource with its own session or a playback capability.
+/// Where a client reads the stream of a planned playback session. No URL here carries a credential: the
+/// client authenticates each request with its own session or with a playback capability.
 /// </summary>
-/// <param name="Url">
-/// The executable URL, resolved at call time - without any credential,
-/// relative (the client already knows its own <c>baseUrl</c>, same posture as the legacy
-/// <c>TranscodingUrl</c>).
-/// </param>
-/// <param name="Protocol">Same vocabulary as <see cref="OutputSpec.Protocol"/> (<see cref="StreamingProtocol.Hls"/>/<see cref="StreamingProtocol.Http"/>).</param>
+/// <param name="Url">The URL of the stream, relative to the server's base URL.</param>
+/// <param name="Protocol">How the stream is delivered.</param>
 /// <param name="SubtitleUrl">
-/// The external subtitle delivery URL, present only when the served stream's selected subtitle
-/// delivery method is <see cref="SubtitleDeliveryMethod.External"/> - <see langword="null"/>
-/// otherwise (design doc §2.2).
+/// The URL of the selected subtitle when it is delivered beside the stream
+/// (<see cref="SubtitleDeliveryMethod.External"/>), otherwise <see langword="null"/>.
 /// </param>
 /// <param name="Container">
-/// LANE S / issue #44 §8 arbitrage A: the EFFECTIVE output container of the stream
-/// <see cref="Url"/> resolves to - the very value the URL itself carries
-/// (<c>/stream.{container}</c> on <see cref="StreamingProtocol.Http"/>,
-/// <c>&amp;SegmentContainer={container}</c> on <see cref="StreamingProtocol.Hls"/>, where it is
-/// therefore the SEGMENT container, not <c>m3u8</c>). Until this field existed the server picked a
-/// container and reported it nowhere, so a client had no way to name what it was about to play
-/// without borrowing the legacy <c>TranscodingContainer</c> - which is exactly why reefin-web #24
-/// had to fall the whole remux/non-HLS-transcode decision back to legacy. <see langword="null"/>
-/// only when the served stream carries no container at all.
+/// The container of the stream <see cref="Url"/> serves. For <see cref="StreamingProtocol.Hls"/>, the
+/// container of the segments, not of the playlist. <see langword="null"/> when the stream has none.
 /// </param>
 /// <param name="MimeType">
-/// The content type a client should announce to its player for <see cref="Url"/>, resolved from
-/// <see cref="Container"/> exactly the way the delivery endpoints themselves resolve their own
-/// <c>Content-Type</c> header - <c>application/vnd.apple.mpegurl</c> on
-/// <see cref="StreamingProtocol.Hls"/> (the playlist's type, not the segments'), otherwise
-/// <c>MimeTypes.GetMimeType("." + Container)</c>, the same call
-/// the removed client-option stream routes make on the container they actually write. Reported
-/// rather than re-derived client-side so the announced type can never disagree with the response
-/// the URL will really produce. <see langword="null"/> when no container is known, or when no
-/// mapping exists for it.
+/// The content type to announce to a player for <see cref="Url"/>: the one the server sends with it. For
+/// <see cref="StreamingProtocol.Hls"/>, the type of the playlist. <see langword="null"/> when the
+/// container is unknown or has no registered type.
 /// </param>
 public sealed record PlaybackSessionStreamDescriptor(
     string Url,

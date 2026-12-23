@@ -5,7 +5,7 @@ using Tesserafin.Model.Dto;
 namespace Tesserafin.Controller.Authentication;
 
 /// <summary>
-/// A class representing an authentication result.
+/// The result of a successful sign-in.
 /// </summary>
 public class AuthenticationResult
 {

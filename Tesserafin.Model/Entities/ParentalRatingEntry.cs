@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Tesserafin.Model.Entities;
 
 /// <summary>
-/// A class representing an parental rating entry.
+/// The names that share one parental rating score.
 /// </summary>
 public class ParentalRatingEntry
 {

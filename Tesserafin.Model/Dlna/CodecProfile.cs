@@ -7,7 +7,7 @@ using Tesserafin.Model.Extensions;
 namespace Tesserafin.Model.Dlna;
 
 /// <summary>
-/// Defines the <see cref="CodecProfile"/>.
+/// The limits of a device for some codecs.
 /// </summary>
 public class CodecProfile
 {

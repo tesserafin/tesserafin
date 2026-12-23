@@ -6,7 +6,7 @@ using Tesserafin.Data.Enums;
 namespace Tesserafin.Model.Configuration
 {
     /// <summary>
-    /// Class UserConfiguration.
+    /// The preferences of a user.
     /// </summary>
     public class UserConfiguration
     {

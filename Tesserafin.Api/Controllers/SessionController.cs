@@ -155,7 +155,7 @@ public class SessionController : BaseTesserafinApiController
     /// Issues a playstate command to a client.
     /// </summary>
     /// <param name="sessionId">The session id.</param>
-    /// <param name="command">The <see cref="PlaystateCommand"/>.</param>
+    /// <param name="command">The playback command to send.</param>
     /// <param name="seekPositionTicks">The optional position ticks.</param>
     /// <param name="controllingUserId">The optional controlling user id.</param>
     /// <response code="204">Playstate command sent to session.</response>
@@ -243,7 +243,7 @@ public class SessionController : BaseTesserafinApiController
     /// Issues a full general command to a client.
     /// </summary>
     /// <param name="sessionId">The session id.</param>
-    /// <param name="command">The <see cref="GeneralCommand"/>.</param>
+    /// <param name="command">The command to send, with its arguments.</param>
     /// <response code="204">Full general command sent to session.</response>
     /// <returns>A <see cref="NoContentResult"/>.</returns>
     [HttpPost("Sessions/{sessionId}/Command")]
@@ -273,7 +273,7 @@ public class SessionController : BaseTesserafinApiController
     /// Issues a command to a client to display a message to the user.
     /// </summary>
     /// <param name="sessionId">The session id.</param>
-    /// <param name="command">The <see cref="MessageCommand" /> object containing Header, Message Text, and TimeoutMs.</param>
+    /// <param name="command">The header, the text and the display time of the message.</param>
     /// <response code="204">Message sent.</response>
     /// <returns>A <see cref="NoContentResult"/>.</returns>
     [HttpPost("Sessions/{sessionId}/Message")]
@@ -374,7 +374,7 @@ public class SessionController : BaseTesserafinApiController
     /// Updates capabilities for a device.
     /// </summary>
     /// <param name="id">The session id.</param>
-    /// <param name="capabilities">The <see cref="ClientCapabilities"/>.</param>
+    /// <param name="capabilities">What the session can play and which commands it takes.</param>
     /// <response code="204">Capabilities updated.</response>
     /// <returns>A <see cref="NoContentResult"/>.</returns>
     [HttpPost("Sessions/Capabilities/Full")]
