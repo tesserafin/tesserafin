@@ -29,10 +29,6 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// session's own file route. The host replaces the legacy planner - for audio too - and the
 /// live-stream resolver with implementations that throw (<see cref="DirectPlayFilmEndToEndTests.LegacyFreeFactory"/>).
 /// </summary>
-/// <remarks>
-/// Not <c>Category=Smoke</c>, and required by name in the hosted integration job, for the reasons
-/// given on <see cref="DirectPlayFilmEndToEndTests"/>.
-/// </remarks>
 public sealed class DirectPlayAudioEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 10;

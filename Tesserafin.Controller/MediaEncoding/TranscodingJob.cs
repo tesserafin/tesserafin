@@ -360,8 +360,7 @@ public sealed class TranscodingJob : IDisposable
         // its exit condition can never become true again, and - for a short-lived encode with only one
         // segment - the "or the next segment appeared" alternative never becomes true either, so the
         // request hangs indefinitely instead of serving the segment that is already correct and
-        // complete on disk. See PlaybackUrlContractEndToEndTests' Transcode_Hls_* scenario remarks for
-        // how this was originally found.
+        // complete on disk.
         CurrentAttempt?.Dispose();
         // Backstop for the paths that dispose a job without calling Stop() first - notably
         // OnFfMpegProcessExited, which fires when ffmpeg ends on its own.

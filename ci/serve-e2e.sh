@@ -3,8 +3,8 @@
 #
 # WHY THIS EXISTS — the gap it closes:
 #
-#   ci/run.sh (the merge gate) and ci/smoke-e2e.sh (PR #32) both exercise the server through
-#   Tesserafin.Server.Integration.Tests' WebApplicationFactory, i.e. an IN-PROCESS TestServer. That
+#   The server's own end-to-end tests exercise it through Tesserafin.Server.Integration.Tests'
+#   WebApplicationFactory, i.e. an IN-PROCESS TestServer. That
 #   factory's ConfigureWebHostBuilder never actually binds Kestrel: there is NO listening socket, so
 #   no real browser can reach it. reefin-web's playwright.config.ts says as much in its own header
 #   and deliberately ships no `webServer` block — which is why
@@ -19,8 +19,8 @@
 #   1. Picks a free TCP port (never assumes 8096 is free — override with --port).
 #   2. Creates a throwaway data/config/cache/log tree under a mktemp -d directory.
 #   3. Synthesizes real, decodable media fixtures with ffmpeg from the testsrc/sine lavfi sources
-#      tests/Tesserafin.Server.Integration.Tests/EndToEnd/EndToEndMediaFixtures.cs (PR #32) and
-#      HlsSmokeTests already use, so this depends on no committed binary test assets — but with
+#      tests/Tesserafin.Server.Integration.Tests/EndToEnd/EndToEndMediaFixtures.cs also uses,
+#      so this depends on no committed binary test assets — but with
 #      FOUR technically distinct playback scenarios rather than one recipe repeated (see the
 #      "MEDIA FIXTURES" section below), each one ffprobe-asserted immediately after it is written.
 #   4. Writes network.xml with the chosen port. This is the ONLY way to set the listen port:

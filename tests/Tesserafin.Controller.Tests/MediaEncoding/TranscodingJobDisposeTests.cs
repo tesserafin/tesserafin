@@ -7,19 +7,10 @@ using Xunit;
 namespace Tesserafin.Controller.Tests.MediaEncoding;
 
 /// <summary>
-/// Regression tests for the PR119 fix in <see cref="TranscodingJob.Dispose"/>: it no longer nulls out
-/// <see cref="TranscodingJob.CurrentAttempt"/>, so the job's exit state survives disposal.
+/// <see cref="TranscodingJob.Dispose"/> keeps <see cref="TranscodingJob.CurrentAttempt"/>, so that the
+/// job's exit state survives disposal.
 /// </summary>
 /// <remarks>
-/// <para>
-/// These are the fast, deterministic counterpart to the end-to-end scenario that originally surfaced
-/// the bug (<c>PlaybackUrlContractEndToEndTests.Transcode_Hls_PostThenGetStream_ServesManifestAndSegment</c>,
-/// tagged <c>Category=Smoke</c> and therefore excluded from <c>ci/run.sh</c>'s mandatory gate). This
-/// file carries no <c>Category</c> trait on purpose: it runs in <c>ci/run.sh</c>, so a re-introduction
-/// of <c>CurrentAttempt = null;</c> is caught by the merge gate itself, in milliseconds, without a
-/// real ffmpeg encode.
-/// </para>
-/// <para>
 /// The production sequence being pinned: <c>Process.Exited</c> fires
 /// <c>TranscodeManager.OnFfMpegProcessExited</c>, which sets <c>job.HasExited = true</c>/
 /// <c>job.ExitCode</c> and then calls <c>job.Dispose()</c> before returning. Because
@@ -30,7 +21,6 @@ namespace Tesserafin.Controller.Tests.MediaEncoding;
 /// loop forever. Every assertion below deliberately uses values DISTINCT from those fallbacks
 /// (<c>HasExited = true</c>, a NON-zero <c>ExitCode</c>), so re-adding <c>CurrentAttempt = null;</c>
 /// turns them red instead of leaving them accidentally green.
-/// </para>
 /// </remarks>
 public class TranscodingJobDisposeTests
 {

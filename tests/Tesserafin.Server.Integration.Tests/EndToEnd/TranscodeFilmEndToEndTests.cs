@@ -39,10 +39,6 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// when reached. FFmpeg is real: what was copied and what was encoded is read from the command the
 /// server ran and from the segments it produced, not from the decision's label.
 /// </summary>
-/// <remarks>
-/// Not <c>Category=Smoke</c>, and required by name in the hosted integration job, for the reasons
-/// given on <see cref="DirectPlayFilmEndToEndTests"/>.
-/// </remarks>
 public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 12;

@@ -35,10 +35,6 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// output, and a source no session provider reads is refused. The channel plugin is
 /// <see cref="TestChannel"/>, registered on the legacy-free host, where the legacy planner throws.
 /// </summary>
-/// <remarks>
-/// Not <c>Category=Smoke</c>, and required by name in the hosted integration job, for the reasons
-/// given on <see cref="DirectPlayFilmEndToEndTests"/>.
-/// </remarks>
 public sealed class ChannelItemEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {
     private const string Password = "channel-password";

@@ -4,25 +4,10 @@ using Tesserafin.Playback.Decision;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// PR119: builds the <see cref="ClientCapabilities"/>/<see cref="PlaybackConstraints"/> pairs that
-/// deterministically steer the legacy <c>StreamBuilder</c> (via
-/// <c>ReverseDlnaAdapter.ToDeviceProfile</c>/<c>ApplyConstraints</c>) to a specific
-/// <c>PlayMethod</c> for the one real fixture <see cref="EndToEndMediaFixtures"/> produces
-/// (H.264/AAC/MP4). Verified against <c>Tesserafin.Model/Dlna/StreamBuilder.cs</c>
-/// (<c>BuildVideoItem</c>/<c>GetVideoDirectPlayProfile</c>):
-/// <list type="bullet">
-/// <item>DirectPlay: a declared direct-play combination whose container/codecs match the fixture
-/// exactly, with <see cref="PlaybackConstraints.AllowDirectPlay"/> true.</item>
-/// <item>Remux (DirectStream): a declared direct-play combination whose CODECS match but whose
-/// CONTAINER deliberately does not (<c>"webm"</c> vs. the fixture's real <c>"mp4"</c>) - StreamBuilder's
-/// <c>DirectStreamReasons</c> mask tolerates a container mismatch for DirectStream specifically
-/// (remux = compatible codecs, different container), so this becomes DirectStream once
-/// <see cref="PlaybackConstraints.AllowDirectPlay"/> is false and
-/// <see cref="PlaybackConstraints.AllowDirectStream"/> is true.</item>
-/// <item>Transcode (HLS): both direct methods forbidden by constraints, forcing
-/// <c>GetVideoTranscodeProfile</c> to run against the declared HLS
-/// <see cref="PlaybackOutputProfile"/>.</item>
-/// </list>
+/// The client capabilities and constraints that lead the playback engine to one method for the H.264/AAC
+/// fixture of <see cref="EndToEndMediaFixtures"/>: direct play when the client declares its container and
+/// codecs, remux when it declares the codecs but not the container, transcode when it declares neither or
+/// when the constraints forbid the other two.
 /// </summary>
 public static class EndToEndCapabilityPresets
 {

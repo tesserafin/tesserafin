@@ -21,8 +21,7 @@ In order:
    (`ci/windows/verify-retention-gate-pinned.py`);
 2. build the `tesserafin-ci` image from `Dockerfile.ci`;
 3. delete every `bin/` and `obj/` in the checkout;
-4. in the container, restore and build `Tesserafin.sln`, then run its tests except the ones tagged
-   `Category=Smoke`;
+4. in the container, restore and build `Tesserafin.sln`, then run its tests;
 5. give the files the container wrote back to your user;
 6. check that the grader of the Live TV hostile controls can still fail
    (`ci/hostile-controls/prove-undeclared-reporting.py` and `prove-schema-lockdown.py`).
@@ -48,7 +47,6 @@ A `dotnet build` on the host has the same trap. Delete both directories before y
 
 | Check | How to run it |
 | --- | --- |
-| Tests tagged `Category=Smoke`: a real FFmpeg HLS output, and the playback URL contract on a booted server | `./ci/smoke.sh`, which also calls `./ci/smoke-e2e.sh`. No hosted workflow runs them either |
 | Formatting and required documentation | `dotnet format --verify-no-changes` |
 | ABI and OpenAPI compatibility | `ci/abi-compat.sh`, `ci/openapi-compat.sh`; see [OpenAPI contract](openapi-contract.md) |
 | Vulnerable or banned packages | `ci/dependency-audit.sh` |

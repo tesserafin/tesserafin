@@ -37,10 +37,6 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// journey that still used the legacy chain fails with a 500. FFmpeg is real: the copy is proven
 /// from the command the server ran.
 /// </summary>
-/// <remarks>
-/// Not <c>Category=Smoke</c>, and required by name in the hosted integration job, for the reasons
-/// given on <see cref="DirectPlayFilmEndToEndTests"/>.
-/// </remarks>
 public sealed class RemuxFilmEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 18;

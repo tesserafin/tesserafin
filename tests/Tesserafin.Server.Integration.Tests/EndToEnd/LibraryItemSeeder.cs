@@ -13,35 +13,12 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// PR119: registers a real, playable library item against the real, booted server's own persistence
-/// (<see cref="IItemWriteCommands.CreateItems"/> - real EF/SQLite, not a mock) plus real
-/// <see cref="MediaStream"/> rows (<see cref="IMediaStreamRepository.SaveMediaStreams"/>), WITHOUT
-/// driving a full library-folder scan.
+/// Saves a playable item and its media streams in the booted server's own database, through the calls a
+/// library scan ends with (<see cref="IItemWriteCommands.CreateItems"/> and
+/// <see cref="IMediaStreamRepository.SaveMediaStreams"/>). From there on the item takes the same paths as
+/// a scanned one. The scan itself, and the probe of a file these tests have just made, are left out:
+/// both are slow, and other tests cover them.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Why this is a faithful shortcut and not a fake one: <c>ci/smoke.sh</c>'s own header (and
-/// <c>HlsSmokeTests</c>'s remarks) name the exact gap this PR closes - "no existing test harness in
-/// this repo provisions a library/media item/auth token." Driving an actual
-/// <c>RefreshMediaLibraryTask</c> library scan end to end (virtual folder → disk walk → resolver →
-/// probe) would ALSO close that gap, but adds a second large, independently-flaky surface (task
-/// scheduling/polling, resolver/naming-convention matching) on top of the one this PR is actually
-/// about (the URL contract). This seeder instead drives the same real, final persistence calls a scan
-/// would end up making for a single resolved item -
-/// <see cref="IItemWriteCommands.CreateItems(IReadOnlyList{Controller.Entities.BaseItem}, Controller.Entities.BaseItem?, CancellationToken)"/>
-/// (real <c>IItemRepository</c>/<c>IItemPersistenceService</c> underneath - confirmed against
-/// <c>LibraryManagerItemStoreTests</c>, which cross-checks this exact save-then-register path) and
-/// <see cref="IMediaStreamRepository.SaveMediaStreams"/> (the same call
-/// <c>MediaSourceManager.GetPlaybackMediaSources</c>'s own FFProbe-refresh branch would end up making) -
-/// so the item this seeder produces is retrievable, playable, and stream-source-resolvable through
-/// the EXACT SAME code paths <see cref="Tesserafin.Api.Controllers.PlaybackSessionsController"/> uses for
-/// a scanned item, with no shortcut taken past that point. What is skipped is ffprobe'ing the file
-/// ourselves: since the fixture was itself synthesized by <see cref="EndToEndMediaFixtures"/> with known
-/// parameters, the caller supplies matching <see cref="MediaStream"/> rows directly instead of paying
-/// for a redundant probe of a file whose exact codec/resolution/duration this same test process just
-/// dictated to ffmpeg.
-/// </para>
-/// </remarks>
 public static class LibraryItemSeeder
 {
     /// <summary>
@@ -73,7 +50,7 @@ public static class LibraryItemSeeder
         string mediaPath,
         string container,
         IReadOnlyList<MediaStream> streams,
-        string name = "PR119 End-to-End Fixture",
+        string name = "End-to-End Fixture",
         long runTimeTicks = EndToEndMediaFixtures.DurationTicks,
         string[]? tags = null,
         Guid parentId = default,

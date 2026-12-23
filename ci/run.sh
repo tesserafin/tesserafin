@@ -20,12 +20,6 @@
 # uncommitted changes included — which is what makes this script a valid
 # gate for any branch.
 #
-# PR115d: the test run below excludes anything tagged Category=Smoke - today that is
-# tests/Tesserafin.MediaEncoding.Tests/Encoder/HlsSmokeTests.cs, a real ffmpeg/HLS synthesis test that is
-# meaningfully heavier than the rest of this suite and was scoped as an OPTIONAL, non-blocking stage.
-# Run it explicitly with ./ci/smoke.sh (also Docker-based, same image) - see that script's header for
-# exactly what it proves and does not prove.
-#
 # Issue #36 / openapi: the OpenAPI contract drift check is part of the dotnet test stage below, not a
 # separate step here - OpenApiContractTests (tests/Tesserafin.Server.Integration.Tests) fails this gate
 # when openapi/openapi.json no longer matches what the server produces, and its failure message
@@ -236,8 +230,8 @@ docker run --rm \
         # The artifact purge above is what actually guarantees the cold state (#94); this flag
         # keeps the build honest even if a stage between the purge and here writes into obj/.
         dotnet build '${SOLUTION}' --no-restore --no-incremental -clp:ErrorsOnly
-        echo '-- dotnet test (full suite, excluding the optional PR115d smoke stage) --'
-        dotnet test --solution '${SOLUTION}' --no-build --filter 'Category!=Smoke' --no-progress
+        echo '-- dotnet test (full suite) --'
+        dotnet test --solution '${SOLUTION}' --no-build --no-progress
     "
 STATUS=$?
 set -e

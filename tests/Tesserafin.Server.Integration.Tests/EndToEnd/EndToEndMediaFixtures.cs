@@ -10,17 +10,16 @@ using System.Threading.Tasks;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// PR119: synthesizes real, on-disk media fixtures with a real ffmpeg process - the same
-/// no-test-asset-dependency approach <c>HlsSmokeTests</c> already uses (a hand-built
-/// <c>testsrc</c>/<c>sine</c> lavfi source), extended here to produce files a real, booted server can
-/// register as a library item and actually serve. Every fixture is a real, decodable file: what
-/// distinguishes DirectPlay from remux from transcode in the end-to-end tests is the request
-/// (<c>PlaybackConstraints.AllowDirectPlay</c>/<c>AllowDirectStream</c>/<c>AllowTranscoding</c>), not
-/// the file - see <c>PlaybackUrlContractEndToEndTests</c>' remarks for why that is a faithful,
-/// deliberately-chosen simplification.
+/// Makes the media files the end-to-end tests play, with FFmpeg (a <c>testsrc</c> picture and a
+/// <c>sine</c> tone), so that the repository holds no binary fixture. Every file is decodable. What
+/// decides between direct play, remux and transcode is mostly the request, see
+/// <see cref="EndToEndCapabilityPresets"/>.
 /// </summary>
 public static class EndToEndMediaFixtures
 {
+    /// <summary>The text of the first cue of <see cref="CreateExternalSrt"/>.</summary>
+    public const string ExternalSubtitleText = "End-to-end external subtitle fixture";
+
     /// <summary>The exact duration, in seconds, every synthesized fixture below encodes.</summary>
     public const int DurationSeconds = 2;
 
@@ -479,8 +478,7 @@ public static class EndToEndMediaFixtures
     }
 
     /// <summary>
-    /// Writes a real, valid external SubRip (.srt) subtitle sidecar - no ffmpeg needed, an external
-    /// subtitle is a plain sidecar file by definition (PR117 design doc §2.2's <c>SubtitleUrl</c>).
+    /// Writes an external SubRip (.srt) subtitle, the kind a descriptor names in its <c>SubtitleUrl</c>.
     /// </summary>
     /// <param name="directory">The directory to write the sidecar into.</param>
     /// <param name="fileName">The file name (including extension) to write.</param>
@@ -491,7 +489,7 @@ public static class EndToEndMediaFixtures
         var content = new StringBuilder()
             .AppendLine("1")
             .AppendLine("00:00:00,000 --> 00:00:01,000")
-            .AppendLine("PR119 end-to-end external subtitle fixture.")
+            .AppendLine(ExternalSubtitleText)
             .AppendLine()
             .AppendLine("2")
             .AppendLine("00:00:01,000 --> 00:00:02,000")

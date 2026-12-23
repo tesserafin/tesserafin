@@ -31,10 +31,6 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// executing the retained plan with the same executor, job ownership and stop rules as the HLS
 /// route. The legacy planner throws on this host. What was produced is probed off the bytes.
 /// </summary>
-/// <remarks>
-/// Not <c>Category=Smoke</c>, and required by name in the hosted integration job, for the reasons
-/// given on <see cref="DirectPlayFilmEndToEndTests"/>.
-/// </remarks>
 public sealed class ProgressiveEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 12;

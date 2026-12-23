@@ -48,7 +48,7 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
 {
     private const string WithheldTag = "smr1-withheld";
     private const string Player = "smr1-player/1.0";
-    private const string SubtitleText = "PR119 end-to-end external subtitle fixture";
+    private const string SubtitleText = EndToEndMediaFixtures.ExternalSubtitleText;
     private const int Seconds = 20;
     private const int AttachmentIndex = 3;
 

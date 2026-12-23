@@ -6,9 +6,8 @@
 #
 # 2. Native dependencies. Run 30230606313 failed 2 MediaEncoding and 12
 #    PlaybackUrlContract end-to-end tests on a bare runner. Installing ffmpeg
-#    and libfontconfig1 — the same packages Dockerfile.ci installs — plus
-#    filtering Category!=Smoke to match ./ci/run.sh exactly cleared 13 of
-#    those 14 (run 30231076754).
+#    and libfontconfig1 — the same packages Dockerfile.ci installs — cleared
+#    13 of those 14 (run 30231076754).
 #
 # 3. The last one, OpenApiContractTests.CommittedContract_MatchesRunningServer,
 #    was a real reproducibility defect in the server and is fixed in this same
@@ -205,8 +204,6 @@ jobs:
 
       - name: Run DotNet CLI Tests
         id: tests
-        # --filter matches ci/run.sh exactly: Category=Smoke is the optional,
-        # explicitly non-blocking stage (PR115d), invoked by ./ci/smoke.sh.
         # Tesserafin.Server.Integration.Tests runs in the integration-tests job
         # below instead: on its own it takes 17-19 minutes, and together with
         # the rest of the suite and a slow apt mirror it pushed this job past
@@ -221,7 +218,7 @@ jobs:
         run: >
           dotnet test --solution Tesserafin.sln
           --configuration Release
-          --filter 'Category!=Smoke&FullyQualifiedName!~Tesserafin.Server.Integration.Tests.'
+          --filter 'FullyQualifiedName!~Tesserafin.Server.Integration.Tests.'
           --ignore-exit-code 8
           --report-trx
           --results-directory artifacts/test-results/unit
@@ -299,11 +296,9 @@ jobs:
 
       - name: Run integration tests
         id: tests
-        # Same Category filter as run-tests.
         run: >
           dotnet test --project tests/Tesserafin.Server.Integration.Tests/Tesserafin.Server.Integration.Tests.csproj
           --configuration Release
-          --filter 'Category!=Smoke'
           --report-trx
           --results-directory artifacts/test-results/integration
           --hangdump --hangdump-timeout 20m

@@ -6,8 +6,8 @@ data directory that never touches your actual Reefin installation.
 
 ## The gap this closes
 
-`ci/run.sh` (the merge gate) and `ci/smoke-e2e.sh` (PR #32) exercise the server through
-`Reefin.Server.Integration.Tests`' `WebApplicationFactory` — an **in-process `TestServer`**. That
+The server's own end-to-end tests exercise it through
+`Tesserafin.Server.Integration.Tests`' `WebApplicationFactory` — an **in-process `TestServer`**. That
 factory's `ConfigureWebHostBuilder` never actually binds Kestrel: there is **no listening socket**.
 That is fine for contract tests, but a real browser can never reach it.
 
@@ -134,7 +134,7 @@ Entirely through the **real public API** — no database surgery, no invented en
 Step 6 matters: the library scan is **asynchronous**, so "server up" is not "library visible", and
 `theme-glass.spec.ts` specifically looks for a `movies` view. Media fixtures are synthesized with
 the same `testsrc`/`sine` lavfi recipe as
-`tests/Reefin.Server.Integration.Tests/EndToEnd/EndToEndMediaFixtures.cs` and `HlsSmokeTests`, named
+`tests/Tesserafin.Server.Integration.Tests/EndToEnd/EndToEndMediaFixtures.cs`, named
 `<Title> (<Year>).mp4` inside a matching folder so the movie resolver registers them.
 
 ## Cleanup

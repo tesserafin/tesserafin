@@ -36,8 +36,7 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// </summary>
 /// <remarks>
 /// Text subtitles only (an embedded ASS stream and an SRT sidecar): FFmpeg has no PGS encoder, so
-/// a bitmap-subtitle fixture cannot be synthesized here. Not <c>Category=Smoke</c>, and required by
-/// name in the hosted integration job, for the reasons given on <see cref="DirectPlayFilmEndToEndTests"/>.
+/// a bitmap-subtitle fixture cannot be synthesized here.
 /// </remarks>
 public sealed class BurnInSubtitleEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {

@@ -33,8 +33,7 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// </summary>
 /// <remarks>
 /// A Blu-ray folder takes the same path (a concatenation of its playlist's M2TS files) but needs a
-/// real BDMV structure, which cannot be synthesized here. Not <c>Category=Smoke</c>, and required by
-/// name in the hosted integration job, for the reasons given on <see cref="DirectPlayFilmEndToEndTests"/>.
+/// real BDMV structure, which cannot be synthesized here.
 /// </remarks>
 public sealed class DiscSourceEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {

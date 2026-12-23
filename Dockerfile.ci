@@ -1,6 +1,6 @@
 # CI image for Tesserafin — local, reproducible build/test environment.
 #
-# ci/run.sh, ci/smoke.sh, ci/smoke-e2e.sh and ci/openapi-generate.sh run in it.
+# ci/run.sh and ci/openapi-generate.sh run in it.
 # See docs/local-ci.md.
 #
 # The repository itself is NOT baked into this image: it is bind-mounted at

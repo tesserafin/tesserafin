@@ -30,10 +30,6 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// legacy planner with one that throws (<see cref="DirectPlayFilmEndToEndTests.LegacyFreeFactory"/>);
 /// the tuner is a real HTTP server pacing a real MPEG-TS body (<see cref="SoftwareTuner"/>).
 /// </summary>
-/// <remarks>
-/// Not <c>Category=Smoke</c>, and required by name in the hosted integration job, for the reasons
-/// given on <see cref="DirectPlayFilmEndToEndTests"/>.
-/// </remarks>
 public sealed class LiveTvSessionEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 90;

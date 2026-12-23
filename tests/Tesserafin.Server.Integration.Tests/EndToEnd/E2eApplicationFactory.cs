@@ -186,7 +186,7 @@ public class E2eApplicationFactory : WebApplicationFactory<Startup>
         // encoding was pinned here). This suite only needs to prove the URL contract serves real bytes
         // via a real encode - not validate hardware acceleration - so software x264/aac is pinned
         // unconditionally, regardless of what accelerators happen to be present on whatever machine
-        // runs this suite (local dev box or ci/smoke-e2e.sh's Docker image).
+        // runs this suite.
         File.WriteAllText(Path.Combine(configDir, "encoding.xml"), EncodingOptionsXml);
 
         var appPaths = new ServerApplicationPaths(
@@ -276,11 +276,8 @@ public class E2eApplicationFactory : WebApplicationFactory<Startup>
     }
 
     /// <summary>
-    /// Resolves a real ffmpeg binary for this factory to hand the booted server (CLI-switch
-    /// precedence, §<c>MediaEncoder.SetFFmpegPath</c>). Prefers <c>FFMPEG_PATH</c> if a caller sets it
-    /// (parity with how <c>ci/smoke.sh</c>'s Docker image guarantees ffmpeg on <c>$PATH</c>), otherwise
-    /// falls back to the bare command name and lets the OS resolve it via <c>$PATH</c> - the same
-    /// posture <c>HlsSmokeTests</c> already relies on for its own real ffmpeg process.
+    /// Resolves the FFmpeg this factory hands the booted server: the one <c>FFMPEG_PATH</c> names, or
+    /// the one found on the <c>PATH</c>.
     /// </summary>
     private static string ResolveFfmpegPath() => Environment.GetEnvironmentVariable("FFMPEG_PATH") is { Length: > 0 } explicitPath
         ? explicitPath

@@ -35,10 +35,6 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// the output is, is read from the FFmpeg command the server ran and from the segments it
 /// produced, not from the decision's label.
 /// </summary>
-/// <remarks>
-/// Not <c>Category=Smoke</c>, and required by name in the hosted integration job, for the reasons
-/// given on <see cref="DirectPlayFilmEndToEndTests"/>.
-/// </remarks>
 public sealed class AudioHlsEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 12;

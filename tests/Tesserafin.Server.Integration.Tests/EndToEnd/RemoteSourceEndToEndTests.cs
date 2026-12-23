@@ -32,10 +32,6 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// client as it is - and a source no session provider reads is refused. The legacy planner throws on
 /// this host.
 /// </summary>
-/// <remarks>
-/// Not <c>Category=Smoke</c>, and required by name in the hosted integration job, for the reasons
-/// given on <see cref="DirectPlayFilmEndToEndTests"/>.
-/// </remarks>
 public sealed class RemoteSourceEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
 {
     private const string Password = "remote-password";

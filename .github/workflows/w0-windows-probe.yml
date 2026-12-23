@@ -460,7 +460,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path $results | Out-Null
           dotnet test --solution Tesserafin.sln `
             --configuration Release `
-            --filter 'Category!=Smoke' `
             --report-trx `
             --results-directory $results `
             --no-progress
