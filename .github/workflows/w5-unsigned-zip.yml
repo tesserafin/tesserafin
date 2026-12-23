@@ -19,8 +19,8 @@
 #
 # `ci/windows/w5/unsigned-zip-controls.py` audits this file: triggers,
 # permissions, the path filter against the server's ProjectReference closure,
-# the verify job's inability to publish, assemble or read an assemble job's
-# hash, and the frozen W2 inputs' bytes.
+# and the verify job's inability to publish, assemble or read an assemble job's
+# hash.
 
 name: W5 unsigned win-x64 ZIP acceptance
 

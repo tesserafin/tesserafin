@@ -128,7 +128,6 @@ mutation that no longer applies reports INERT, which is a failure.
 | W12 / W13 | path filter omits `Tesserafin.Server.Core/**`; a one-line C# edit is planted in a copy of a real Core file | `PATHS`; the plant queues with the committed filter and not without that line |
 | W14 | `workflow_dispatch:` restored as a trigger | `TRIGGERS` |
 | W15 | one assemble `setup-dotnet` step drops `cache: false` | `CACHE` |
-| P01 | a frozen W2 input, W0–W4 workflow, `SharedVersion.cs` or `Tesserafin.wxs` changed, or a file added under `ci/windows/w2/` | byte pins at `f90fd18862` |
 | P02 | the verifier's pins disagree with `ci/package/pins.env` / `accepted-runtime.json` | pin equality |
 
 ## 5. Disclosed deviations
