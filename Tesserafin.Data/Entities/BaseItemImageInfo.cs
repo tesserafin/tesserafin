@@ -1,5 +1,3 @@
-#pragma warning disable CA2227
-
 using System;
 
 namespace Tesserafin.Data.Entities;

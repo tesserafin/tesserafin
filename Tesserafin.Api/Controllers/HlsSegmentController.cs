@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
@@ -56,7 +55,6 @@ public class HlsSegmentController : BaseTesserafinApiController
     [HttpDelete("Videos/ActiveEncodings")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [SuppressMessage("Microsoft.Performance", "CA1801:ReviewUnusedParameters", MessageId = "deviceId", Justification = "Part of the route's contract; it is deliberately not a selector")]
     public async Task<ActionResult> StopEncodingProcess(
         [FromQuery, Required] string deviceId,
         [FromQuery, Required] string playSessionId)
@@ -97,7 +95,7 @@ public class HlsSegmentController : BaseTesserafinApiController
     /// <param name="id">The session.</param>
     /// <param name="playlistId">The job's playlist id.</param>
     /// <param name="segmentId">The segment name.</param>
-    /// <param name="segmentContainer">The segment container.</param>
+    /// <param name="segmentContainer">The segment container, part of the uri ffmpeg writes. The extension is read from the path.</param>
     /// <param name="itemId">The channel the session plays.</param>
     /// <param name="mediaSourceId">The tuner source the session's plan selected.</param>
     /// <param name="playSessionId">The session's play session id.</param>
@@ -110,7 +108,6 @@ public class HlsSegmentController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesVideoFile]
-    [SuppressMessage("Microsoft.Performance", "CA1801:ReviewUnusedParameters", MessageId = "segmentContainer", Justification = "Part of the segment uri ffmpeg writes; the extension is read from the path.")]
     [RequiresPlaybackCapability(PlaybackCapabilityScope.Media, "itemId", "mediaSourceId", "playSessionId")]
     public ActionResult GetPlaybackSessionLiveSegment(
         [FromRoute] PlaybackSessionId id,

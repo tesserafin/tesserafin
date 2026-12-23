@@ -24,7 +24,6 @@ namespace Tesserafin.Controller.Tests.Entities.TV;
 /// (`#pragma warning disable CS0618`, see § PR48/N) -- that fallback is exactly what PR50/N threads
 /// an optional <c>IItemSortService</c> alongside, without removing it.
 /// </summary>
-#pragma warning disable CS0618
 [Collection(BaseItemStaticStateFixture.Name)]
 public class SeriesGetSeasonEpisodesTests
 {

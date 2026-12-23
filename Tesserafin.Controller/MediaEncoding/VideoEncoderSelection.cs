@@ -27,9 +27,7 @@ internal readonly record struct VideoEncoderSelection(string Name, HardwareAccel
         if (codec is null)
         {
             // Explicit FFmpeg names are already resolved. Match only a complete device suffix.
-#pragma warning disable CA1308 // FFmpeg codec names are lowercase.
             var name = requested.ToLowerInvariant();
-#pragma warning restore CA1308
             return new(name, name.EndsWith("_" + device, StringComparison.Ordinal) ? device : HardwareAccelerationType.none);
         }
 

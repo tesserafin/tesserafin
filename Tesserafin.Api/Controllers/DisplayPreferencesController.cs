@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using Microsoft.AspNetCore.Authorization;
@@ -48,7 +47,6 @@ public class DisplayPreferencesController : BaseTesserafinApiController
     /// <returns>An <see cref="OkResult"/> containing the display preferences on success, or a <see cref="NotFoundResult"/> if the display preferences could not be found.</returns>
     [HttpGet("{displayPreferencesId}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [SuppressMessage("Microsoft.Performance", "CA1801:ReviewUnusedParameters", MessageId = "displayPreferencesId", Justification = "Imported from ServiceStack")]
     public ActionResult<DisplayPreferencesDto> GetDisplayPreferences(
         [FromRoute, Required] string displayPreferencesId,
         [FromQuery] Guid? userId,
@@ -112,7 +110,6 @@ public class DisplayPreferencesController : BaseTesserafinApiController
     /// <returns>An <see cref="NoContentResult"/> on success.</returns>
     [HttpPost("{displayPreferencesId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [SuppressMessage("Microsoft.Performance", "CA1801:ReviewUnusedParameters", MessageId = "displayPreferencesId", Justification = "Imported from ServiceStack")]
     public ActionResult UpdateDisplayPreferences(
         [FromRoute, Required] string displayPreferencesId,
         [FromQuery] Guid? userId,

@@ -467,9 +467,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
         {
             if (job.CancellationTokenSource?.IsCancellationRequested == false)
             {
-#pragma warning disable CA1849 // Can't await in lock block
                 job.CancellationTokenSource.Cancel();
-#pragma warning restore CA1849
             }
         }
 

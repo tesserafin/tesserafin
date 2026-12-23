@@ -1,6 +1,3 @@
-#pragma warning disable CS1591
-#pragma warning disable CA5394
-
 using System;
 using System.Collections.Generic;
 using System.IO;

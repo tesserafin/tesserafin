@@ -1,8 +1,6 @@
 #nullable disable
 
 #pragma warning disable CS1591
-// We need lowercase normalized string for ffmpeg
-#pragma warning disable CA1308
 
 using System;
 using System.Collections.Generic;

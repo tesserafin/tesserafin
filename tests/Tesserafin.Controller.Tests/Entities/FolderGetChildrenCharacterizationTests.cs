@@ -23,7 +23,6 @@ using Xunit;
 
 namespace Tesserafin.Controller.Tests.Entities;
 
-#pragma warning disable CS0618
 [Collection(BaseItemStaticStateFixture.Name)]
 public class FolderGetChildrenCharacterizationTests
 {
@@ -431,4 +430,3 @@ public class FolderGetChildrenCharacterizationTests
         }
     }
 }
-#pragma warning restore CS0618

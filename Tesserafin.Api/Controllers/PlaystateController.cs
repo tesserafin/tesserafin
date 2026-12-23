@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -342,7 +341,6 @@ public class PlaystateController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Obsolete("Kept for backwards compatibility")]
     [ApiExplorerSettings(IgnoreApi = true)]
-    [SuppressMessage("Microsoft.Performance", "CA1801:ReviewUnusedParameters", MessageId = "userId", Justification = "Required for ServiceStack")]
     public Task<ActionResult> OnPlaybackStartLegacy(
         [FromRoute, Required] Guid userId,
         [FromRoute, Required] Guid itemId,
@@ -434,7 +432,6 @@ public class PlaystateController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Obsolete("Kept for backwards compatibility")]
     [ApiExplorerSettings(IgnoreApi = true)]
-    [SuppressMessage("Microsoft.Performance", "CA1801:ReviewUnusedParameters", MessageId = "userId", Justification = "Required for ServiceStack")]
     public Task<ActionResult> OnPlaybackProgressLegacy(
         [FromRoute, Required] Guid userId,
         [FromRoute, Required] Guid itemId,
@@ -519,7 +516,6 @@ public class PlaystateController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Obsolete("Kept for backwards compatibility")]
     [ApiExplorerSettings(IgnoreApi = true)]
-    [SuppressMessage("Microsoft.Performance", "CA1801:ReviewUnusedParameters", MessageId = "userId", Justification = "Required for ServiceStack")]
     public Task<ActionResult> OnPlaybackStoppedLegacy(
         [FromRoute, Required] Guid userId,
         [FromRoute, Required] Guid itemId,

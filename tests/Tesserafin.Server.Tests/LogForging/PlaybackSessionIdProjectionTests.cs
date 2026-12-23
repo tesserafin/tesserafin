@@ -129,10 +129,8 @@ namespace Tesserafin.Server.Tests.LogForging
             var logger = probe.LoggerFor<PlaybackSessionsController>();
             var id = PlaybackSessionId.NewId();
 
-#pragma warning disable CA2254 // The template is a constant; both calls are the same statement.
             logger.LogInformation(DeleteTemplate, id, OrdinaryAttempt);
             logger.LogInformation(DeleteTemplate, id.Value.ToString("N"), OrdinaryAttempt);
-#pragma warning restore CA2254
 
             var lines = probe.Lines();
             Assert.Equal(2, lines.Length);
@@ -155,10 +153,8 @@ namespace Tesserafin.Server.Tests.LogForging
             var logger = probe.LoggerFor<PlaybackSessionsController>();
             var id = PlaybackSessionId.NewId();
 
-#pragma warning disable CA2254 // The template is a constant; both calls are the same statement.
             logger.LogInformation(DeleteTemplate, id, OrdinaryAttempt);
             logger.LogInformation(DeleteTemplate, id.Value.ToString("N"), OrdinaryAttempt);
-#pragma warning restore CA2254
 
             var lines = probe.Lines();
             Assert.Equal(2, lines.Length);
@@ -186,19 +182,15 @@ namespace Tesserafin.Server.Tests.LogForging
             // property the projection has to keep: one logging call, one physical record.
             using (var text = RealFormatterLogProbe.Text())
             {
-#pragma warning disable CA2254
                 text.LoggerFor<PlaybackSessionsController>()
                     .LogInformation(DeleteTemplate, PlaybackSessionId.NewId().Value.ToString("N"), OrdinaryAttempt);
-#pragma warning restore CA2254
                 Assert.Equal(1, text.TextRecordCount());
                 Assert.Single(text.Lines());
             }
 
             using var json = RealFormatterLogProbe.Json();
-#pragma warning disable CA2254
             json.LoggerFor<PlaybackSessionsController>()
                 .LogInformation(DeleteTemplate, PlaybackSessionId.NewId().Value.ToString("N"), OrdinaryAttempt);
-#pragma warning restore CA2254
             Assert.Single(json.Lines());
         }
 
