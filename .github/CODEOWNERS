@@ -1,4 +1,4 @@
-# The repo owner must review all changes to bump_version and any files it touches
+# The files that carry the product version, and the script that moves it
 bump_version                                            @tesserafin/core
 .github/ISSUE_TEMPLATE                                  @tesserafin/core
 Tesserafin.Common/Tesserafin.Common.csproj              @tesserafin/core
