@@ -699,31 +699,16 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IHlsSegmentBindingRegistry>(
                 provider => (TranscodeManager)provider.GetRequiredService<ITranscodeManager>());
 
-            // The engine that plans every session, and the store that keeps each session's plan.
             serviceCollection.AddSingleton<IPlaybackEngine, PlaybackEngine>();
-            serviceCollection.AddSingleton<IV2PlanStore, InMemoryV2PlanStore>();
             serviceCollection.AddSingleton<IPlaybackSessionPlanner>(provider => new LocalMediaPlanner(
                 provider.GetRequiredService<IPlaybackEngine>(),
-                provider.GetRequiredService<IV2PlanStore>(),
                 provider.GetRequiredService<ILogger<LocalMediaPlanner>>(),
-                null,
-                // A tone-mapping plan is the session's only where the executor can tone-map: the
-                // software tonemapx filter, or hardware tone mapping the operator enabled.
+                // This server tone-maps with the software tonemapx filter, or with the hardware when
+                // the operator enabled it.
                 () => provider.GetRequiredService<IMediaEncoder>().SupportsFilter("tonemapx")
                     || provider.GetRequiredService<IServerConfigurationManager>().GetEncodingOptions() is { EnableTonemapping: true, HardwareAccelerationType: not Tesserafin.Model.Entities.HardwareAccelerationType.none },
-                // A disc image is the session's only where this FFmpeg opens its kind; refused otherwise.
                 isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType)));
-
-            serviceCollection.AddSingleton<PlaybackSessionLiveStreams>();
-
-            serviceCollection.AddSingleton<IPlaybackSessionManager>(provider => new PlaybackSessionManager(
-                provider.GetRequiredService<IPlaybackSessionPlanner>(),
-                provider.GetRequiredService<ITranscodeManager>(),
-                provider.GetRequiredService<IDeviceLoggedOutSource>(),
-                provider.GetRequiredService<IV2PlanStore>(),
-                provider.GetRequiredService<ILogger<PlaybackSessionManager>>(),
-                null,
-                provider.GetRequiredService<PlaybackSessionLiveStreams>()));
+            serviceCollection.AddSingleton<IPlaybackSessionManager, PlaybackSessionManager>();
 
             serviceCollection.AddScoped<IClientEventLogger, ClientEventLogger>();
             serviceCollection.AddSingleton<IDirectoryService, DirectoryService>();

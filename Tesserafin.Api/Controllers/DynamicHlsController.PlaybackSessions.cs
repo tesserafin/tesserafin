@@ -247,17 +247,11 @@ public partial class DynamicHlsController
             return (Forbid(), null);
         }
 
-        if (delivery is not { Outcome: PlaybackSessionDeliveryOutcome.Granted, Plan: { } plan, Session: { } session, Options: { } options })
+        if (delivery is not { Outcome: PlaybackSessionDeliveryOutcome.Granted, Session: { } session })
         {
             return (NotFound(), null);
         }
 
-        return (null, EnginePlanEncodingRequest.Build(
-            plan,
-            itemId,
-            session.PlaySessionId,
-            options.DeviceId,
-            delivery.Source,
-            session.Plan.TranscodeReasons == 0 ? null : session.Plan.TranscodeReasons.ToString()));
+        return (null, EnginePlanEncodingRequest.Build(session));
     }
 }

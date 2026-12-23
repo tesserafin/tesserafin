@@ -29,4 +29,8 @@
     <None Update="Test Data/HttpServer/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Tesserafin.MediaEncoding.Tests/Playback/SampleSessions.cs" Link="SampleSessions.cs" />
+  </ItemGroup>
+
 </Project>

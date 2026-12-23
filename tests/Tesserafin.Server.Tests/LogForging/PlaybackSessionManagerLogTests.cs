@@ -1,9 +1,10 @@
 using System;
 using Moq;
+using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
+using Tesserafin.Controller.Session;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Dlna;
-using Tesserafin.Model.Session;
+using Tesserafin.MediaEncoding.Tests.Playback;
 using Xunit;
 
 namespace Tesserafin.Server.Tests.LogForging
@@ -17,9 +18,9 @@ namespace Tesserafin.Server.Tests.LogForging
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Two statements are covered: the in-place replacement line (<c>StoreOrReplace</c>), reached
-    /// when a second planning call arrives for a play session id that already has a session, and
-    /// the single removal funnel (<c>RemoveNoLock</c>), reached by every teardown path.
+    /// Two statements are covered: the in-place replacement line, reached when a second session is
+    /// created under a play session id that already has one, and the single removal funnel
+    /// (<c>RemoveNoLock</c>), reached by every teardown path.
     /// </para>
     /// <para>
     /// <c>PlaybackAttemptId</c> is separately rejected for control characters by
@@ -181,34 +182,22 @@ namespace Tesserafin.Server.Tests.LogForging
 
         private sealed class Fixture
         {
-            private readonly PlaybackSessionRequest _request;
-
             public Fixture(RealFormatterLogProbe probe)
-            {
-                var options = new MediaOptions();
-                _request = new PlaybackSessionRequest(PlaybackMediaKind.Video, options);
-                var planner = new Mock<IPlaybackSessionPlanner>();
-                planner.Setup(p => p.PlanVideo(options)).Returns(new PlaybackPlan(PlayMethod.DirectPlay, default));
-                Manager = new PlaybackSessionManager(
-                    planner.Object,
+                => Manager = new PlaybackSessionManager(
                     Mock.Of<ITranscodeManager>(),
-                    logger: probe.LoggerFor<PlaybackSessionManager>());
-            }
+                    Mock.Of<IMediaSourceManager>(),
+                    Mock.Of<IDeviceLoggedOutSource>(),
+                    probe.LoggerFor<PlaybackSessionManager>());
 
             public PlaybackSessionManager Manager { get; }
 
             public PlaybackSession Create(string playSessionId, string? attemptId)
-            {
-                var session = Manager.Create(_request, playSessionId, attemptId);
-                Assert.NotNull(session);
-                return session;
-            }
+                => Manager.Create(SampleSessions.Request(), SampleSessions.DirectPlay, playSessionId, attemptId);
 
             public void CreateTwice(string playSessionId, string? attemptId)
             {
-                // Only the SECOND planning call for the same play session id reaches the in-place
-                // replacement statement; the first one takes the silent fresh-session branch, so
-                // the probe still holds exactly one record afterwards.
+                // Only the second call for the same play session id replaces a session; the first
+                // logs nothing, so the probe holds exactly one record afterwards.
                 Create(playSessionId, attemptId);
                 Create(playSessionId, attemptId);
             }

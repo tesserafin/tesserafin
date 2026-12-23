@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Api.Controllers;
-using Tesserafin.Controller.MediaEncoding;
+using Tesserafin.MediaEncoding.Playback;
 using Xunit;
 
 namespace Tesserafin.Server.Tests.LogForging

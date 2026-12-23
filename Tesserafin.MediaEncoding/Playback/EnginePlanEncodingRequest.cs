@@ -10,11 +10,10 @@ using Tesserafin.Playback.Execution;
 namespace Tesserafin.MediaEncoding.Playback;
 
 /// <summary>
-/// The executor's input, rendered from a retained execution plan and nothing else: which source and
-/// streams, which of them are copied, what the others are encoded to, under which bitrate, resolution
-/// and channel ceilings. The
-/// executor is told; it does not decide. Whatever the client's request carries is only compared
-/// with the session, never read as an encoding option.
+/// The executor's input, rendered from a session's plan and nothing else: which source and streams, which
+/// of them are copied, what the others are encoded to, under which bitrate, resolution and channel
+/// ceilings. The executor is told; it does not decide. Whatever the client's request carries is only
+/// compared with the session, never read as an encoding option.
 /// </summary>
 public static class EnginePlanEncodingRequest
 {
@@ -57,34 +56,27 @@ public static class EnginePlanEncodingRequest
     }
 
     /// <summary>
-    /// Renders the encoding request of an executable HLS or progressive plan
-    /// (<see cref="LocalMediaPlanner.IsExecutableSessionOutput"/>).
+    /// Renders the encoding request of a session with an HLS or a progressive output
+    /// (<see cref="LocalMediaPlanner.IsExecutableSessionOutput"/>). The output is named after its play
+    /// session.
     /// </summary>
-    /// <param name="plan">The retained execution plan.</param>
-    /// <param name="itemId">The item the session plays.</param>
-    /// <param name="playSessionId">The session's play session id; the output is named after it.</param>
-    /// <param name="deviceId">The device the session was planned for.</param>
-    /// <param name="source">The media source the plan selected, for the bitrate of a copied audio stream.</param>
-    /// <param name="transcodeReasons">The session's recorded reasons, for the job's diagnostics.</param>
+    /// <param name="session">The session.</param>
     /// <returns>
     /// The request the executor is started with: a <see cref="VideoRequestDto"/> when the plan has a
     /// video stream, otherwise an audio-only <see cref="StreamingRequestDto"/>, which the executor
     /// reads as an audio output (no video stream mapped, an embedded picture included).
     /// </returns>
-    public static StreamingRequestDto Build(
-        PlaybackExecutionPlan plan,
-        Guid itemId,
-        string? playSessionId,
-        string? deviceId,
-        MediaSourceInfo? source,
-        string? transcodeReasons)
+    public static StreamingRequestDto Build(PlaybackSession session)
     {
-        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(session);
+
+        var plan = session.Plan.Execution;
         if (!LocalMediaPlanner.IsExecutableSessionOutput(plan))
         {
-            throw new ArgumentException("Only an executable remux or transcode plan has an encoding request.", nameof(plan));
+            throw new ArgumentException("Only an executable remux or transcode plan has an encoding request.", nameof(session));
         }
 
+        var source = session.Source;
         var progressive = plan.Protocol == StreamingProtocol.Http;
 
         var copiesVideo = CopiesVideo(plan);
@@ -92,10 +84,10 @@ public static class EnginePlanEncodingRequest
         int? audioBitrate = copiesAudio || plan.AudioStreamIndex is null ? null : plan.AudioBitrate ?? DefaultAudioBitrate(plan, source);
 
         var request = plan.VideoStreamIndex is null ? new StreamingRequestDto() : new VideoRequestDto();
-        request.Id = itemId;
+        request.Id = session.Request.ItemId;
         request.MediaSourceId = plan.SourceId;
-        request.PlaySessionId = playSessionId;
-        request.DeviceId = deviceId;
+        request.PlaySessionId = session.PlaySessionId;
+        request.DeviceId = session.Request.DeviceId;
         // One HTTP stream in the plan's container, or HLS segments of it.
         request.Container = progressive ? plan.Container : null;
         request.SegmentContainer = progressive ? null : plan.Container;
@@ -121,7 +113,7 @@ public static class EnginePlanEncodingRequest
         request.SubtitleStreamIndex = burns ? plan.SubtitleStreamIndex : null;
         request.SubtitleMethod = burns ? Tesserafin.Model.Dlna.SubtitleDeliveryMethod.Encode : Tesserafin.Model.Dlna.SubtitleDeliveryMethod.External;
         request.Context = EncodingContext.Streaming;
-        request.TranscodeReasons = transcodeReasons;
+        request.TranscodeReasons = session.Plan.TranscodeReasons == 0 ? null : session.Plan.TranscodeReasons.ToString();
         request.BuiltFromRetainedPlan = true;
 
         // An opened tuner stream is read through its provider (pipe:0), which the executor finds by

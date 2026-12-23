@@ -86,7 +86,7 @@ public class HlsSegmentController : BaseTesserafinApiController
     }
 
     /// <summary>
-    /// Gets a segment of the live HLS output of a Live TV session the v2 engine decided
+    /// Gets a segment of the live HLS output of a Live TV session
     /// (<c>Playback/Sessions/{id}/Hls/live.m3u8</c> names these uris). The session is checked
     /// first - owner, item, media source and play session - then the segment is served exactly as
     /// the live segment route serves one: from the caller's own job, resolved from server state.
@@ -99,7 +99,6 @@ public class HlsSegmentController : BaseTesserafinApiController
     /// <param name="mediaSourceId">The tuner source the session's plan selected.</param>
     /// <param name="playSessionId">The session's play session id.</param>
     /// <param name="deliveryGuard">Instance of <see cref="PlaybackSessionDeliveryGuard"/>.</param>
-    /// <param name="liveStreams">Instance of <see cref="PlaybackSessionLiveStreams"/>.</param>
     /// <returns>The segment file.</returns>
     [HttpGet("Playback/Sessions/{id}/Hls/hls/{playlistId}/{segmentId}.{segmentContainer}")]
     [Authorize(Policy = Policies.MediaDelivery)]
@@ -116,19 +115,17 @@ public class HlsSegmentController : BaseTesserafinApiController
         [FromQuery, Required] Guid itemId,
         [FromQuery, Required] string mediaSourceId,
         [FromQuery, Required] string playSessionId,
-        [FromServices] PlaybackSessionDeliveryGuard deliveryGuard,
-        [FromServices] PlaybackSessionLiveStreams liveStreams)
+        [FromServices] PlaybackSessionDeliveryGuard deliveryGuard)
     {
         ArgumentNullException.ThrowIfNull(deliveryGuard);
-        ArgumentNullException.ThrowIfNull(liveStreams);
         var delivery = deliveryGuard.Resolve(id, User, itemId, mediaSourceId, playSessionId, LocalMediaPlanner.IsExecutableHlsOutput, allowAdministrator: false);
         if (delivery.Outcome == PlaybackSessionDeliveryOutcome.Forbidden)
         {
             return Forbid();
         }
 
-        if (delivery.Outcome != PlaybackSessionDeliveryOutcome.Granted
-            || !LocalMediaPlanner.IsSessionLiveSource(delivery.Source, liveStreams.Get(id)))
+        if (delivery is not { Outcome: PlaybackSessionDeliveryOutcome.Granted, Session: { } session }
+            || !LocalMediaPlanner.IsSessionLiveSource(session.Source, session.Request.LiveStreamId))
         {
             return NotFound();
         }

@@ -1,13 +1,9 @@
 using System;
 using System.Linq;
-using System.Threading;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
-using Tesserafin.Model.Session;
 using Tesserafin.Playback.Decision;
 using Tesserafin.Playback.Dlna;
 using Tesserafin.Playback.Engine;
@@ -16,78 +12,44 @@ using Tesserafin.Playback.Execution;
 namespace Tesserafin.MediaEncoding.Playback;
 
 /// <summary>
-/// Plans every playback session with the v2 engine: a library video or audio track, a Live TV
-/// channel or a recording. The engine receives the capabilities and constraints the client declared
-/// on <c>POST Playback/Sessions</c>. Its decision becomes the session's plan only when this server
-/// executes it: a direct play, served verbatim from the session's own file route; a stream copy
-/// (<see cref="IsExecutableRemux"/>, <see cref="IsExecutableAudioRemux"/>); or a transcode to H.264
-/// and/or AAC (<see cref="IsExecutableTranscode"/>, <see cref="IsExecutableAudioTranscode"/>).
-/// Anything else refuses the session, with a <see cref="LocalMediaRefusal"/> when there is a reason
-/// to give the client.
+/// Plans every playback session: a library video or audio track, a Live TV channel or a recording. The
+/// engine decides from the capabilities and constraints the client declared. Its decision becomes the
+/// session's plan only when this server executes it: a direct play, served verbatim from the session's
+/// own file route; a stream copy (<see cref="IsExecutableRemux"/>, <see cref="IsExecutableAudioRemux"/>);
+/// or a transcode to H.264 and/or AAC (<see cref="IsExecutableTranscode"/>,
+/// <see cref="IsExecutableAudioTranscode"/>). Anything else refuses the session, with a
+/// <see cref="LocalMediaRefusal"/> when there is a reason to give the client.
 /// </summary>
-/// <remarks>
-/// The declared inputs reach the planner through an ambient request scope opened by the
-/// controller around <see cref="IPlaybackSessionManager.Create"/>/<see cref="IPlaybackSessionManager.Patch"/>,
-/// the same capture pattern <see cref="IV2PlanStore"/> uses. Without a scope there is no plan.
-/// </remarks>
 public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
 {
-    private static readonly AsyncLocal<LocalMediaRequest?> _current = new();
-
     private readonly IPlaybackEngine _engine;
-    private readonly IV2PlanStore _v2PlanStore;
     private readonly ILogger<LocalMediaPlanner> _logger;
     private readonly Func<bool> _canTonemap;
     private readonly Func<IsoType, bool> _canReadDiscImage;
-    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LocalMediaPlanner"/> class.
     /// </summary>
-    /// <param name="engine">The v2 decision engine.</param>
-    /// <param name="v2PlanStore">The store the decided plan is published into.</param>
+    /// <param name="engine">The decision engine.</param>
     /// <param name="logger">The logger.</param>
-    /// <param name="timeProvider">The clock stamping the published record; the system clock when null.</param>
     /// <param name="canTonemap">
-    /// Whether this server's executor tone-maps HDR to SDR (the <c>tonemapx</c> filter, or hardware
-    /// tone mapping enabled): a tone-mapping plan is owned only then. Never, when null.
+    /// Whether this server tone-maps HDR to SDR (the <c>tonemapx</c> filter, or hardware tone mapping
+    /// enabled): a plan that needs it is refused otherwise.
     /// </param>
     /// <param name="canReadDiscImage">
-    /// Whether this server's FFmpeg opens a disc image of the given kind (libbluray for a Blu-ray
-    /// image, libdvdnav for a DVD image): a disc image is executed by the session only then, and
-    /// refused otherwise. Never, when null.
+    /// Whether this server's FFmpeg opens a disc image of the given kind (libbluray for a Blu-ray image,
+    /// libdvdnav for a DVD image): the image is refused otherwise.
     /// </param>
     public LocalMediaPlanner(
         IPlaybackEngine engine,
-        IV2PlanStore v2PlanStore,
         ILogger<LocalMediaPlanner> logger,
-        TimeProvider? timeProvider = null,
-        Func<bool>? canTonemap = null,
-        Func<IsoType, bool>? canReadDiscImage = null)
+        Func<bool> canTonemap,
+        Func<IsoType, bool> canReadDiscImage)
     {
-        _canTonemap = canTonemap ?? (static () => false);
-        _canReadDiscImage = canReadDiscImage ?? (static _ => false);
-        ArgumentNullException.ThrowIfNull(engine);
-        ArgumentNullException.ThrowIfNull(v2PlanStore);
-        ArgumentNullException.ThrowIfNull(logger);
         _engine = engine;
-        _v2PlanStore = v2PlanStore;
         _logger = logger;
-        _timeProvider = timeProvider ?? TimeProvider.System;
-    }
-
-    /// <summary>
-    /// Opens the scope in which a video planning call is offered to the engine first. Open it only
-    /// for a library video or audio track; the scope ends when the returned handle is disposed.
-    /// </summary>
-    /// <param name="request">The capabilities and constraints the client declared.</param>
-    /// <returns>The handle closing the scope.</returns>
-    public static IDisposable BeginRequest(LocalMediaRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var previous = _current.Value;
-        _current.Value = request;
-        return new Scope(previous);
+        _canTonemap = canTonemap;
+        _canReadDiscImage = canReadDiscImage;
     }
 
     /// <summary>
@@ -110,8 +72,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// <summary>
     /// Determines whether a media source is a local disc structure - a DVD or Blu-ray folder rip -
     /// that the session's executor reads as one input (a concatenation of its title files). It is
-    /// remuxed or transcoded into a session output, never handed to the client as it is (decided
-    /// 2026-11-20).
+    /// remuxed or transcoded into a session output, never handed to the client as it is.
     /// </summary>
     /// <param name="source">The media source.</param>
     /// <returns><see langword="true"/> if the source is a local DVD or Blu-ray folder.</returns>
@@ -124,7 +85,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// Determines whether a media source is a local disc image - a DVD or Blu-ray ISO whose kind the
     /// library scan recognised - that the session's executor opens itself (the <c>dvdvideo</c>
     /// demuxer, the <c>bluray</c> protocol). It is remuxed or transcoded into a session output, never
-    /// handed to the client as it is (decided 2026-11-25).
+    /// handed to the client as it is.
     /// </summary>
     /// <param name="source">The media source.</param>
     /// <returns><see langword="true"/> if the source is a local DVD or Blu-ray image.</returns>
@@ -137,8 +98,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// <summary>
     /// Determines whether a media source is a remote file the server reads over HTTP (a remote url, a
     /// <c>.strm</c> target): one the session's executor reads from its url, and can seek in because
-    /// its duration is known (decided 2026-11-20: non-local sources go through a provider that says
-    /// whether seeking is possible). It is never handed to the client as it is.
+    /// its duration is known. It is never handed to the client as it is.
     /// </summary>
     /// <param name="source">The media source.</param>
     /// <returns><see langword="true"/> if the source is a seekable remote HTTP file.</returns>
@@ -161,63 +121,27 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
             && string.Equals(source.LiveStreamId, liveStreamId, StringComparison.Ordinal);
 
     /// <inheritdoc/>
-    public PlaybackPlan? PlanAudio(MediaOptions options) => Plan(options, MediaKind.Audio);
-
-    /// <inheritdoc/>
-    public PlaybackPlan? PlanVideo(MediaOptions options) => Plan(options, MediaKind.Video);
-
-    private PlaybackPlan? Plan(MediaOptions options, MediaKind kind)
+    public PlaybackPlan? Plan(PlaybackSessionRequest request, out LocalMediaRefusal refusal)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        var request = _current.Value;
-        if (request is null)
+        ArgumentNullException.ThrowIfNull(request);
+
+        var plan = Decide(request, out refusal);
+        if (plan is null)
         {
-            // Only a library video or audio track, a Live TV channel or a recording is planned
-            // (PlaybackSessionsController opens the scope for them): anything else has no plan.
-            _logger.LogInformation("Playback for item {ItemId} refused: not a library video, audio track or Live TV stream.", options.ItemId);
+            // Without a reason of its own, no output the client accepts is one this server produces.
+            _logger.LogInformation("Playback for item {ItemId} refused: {Refusal}.", request.ItemId, refusal);
             return null;
         }
 
-        // The request names a version this user's source list does not hold: withdrawn, or never
-        // there. There is nothing to plan.
-        if (!string.IsNullOrEmpty(options.MediaSourceId)
-            && !options.MediaSources.Any(source => string.Equals(source.Id, options.MediaSourceId, StringComparison.Ordinal)))
-        {
-            return null;
-        }
-
-        request.Refusal = LocalMediaRefusal.None;
-        var record = TryDecide(request, options, kind, out var refusal);
-        if (refusal != LocalMediaRefusal.None)
-        {
-            // The caller says why in its answer.
-            request.Refusal = refusal;
-            _logger.LogInformation("Playback for item {ItemId} refused: {Refusal}.", options.ItemId, refusal);
-            return null;
-        }
-
-        if (record is null)
-        {
-            // No output the client accepts is one this server executes from a session.
-            _logger.LogInformation("Playback for item {ItemId} refused: no executable output matches the declared capabilities.", options.ItemId);
-            return null;
-        }
-
-        _v2PlanStore.Publish(record);
-        var plan = record.ExecutionPlan!;
+        refusal = LocalMediaRefusal.None;
         _logger.LogInformation(
-            "Playback for item {ItemId} decided by the v2 engine alone ({Method}, source {MediaSourceId}, {Protocol} {Container}).",
-            options.ItemId,
-            plan.Method,
-            plan.SourceId,
-            plan.Protocol,
-            plan.Container);
-        return plan.Method switch
-        {
-            PlaybackMethod.DirectPlay => new PlaybackPlan(PlayMethod.DirectPlay, 0),
-            PlaybackMethod.Remux => new PlaybackPlan(PlayMethod.DirectStream, TranscodeReason.ContainerNotSupported),
-            _ => new PlaybackPlan(PlayMethod.Transcode, TranscodeReasonsOf(record.Decision.Reasoning)),
-        };
+            "Playback for item {ItemId} planned ({Method}, source {MediaSourceId}, {Protocol} {Container}).",
+            request.ItemId,
+            plan.Execution.Method,
+            plan.Execution.SourceId,
+            plan.Execution.Protocol,
+            plan.Execution.Container);
+        return plan;
     }
 
     /// <summary>
@@ -232,7 +156,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// <summary>
     /// Determines whether a plan is one the session's progressive route executes from the plan alone:
     /// a remux or a transcode the HLS route would execute, delivered instead as one HTTP stream - for
-    /// a client that declares no HLS output (decided 2026-11-20). A video goes out in MPEG-TS or
+    /// a client that declares no HLS output. A video goes out in MPEG-TS or
     /// Matroska, an audio track in ADTS AAC or MPEG-TS; the streams and their targets are the HLS
     /// route's own rules.
     /// </summary>
@@ -342,8 +266,8 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     private static bool IsExecutableSubtitle(PlaybackExecutionPlan plan)
         => plan.SubtitleDelivery switch
         {
-            null or Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External => !plan.Transforms.Contains(TransformKind.BurnInSubtitle),
-            Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn => plan.SubtitleStreamIndex is not null
+            null or SubtitleDeliveryMethod.External => !plan.Transforms.Contains(TransformKind.BurnInSubtitle),
+            SubtitleDeliveryMethod.Burn => plan.SubtitleStreamIndex is not null
                 && plan.Transforms.Contains(TransformKind.BurnInSubtitle)
                 && plan.Transforms.Contains(TransformKind.TranscodeVideo),
             _ => false,
@@ -365,7 +289,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
             && (string.Equals(plan.Container, "mp4", StringComparison.OrdinalIgnoreCase) || string.Equals(plan.Container, "ts", StringComparison.OrdinalIgnoreCase))
             && plan.Transforms.Contains(TransformKind.RemuxContainer)
             && plan.Transforms.All(transform => transform is TransformKind.RemuxContainer or TransformKind.CopyVideo or TransformKind.CopyAudio or TransformKind.ExtractSubtitle or TransformKind.ConvertSubtitle)
-            && plan.SubtitleDelivery is null or Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External;
+            && plan.SubtitleDelivery is null or SubtitleDeliveryMethod.External;
 
     private static bool IsDiscImage(MediaSourceInfo source)
         => source.VideoType == VideoType.Iso || source.IsoType is not null;
@@ -373,11 +297,11 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     private bool IsReadableDiscImage(MediaSourceInfo source)
         => IsLocalDiscImageSource(source) && _canReadDiscImage(source.IsoType!.Value);
 
-    private V2PlanRecord? TryDecide(LocalMediaRequest request, MediaOptions options, MediaKind kind, out LocalMediaRefusal refusal)
+    private PlaybackPlan? Decide(PlaybackSessionRequest request, out LocalMediaRefusal refusal)
     {
         refusal = LocalMediaRefusal.None;
-        var sources = options.MediaSources
-            .Where(source => string.IsNullOrEmpty(options.MediaSourceId) || string.Equals(source.Id, options.MediaSourceId, StringComparison.Ordinal))
+        var sources = request.MediaSources
+            .Where(source => string.IsNullOrEmpty(request.MediaSourceId) || string.Equals(source.Id, request.MediaSourceId, StringComparison.Ordinal))
             .ToList();
         var live = !string.IsNullOrEmpty(request.LiveStreamId);
         if (sources.Count == 0)
@@ -413,14 +337,14 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
         var serverOnly = live || sources.Any(source => IsSeekableRemoteSource(source) || IsLocalDiscSource(source) || IsLocalDiscImageSource(source));
         var constraints = serverOnly ? request.Constraints with { AllowDirectPlay = false } : request.Constraints;
 
-        var context = DlnaPlaybackAdapter.ToContext(options.ItemId, options.UserId, options.MediaSourceId, kind, PlaybackEngine.EngineVersion);
+        var context = DlnaPlaybackAdapter.ToContext(request.ItemId, request.UserId, request.MediaSourceId, request.Kind, PlaybackEngine.EngineVersion);
         // Resolved track indices belong to a source, not to the item. A later playable version
         // can have different indices from the first candidate. Preserve the engine's preference
         // for the first direct-play candidate - a remux is only taken when no candidate direct
         // plays, a transcode only when none can be copied either - while giving each candidate
         // its own user defaults.
-        V2PlanRecord? remux = null;
-        V2PlanRecord? transcode = null;
+        PlaybackPlan? remux = null;
+        PlaybackPlan? transcode = null;
         var capabilities = WithExecutableTargetsFirst(request.Capabilities);
         foreach (var source in sources)
         {
@@ -436,7 +360,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
             if (plan.Method != PlaybackMethod.DirectPlay && IsSubtitleDeliveryNotExecuted(plan))
             {
                 // A subtitle delivered in the output (embedded, or as an HLS rendition), which a
-                // session does not produce (decided 2026-11-27): an external track when the client
+                // session does not produce: an external track when the client
                 // renders one for that subtitle, else burnt in where possible - what the engine
                 // decides once those two are all the client declares. Embedded subtitles a client
                 // reads in a direct play stay as they are.
@@ -454,7 +378,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
 
             if (IsHdrOutputNotExecuted(plan))
             {
-                // An HDR output the session does not execute (decided 2026-11-27): SDR instead, when
+                // An HDR output the session does not execute: SDR instead, when
                 // the client accepts SDR for that codec - executed where this server can tone-map,
                 // refused below where it cannot. Otherwise the session is refused.
                 var sdrOnly = WithSdrTarget(sourceCapabilities, plan.VideoCodec);
@@ -477,36 +401,31 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
 
             if (plan.Method == PlaybackMethod.DirectPlay && !serverOnly)
             {
-                return new V2PlanRecord(decision, plan, _timeProvider.GetUtcNow());
+                return new PlaybackPlan(decision, plan);
             }
 
             var progressive = IsExecutableProgressive(plan);
             if (remux is null && (IsExecutableRemux(plan) || IsExecutableAudioRemux(plan) || (progressive && plan.Method == PlaybackMethod.Remux)))
             {
-                remux = new V2PlanRecord(decision, plan, _timeProvider.GetUtcNow());
+                remux = new PlaybackPlan(decision, plan);
             }
             else if (transcode is null
                 && (((IsExecutableTranscode(plan) || (progressive && plan.Method == PlaybackMethod.Transcode && plan.VideoStreamIndex is not null)) && (!IsToneMappingToSdr(plan) || _canTonemap()))
                     || IsExecutableAudioTranscode(plan)
                     || (progressive && plan.Method == PlaybackMethod.Transcode && plan.VideoStreamIndex is null)))
             {
-                transcode = new V2PlanRecord(decision, plan, _timeProvider.GetUtcNow());
+                transcode = new PlaybackPlan(decision, plan);
             }
             else if ((IsExecutableTranscode(plan) || (progressive && plan.Method == PlaybackMethod.Transcode && plan.VideoStreamIndex is not null)) && IsToneMappingToSdr(plan))
             {
                 // The tone mapping this transcode needs, on a server whose FFmpeg cannot perform it:
-                // refused unless another source plays (decided 2026-11-27).
+                // refused unless another source plays.
                 refusal = LocalMediaRefusal.ToneMappingUnavailable;
             }
             else if (IsRefusedTranscodeTarget(plan))
             {
                 refusal = LocalMediaRefusal.TranscodeTargetNotExecuted;
             }
-        }
-
-        if (remux is not null || transcode is not null)
-        {
-            refusal = LocalMediaRefusal.None;
         }
 
         return remux ?? transcode;
@@ -523,7 +442,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// </summary>
     /// <param name="declared">The capabilities the client declared.</param>
     /// <returns>The capabilities the engine decides with.</returns>
-    internal static Tesserafin.Playback.Decision.ClientCapabilities WithExecutableTargetsFirst(Tesserafin.Playback.Decision.ClientCapabilities declared)
+    internal static ClientCapabilities WithExecutableTargetsFirst(ClientCapabilities declared)
         => declared with
         {
             OutputProfiles = declared.OutputProfiles
@@ -556,7 +475,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// <param name="plan">The execution plan.</param>
     /// <returns><see langword="true"/> if the plan delivers its subtitle in the output.</returns>
     public static bool IsSubtitleDeliveryNotExecuted(PlaybackExecutionPlan? plan)
-        => plan?.SubtitleDelivery is Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Embed or Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Hls;
+        => plan?.SubtitleDelivery is SubtitleDeliveryMethod.Embed or SubtitleDeliveryMethod.Hls;
 
     /// <summary>
     /// The client's capabilities without the subtitle deliveries a session does not produce
@@ -565,13 +484,13 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// </summary>
     /// <param name="declared">The capabilities the engine decided with.</param>
     /// <returns>The capabilities to decide with again.</returns>
-    internal static Tesserafin.Playback.Decision.ClientCapabilities WithoutSubtitleDeliveryInTheOutput(Tesserafin.Playback.Decision.ClientCapabilities declared)
+    internal static ClientCapabilities WithoutSubtitleDeliveryInTheOutput(ClientCapabilities declared)
         => declared with
         {
             Decode = declared.Decode with
             {
                 SubtitleDelivery = declared.Decode.SubtitleDelivery
-                    .Where(capability => capability.Method is Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External or Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn)
+                    .Where(capability => capability.Method is SubtitleDeliveryMethod.External or SubtitleDeliveryMethod.Burn)
                     .ToList(),
             },
         };
@@ -584,7 +503,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// <param name="declared">The capabilities the engine decided with.</param>
     /// <param name="videoCodec">The codec the plan encodes to.</param>
     /// <returns>The capabilities to decide with again, or <see langword="null"/>.</returns>
-    internal static Tesserafin.Playback.Decision.ClientCapabilities? WithSdrTarget(Tesserafin.Playback.Decision.ClientCapabilities declared, string? videoCodec)
+    internal static ClientCapabilities? WithSdrTarget(ClientCapabilities declared, string? videoCodec)
     {
         var target = declared.Decode.VideoCodecs.FirstOrDefault(codec => string.Equals(codec.Codec, videoCodec, StringComparison.OrdinalIgnoreCase));
         if (target is null || !target.VideoRangeTypes.Contains("SDR", StringComparer.OrdinalIgnoreCase))
@@ -607,7 +526,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// The executable target first in a profile's codec list. A profile that names codecs of this
     /// kind but not the executable one gains it in front when the client declares it decodes it:
     /// a transcode is then re-planned to H.264/AAC rather than to a codec this server does not
-    /// encode from a session (decided 2026-11-20). A profile with no codec of the kind (an audio
+    /// encode from a session. A profile with no codec of the kind (an audio
     /// output's video list) is left as it is.
     /// </summary>
     private static string[] ExecutableFirst(System.Collections.Generic.IReadOnlyList<string> codecs, string executable, bool clientDecodesIt)
@@ -652,34 +571,4 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
             // spells -1. Leaving it null would let the client's declared mode pick one instead.
             PreferredSubtitleStreamIndex = declared.PreferredSubtitleStreamIndex ?? source.DefaultSubtitleStreamIndex ?? -1,
         };
-
-    /// <summary>
-    /// The reason flags of a transcode, for the session's diagnostics slot only:
-    /// every rejection the engine recorded whose code has a <see cref="TranscodeReason"/> of the
-    /// same name. Nothing is decided from them.
-    /// </summary>
-    private static TranscodeReason TranscodeReasonsOf(ReasonNode reasoning)
-    {
-        TranscodeReason reasons = 0;
-        if (reasoning.Outcome == ReasonOutcome.Rejected && Enum.TryParse<TranscodeReason>(reasoning.Code.ToString(), out var reason))
-        {
-            reasons |= reason;
-        }
-
-        foreach (var child in reasoning.Children)
-        {
-            reasons |= TranscodeReasonsOf(child);
-        }
-
-        return reasons;
-    }
-
-    private sealed class Scope : IDisposable
-    {
-        private readonly LocalMediaRequest? _previous;
-
-        public Scope(LocalMediaRequest? previous) => _previous = previous;
-
-        public void Dispose() => _current.Value = _previous;
-    }
 }

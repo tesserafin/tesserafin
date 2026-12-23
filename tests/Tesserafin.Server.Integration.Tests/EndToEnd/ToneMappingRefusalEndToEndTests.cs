@@ -188,7 +188,6 @@ public sealed class ToneMappingRefusalEndToEndTests : IClassFixture<ToneMappingR
             builder.ConfigureTestServices(services =>
                 services.AddSingleton<IPlaybackSessionPlanner>(provider => new LocalMediaPlanner(
                     provider.GetRequiredService<IPlaybackEngine>(),
-                    provider.GetRequiredService<IV2PlanStore>(),
                     provider.GetRequiredService<ILogger<LocalMediaPlanner>>(),
                     canTonemap: () => false,
                     canReadDiscImage: isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType))));

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,89 +8,83 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Tesserafin.Api.Constants;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Net.PlaybackCredentials;
+using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
+using Tesserafin.Playback.Decision;
 
 namespace Tesserafin.Api.Controllers;
 
 /// <summary>
-/// The client-facing playback session protocol: create, fully replace, and end a session. Responses
-/// are the versioned <see cref="PlaybackSessionResponse"/>, never the internal
-/// <see cref="PlaybackSession"/> record, and carry the engine's decision and its version.
+/// The playback session protocol of the clients: create, replace and end a session, and learn where its
+/// stream is. A session is planned here, and everything served for it afterwards follows that plan.
 /// </summary>
 [Route("Playback/Sessions")]
 [Authorize]
 [Tags("Playback")]
 public class PlaybackSessionsController : BaseTesserafinApiController
 {
+    private readonly IPlaybackSessionPlanner _planner;
     private readonly IPlaybackSessionManager _playbackSessionManager;
     private readonly IItemAccessService _itemAccessService;
     private readonly IUserManager _userManager;
     private readonly IMediaSourceManager _mediaSourceManager;
-    private readonly IV2PlanStore _v2PlanStore;
-    private readonly PlaybackSessionLiveStreams? _liveStreams;
+    private readonly IRecordingsManager _recordingsManager;
+    private readonly ITranscodeManager _transcodeManager;
+    private readonly IPlaybackCredentialService _credentialService;
     private readonly ILogger<PlaybackSessionsController> _logger;
-    private readonly IRecordingsManager? _recordingsManager;
-    private readonly ITranscodeManager? _transcodeManager;
-    private readonly IPlaybackCredentialService? _credentialService;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlaybackSessionsController"/> class.
     /// </summary>
+    /// <param name="planner">Decides how a session plays its item.</param>
     /// <param name="playbackSessionManager">Instance of the <see cref="IPlaybackSessionManager"/> interface.</param>
     /// <param name="itemAccessService">Instance of the <see cref="IItemAccessService"/> interface: the item as the user may see it.</param>
     /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
     /// <param name="mediaSourceManager">Instance of the <see cref="IMediaSourceManager"/> interface.</param>
-    /// <param name="v2PlanStore">Instance of the <see cref="IV2PlanStore"/> interface (PR115a) — looked up to see whether v2 is authoritative for a session's response.</param>
+    /// <param name="recordingsManager">Tells a Live TV recording still being written from a library video.</param>
+    /// <param name="transcodeManager">Ends the jobs of a session that is replaced or deleted.</param>
+    /// <param name="credentialService">Revokes the capabilities of a session that is deleted.</param>
     /// <param name="logger">
-    /// Issue #43: carries the client-supplied <c>PlaybackAttemptId</c> into the structured log scope
-    /// for the duration of the action, so every line emitted while serving a request of one attempt
-    /// is joinable to the other requests of that same attempt. Trailing and optional so existing
-    /// test constructions keep compiling.
+    /// Carries the client's <c>PlaybackAttemptId</c> in its scope during each action, so that the lines of
+    /// every request of one attempt can be joined.
     /// </param>
-    /// <param name="transcodeManager">#301: ends the session's own jobs when the session is deleted.</param>
-    /// <param name="credentialService">#301: revokes the session's capabilities when the session is deleted.</param>
-    /// <param name="recordingsManager">Tells a Live TV recording still being written from a library video; none is active when null.</param>
-    /// <param name="liveStreams">The tuner streams Live TV sessions hold; a channel cannot be planned without it.</param>
     public PlaybackSessionsController(
+        IPlaybackSessionPlanner planner,
         IPlaybackSessionManager playbackSessionManager,
         IItemAccessService itemAccessService,
         IUserManager userManager,
         IMediaSourceManager mediaSourceManager,
-        IV2PlanStore v2PlanStore,
-        ILogger<PlaybackSessionsController>? logger = null,
-        ITranscodeManager? transcodeManager = null,
-        IPlaybackCredentialService? credentialService = null,
-        IRecordingsManager? recordingsManager = null,
-        PlaybackSessionLiveStreams? liveStreams = null)
+        IRecordingsManager recordingsManager,
+        ITranscodeManager transcodeManager,
+        IPlaybackCredentialService credentialService,
+        ILogger<PlaybackSessionsController> logger)
     {
-        _liveStreams = liveStreams;
-        _recordingsManager = recordingsManager;
-        _transcodeManager = transcodeManager;
-        _credentialService = credentialService;
-        _logger = logger ?? NullLogger<PlaybackSessionsController>.Instance;
+        _planner = planner;
         _playbackSessionManager = playbackSessionManager;
         _itemAccessService = itemAccessService;
         _userManager = userManager;
         _mediaSourceManager = mediaSourceManager;
-        _v2PlanStore = v2PlanStore;
+        _recordingsManager = recordingsManager;
+        _transcodeManager = transcodeManager;
+        _credentialService = credentialService;
+        _logger = logger;
     }
 
     /// <summary>
@@ -142,51 +137,32 @@ public class PlaybackSessionsController : BaseTesserafinApiController
 
         using var attemptScope = BeginAttemptScope(request.PlaybackAttemptId);
 
-        var (kind, options, isLocalMedia, liveStreamId) = await ResolveOptions(request, request.PlaySessionId, null, HttpContext.RequestAborted).ConfigureAwait(false);
-
-        PlaybackSession? session;
-        var localRequest = LocalMediaRequestOf(isLocalMedia, request, liveStreamId);
-        using (localRequest is null ? null : LocalMediaPlanner.BeginRequest(localRequest))
+        var sessionRequest = await Resolve(request, request.PlaySessionId, null, HttpContext.RequestAborted).ConfigureAwait(false);
+        var plan = _planner.Plan(sessionRequest, out var refusal);
+        if (plan is null)
         {
-            session = _playbackSessionManager.Create(
-                new PlaybackSessionRequest(kind, options),
-                request.PlaySessionId,
-                request.PlaybackAttemptId);
-        }
-
-        if (session is null)
-        {
-            // A channel's tuner stream was opened for this request: it must not outlive it.
-            if (liveStreamId is not null && _liveStreams is not null)
+            // The live stream opened for this request must not outlive it.
+            if (sessionRequest.LiveStreamId is { } opened)
             {
-                await _liveStreams.CloseUnattachedAsync(liveStreamId).ConfigureAwait(false);
+                await _mediaSourceManager.CloseLiveStream(opened).ConfigureAwait(false);
             }
 
-            return NoViablePlan(localRequest?.Refusal ?? LocalMediaRefusal.None);
+            return NoViablePlan(refusal);
         }
 
-        if (liveStreamId is not null)
-        {
-            _liveStreams!.Attach(session.Id, liveStreamId);
-        }
+        var session = _playbackSessionManager.Create(sessionRequest, plan, request.PlaySessionId, request.PlaybackAttemptId);
 
         // A POST naming a play session that already has one replaces that session in place:
         // nothing of an earlier plan's job may be served for the new one.
-        await StopJobsOfAnEnginePlan(session.PlaySessionId, options.UserId).ConfigureAwait(false);
+        await StopJobsOf(session).ConfigureAwait(false);
 
-        // Issue #43: the lifecycle line a browser e2e joins against X-Request-Id (the ambient
-        // RequestId scope of #42) and the attempt scope opened above. One line per transition;
-        // the PUT and DELETE transitions below each have their own.
         _logger.LogInformation(
             "Playback session {SessionId} created (method {PlayMethod}, attempt {PlaybackAttemptId}).",
             session.Id,
-            session.Plan.PlayMethod,
+            session.Plan.Execution.Method,
             session.PlaybackAttemptId);
 
-        // PR115a: the response reflects the v2 decision when one is retained and authoritative for
-        // this session - see PlaybackSessionResponseMapper.Map(PlaybackSession, V2PlanRecord?).
-        _v2PlanStore.TryGet(session.Id, out var v2Record);
-        return Ok(PlaybackSessionResponseMapper.Map(session, v2Record));
+        return Ok(PlaybackSessionResponseMapper.Map(session));
     }
 
     /// <summary>
@@ -212,69 +188,50 @@ public class PlaybackSessionsController : BaseTesserafinApiController
 
         using var attemptScope = BeginAttemptScope(request.PlaybackAttemptId);
 
-        // PR118: PUT used to have no ownership check at all - a pre-existing gap (§4.2 of the PR117
-        // design doc called it out explicitly for this endpoint) - any authenticated caller who knew
-        // an id could re-plan someone else's session. Checked against the EXISTING session (not the
-        // new request body's own UserId, which a caller fully controls) before doing any planning
-        // work, same owner-or-admin semantics as GetPlaybackSessionStream.
-        var existingSession = _playbackSessionManager.Get(id);
-        if (existingSession is null)
+        // Checked against the stored session: the UserId of the body is the caller's to choose.
+        var existing = _playbackSessionManager.Get(id);
+        if (existing is null)
         {
             return NotFound();
         }
 
-        var authorization = EnsureCallerOwnsSessionOrIsAdmin(existingSession);
-        if (authorization is not null)
+        if (!CallerMayUse(existing))
         {
-            return authorization;
+            return Forbid();
         }
 
-        // A Live TV session re-plans on the tuner stream it already holds: a PUT never opens a
-        // second one for the same playback.
-        var (kind, options, isLocalMedia, liveStreamId) = await ResolveOptions(request, existingSession.PlaySessionId, _liveStreams?.Get(id), HttpContext.RequestAborted).ConfigureAwait(false);
-
-        // The session was found above, so a null here can only mean that re-planning produced no
-        // viable plan. That is a 422; 404 stays reserved for an unknown id, so that a client changing
-        // tracks can tell the two apart.
-        //
-        // Issue #43: the SAME attempt id the POST carried, when the client is re-planning inside
-        // one attempt. That identity across two different HTTP requests is exactly what a request
-        // id could never provide, and is why this is a separate field.
-        PlaybackSession? session;
-        var localRequest = LocalMediaRequestOf(isLocalMedia, request, liveStreamId);
-        using (localRequest is null ? null : LocalMediaPlanner.BeginRequest(localRequest))
-        {
-            session = _playbackSessionManager.Patch(id, new PlaybackSessionRequest(kind, options), request.PlaybackAttemptId);
-        }
-
+        // A session that still plays the same channel or recording is planned on the stream it
+        // already holds: no second one is opened for the same playback.
+        var held = existing.Request.ItemId.Equals(request.ItemId) ? existing.Request.LiveStreamId : null;
+        var sessionRequest = await Resolve(request, existing.PlaySessionId, held, HttpContext.RequestAborted).ConfigureAwait(false);
+        var plan = _planner.Plan(sessionRequest, out var refusal);
+        var session = plan is null ? null : _playbackSessionManager.Replace(id, sessionRequest, plan, request.PlaybackAttemptId);
         if (session is null)
         {
-            return NoViablePlan(localRequest?.Refusal ?? LocalMediaRefusal.None);
+            // Nothing was replaced, so a stream opened for this request has no session to hold it.
+            if (sessionRequest.LiveStreamId is { } opened && !string.Equals(opened, held, StringComparison.Ordinal))
+            {
+                await _mediaSourceManager.CloseLiveStream(opened).ConfigureAwait(false);
+            }
+
+            // 422 says that the new options have no plan and the session plays on as it was; 404 that
+            // the session ended meanwhile. A client changing tracks needs to tell the two apart.
+            return plan is null ? NoViablePlan(refusal) : NotFound();
         }
 
-        if (liveStreamId is not null)
-        {
-            _liveStreams!.Attach(session.Id, liveStreamId);
-        }
+        // The plan changed and the play session did not: the job writing the previous plan's output
+        // must be gone before the new plan's playlist is read.
+        await StopJobsOf(existing).ConfigureAwait(false);
 
-        // The plan just changed and the play session did not: see StopJobsOfAnEnginePlan. The job
-        // writing the previous plan's output must be gone before the new plan's playlist is read.
-        await StopJobsOfAnEnginePlan(existingSession.PlaySessionId, existingSession.Request.Options.UserId).ConfigureAwait(false);
-
-        // Issue #43: the re-plan transition, with the decision bits that actually change on a track/
-        // constraint change. The attempt id is read off the PATCHED session, which preserves the one
-        // recorded at creation when this PUT omitted the field ("not sent" is not "forget it").
+        // The attempt id is the stored one: a PUT that omits the field does not forget it.
         _logger.LogInformation(
             "Playback session {SessionId} replaced (method {OldPlayMethod} -> {NewPlayMethod}, attempt {PlaybackAttemptId}).",
             session.Id,
-            existingSession.Plan.PlayMethod,
-            session.Plan.PlayMethod,
+            existing.Plan.Execution.Method,
+            session.Plan.Execution.Method,
             session.PlaybackAttemptId);
 
-        // PR115a: the response reflects the v2 decision when one is retained and authoritative for
-        // this session - see PlaybackSessionResponseMapper.Map(PlaybackSession, V2PlanRecord?).
-        _v2PlanStore.TryGet(session.Id, out var v2Record);
-        return Ok(PlaybackSessionResponseMapper.Map(session, v2Record));
+        return Ok(PlaybackSessionResponseMapper.Map(session));
     }
 
     /// <summary>
@@ -291,60 +248,39 @@ public class PlaybackSessionsController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> DeletePlaybackSession([FromRoute] PlaybackSessionId id)
     {
-        // PR118: same pre-existing gap as PUT (§4.2) - any authenticated caller who knew an id could
-        // end someone else's session. Same owner-or-admin semantics as GetPlaybackSessionStream.
+        // The id is logged as Value.ToString("N"), the text of its ToString() spelled out: the log
+        // analysis cannot see through the override of a value bound from the route.
         var session = _playbackSessionManager.Get(id);
         if (session is null)
         {
-            // Issue #43: no session means no stored attempt id to scope with - inventing one would
-            // be worse than none. The line still ties the 404 to the request via the ambient
-            // RequestId scope (#42).
-            // #203: same projection as the deleted line below - same bytes, visible to the analysis.
             _logger.LogInformation("Playback session {SessionId} delete requested, but the session was already gone.", id.Value.ToString("N"));
             return NotFound();
         }
 
-        // Issue #43: DELETE carries no body, so the attempt id is recovered from the stored session -
-        // the same value the POST/PUT of this attempt recorded - and scopes everything after the
-        // existence check, exactly like the request-supplied scope on POST/PUT.
+        // DELETE has no body: the attempt id is the one the session recorded.
         using var attemptScope = BeginAttemptScope(session.PlaybackAttemptId);
 
-        var authorization = EnsureCallerOwnsSessionOrIsAdmin(session);
-        if (authorization is not null)
+        if (!CallerMayUse(session))
         {
-            return authorization;
+            return Forbid();
         }
 
         if (!_playbackSessionManager.Delete(id))
         {
-            // Raced away between the Get above and the Delete (expiry, a revoked device, a
-            // concurrent DELETE) - same observable outcome as the not-found path above.
-            // #203: same projection as the deleted line below - same bytes, visible to the analysis.
+            // It ended between the two calls: expiry, a revoked device, another DELETE.
             _logger.LogInformation("Playback session {SessionId} delete requested, but the session was already gone.", id.Value.ToString("N"));
             return NotFound();
         }
 
-        // #301: deleting the session is the client's stop, so it has to end what the session
-        // started. Only its owner's jobs: a play session id is the client's to send, and another
-        // user's job, and its capabilities, under the same one survive. Old capability links die with them.
+        // Deleting the session is the client's stop, so it ends what the session started. Only its
+        // owner's: another user can use the same play session id.
         if (!string.IsNullOrEmpty(session.PlaySessionId))
         {
-            var ownerId = session.Request.Options.UserId;
-            _credentialService?.RevokePlaySession(session.PlaySessionId, ownerId, null);
-            if (_transcodeManager is not null)
-            {
-                await _transcodeManager.StopTranscodingJobs(session.PlaySessionId, job => ownerId.Equals(job.UserId)).ConfigureAwait(false);
-            }
+            _credentialService.RevokePlaySession(session.PlaySessionId, session.Request.UserId, null);
         }
 
-        // #203: `id.Value.ToString("N")` is the body of PlaybackSessionId.ToString() written out at
-        // the logging boundary, so the bytes are the same 32 hexadecimal characters this statement
-        // has always written - PlaybackSessionIdProjectionTests holds that down against both
-        // shipped formatters. What changes is only what is visible: the route-bound value reached
-        // this sink as a whole struct, which is a two-node flow with nothing in between to model.
-        // Projecting the Guid out makes the safe rendering an ordinary expression instead of an
-        // override the analysis has to take on trust. The value business logic uses is untouched:
-        // Get, Delete and the ownership check above all still take `id` itself.
+        await StopJobsOf(session).ConfigureAwait(false);
+
         _logger.LogInformation(
             "Playback session {SessionId} deleted (attempt {PlaybackAttemptId}).",
             id.Value.ToString("N"),
@@ -372,7 +308,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)] // Never answered: every session has a plan. The contract check refuses to drop a status.
     public ActionResult<PlaybackSessionStreamDescriptor> GetPlaybackSessionStream([FromRoute] PlaybackSessionId id, [FromQuery] long startTimeTicks = 0)
     {
         if (startTimeTicks < 0)
@@ -386,90 +322,53 @@ public class PlaybackSessionsController : BaseTesserafinApiController
             return NotFound();
         }
 
-        // Issue #43: like DELETE, this request carries no attempt id of its own - it is recovered
-        // from the stored session, so every line emitted while resolving the URL (the live-wiring
-        // decision below logs its serve/fallback outcome) is joinable to the attempt that planned
-        // the session. A missing session (the 404 above) has none to offer, so no scope there.
         using var attemptScope = BeginAttemptScope(session.PlaybackAttemptId);
 
-        // §4.2 (mandatory, new on this endpoint): a URL carries the caller's own access token
-        // (StreamInfo.ToUrl's &ApiKey=) - this endpoint must never hand that token to anyone but the
-        // session's own owner or an administrator. PR118: the same check now also guards
-        // ReplacePlaybackSession/DeletePlaybackSession - see EnsureCallerOwnsSessionOrIsAdmin.
-        var authorization = EnsureCallerOwnsSessionOrIsAdmin(session);
-        if (authorization is not null)
+        if (!CallerMayUse(session))
         {
-            return authorization;
+            return Forbid();
         }
 
-        // §2.3 (mandatory): a session without a PlaySessionId cannot correlate a served URL to the
-        // transcoding job lifecycle - emitting one anyway would break that correlation silently.
+        // The media routes find the session's jobs by its play session id.
         if (string.IsNullOrEmpty(session.PlaySessionId))
         {
             return Conflict("Session has no PlaySessionId - PUT a replacement request supplying one before requesting a stream URL.");
         }
 
-        // Every session is decided by the engine alone (tesserafin#129 step 7): its descriptor is
-        // minted from the retained execution plan and names the session's own file or HLS route.
-        // PR #38: a session with no such plan is structurally unservable, so it is 422, not 409.
-        if (!_v2PlanStore.TryGet(session.Id, out var engineDecided)
-            || engineDecided is not { ExecutionPlan: { } enginePlan }
-            || !LocalMediaDescriptorMapper.CanMap(enginePlan))
-        {
-            return UnprocessableEntity("Session has no plannable stream - this endpoint only serves sessions planned via Playback/Sessions.");
-        }
-
-        // PR118: a caller authenticated without a bearer token has no business reading a
-        // descriptor. The token itself is not used: no descriptor carries a credential.
+        // A caller without a token of its own has no business reading a descriptor. The token is not
+        // used: no descriptor carries a credential.
         if (string.IsNullOrEmpty(User.GetToken()))
         {
             return Forbid();
         }
 
-        return Ok(LocalMediaDescriptorMapper.Map(session.Id, session.PlaySessionId, session.Request.Options.ItemId, enginePlan, live: _liveStreams?.Get(session.Id) is not null));
+        return Ok(PlaybackSessionStreamMapper.Map(session));
     }
 
     /// <summary>
-    /// PR118: the owner-or-admin authorization shared by all three verbs that operate on an
-    /// existing session (GET Stream, PUT, DELETE) - originally only enforced on GET Stream (PR117),
-    /// leaving PUT/DELETE reachable by any authenticated caller who knew the session id (§4.2 of the
-    /// PR117 design doc flagged this as a pre-existing, separately tracked gap). Checked against the
-    /// session's OWN stored request options, never anything the caller's request body supplies.
+    /// Whether the caller may read, replace or end a session: its owner or an administrator.
     /// </summary>
-    /// <param name="session">The session being read, replaced, or deleted.</param>
-    /// <returns>
-    /// <c>null</c> if the caller may proceed; otherwise the <see cref="ForbidResult"/> to return
-    /// as-is.
-    /// </returns>
-    private ActionResult? EnsureCallerOwnsSessionOrIsAdmin(PlaybackSession session)
-    {
-        if (User.IsInRole(UserRoles.Administrator))
-        {
-            return null;
-        }
-
-        return session.Request.Options.UserId.Equals(User.GetUserId()) ? null : Forbid();
-    }
+    private bool CallerMayUse(PlaybackSession session)
+        => User.IsInRole(UserRoles.Administrator) || session.Request.UserId.Equals(User.GetUserId());
 
     /// <summary>
-    /// A session the engine alone decided executes from its retained plan, into an output named
-    /// after its play session, not after its plan. A job started for an earlier plan under the
-    /// same play session (another audio track, or a transcode of the existing chain) would
-    /// otherwise be found there and served as the new plan's output. Only the owner's jobs, as
-    /// on DELETE (#301); a job of another user under the same client-chosen id is not touched.
+    /// Stops the jobs of a session. Their output is named after the play session, not after the plan, so
+    /// what a job wrote for one plan would be served for the next. Only the jobs of the session's owner:
+    /// the client chooses the play session id, and another user can choose the same.
     /// </summary>
-    private async Task StopJobsOfAnEnginePlan(string? playSessionId, Guid ownerId)
+    private async Task StopJobsOf(PlaybackSession session)
     {
-        if (_transcodeManager is null || string.IsNullOrEmpty(playSessionId))
+        if (string.IsNullOrEmpty(session.PlaySessionId))
         {
             return;
         }
 
-        await _transcodeManager.StopTranscodingJobs(playSessionId, job => ownerId.Equals(job.UserId)).ConfigureAwait(false);
+        var ownerId = session.Request.UserId;
+        await _transcodeManager.StopTranscodingJobs(session.PlaySessionId, job => ownerId.Equals(job.UserId)).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// #374: the refusal a client can act on when no delivery the request permits exists.
+    /// The refusal of a request without a plan, with a reason the client can act on when there is one.
     /// </summary>
     private ObjectResult NoViablePlan(LocalMediaRefusal refusal)
     {
@@ -479,7 +378,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
             Title = "No playable output",
             Detail = refusal switch
             {
-                LocalMediaRefusal.NoSource => "The item has no media source to play.",
+                LocalMediaRefusal.NoSource => "The item has no media source to play, or not the one the request names.",
                 LocalMediaRefusal.NotTheHeldLiveStream => "The source to plan is not the live stream this session holds.",
                 LocalMediaRefusal.NoSessionProvider => "This server cannot read the item's source for a playback session.",
                 LocalMediaRefusal.ToneMappingUnavailable => "The item is HDR and the client plays SDR only, but this server's FFmpeg cannot convert HDR to SDR.",
@@ -498,7 +397,15 @@ public class PlaybackSessionsController : BaseTesserafinApiController
         return UnprocessableEntity(problem);
     }
 
-    private async Task<(PlaybackMediaKind Kind, MediaOptions Options, bool IsLocalMedia, string? LiveStreamId)> ResolveOptions(
+    /// <summary>
+    /// Completes what the client asks for with what this server knows: the user, the item as this user
+    /// sees it, and the sources it can be played from.
+    /// </summary>
+    /// <param name="request">What the client asks for.</param>
+    /// <param name="playSessionId">The play session the request belongs to.</param>
+    /// <param name="heldLiveStreamId">The live stream the session already holds for the item, if any.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    private async Task<PlaybackSessionRequest> Resolve(
         PlaybackPlanRequestBase request,
         string? playSessionId,
         string? heldLiveStreamId,
@@ -508,82 +415,68 @@ public class PlaybackSessionsController : BaseTesserafinApiController
         var user = _userManager.GetUserById(userId) ?? throw new ResourceNotFoundException();
         var item = _itemAccessService.GetVisibleItemById<BaseItem>(request.ItemId, user) ?? throw new ResourceNotFoundException();
 
-        IReadOnlyList<MediaSourceInfo> mediaSources = await _mediaSourceManager.GetPlaybackMediaSources(item, user, true, true, cancellationToken)
-            .ConfigureAwait(false);
-
-        // A Live TV channel is planned on its opened tuner stream, which this session holds until it
-        // ends (PlaybackSessionLiveStreams). The server's FFmpeg reads that stream through its
-        // provider (pipe:0), never through the [Authorize]d LiveStreamFiles route.
-        string? liveStreamId = null;
-        // A channel-plugin item is read like any other source of its kind (a url, a file); one that
-        // must be opened first is refused by the planner, since no provider opens channel sources.
-        if (item is LiveTvChannel && _liveStreams is not null)
+        // A channel and a recording still being written are planned on one stream, opened here and held
+        // by the session until it ends. FFmpeg reads that stream through its provider, never through
+        // the routes that serve it to clients: they ask for a credential it does not have.
+        var liveSource = item switch
         {
-            (mediaSources, liveStreamId) = await OpenChannelStream(request, mediaSources, userId, playSessionId, heldLiveStreamId, cancellationToken).ConfigureAwait(false);
-        }
-        else if (_liveStreams is not null && ActiveRecordingOf(item) is { } recording)
-        {
-            // A recording still being written is held the same way: opened as a stream read from the
-            // start of its growing file, which ffmpeg reads through its provider (pipe:0), never
-            // through the [Authorize]d LiveRecordings route.
-            (mediaSources, liveStreamId) = await OpenRecordingStream(item, recording, heldLiveStreamId, cancellationToken).ConfigureAwait(false);
-        }
-
-        // The engine decides from the request's capabilities and constraints (LocalMediaRequest);
-        // these options carry what the server resolved: the item, its sources, the caller.
-        var options = new MediaOptions
-        {
-            MediaSources = mediaSources.ToArray(),
-            Context = EncodingContext.Streaming,
-            ItemId = item.Id,
-            UserId = userId,
-            // A channel is planned on the one tuner source the session opened, whatever the client named.
-            MediaSourceId = liveStreamId is null ? request.MediaSourceId : mediaSources[0].Id,
-            // PR115a: the canary cohort key is deterministic on user+device, so v2 authority for a
-            // session depends on the requesting device being identifiable here.
-            DeviceId = User.GetDeviceId(),
+            LiveTvChannel => await OpenChannel(request, item, user, playSessionId, heldLiveStreamId, cancellationToken).ConfigureAwait(false),
+            Video { Path: { Length: > 0 } path } when _recordingsManager.GetActiveRecordingInfo(path) is { } recording
+                => await HeldStream(heldLiveStreamId, cancellationToken).ConfigureAwait(false)
+                    ?? await _mediaSourceManager.OpenRecordingStream(recording, item.Id.ToString("N", CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false),
+            _ => null,
         };
 
-        if (!request.Constraints.AllowTranscoding)
-        {
-            foreach (var mediaSource in mediaSources)
-            {
-                mediaSource.SupportsTranscoding = false;
-            }
-        }
+        // Anything else than a video or a track (a folder, a book) has no source to plan on.
+        IReadOnlyList<MediaSourceInfo> sources = liveSource is not null
+            ? [liveSource]
+            : item is Video or Audio
+                ? await _mediaSourceManager.GetPlaybackMediaSources(item, user, true, true, cancellationToken).ConfigureAwait(false)
+                : [];
 
-        var kind = item.MediaType == MediaType.Audio ? PlaybackMediaKind.Audio : PlaybackMediaKind.Video;
-        return (kind, options, kind == PlaybackMediaKind.Video ? IsLibraryVideo(item) : IsLibraryAudio(item), liveStreamId);
+        return new PlaybackSessionRequest(
+            item.MediaType == MediaType.Audio ? MediaKind.Audio : MediaKind.Video,
+            item.Id,
+            userId,
+            User.GetDeviceId(),
+            sources,
+            liveSource is null ? request.MediaSourceId : liveSource.Id,
+            request.Capabilities,
+            request.Constraints,
+            liveSource?.LiveStreamId);
     }
 
     /// <summary>
-    /// The channel's opened tuner stream as its one media source: the stream this session already
-    /// holds when it re-plans, otherwise a new open of the source the request names (or the first).
+    /// The live stream a session holds, when it is still open.
     /// </summary>
-    private async Task<(IReadOnlyList<MediaSourceInfo> Sources, string LiveStreamId)> OpenChannelStream(
+    private async Task<MediaSourceInfo?> HeldStream(string? liveStreamId, CancellationToken cancellationToken)
+        => liveStreamId is null ? null : await _mediaSourceManager.GetLiveStream(liveStreamId, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// The channel's tuner stream: the one the session holds, or a new one opened from the source the
+    /// request names, the first when it names none.
+    /// </summary>
+    private async Task<MediaSourceInfo> OpenChannel(
         PlaybackPlanRequestBase request,
-        IReadOnlyList<MediaSourceInfo> channelSources,
-        Guid userId,
+        BaseItem channel,
+        User user,
         string? playSessionId,
         string? heldLiveStreamId,
         CancellationToken cancellationToken)
     {
-        if (heldLiveStreamId is not null)
+        if (await HeldStream(heldLiveStreamId, cancellationToken).ConfigureAwait(false) is { } held)
         {
-            var held = await _mediaSourceManager.GetLiveStreamWithDirectStreamProvider(heldLiveStreamId, cancellationToken).ConfigureAwait(false);
-            return ([held.Item1], heldLiveStreamId);
+            return held;
         }
 
-        // A channel's own id names no tuner source: some clients send it where a media source id goes.
+        // Some clients send the channel's own id where the id of a media source goes.
         var named = string.IsNullOrEmpty(request.MediaSourceId)
-            || (Guid.TryParse(request.MediaSourceId, out var namedId) && namedId.Equals(request.ItemId))
+            || (Guid.TryParse(request.MediaSourceId, out var namedId) && namedId.Equals(channel.Id))
                 ? null
                 : request.MediaSourceId;
-        var source = (named is null
-                ? channelSources.FirstOrDefault()
-                : channelSources.FirstOrDefault(s => string.Equals(s.Id, named, StringComparison.Ordinal)))
-            ?? throw new ResourceNotFoundException();
-        if (!source.RequiresOpening || string.IsNullOrEmpty(source.OpenToken))
+        var sources = await _mediaSourceManager.GetPlaybackMediaSources(channel, user, true, true, cancellationToken).ConfigureAwait(false);
+        var source = sources.FirstOrDefault(s => named is null || string.Equals(s.Id, named, StringComparison.Ordinal));
+        if (source is not { RequiresOpening: true, OpenToken: { Length: > 0 } openToken })
         {
             throw new ResourceNotFoundException();
         }
@@ -591,9 +484,9 @@ public class PlaybackSessionsController : BaseTesserafinApiController
         var opened = await _mediaSourceManager.OpenLiveStream(
             new LiveStreamRequest
             {
-                OpenToken = source.OpenToken,
-                UserId = userId,
-                ItemId = request.ItemId,
+                OpenToken = openToken,
+                UserId = user.Id,
+                ItemId = channel.Id,
                 PlaySessionId = playSessionId,
                 StartTimeTicks = request.Constraints.StartTimeTicks,
                 AudioStreamIndex = request.Constraints.PreferredAudioStreamIndex,
@@ -603,65 +496,12 @@ public class PlaybackSessionsController : BaseTesserafinApiController
                 EnableDirectStream = request.Constraints.AllowDirectStream,
             },
             cancellationToken).ConfigureAwait(false);
-
-        var openedSource = opened.MediaSource;
-        return ([openedSource], openedSource.LiveStreamId);
+        return opened.MediaSource;
     }
 
     /// <summary>
-    /// The recording still being written that <paramref name="item"/> is, if any.
-    /// </summary>
-    private ActiveRecordingInfo? ActiveRecordingOf(BaseItem item)
-        => item is Video { Path: { Length: > 0 } path } ? _recordingsManager?.GetActiveRecordingInfo(path) : null;
-
-    /// <summary>
-    /// The recording's opened stream as its one media source: the stream this session already holds
-    /// when it re-plans, otherwise a new open of the recording, named as the item's own source.
-    /// </summary>
-    private async Task<(IReadOnlyList<MediaSourceInfo> Sources, string LiveStreamId)> OpenRecordingStream(
-        BaseItem item,
-        ActiveRecordingInfo recording,
-        string? heldLiveStreamId,
-        CancellationToken cancellationToken)
-    {
-        if (heldLiveStreamId is not null)
-        {
-            var held = await _mediaSourceManager.GetLiveStreamWithDirectStreamProvider(heldLiveStreamId, cancellationToken).ConfigureAwait(false);
-            return ([held.Item1], heldLiveStreamId);
-        }
-
-        var opened = await _mediaSourceManager.OpenRecordingStream(recording, item.Id.ToString("N", System.Globalization.CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
-        return ([opened], opened.LiveStreamId);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="item"/> is a video the session journey may decide: any
-    /// <see cref="Video"/> family (film, episode, home video, music video, trailer, channel-plugin
-    /// item) that is not a Live TV recording still being written.
-    /// </summary>
-    private bool IsLibraryVideo(BaseItem item)
-        => item is Video video
-            && (string.IsNullOrEmpty(video.Path) || _recordingsManager?.GetActiveRecordingInfo(video.Path) is null);
-
-    /// <summary>
-    /// Whether <paramref name="item"/> is an audio track the session journey may decide, a
-    /// channel-plugin track included.
-    /// </summary>
-    private static bool IsLibraryAudio(BaseItem item)
-        => item is Tesserafin.Controller.Entities.Audio.Audio;
-
-    private static LocalMediaRequest? LocalMediaRequestOf(bool isLocalMedia, PlaybackPlanRequestBase request, string? liveStreamId)
-        => isLocalMedia || liveStreamId is not null
-            ? new LocalMediaRequest(request.Capabilities, request.Constraints, liveStreamId)
-            : null;
-
-    /// <summary>
-    /// Issue #43: opens a structured log scope carrying the attempt id for the rest of the action,
-    /// or returns <c>null</c> when none is available — no scope is better than a scope carrying a
-    /// null value. POST/PUT pass the request's own field; GET Stream/DELETE have no body, so they
-    /// pass the id recovered from the stored session. Nests inside the per-request scope opened by
-    /// <c>RequestCorrelationMiddleware</c> (issue #42), so lines emitted here carry BOTH the attempt
-    /// id (same on a retry) and the request id (different on a retry).
+    /// Opens a log scope with the attempt id, when there is one. It nests in the scope of the request, so a
+    /// line carries both: the attempt id is the same on a retry, the request id is not.
     /// </summary>
     private IDisposable? BeginAttemptScope(string? playbackAttemptId)
     {

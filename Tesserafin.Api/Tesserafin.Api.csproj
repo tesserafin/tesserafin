@@ -22,18 +22,7 @@
     <ProjectReference Include="..\Tesserafin.MediaEncoding\Tesserafin.MediaEncoding.csproj" />
     <ProjectReference Include="..\src\Tesserafin.MediaEncoding.Hls\Tesserafin.MediaEncoding.Hls.csproj" />
     <ProjectReference Include="..\src\Tesserafin.Networking\Tesserafin.Networking.csproj" />
-    <!-- PR112: PlaybackSessionResponse and its mapper reference the stable PR91 decision
-         vocabulary, never Tesserafin.Model.Dlna or the internal PlaybackSession record. -->
     <ProjectReference Include="..\src\Tesserafin.Playback.Decision\Tesserafin.Playback.Decision.csproj" />
-    <!-- PR112b: the request side now accepts ClientCapabilities/PlaybackConstraints too, so
-         PlaybackSessionsController needs the TEMPORARY ReverseDlnaAdapter to translate them back
-         into the legacy DeviceProfile/MediaOptions the pipeline still consumes (delete this
-         reference alongside the adapter itself once the v2 execution layer lands - PR114a). -->
-    <ProjectReference Include="..\src\Tesserafin.Playback.Dlna\Tesserafin.Playback.Dlna.csproj" />
-    <!-- PR113: PlaybackDiagnosticDetail's Comparison exposes DivergenceClass (and derives from the
-         retained DecisionVector), the shadow-mode comparison vocabulary - never the internal
-         ShadowDiagnosticRecord's raw PlaybackDecision/DecisionVector/ShadowDivergence types beyond
-         what the mapper projects out of them. -->
   </ItemGroup>
 
   <!-- Code Analyzers -->

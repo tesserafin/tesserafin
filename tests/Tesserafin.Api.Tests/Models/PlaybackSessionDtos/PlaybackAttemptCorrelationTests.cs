@@ -1,149 +1,72 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Api.Middleware;
-using Tesserafin.Api.Models.PlaybackSessionDtos;
+using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
+using Tesserafin.Controller.Session;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Dlna;
-using Tesserafin.Model.Session;
+using Tesserafin.MediaEncoding.Tests.Playback;
 using Xunit;
 
 namespace Tesserafin.Api.Tests.Models.PlaybackSessionDtos;
 
 /// <summary>
-/// Issue #43, and the single test that proves #42 and #43 were <b>not</b> merged into one concept.
+/// One playback attempt spans several HTTP requests: a create, a track change, a retry, a delete. Its
+/// <c>PlaybackAttemptId</c>, which the client gives, stays the same across all of them; the
+/// <c>RequestId</c>, which the server gives, is another one each time.
 /// </summary>
-/// <remarks>
-/// One playback attempt spans several HTTP requests — <c>POST</c>, <c>GET Stream</c>, <c>PUT</c>, a
-/// retry, <c>DELETE</c>. Across that whole span the
-/// <c>PlaybackAttemptId</c> must stay <b>identical</b> while the <c>RequestId</c> of issue #42 must
-/// be <b>different every time</b>. Those two requirements are mutually exclusive for a single
-/// field, which is why issue #34 was split. If both assertions below hold simultaneously, the two
-/// identifiers are mechanically distinct: one client-supplied and stable, one server-derived and
-/// per-request.
-/// </remarks>
-public class PlaybackAttemptCorrelationTests
+public sealed class PlaybackAttemptCorrelationTests : IDisposable
 {
     private const string AttemptId = "attempt-7f3a";
+
+    private readonly PlaybackSessionManager _manager = new(
+        Mock.Of<ITranscodeManager>(),
+        Mock.Of<IMediaSourceManager>(),
+        Mock.Of<IDeviceLoggedOutSource>(),
+        NullLogger<PlaybackSessionManager>.Instance);
+
+    public void Dispose() => _manager.Dispose();
 
     [Fact]
     public async Task OneAttempt_AcrossRequestsAndARetry_KeepsOneAttemptIdAndManyRequestIds()
     {
-        var manager = BuildManager();
         var requestIds = new List<string>();
-        var attemptIdsSeenByServer = new List<string?>();
 
-        // The five requests of one attempt that actually reach the server carrying the field.
-        // Each is a genuinely separate HTTP request, so each gets its own RequestId from #42's
-        // middleware — exactly as it would in production.
-        var session = await SimulateRequest(
-            requestIds,
-            () =>
-            {
-                var created = manager.Create(BuildRequest(), "play-session-1", AttemptId);
-                attemptIdsSeenByServer.Add(created!.PlaybackAttemptId);
-                return created;
-            });
+        var created = await SimulateRequest(requestIds, () => Create("play-session-1", AttemptId));
+        var retried = await SimulateRequest(requestIds, () => Create("play-session-1", AttemptId));
+        var replaced = await SimulateRequest(requestIds, () => _manager.Replace(created.Id, SampleSessions.Request(), SampleSessions.Transcode, AttemptId));
 
-        // A retry inside the SAME attempt: new HTTP request, new RequestId, same attempt id.
-        await SimulateRequest(
-            requestIds,
-            () =>
-            {
-                var retried = manager.Create(BuildRequest(), "play-session-1", AttemptId);
-                attemptIdsSeenByServer.Add(retried!.PlaybackAttemptId);
-                return retried;
-            });
-
-        // A PUT mid-attempt (track change), again the same attempt id.
-        await SimulateRequest(
-            requestIds,
-            () =>
-            {
-                var patched = manager.Patch(session.Id, BuildRequest(), AttemptId);
-                attemptIdsSeenByServer.Add(patched!.PlaybackAttemptId);
-                return patched;
-            });
-
-        // ONE attempt id for the whole attempt, retry included.
-        Assert.Equal(new string?[] { AttemptId, AttemptId, AttemptId }, attemptIdsSeenByServer);
-
-        // THREE different request ids for the same three requests.
-        Assert.Equal(3, requestIds.Count);
-        Assert.Equal(3, new HashSet<string>(requestIds, StringComparer.Ordinal).Count);
-
-        // And the attempt id is none of them — it is not derived from any request.
+        Assert.Equal([AttemptId, AttemptId, AttemptId], new[] { created, retried, replaced }.Select(session => session?.PlaybackAttemptId));
+        Assert.Equal(3, requestIds.Distinct(StringComparer.Ordinal).Count());
         Assert.DoesNotContain(AttemptId, requestIds);
     }
 
     [Fact]
     public void TwoDistinctAttempts_CarryDifferentAttemptIds()
     {
-        var manager = BuildManager();
+        var first = Create("play-session-1", "attempt-one");
+        var second = Create("play-session-2", "attempt-two");
 
-        var first = manager.Create(BuildRequest(), "play-session-1", "attempt-one");
-        var second = manager.Create(BuildRequest(), "play-session-2", "attempt-two");
-
-        Assert.Equal("attempt-one", first!.PlaybackAttemptId);
-        Assert.Equal("attempt-two", second!.PlaybackAttemptId);
-        Assert.NotEqual(first.PlaybackAttemptId, second.PlaybackAttemptId);
-
-        // Distinct sessions too - the attempt id never becomes a lookup key.
+        Assert.Equal("attempt-one", first.PlaybackAttemptId);
+        Assert.Equal("attempt-two", second.PlaybackAttemptId);
         Assert.NotEqual(first.Id, second.Id);
-    }
-
-    /// <summary>
-    /// A later request of the same attempt that omits the field must not wipe the correlation the
-    /// attempt already established. "Not sent" is not "forget it".
-    /// </summary>
-    [Fact]
-    public void Patch_WithoutAnAttemptId_DoesNotEraseTheOneAlreadyRecorded()
-    {
-        var manager = BuildManager();
-        var session = manager.Create(BuildRequest(), "play-session-1", AttemptId);
-
-        var patched = manager.Patch(session!.Id, BuildRequest(), playbackAttemptId: null);
-
-        Assert.Equal(AttemptId, patched!.PlaybackAttemptId);
     }
 
     [Fact]
     public void ClientThatNeverSendsTheField_PlaysNormallyWithANullAttemptId()
-    {
-        var manager = BuildManager();
+        => Assert.Null(Create("play-session-1", null).PlaybackAttemptId);
 
-        var session = manager.Create(BuildRequest(), "play-session-1");
-
-        Assert.NotNull(session);
-        Assert.Null(session.PlaybackAttemptId);
-    }
+    private PlaybackSession Create(string playSessionId, string? attemptId)
+        => _manager.Create(SampleSessions.Request(), SampleSessions.DirectPlay, playSessionId, attemptId);
 
     /// <summary>
-    /// The attempt id reaches the client-facing response verbatim — echoed, never regenerated.
-    /// </summary>
-    [Fact]
-    public void ResponseMapper_EchoesTheAttemptIdVerbatim()
-    {
-        var session = new PlaybackSession(
-            PlaybackSessionId.NewId(),
-            PlaybackMediaKind.Video,
-            "play-session-1",
-            BuildRequest(),
-            new PlaybackPlan(PlayMethod.DirectPlay, default),
-            DateTimeOffset.UnixEpoch,
-            DateTimeOffset.UnixEpoch,
-            AttemptId);
-
-        Assert.Equal(AttemptId, PlaybackSessionResponseMapper.Map(session).PlaybackAttemptId);
-    }
-
-    /// <summary>
-    /// Runs <paramref name="serverWork"/> "inside" a fresh HTTP request, capturing the
-    /// <c>RequestId</c> issue #42's middleware assigns to it.
+    /// Runs <paramref name="serverWork"/> inside an HTTP request of its own and keeps the
+    /// <c>RequestId</c> the middleware gave it.
     /// </summary>
     private static async Task<T> SimulateRequest<T>(List<string> requestIds, Func<T> serverWork)
     {
@@ -160,16 +83,4 @@ public class PlaybackAttemptCorrelationTests
         await middleware.Invoke(new DefaultHttpContext()).ConfigureAwait(false);
         return result!;
     }
-
-    private static PlaybackSessionManager BuildManager()
-    {
-        var planner = new Mock<IPlaybackSessionPlanner>();
-        planner.Setup(p => p.PlanVideo(It.IsAny<MediaOptions>())).Returns(new PlaybackPlan(PlayMethod.DirectPlay, default));
-        return new PlaybackSessionManager(
-            planner.Object,
-            new Mock<ITranscodeManager>().Object);
-    }
-
-    private static PlaybackSessionRequest BuildRequest() =>
-        new(PlaybackMediaKind.Video, new MediaOptions { ItemId = Guid.NewGuid(), });
 }

@@ -9,7 +9,6 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Extensions.Json;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dto;
@@ -105,14 +104,18 @@ public sealed class LiveTvSessionEndToEndTests : IClassFixture<SessionsApplicati
         Assert.Contains(replanned.Method, new[] { PlaybackMethod.Remux, PlaybackMethod.Transcode });
         Assert.Equal(1, _tuner.StreamsOpened);
 
-        // The stop closes the tuner stream and the session's routes.
+        // A client that repeats its create gets the same session, on the same tuner stream: it is shared.
+        Assert.Equal(session.Id, (await CreateSessionAsync(owner, channelId, ownerId, PlaySession)).Id);
+        Assert.Equal(1, _tuner.StreamsOpened);
+
+        // One stop closes the tuner stream and the session's routes, however often the client asked.
         using (var stop = await owner.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{session.Id:N}"), TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.NoContent, stop.StatusCode);
         }
 
         await WaitUntilAsync(() => _tuner.OpenStreams == 0, "the tuner stream to be closed");
-        Assert.Null(_factory.Services.GetRequiredService<PlaybackSessionLiveStreams>().Get(new PlaybackSessionId(session.Id)));
+        Assert.Null(_factory.Services.GetRequiredService<IPlaybackSessionManager>().Get(new PlaybackSessionId(session.Id)));
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(owner, descriptor.Url));
     }
 

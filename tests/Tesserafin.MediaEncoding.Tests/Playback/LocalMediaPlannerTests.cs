@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
@@ -10,13 +9,13 @@ using Tesserafin.Playback.Decision;
 using Tesserafin.Playback.Engine;
 using Tesserafin.Playback.Execution;
 using Xunit;
-using PlayMethod = Tesserafin.Model.Session.PlayMethod;
+using TranscodeReason = Tesserafin.Model.Session.TranscodeReason;
 
 namespace Tesserafin.MediaEncoding.Tests.Playback;
 
 /// <summary>
-/// #404 review P1: the user's own track preferences, resolved onto the source by
-/// <c>MediaSourceManager</c>, fill whatever the client did not choose; an explicit choice still wins.
+/// What a session is planned as, for the sources of an item and what a client declares: a direct play, a
+/// remux, a transcode, or a refusal with its reason.
 /// </summary>
 public sealed class LocalMediaPlannerTests
 {
@@ -75,83 +74,65 @@ public sealed class LocalMediaPlannerTests
                 [new DecodeProfile(MediaKind.Video, ["mp4"], ["h264"], ["aac"])],
                 [new VideoCodecCapability("h264", [], null, null, [], null, null)],
                 [new AudioCodecCapability("aac", null, null, null, null)],
-                [new SubtitleCapability("srt", Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External)],
+                [new SubtitleCapability("srt", SubtitleDeliveryMethod.External)],
                 false,
                 false),
             []);
         var first = Source("first", "unsupported", 1, 3);
         var second = Source("second", "h264", 2, 4);
-        var options = new MediaOptions
-        {
-            ItemId = Guid.NewGuid(),
-            UserId = Guid.NewGuid(),
-            MediaSources = [first, second],
-        };
-        var store = new InMemoryV2PlanStore();
-        var planner = new LocalMediaPlanner(
-            new PlaybackEngine(),
-            store,
-            NullLogger<LocalMediaPlanner>.Instance);
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(capabilities, _declared));
-        var plan = planner.PlanVideo(options);
-        var record = store.TakeCaptured();
+        var plan = Planner().Plan(Video(capabilities, first, second), out _);
 
         Assert.NotNull(plan);
-        Assert.NotNull(record);
-        Assert.Equal("second", record.Decision.SelectedSource);
-        Assert.Equal(2, record.Decision.SelectedStreams.Audio);
-        Assert.Equal(4, record.Decision.SelectedStreams.Subtitle?.Index);
+        Assert.Equal("second", plan.Decision.SelectedSource);
+        Assert.Equal(2, plan.Decision.SelectedStreams.Audio);
+        Assert.Equal(4, plan.Decision.SelectedStreams.Subtitle?.Index);
     }
 
     [Fact]
-    public void A_remux_the_client_declared_an_hls_output_for_is_owned()
+    public void A_film_whose_streams_the_client_decodes_in_another_container_is_remuxed()
     {
-        var (planner, store) = Planner();
-
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
-        var plan = planner.PlanVideo(Options(Source("film", "h264", 1, 2, "mkv")));
-        var record = store.TakeCaptured();
+        var plan = Planner().Plan(Video(Browser(hlsOutput: true), Source("film", "h264", 1, 2, "mkv")), out var refusal);
 
         Assert.NotNull(plan);
-        Assert.Equal(PlayMethod.DirectStream, plan.PlayMethod);
-        Assert.NotNull(record?.ExecutionPlan);
-        Assert.Equal(PlaybackMethod.Remux, record.ExecutionPlan.Method);
-        Assert.Equal(StreamingProtocol.Hls, record.ExecutionPlan.Protocol);
-        Assert.Equal("mp4", record.ExecutionPlan.Container);
-        Assert.Equal(1, record.ExecutionPlan.AudioStreamIndex);
-        Assert.True(LocalMediaPlanner.IsExecutableRemux(record.ExecutionPlan));
+        Assert.Equal(LocalMediaRefusal.None, refusal);
+        Assert.Equal(PlaybackMethod.Remux, plan.Execution.Method);
+        Assert.Equal(StreamingProtocol.Hls, plan.Execution.Protocol);
+        Assert.Equal("mp4", plan.Execution.Container);
+        Assert.Equal(1, plan.Execution.AudioStreamIndex);
+        Assert.True(LocalMediaPlanner.IsExecutableRemux(plan.Execution));
+        Assert.Equal(TranscodeReason.ContainerNotSupported, plan.TranscodeReasons);
     }
 
     [Fact]
     public void A_direct_play_version_is_preferred_over_an_earlier_version_that_needs_a_remux()
     {
-        var (planner, store) = Planner();
+        var plan = Planner().Plan(Video(Browser(hlsOutput: true), Source("matroska", "h264", 1, 3, "mkv"), Source("mp4", "h264", 2, 4)), out _);
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
-        var plan = planner.PlanVideo(Options(Source("matroska", "h264", 1, 3, "mkv"), Source("mp4", "h264", 2, 4)));
-        var record = store.TakeCaptured();
+        Assert.Equal(PlaybackMethod.DirectPlay, plan?.Execution.Method);
+        Assert.Equal("mp4", plan?.Decision.SelectedSource);
+        Assert.Equal(2, plan?.Decision.SelectedStreams.Audio);
+        Assert.Equal((TranscodeReason)0, plan?.TranscodeReasons);
+    }
 
-        Assert.Equal(PlayMethod.DirectPlay, plan?.PlayMethod);
-        Assert.Equal("mp4", record?.Decision.SelectedSource);
-        Assert.Equal(2, record?.Decision.SelectedStreams.Audio);
+    /// <summary>
+    /// A reason to refuse one version is no reason to refuse the item: another version of it plays.
+    /// </summary>
+    [Fact]
+    public void A_version_this_server_cannot_convert_does_not_refuse_the_item_when_another_one_plays()
+    {
+        var plan = Planner(canTonemap: false).Plan(Video(SdrClient(), HdrFilm("hdr"), Source("sdr", "h264", 1, 2)), out var refusal);
+
+        Assert.Equal("sdr", plan?.Execution.SourceId);
+        Assert.Equal(PlaybackMethod.DirectPlay, plan?.Execution.Method);
+        Assert.Equal(LocalMediaRefusal.None, refusal);
     }
 
     [Fact]
     public void A_remux_with_no_declared_hls_output_has_no_plan()
     {
-        // There is no other planner to hand it to (tesserafin#129 step 7): no plan, a 422.
-        var (planner, store) = Planner();
-
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: false), _declared));
-        var plan = planner.PlanVideo(Options(Source("film", "h264", 1, 2, "mkv")));
-
-        Assert.Null(plan);
-        Assert.Null(store.TakeCaptured());
+        Assert.Null(Planner().Plan(Video(Browser(hlsOutput: false), Source("film", "h264", 1, 2, "mkv")), out var refusal));
+        Assert.Equal(LocalMediaRefusal.None, refusal);
     }
 
     [Theory]
@@ -187,30 +168,19 @@ public sealed class LocalMediaPlannerTests
         Assert.False(LocalMediaPlanner.IsExecutableRemux(copy with { Protocol = StreamingProtocol.Http }));
         Assert.False(LocalMediaPlanner.IsExecutableRemux(copy with { Container = "mkv" }));
         Assert.False(LocalMediaPlanner.IsExecutableRemux(copy with { Method = PlaybackMethod.Transcode }));
-        Assert.False(LocalMediaPlanner.IsExecutableRemux(copy with { SubtitleStreamIndex = 2, SubtitleDelivery = Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn }));
+        Assert.False(LocalMediaPlanner.IsExecutableRemux(copy with { SubtitleStreamIndex = 2, SubtitleDelivery = SubtitleDeliveryMethod.Burn }));
         Assert.False(LocalMediaPlanner.IsExecutableRemux(null));
     }
 
     [Fact]
-    public void An_audio_track_the_client_plays_as_it_is_is_owned()
-    {
-        var (planner, store) = Planner();
-
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(AudioPlayer(["mp3"]), _declared));
-        var plan = planner.PlanAudio(Options(Track("track", "mp3")));
-        var record = store.TakeCaptured();
-
-        Assert.Equal(PlayMethod.DirectPlay, plan?.PlayMethod);
-        Assert.Equal(PlaybackMethod.DirectPlay, record?.ExecutionPlan?.Method);
-    }
+    public void An_audio_track_the_client_decodes_is_played_as_it_is()
+        => Assert.Equal(PlaybackMethod.DirectPlay, Planner().Plan(Audio(AudioPlayer(["mp3"]), Track("track", "mp3")), out _)?.Execution.Method);
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void An_audio_track_that_needs_a_transcode_to_aac_over_hls_is_owned(bool coverArt)
+    public void An_audio_track_the_client_does_not_decode_is_transcoded_to_aac_over_hls(bool coverArt)
     {
-        var (planner, store) = Planner();
         var track = Track("track", "flac");
         if (coverArt)
         {
@@ -218,13 +188,8 @@ public sealed class LocalMediaPlannerTests
             track.MediaStreams = [.. track.MediaStreams, new MediaStream { Index = 1, Type = MediaStreamType.EmbeddedImage, Codec = "mjpeg" }];
         }
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(AudioPlayer(["mp3"]), _declared));
-        var plan = planner.PlanAudio(Options(track));
-        var record = store.TakeCaptured();
+        var executed = Planner().Plan(Audio(AudioPlayer(["mp3"]), track), out _)?.Execution;
 
-        Assert.Equal(PlayMethod.Transcode, plan?.PlayMethod);
-        var executed = record?.ExecutionPlan;
         Assert.NotNull(executed);
         Assert.Equal(PlaybackMethod.Transcode, executed.Method);
         Assert.Null(executed.VideoStreamIndex);
@@ -235,20 +200,14 @@ public sealed class LocalMediaPlannerTests
     }
 
     [Fact]
-    public void An_audio_transcode_to_a_target_other_than_aac_is_refused_not_handed_to_the_existing_chain()
+    public void An_audio_transcode_to_a_target_other_than_aac_is_refused()
     {
-        var (planner, store) = Planner();
         var mp3Output = AudioPlayer(["mp3"]) with
         {
             OutputProfiles = [new PlaybackOutputProfile(MediaKind.Audio, StreamingProtocol.Hls, "ts", [], ["mp3"], null, null, null)],
         };
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(mp3Output, _declared));
-        var plan = planner.PlanAudio(Options(Track("track", "flac")));
-
-        Assert.Null(plan);
-        Assert.Null(store.TakeCaptured());
+        Assert.Null(Planner().Plan(Audio(mp3Output, Track("track", "flac")), out _));
     }
 
     [Fact]
@@ -260,14 +219,10 @@ public sealed class LocalMediaPlannerTests
             OutputProfiles = [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, "mp4", ["hevc"], ["aac"], null, null, null)],
         };
 
-        // Decodes H.264: re-planned to it, owned.
-        var (planner, store) = Planner();
-        using (store.BeginCapture())
-        using (LocalMediaPlanner.BeginRequest(new LocalMediaRequest(hevcOutput, _declared)))
-        {
-            Assert.Equal(PlayMethod.Transcode, planner.PlanVideo(Options(film))?.PlayMethod);
-            Assert.Equal("h264", store.TakeCaptured()?.ExecutionPlan?.VideoCodec);
-        }
+        // Decodes H.264: encoded to it.
+        var plan = Planner().Plan(Video(hevcOutput, film), out _);
+        Assert.Equal(PlaybackMethod.Transcode, plan?.Execution.Method);
+        Assert.Equal("h264", plan?.Execution.VideoCodec);
 
         // Decodes HEVC only: the only transcode is to HEVC, which is refused.
         var hevcOnly = hevcOutput with
@@ -278,19 +233,13 @@ public sealed class LocalMediaPlannerTests
                 VideoCodecs = [new VideoCodecCapability("hevc", [], null, null, [], null, null)],
             },
         };
-        var (refusing, refusingStore) = Planner();
-        using (refusingStore.BeginCapture())
-        using (LocalMediaPlanner.BeginRequest(new LocalMediaRequest(hevcOnly, _declared)))
-        {
-            Assert.Null(refusing.PlanVideo(Options(film)));
-            Assert.Null(refusingStore.TakeCaptured());
-        }
+        Assert.Null(Planner().Plan(Video(hevcOnly, film), out var refusal));
+        Assert.Equal(LocalMediaRefusal.TranscodeTargetNotExecuted, refusal);
     }
 
     [Fact]
     public void A_remux_of_a_codec_the_session_does_not_encode_stays_allowed()
     {
-        var (planner, store) = Planner();
         var hevcFilm = Source("film", "hevc", 1, 2, "mkv");
         var hevcClient = Browser(hlsOutput: true) with
         {
@@ -302,28 +251,18 @@ public sealed class LocalMediaPlannerTests
             OutputProfiles = [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, "mp4", ["hevc"], ["aac"], null, null, null)],
         };
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(hevcClient, _declared));
-
-        Assert.Equal(PlayMethod.DirectStream, planner.PlanVideo(Options(hevcFilm))?.PlayMethod);
-        Assert.Equal(PlaybackMethod.Remux, store.TakeCaptured()?.ExecutionPlan?.Method);
+        Assert.Equal(PlaybackMethod.Remux, Planner().Plan(Video(hevcClient, hevcFilm), out _)?.Execution.Method);
     }
 
     [Fact]
     public void An_audio_track_whose_codec_the_client_decodes_in_another_container_is_remuxed()
     {
-        var (planner, store) = Planner();
         var track = Track("track", "aac");
         track.Container = "mka";
         track.Path = "track.mka";
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(AudioPlayer(["mp3", "aac"]), _declared));
-        var plan = planner.PlanAudio(Options(track));
-        var record = store.TakeCaptured();
+        var executed = Planner().Plan(Audio(AudioPlayer(["mp3", "aac"]), track), out _)?.Execution;
 
-        Assert.Equal(PlayMethod.DirectStream, plan?.PlayMethod);
-        var executed = record?.ExecutionPlan;
         Assert.NotNull(executed);
         Assert.Equal(PlaybackMethod.Remux, executed.Method);
         Assert.Null(executed.VideoStreamIndex);
@@ -336,7 +275,6 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void An_opened_tuner_stream_is_remuxed_into_hls_never_played_as_it_is()
     {
-        var (planner, store) = Planner();
         var tuner = Source("tuner", "h264", 1, -1, container: "ts");
         tuner.Path = "http://127.0.0.1/LiveTv/LiveStreamFiles/live-1/stream.ts";
         tuner.Protocol = MediaProtocol.Http;
@@ -348,56 +286,43 @@ public sealed class LocalMediaPlannerTests
             Decode = Browser(hlsOutput: true).Decode with { DirectPlayProfiles = [new DecodeProfile(MediaKind.Video, ["ts", "mp4"], ["h264"], ["aac"])] },
         };
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(browser, _declared, "live-1"));
-        var plan = planner.PlanVideo(Options(tuner));
-        var record = store.TakeCaptured();
+        var executed = Planner().Plan(Video(browser, tuner) with { LiveStreamId = "live-1" }, out _)?.Execution;
 
         // The client could play the container as it is; an infinite, server-only stream still is not handed over.
-        Assert.NotEqual(PlayMethod.DirectPlay, plan?.PlayMethod);
-        Assert.Equal(PlaybackMethod.Remux, record?.ExecutionPlan?.Method);
-        Assert.True(LocalMediaPlanner.IsExecutableHlsOutput(record?.ExecutionPlan));
+        Assert.Equal(PlaybackMethod.Remux, executed?.Method);
+        Assert.True(LocalMediaPlanner.IsExecutableHlsOutput(executed));
     }
 
     [Fact]
     public void A_tuner_stream_the_session_did_not_open_is_refused()
     {
-        var (planner, store) = Planner();
         var tuner = Source("tuner", "h264", 1, -1, container: "ts");
         tuner.Protocol = MediaProtocol.Http;
         tuner.IsInfiniteStream = true;
         tuner.LiveStreamId = "someone-else";
-        var declared = new LocalMediaRequest(Browser(hlsOutput: true), _declared, "live-1");
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(declared);
-
-        Assert.Null(planner.PlanVideo(Options(tuner)));
-        Assert.Null(store.TakeCaptured());
-        Assert.Equal(LocalMediaRefusal.NotTheHeldLiveStream, declared.Refusal);
+        Assert.Null(Planner().Plan(Video(Browser(hlsOutput: true), tuner) with { LiveStreamId = "live-1" }, out var refusal));
+        Assert.Equal(LocalMediaRefusal.NotTheHeldLiveStream, refusal);
     }
 
     [Fact]
-    public void A_request_with_no_source_is_refused_not_handed_to_the_existing_chain()
+    public void An_item_without_the_named_source_or_without_any_is_refused()
     {
-        var (planner, store) = Planner();
-        var declared = new LocalMediaRequest(Browser(hlsOutput: true), _declared);
+        var film = Video(Browser(hlsOutput: true), Source("film", "h264", 1, 2));
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(declared);
-
-        Assert.Null(planner.PlanVideo(Options()));
-        Assert.Null(store.TakeCaptured());
-        Assert.Equal(LocalMediaRefusal.NoSource, declared.Refusal);
+        Assert.Null(Planner().Plan(film with { MediaSourceId = "withdrawn" }, out var refusal));
+        Assert.Equal(LocalMediaRefusal.NoSource, refusal);
+        Assert.Null(Planner().Plan(film with { MediaSources = [] }, out refusal));
+        Assert.Equal(LocalMediaRefusal.NoSource, refusal);
+        Assert.NotNull(Planner().Plan(film with { MediaSourceId = "film" }, out _));
     }
 
     [Theory]
     [InlineData("PGSSUB", false)]
     [InlineData("ass", false)]
     [InlineData("subrip", true)]
-    public void A_subtitle_the_client_cannot_render_is_burnt_in_by_an_owned_transcode(string codec, bool external)
+    public void A_subtitle_the_client_cannot_render_is_burnt_in(string codec, bool external)
     {
-        var (planner, store) = Planner();
         var film = Source("film", "h264", 1, 2, "mkv");
         film.MediaStreams = [.. film.MediaStreams.Where(stream => stream.Type != MediaStreamType.Subtitle),
             new MediaStream { Index = 2, Type = MediaStreamType.Subtitle, Codec = codec, IsExternal = external, Path = external ? "film.srt" : null }];
@@ -406,14 +331,11 @@ public sealed class LocalMediaPlannerTests
             Decode = Browser(hlsOutput: true).Decode with { SubtitleDelivery = [] },
         };
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(noSubtitles, _declared with { PreferredSubtitleStreamIndex = 2 }));
-        var plan = planner.PlanVideo(Options(film));
-        var executed = store.TakeCaptured()?.ExecutionPlan;
+        var executed = Planner().Plan(Video(noSubtitles, film) with { Constraints = _declared with { PreferredSubtitleStreamIndex = 2 } }, out _)?.Execution;
 
-        Assert.Equal(PlayMethod.Transcode, plan?.PlayMethod);
         Assert.NotNull(executed);
-        Assert.Equal(Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn, executed.SubtitleDelivery);
+        Assert.Equal(PlaybackMethod.Transcode, executed.Method);
+        Assert.Equal(SubtitleDeliveryMethod.Burn, executed.SubtitleDelivery);
         Assert.Equal(2, executed.SubtitleStreamIndex);
         Assert.Contains(TransformKind.BurnInSubtitle, executed.Transforms);
         Assert.Contains(TransformKind.TranscodeVideo, executed.Transforms);
@@ -425,76 +347,37 @@ public sealed class LocalMediaPlannerTests
     [InlineData(false)]
     public void An_hdr_source_for_an_sdr_client_is_tone_mapped_where_the_executor_can_and_refused_where_it_cannot(bool canTonemap)
     {
-        var store = new InMemoryV2PlanStore();
-        var planner = new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance, canTonemap: () => canTonemap);
-        var film = Source("film", "hevc", 1, 2, "mkv");
-        film.MediaStreams = [new MediaStream { Index = 0, Type = MediaStreamType.Video, Codec = "hevc", BitDepth = 10, ColorTransfer = "smpte2084", ColorPrimaries = "bt2020", ColorSpace = "bt2020nc" },
-            .. film.MediaStreams.Where(stream => stream.Type != MediaStreamType.Video)];
-        var sdrClient = Browser(hlsOutput: true) with
-        {
-            Decode = Browser(hlsOutput: true).Decode with
-            {
-                DirectPlayProfiles = [new DecodeProfile(MediaKind.Video, ["mp4"], ["h264", "hevc"], ["aac"])],
-                VideoCodecs = [new VideoCodecCapability("h264", [], null, null, ["SDR"], null, null), new VideoCodecCapability("hevc", [], null, null, ["SDR"], null, null)],
-            },
-        };
-
-        var declared = new LocalMediaRequest(sdrClient, _declared);
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(declared);
-        var plan = planner.PlanVideo(Options(film));
-        var executed = store.TakeCaptured()?.ExecutionPlan;
+        var executed = Planner(canTonemap).Plan(Video(SdrClient(), HdrFilm("film")), out var refusal)?.Execution;
 
         if (canTonemap)
         {
-            Assert.Equal(PlayMethod.Transcode, plan?.PlayMethod);
             Assert.NotNull(executed);
+            Assert.Equal(PlaybackMethod.Transcode, executed.Method);
             Assert.True(LocalMediaPlanner.IsToneMappingToSdr(executed));
             Assert.Equal("h264", executed.VideoCodec);
             Assert.True(LocalMediaPlanner.IsExecutableTranscode(executed));
         }
         else
         {
-            Assert.Null(plan);
             Assert.Null(executed);
-            Assert.Equal(LocalMediaRefusal.ToneMappingUnavailable, declared.Refusal);
+            Assert.Equal(LocalMediaRefusal.ToneMappingUnavailable, refusal);
         }
     }
 
     [Theory]
-    [InlineData(new[] { "SDR", "HDR10" }, true, PlayMethod.Transcode, LocalMediaRefusal.None)]
-    [InlineData(new[] { "SDR", "HDR10" }, false, null, LocalMediaRefusal.ToneMappingUnavailable)]
-    [InlineData(new[] { "HDR10" }, true, null, LocalMediaRefusal.HdrOutputNotExecuted)]
+    [InlineData(new[] { "SDR", "HDR10" }, true, LocalMediaRefusal.None)]
+    [InlineData(new[] { "SDR", "HDR10" }, false, LocalMediaRefusal.ToneMappingUnavailable)]
+    [InlineData(new[] { "HDR10" }, true, LocalMediaRefusal.HdrOutputNotExecuted)]
     public void An_hdr_output_the_session_does_not_execute_becomes_sdr_when_the_client_accepts_it_and_is_refused_otherwise(
         string[] h264Ranges,
         bool canTonemap,
-        PlayMethod? expected,
-        LocalMediaRefusal refusal)
+        LocalMediaRefusal expected)
     {
-        var store = new InMemoryV2PlanStore();
-        var planner = new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance, canTonemap: () => canTonemap);
-        var film = Source("film", "hevc", 1, 2, "mkv");
-        film.MediaStreams = [new MediaStream { Index = 0, Type = MediaStreamType.Video, Codec = "hevc", BitDepth = 10, ColorTransfer = "smpte2084", ColorPrimaries = "bt2020", ColorSpace = "bt2020nc" },
-            .. film.MediaStreams.Where(stream => stream.Type != MediaStreamType.Video)];
         // HEVC is decoded in SDR only, so the HDR10 source is encoded; H.264, the target, declares HDR10.
-        var client = Browser(hlsOutput: true) with
-        {
-            Decode = Browser(hlsOutput: true).Decode with
-            {
-                DirectPlayProfiles = [new DecodeProfile(MediaKind.Video, ["mp4"], ["h264", "hevc"], ["aac"])],
-                VideoCodecs = [new VideoCodecCapability("h264", [], null, null, h264Ranges, null, null), new VideoCodecCapability("hevc", [], null, null, ["SDR"], null, null)],
-            },
-        };
-        var declared = new LocalMediaRequest(client, _declared);
+        var executed = Planner(canTonemap).Plan(Video(SdrClient(h264Ranges), HdrFilm("film")), out var refusal)?.Execution;
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(declared);
-        var plan = planner.PlanVideo(Options(film));
-        var executed = store.TakeCaptured()?.ExecutionPlan;
-
-        Assert.Equal(expected, plan?.PlayMethod);
-        Assert.Equal(refusal, declared.Refusal);
-        if (expected is not null)
+        Assert.Equal(expected, refusal);
+        if (expected == LocalMediaRefusal.None)
         {
             Assert.NotNull(executed);
             Assert.True(LocalMediaPlanner.IsToneMappingToSdr(executed));
@@ -510,54 +393,43 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void A_subtitle_planned_as_an_hls_rendition_is_delivered_as_the_external_track_the_client_renders()
     {
-        var (planner, store) = Planner();
         var film = Source("film", "h264", 1, 2, "mkv");
         var client = Browser(hlsOutput: true) with
         {
             Decode = Browser(hlsOutput: true).Decode with
             {
-                SubtitleDelivery = [new SubtitleCapability("srt", Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Hls), new SubtitleCapability("vtt", Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External)],
+                SubtitleDelivery = [new SubtitleCapability("srt", SubtitleDeliveryMethod.Hls), new SubtitleCapability("vtt", SubtitleDeliveryMethod.External)],
             },
         };
-        var declared = new LocalMediaRequest(client, _declared with { PreferredSubtitleStreamIndex = 2 });
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(declared);
-        var plan = planner.PlanVideo(Options(film));
-        var executed = store.TakeCaptured()?.ExecutionPlan;
+        var executed = Planner().Plan(Video(client, film) with { Constraints = _declared with { PreferredSubtitleStreamIndex = 2 } }, out var refusal)?.Execution;
 
-        Assert.NotNull(plan);
         Assert.NotNull(executed);
-        Assert.Equal(Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External, executed.SubtitleDelivery);
+        Assert.Equal(SubtitleDeliveryMethod.External, executed.SubtitleDelivery);
         Assert.Equal(2, executed.SubtitleStreamIndex);
         Assert.True(LocalMediaPlanner.IsExecutableHlsOutput(executed));
-        Assert.Equal(LocalMediaRefusal.None, declared.Refusal);
+        Assert.Equal(LocalMediaRefusal.None, refusal);
     }
 
     [Theory]
-    [InlineData(true, PlayMethod.Transcode, LocalMediaRefusal.None)]
-    [InlineData(false, null, LocalMediaRefusal.SubtitleDeliveryNotExecuted)]
-    public void A_subtitle_the_client_wants_embedded_is_burnt_in_where_possible_and_refused_otherwise(bool allowTranscoding, PlayMethod? expected, LocalMediaRefusal refusal)
+    [InlineData(true, LocalMediaRefusal.None)]
+    [InlineData(false, LocalMediaRefusal.SubtitleDeliveryNotExecuted)]
+    public void A_subtitle_the_client_wants_embedded_is_burnt_in_where_possible_and_refused_otherwise(bool allowTranscoding, LocalMediaRefusal expected)
     {
-        var (planner, store) = Planner();
         var film = Source("film", "h264", 1, 2, "mkv");
         var client = Browser(hlsOutput: true) with
         {
-            Decode = Browser(hlsOutput: true).Decode with { SubtitleDelivery = [new SubtitleCapability("srt", Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Embed)] },
+            Decode = Browser(hlsOutput: true).Decode with { SubtitleDelivery = [new SubtitleCapability("srt", SubtitleDeliveryMethod.Embed)] },
         };
-        var declared = new LocalMediaRequest(client, _declared with { PreferredSubtitleStreamIndex = 2, AllowTranscoding = allowTranscoding });
+        var constraints = _declared with { PreferredSubtitleStreamIndex = 2, AllowTranscoding = allowTranscoding };
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(declared);
-        var plan = planner.PlanVideo(Options(film));
-        var executed = store.TakeCaptured()?.ExecutionPlan;
+        var executed = Planner().Plan(Video(client, film) with { Constraints = constraints }, out var refusal)?.Execution;
 
-        Assert.Equal(expected, plan?.PlayMethod);
-        Assert.Equal(refusal, declared.Refusal);
-        if (expected is not null)
+        Assert.Equal(expected, refusal);
+        if (expected == LocalMediaRefusal.None)
         {
             Assert.NotNull(executed);
-            Assert.Equal(Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn, executed.SubtitleDelivery);
+            Assert.Equal(SubtitleDeliveryMethod.Burn, executed.SubtitleDelivery);
             Assert.True(LocalMediaPlanner.IsExecutableTranscode(executed));
         }
         else
@@ -569,22 +441,18 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void An_embedded_subtitle_the_client_reads_in_a_direct_play_stays_embedded()
     {
-        var (planner, store) = Planner();
         var film = Source("film", "h264", 1, 2, "mp4");
         film.MediaStreams = [.. film.MediaStreams.Where(stream => stream.Type != MediaStreamType.Subtitle),
             new MediaStream { Index = 2, Type = MediaStreamType.Subtitle, Codec = "srt", IsExternal = false }];
         var client = Browser(hlsOutput: true) with
         {
-            Decode = Browser(hlsOutput: true).Decode with { SubtitleDelivery = [new SubtitleCapability("srt", Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Embed)] },
+            Decode = Browser(hlsOutput: true).Decode with { SubtitleDelivery = [new SubtitleCapability("srt", SubtitleDeliveryMethod.Embed)] },
         };
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(client, _declared with { PreferredSubtitleStreamIndex = 2 }));
-        var plan = planner.PlanVideo(Options(film));
-        var executed = store.TakeCaptured()?.ExecutionPlan;
+        var executed = Planner().Plan(Video(client, film) with { Constraints = _declared with { PreferredSubtitleStreamIndex = 2 } }, out _)?.Execution;
 
-        Assert.Equal(PlayMethod.DirectPlay, plan?.PlayMethod);
-        Assert.Equal(Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Embed, executed?.SubtitleDelivery);
+        Assert.Equal(PlaybackMethod.DirectPlay, executed?.Method);
+        Assert.Equal(SubtitleDeliveryMethod.Embed, executed?.SubtitleDelivery);
     }
 
     [Fact]
@@ -636,7 +504,7 @@ public sealed class LocalMediaPlannerTests
             AudioChannels: null,
             SubtitleStreamIndex: 2,
             SubtitleFormat: "PGSSUB",
-            SubtitleDelivery: Tesserafin.Playback.Decision.SubtitleDeliveryMethod.Burn,
+            SubtitleDelivery: SubtitleDeliveryMethod.Burn,
             TotalBitrate: null,
             Transforms: [TransformKind.RemuxContainer, TransformKind.TranscodeVideo, TransformKind.CopyAudio, TransformKind.BurnInSubtitle]);
 
@@ -650,19 +518,15 @@ public sealed class LocalMediaPlannerTests
     [Theory]
     [InlineData("mpeg4", "avi", PlaybackMethod.Transcode)]
     [InlineData("h264", "mkv", PlaybackMethod.Remux)]
-    public void A_client_with_no_hls_output_is_served_by_an_owned_progressive_output(string videoCodec, string container, PlaybackMethod expected)
+    public void A_client_with_no_hls_output_is_served_a_progressive_one(string videoCodec, string container, PlaybackMethod expected)
     {
-        var (planner, store) = Planner();
         var progressiveOnly = Browser(hlsOutput: false) with
         {
             Decode = Browser(hlsOutput: false).Decode with { SupportsHls = false },
             OutputProfiles = [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Http, "ts", ["h264"], ["aac"], null, null, null)],
         };
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(progressiveOnly, _declared));
-        Assert.NotNull(planner.PlanVideo(Options(Source("film", videoCodec, 1, 2, container))));
-        var executed = store.TakeCaptured()?.ExecutionPlan;
+        var executed = Planner().Plan(Video(progressiveOnly, Source("film", videoCodec, 1, 2, container)), out _)?.Execution;
 
         Assert.NotNull(executed);
         Assert.Equal(expected, executed.Method);
@@ -713,7 +577,6 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void A_seekable_remote_file_is_executed_by_the_session_never_played_as_it_is()
     {
-        var (planner, store) = Planner();
         var remote = Source("film", "h264", 1, -1, "mp4");
         remote.Path = "http://media.example/film.mp4";
         remote.Protocol = MediaProtocol.Http;
@@ -721,14 +584,11 @@ public sealed class LocalMediaPlannerTests
         remote.RunTimeTicks = TimeSpan.FromMinutes(90).Ticks;
         remote.MediaStreams = [.. remote.MediaStreams.Where(stream => stream.Type != MediaStreamType.Subtitle)];
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
-        var plan = planner.PlanVideo(Options(remote));
-        var executed = store.TakeCaptured()?.ExecutionPlan;
+        var executed = Planner().Plan(Video(Browser(hlsOutput: true), remote), out _)?.Execution;
 
         // The browser plays H.264/AAC in MP4 as it is; a remote url is still not handed to it.
-        Assert.NotEqual(PlayMethod.DirectPlay, plan?.PlayMethod);
         Assert.NotNull(executed);
+        Assert.NotEqual(PlaybackMethod.DirectPlay, executed.Method);
         Assert.True(LocalMediaPlanner.IsExecutableSessionOutput(executed));
         Assert.True(LocalMediaPlanner.IsSeekableRemoteSource(remote));
     }
@@ -738,18 +598,14 @@ public sealed class LocalMediaPlannerTests
     [InlineData("rtsp://camera.example/stream", MediaProtocol.Rtsp, 600_000_000L)]
     public void A_non_local_source_no_session_provider_reads_is_refused(string path, MediaProtocol protocol, long runTimeTicks)
     {
-        var (planner, store) = Planner();
         var remote = Source("film", "h264", 1, -1, "ts");
         remote.Path = path;
         remote.Protocol = protocol;
         remote.IsRemote = true;
         remote.RunTimeTicks = runTimeTicks == 0 ? null : runTimeTicks;
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
-
-        Assert.Null(planner.PlanVideo(Options(remote)));
-        Assert.Null(store.TakeCaptured());
+        Assert.Null(Planner().Plan(Video(Browser(hlsOutput: true), remote), out var refusal));
+        Assert.Equal(LocalMediaRefusal.NoSessionProvider, refusal);
         Assert.False(LocalMediaPlanner.IsSeekableRemoteSource(remote));
     }
 
@@ -758,18 +614,15 @@ public sealed class LocalMediaPlannerTests
     [InlineData(VideoType.BluRay)]
     public void A_disc_folder_is_executed_by_the_session_never_played_as_it_is(VideoType videoType)
     {
-        var (planner, store) = Planner();
         var disc = Source("disc", "h264", 1, -1, "mp4");
         disc.Path = "/media/Disc Probe";
         disc.VideoType = videoType;
         disc.MediaStreams = [.. disc.MediaStreams.Where(stream => stream.Type != MediaStreamType.Subtitle)];
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
-        var plan = planner.PlanVideo(Options(disc));
+        var executed = Planner().Plan(Video(Browser(hlsOutput: true), disc), out _)?.Execution;
 
-        Assert.NotEqual(PlayMethod.DirectPlay, plan?.PlayMethod);
-        Assert.True(LocalMediaPlanner.IsExecutableSessionOutput(store.TakeCaptured()?.ExecutionPlan));
+        Assert.NotEqual(PlaybackMethod.DirectPlay, executed?.Method);
+        Assert.True(LocalMediaPlanner.IsExecutableSessionOutput(executed));
         Assert.True(LocalMediaPlanner.IsLocalDiscSource(disc));
     }
 
@@ -778,16 +631,12 @@ public sealed class LocalMediaPlannerTests
     [InlineData(IsoType.BluRay)]
     public void A_disc_image_this_ffmpeg_opens_is_executed_by_the_session_never_played_as_it_is(IsoType isoType)
     {
-        var (planner, store) = Planner(kind => kind == isoType);
         var image = DiscImage(isoType);
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
-        var plan = planner.PlanVideo(Options(image));
+        var executed = Planner(canReadDiscImage: kind => kind == isoType).Plan(Video(Browser(hlsOutput: true), image), out _)?.Execution;
 
-        Assert.NotNull(plan);
-        Assert.NotEqual(PlayMethod.DirectPlay, plan.PlayMethod);
-        Assert.True(LocalMediaPlanner.IsExecutableSessionOutput(store.TakeCaptured()?.ExecutionPlan));
+        Assert.NotEqual(PlaybackMethod.DirectPlay, executed?.Method);
+        Assert.True(LocalMediaPlanner.IsExecutableSessionOutput(executed));
         Assert.True(LocalMediaPlanner.IsLocalDiscImageSource(image));
         Assert.False(LocalMediaPlanner.IsLocalFileSource(image));
     }
@@ -799,14 +648,10 @@ public sealed class LocalMediaPlannerTests
     public void A_disc_image_this_ffmpeg_cannot_open_is_refused(IsoType? isoType)
     {
         // The other kind opens; this one does not, or the scan never recognised it.
-        var (planner, store) = Planner(kind => kind != isoType && isoType is not null);
-        var image = DiscImage(isoType);
+        var planner = Planner(canReadDiscImage: kind => kind != isoType && isoType is not null);
 
-        using var capture = store.BeginCapture();
-        using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
-
-        Assert.Null(planner.PlanVideo(Options(image)));
-        Assert.Null(store.TakeCaptured());
+        Assert.Null(planner.Plan(Video(Browser(hlsOutput: true), DiscImage(isoType)), out var refusal));
+        Assert.Equal(LocalMediaRefusal.NoSessionProvider, refusal);
     }
 
     [Fact]
@@ -881,7 +726,7 @@ public sealed class LocalMediaPlannerTests
         Assert.False(LocalMediaPlanner.IsExecutableAudioTranscode(audio with { Transforms = [TransformKind.RemuxContainer, TransformKind.CopyAudio] }));
         Assert.False(LocalMediaPlanner.IsExecutableAudioTranscode(audio with { AudioStreamIndex = null }));
         Assert.False(LocalMediaPlanner.IsExecutableAudioTranscode(audio with { VideoStreamIndex = 1, VideoCodec = "h264" }));
-        Assert.False(LocalMediaPlanner.IsExecutableAudioTranscode(audio with { SubtitleStreamIndex = 2, SubtitleFormat = "srt", SubtitleDelivery = Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External }));
+        Assert.False(LocalMediaPlanner.IsExecutableAudioTranscode(audio with { SubtitleStreamIndex = 2, SubtitleFormat = "srt", SubtitleDelivery = SubtitleDeliveryMethod.External }));
         Assert.False(LocalMediaPlanner.IsExecutableAudioTranscode(null));
 
         // A video plan is never an audio one, and the reverse.
@@ -889,11 +734,14 @@ public sealed class LocalMediaPlannerTests
         Assert.False(LocalMediaPlanner.IsExecutableRemux(audio));
     }
 
-    private static (LocalMediaPlanner Planner, InMemoryV2PlanStore Store) Planner(Func<IsoType, bool>? canReadDiscImage = null)
-    {
-        var store = new InMemoryV2PlanStore();
-        return (new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance, canReadDiscImage: canReadDiscImage), store);
-    }
+    private static LocalMediaPlanner Planner(bool canTonemap = false, Func<IsoType, bool>? canReadDiscImage = null)
+        => new(new PlaybackEngine(), NullLogger<LocalMediaPlanner>.Instance, () => canTonemap, canReadDiscImage ?? (static _ => false));
+
+    private static PlaybackSessionRequest Video(ClientCapabilities capabilities, params MediaSourceInfo[] sources)
+        => new(MediaKind.Video, Guid.NewGuid(), Guid.NewGuid(), null, sources, null, capabilities, _declared);
+
+    private static PlaybackSessionRequest Audio(ClientCapabilities capabilities, MediaSourceInfo track)
+        => Video(capabilities, track) with { Kind = MediaKind.Audio };
 
     private static MediaSourceInfo DiscImage(IsoType? isoType)
     {
@@ -905,24 +753,44 @@ public sealed class LocalMediaPlannerTests
         return image;
     }
 
-    private static MediaOptions Options(params MediaSourceInfo[] sources)
-        => new()
-        {
-            ItemId = Guid.NewGuid(),
-            UserId = Guid.NewGuid(),
-            MediaSources = sources,
-        };
-
     private static ClientCapabilities Browser(bool hlsOutput)
         => new(
             new DecodeCapabilities(
                 [new DecodeProfile(MediaKind.Video, ["mp4"], ["h264"], ["aac"])],
                 [new VideoCodecCapability("h264", [], null, null, [], null, null)],
                 [new AudioCodecCapability("aac", null, null, null, null)],
-                [new SubtitleCapability("srt", Tesserafin.Playback.Decision.SubtitleDeliveryMethod.External)],
+                [new SubtitleCapability("srt", SubtitleDeliveryMethod.External)],
                 true,
                 false),
             hlsOutput ? [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, "mp4", ["h264"], ["aac"], null, null, null)] : []);
+
+    /// <summary>
+    /// A browser that decodes HEVC in SDR only, and H.264 in the given ranges.
+    /// </summary>
+    private static ClientCapabilities SdrClient(params string[] h264Ranges)
+    {
+        var browser = Browser(hlsOutput: true);
+        return browser with
+        {
+            Decode = browser.Decode with
+            {
+                DirectPlayProfiles = [new DecodeProfile(MediaKind.Video, ["mp4"], ["h264", "hevc"], ["aac"])],
+                VideoCodecs =
+                [
+                    new VideoCodecCapability("h264", [], null, null, h264Ranges is [] ? ["SDR"] : h264Ranges, null, null),
+                    new VideoCodecCapability("hevc", [], null, null, ["SDR"], null, null),
+                ],
+            },
+        };
+    }
+
+    private static MediaSourceInfo HdrFilm(string id)
+    {
+        var film = Source(id, "hevc", 1, 2, "mkv");
+        film.MediaStreams = [new MediaStream { Index = 0, Type = MediaStreamType.Video, Codec = "hevc", BitDepth = 10, ColorTransfer = "smpte2084", ColorPrimaries = "bt2020", ColorSpace = "bt2020nc" },
+            .. film.MediaStreams.Where(stream => stream.Type != MediaStreamType.Video)];
+        return film;
+    }
 
     private static MediaSourceInfo Source(string id, string videoCodec, int audioIndex, int subtitleIndex, string container = "mp4")
         => new()

@@ -114,23 +114,17 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
             return Forbid();
         }
 
-        if (delivery is not { Outcome: PlaybackSessionDeliveryOutcome.Granted, Plan: { } plan, Session: { } session, Options: { } options }
-            || !string.Equals(plan.Container, container, StringComparison.OrdinalIgnoreCase))
+        if (delivery is not { Outcome: PlaybackSessionDeliveryOutcome.Granted, Session: { } session }
+            || !string.Equals(session.Plan.Execution.Container, container, StringComparison.OrdinalIgnoreCase))
         {
             return NotFound();
         }
 
-        var request = EnginePlanEncodingRequest.Build(
-            plan,
-            itemId,
-            session.PlaySessionId,
-            options.DeviceId,
-            delivery.Source,
-            session.Plan.TranscodeReasons == 0 ? null : session.Plan.TranscodeReasons.ToString());
+        var request = EnginePlanEncodingRequest.Build(session);
 
         // The one input the client chooses: where the stream starts. Clamped, not checked, so it
         // never decides whether the job ownership below is asked.
-        var runTimeTicks = delivery.Source?.RunTimeTicks ?? 0;
+        var runTimeTicks = session.Source?.RunTimeTicks ?? 0;
         var start = Math.Clamp(startTimeTicks, 0, Math.Max(0, runTimeTicks - 1));
         request.StartTimeTicks = start > 0 ? start : null;
 
@@ -144,7 +138,7 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
                 job => _jobOwnership.OwnsJob(HttpContext, job.UserId, job.OwnerDeviceId)).ConfigureAwait(false);
         }
 
-        // CTS lifecycle is managed internally, as on the legacy progressive route.
+        // The transcode manager ends the lifecycle of this source.
         var cancellationTokenSource = new CancellationTokenSource();
         var state = await StreamingHelpers.GetStreamingState(
                 request,

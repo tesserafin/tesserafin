@@ -20,4 +20,8 @@
     <ProjectReference Include="../../Tesserafin.Server/Tesserafin.Server.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Tesserafin.MediaEncoding.Tests/Playback/SampleSessions.cs" Link="SampleSessions.cs" />
+  </ItemGroup>
+
 </Project>

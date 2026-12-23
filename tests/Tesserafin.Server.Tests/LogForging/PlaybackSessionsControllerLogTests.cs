@@ -10,10 +10,11 @@ using Moq;
 using Tesserafin.Api.Constants;
 using Tesserafin.Api.Controllers;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.MediaEncoding;
+using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Dlna;
-using Tesserafin.Model.Session;
+using Tesserafin.MediaEncoding.Tests.Playback;
 using Xunit;
 
 namespace Tesserafin.Server.Tests.LogForging
@@ -161,27 +162,23 @@ namespace Tesserafin.Server.Tests.LogForging
 
             public Fixture(RealFormatterLogProbe probe, string? attemptId)
             {
-                var options = new MediaOptions { UserId = _ownerId };
-                _session = new PlaybackSession(
-                    PlaybackSessionId.NewId(),
-                    PlaybackMediaKind.Video,
-                    "play-session-42",
-                    new PlaybackSessionRequest(PlaybackMediaKind.Video, options),
-                    new PlaybackPlan(PlayMethod.DirectPlay, default),
-                    DateTimeOffset.UnixEpoch,
-                    DateTimeOffset.UnixEpoch,
-                    attemptId);
+                _session = SampleSessions.Session(SampleSessions.Request(_ownerId), playSessionId: "play-session-42", playbackAttemptId: attemptId);
 
                 _manager = new Mock<IPlaybackSessionManager>();
                 _manager.Setup(m => m.Get(_session.Id)).Returns(_session);
                 _manager.Setup(m => m.Delete(_session.Id)).Returns(true);
+                var transcodes = new Mock<ITranscodeManager>();
+                transcodes.As<ITranscodeOwnedStop>();
 
                 _controller = new PlaybackSessionsController(
+                    Mock.Of<IPlaybackSessionPlanner>(),
                     _manager.Object,
                     Mock.Of<IItemAccessService>(),
                     Mock.Of<IUserManager>(),
                     Mock.Of<IMediaSourceManager>(),
-                    Mock.Of<IV2PlanStore>(),
+                    Mock.Of<IRecordingsManager>(),
+                    transcodes.Object,
+                    Mock.Of<IPlaybackCredentialService>(),
                     probe.LoggerFor<PlaybackSessionsController>());
             }
 

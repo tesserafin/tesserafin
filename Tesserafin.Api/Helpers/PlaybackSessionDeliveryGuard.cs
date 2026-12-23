@@ -1,11 +1,9 @@
 using System;
-using System.Linq;
 using System.Security.Claims;
 using Tesserafin.Api.Constants;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Data;
 using Tesserafin.Data.Enums;
 using Tesserafin.MediaEncoding.Playback;
@@ -14,10 +12,9 @@ using Tesserafin.Playback.Execution;
 namespace Tesserafin.Api.Helpers;
 
 /// <summary>
-/// The one access decision of every media route a playback session owns (its file route, its HLS
-/// route): what the session's retained plan lets this caller read right now. The client names
-/// nothing that is served; the item, media source and play session it sends are only compared with
-/// what the session already holds.
+/// The one access decision of every media route a playback session owns: what the session's plan lets
+/// this caller read right now. The client names nothing that is served; the item, media source and
+/// play session it sends are only compared with what the session already holds.
 /// </summary>
 /// <remarks>
 /// Asked on every request. A deleted, expired or re-planned session, an item or an alternate
@@ -28,9 +25,7 @@ public sealed class PlaybackSessionDeliveryGuard
 {
     private static readonly TimeSpan _keepAliveAfter = TimeSpan.FromMinutes(15);
 
-    private readonly PlaybackSessionLiveStreams? _liveStreams;
     private readonly IPlaybackSessionManager _playbackSessionManager;
-    private readonly IV2PlanStore _v2PlanStore;
     private readonly IUserManager _userManager;
     private readonly IItemAccessService _itemAccessService;
 
@@ -38,20 +33,14 @@ public sealed class PlaybackSessionDeliveryGuard
     /// Initializes a new instance of the <see cref="PlaybackSessionDeliveryGuard"/> class.
     /// </summary>
     /// <param name="playbackSessionManager">Instance of the <see cref="IPlaybackSessionManager"/> interface.</param>
-    /// <param name="v2PlanStore">Instance of the <see cref="IV2PlanStore"/> interface.</param>
     /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
     /// <param name="itemAccessService">Instance of the <see cref="IItemAccessService"/> interface.</param>
-    /// <param name="liveStreams">The tuner streams Live TV sessions hold; without it no session plays a channel.</param>
     public PlaybackSessionDeliveryGuard(
         IPlaybackSessionManager playbackSessionManager,
-        IV2PlanStore v2PlanStore,
         IUserManager userManager,
-        IItemAccessService itemAccessService,
-        PlaybackSessionLiveStreams? liveStreams = null)
+        IItemAccessService itemAccessService)
     {
-        _liveStreams = liveStreams;
         _playbackSessionManager = playbackSessionManager;
-        _v2PlanStore = v2PlanStore;
         _userManager = userManager;
         _itemAccessService = itemAccessService;
     }
@@ -64,7 +53,7 @@ public sealed class PlaybackSessionDeliveryGuard
     /// <param name="itemId">The item the caller names; must be the session's.</param>
     /// <param name="mediaSourceId">The media source the caller names; must be the plan's.</param>
     /// <param name="playSessionId">The play session the caller names; must be the session's.</param>
-    /// <param name="servedBy">Whether the retained plan is one the asking route serves.</param>
+    /// <param name="servedBy">Whether the plan is one the asking route serves.</param>
     /// <param name="allowAdministrator">Whether an administrator may read a session it does not own.</param>
     /// <returns>The decision, with what to serve when it is <see cref="PlaybackSessionDeliveryOutcome.Granted"/>.</returns>
     public PlaybackSessionDelivery Resolve(
@@ -85,17 +74,15 @@ public sealed class PlaybackSessionDeliveryGuard
             return PlaybackSessionDelivery.NotFound;
         }
 
-        var options = session.Request.Options;
-        if (!options.UserId.Equals(caller.GetUserId())
+        if (!session.Request.UserId.Equals(caller.GetUserId())
             && !(allowAdministrator && caller.IsInRole(UserRoles.Administrator)))
         {
             return PlaybackSessionDelivery.Forbidden;
         }
 
-        if (!_v2PlanStore.TryGet(session.Id, out var record)
-            || record?.ExecutionPlan is not { } plan
-            || !servedBy(plan)
-            || !options.ItemId.Equals(itemId)
+        var plan = session.Plan.Execution;
+        if (!servedBy(plan)
+            || !session.Request.ItemId.Equals(itemId)
             || !string.Equals(plan.SourceId, mediaSourceId, StringComparison.Ordinal)
             || string.IsNullOrEmpty(session.PlaySessionId)
             || !string.Equals(session.PlaySessionId, playSessionId, StringComparison.Ordinal))
@@ -105,7 +92,7 @@ public sealed class PlaybackSessionDeliveryGuard
 
         // Access can be withdrawn after planning (library access, parental rating, disabled
         // account): the session's owner must still see the item on every request.
-        var owner = _userManager.GetUserById(options.UserId);
+        var owner = _userManager.GetUserById(session.Request.UserId);
         var item = owner is null || owner.HasPermission(PermissionKind.IsDisabled)
             ? null
             : _itemAccessService.GetVisibleItemById<BaseItem>(itemId, owner);
@@ -114,8 +101,8 @@ public sealed class PlaybackSessionDeliveryGuard
             return PlaybackSessionDelivery.NotFound;
         }
 
-        var source = options.MediaSources.FirstOrDefault(s => string.Equals(s.Id, plan.SourceId, StringComparison.Ordinal));
-        if (LocalMediaPlanner.IsSessionLiveSource(source, _liveStreams?.Get(session.Id)))
+        var source = session.Source;
+        if (LocalMediaPlanner.IsSessionLiveSource(source, session.Request.LiveStreamId))
         {
             // A Live TV channel: the tuner stream the session opened, still held by it. The channel
             // itself was checked above; a tuner source is not an item of its own.
@@ -152,6 +139,6 @@ public sealed class PlaybackSessionDeliveryGuard
             _playbackSessionManager.Touch(session.Id);
         }
 
-        return new PlaybackSessionDelivery(PlaybackSessionDeliveryOutcome.Granted, session, options, plan, source);
+        return new PlaybackSessionDelivery(PlaybackSessionDeliveryOutcome.Granted, session);
     }
 }

@@ -29,10 +29,10 @@ using Tesserafin.Api.Formatters;
 using Tesserafin.Api.ModelBinders;
 using Tesserafin.Common.Api;
 using Tesserafin.Common.Net;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions.Json;
+using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Entities;
 using Tesserafin.Server.Api.RemoteAccess;
 using Tesserafin.Server.Configuration;
@@ -319,17 +319,13 @@ namespace Tesserafin.Server.Extensions
                 c.UseAllOfToExtendReferenceSchemas();
                 c.SupportNonNullableReferenceTypes();
 
-                // Disambiguate the PR91 playback decision vocabulary (Tesserafin.Playback.Decision),
-                // first exposed via PlaybackSessionResponse (PR112). Its short type names collide
-                // with existing schemas under the default (short-name) schemaId strategy — e.g.
+                // Disambiguate the playback decision vocabulary (Tesserafin.Playback.Decision). Its
+                // short type names collide with existing schemas under the default (short-name) schemaId strategy — e.g.
                 // Tesserafin.Playback.Decision.SubtitleDeliveryMethod vs the already-exposed
                 // Tesserafin.Model.Dlna.SubtitleDeliveryMethod — which throws during OpenAPI generation.
                 // Scope the override to that one namespace and delegate to the captured framework
                 // default for everything else, so generic schema ids (e.g. QueryResultOfBaseItemDto)
-                // are preserved unchanged. The "PlaybackDecision" prefix (not a bare "Playback") is
-                // deliberate: it avoids colliding the vocabulary's own MediaKind with the internal
-                // Tesserafin.Controller.MediaEncoding.PlaybackMediaKind that the admin diagnostics
-                // endpoint exposes. These types are new to the contract, so prefixing costs nothing.
+                // are preserved unchanged.
                 var defaultSchemaIdSelector = c.SchemaGeneratorOptions.SchemaIdSelector;
                 c.CustomSchemaIds(type =>
                     type.Namespace is not null && type.Namespace.StartsWith("Tesserafin.Playback.Decision", StringComparison.Ordinal)
@@ -454,27 +450,11 @@ namespace Tesserafin.Server.Extensions
             });
 
             /*
-             * Issue #226: PlaybackSessionId is a `readonly record struct PlaybackSessionId(Guid Value)`
-             * that implements IParsable<T>, which is why ASP.NET Core binds it as a SIMPLE type from a
-             * single route/query string value. Swashbuckle's schema generator has no such notion: it
-             * reflects over the type's properties and emitted `{ type: object, properties: { Value:
-             * {string/uuid} } }`. The two descriptions disagreed, and the contract recorded the CLR
-             * shape. Every object serialization the emitted schema implied — `Value,<uuid>` under
-             * `simple`/explode:false, `Value=<uuid>` under `simple`/explode:true, a literal JSON object
-             * — is answered 400 by the running server; only the bare scalar binds. A generated Kotlin
-             * client that transcribed it faithfully produced
-             * `/Playback/Sessions/PlaybackSessionId(value=<uuid>)`, the analogue of the `[object
-             * Object]` that tesserafin-web's scripts/generate-tesserafin-sdk.mjs already post-processes
-             * away.
-             *
-             * `format: uuid` stays accurate: the binder accepts both the dashed form and the
-             * 32-character "N" form PlaybackSessionId.ToString() emits, and `format` is an annotation,
-             * not a validator.
-             *
-             * Deliberately scoped to this one CLR type rather than to record structs or IParsable<T> in
-             * general — no other such type was measured, and widening it needs its own evidence.
-             * Nothing about the runtime representation, parsing, ToString(), routes or response bodies
-             * changes; this is what the document says, not what the server does.
+             * PlaybackSessionId is an IParsable<T>: ASP.NET Core binds it from one route or query value.
+             * The schema generator reflects over its properties instead and would describe an object
+             * with a `Value`, which the server answers with a 400 however a client serializes it.
+             * `format: uuid` is accurate: the binder accepts the dashed form and the 32-character form
+             * PlaybackSessionId.ToString() writes.
              */
             options.MapType<PlaybackSessionId>(() => new OpenApiSchema
             {

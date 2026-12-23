@@ -91,14 +91,14 @@ public sealed class LiveRecordingSessionEndToEndTests : IClassFixture<SessionsAp
         var (owner, ownerId) = await SignInAsync("recording-owner");
         var (intruder, _) = await SignInAsync("recording-intruder");
         var mediaSources = _factory.Services.GetRequiredService<IMediaSourceManager>();
-        var liveStreams = _factory.Services.GetRequiredService<PlaybackSessionLiveStreams>();
+        var sessions = _factory.Services.GetRequiredService<IPlaybackSessionManager>();
 
         // Decision: the engine's, on the recording the session opened; a growing file is never
         // handed to the client as it is.
         var session = await CreateSessionAsync(owner, itemId, ownerId, PlaySession);
         Assert.Equal(PlaybackEngine.EngineVersion, session.DecisionVersion);
         Assert.Contains(session.Method, new[] { PlaybackMethod.Remux, PlaybackMethod.Transcode });
-        var held = liveStreams.Get(new PlaybackSessionId(session.Id));
+        var held = sessions.Get(new PlaybackSessionId(session.Id))?.Request.LiveStreamId;
         Assert.NotNull(held);
         Assert.Equal(recordingId, mediaSources.GetLiveStreamInfo(held)?.OriginalStreamId);
 
@@ -149,7 +149,7 @@ public sealed class LiveRecordingSessionEndToEndTests : IClassFixture<SessionsAp
         // A re-plan keeps the recording stream the session holds.
         var replanned = await ReplaceSessionAsync(owner, session.Id, itemId, ownerId);
         Assert.Contains(replanned.Method, new[] { PlaybackMethod.Remux, PlaybackMethod.Transcode });
-        Assert.Equal(held, liveStreams.Get(new PlaybackSessionId(session.Id)));
+        Assert.Equal(held, sessions.Get(new PlaybackSessionId(session.Id))?.Request.LiveStreamId);
 
         // The stop releases the stream and the session's routes; the recording itself goes on.
         using (var stop = await owner.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{session.Id:N}"), TestContext.Current.CancellationToken))
@@ -158,7 +158,7 @@ public sealed class LiveRecordingSessionEndToEndTests : IClassFixture<SessionsAp
         }
 
         await WaitUntilAsync(() => mediaSources.GetLiveStreamInfo(held) is null, "the recording stream to be released");
-        Assert.Null(liveStreams.Get(new PlaybackSessionId(session.Id)));
+        Assert.Null(sessions.Get(new PlaybackSessionId(session.Id)));
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(owner, descriptor.Url));
         Assert.False(_writer.IsCompleted, "the recording must still be being written");
     }

@@ -7,22 +7,9 @@ namespace Tesserafin.Api.Models.PlaybackSessionDtos;
 
 /// <summary>
 /// Validates a <see cref="PlaybackPlanRequestBase"/>'s declared <see cref="ClientCapabilities"/> and
-/// <see cref="PlaybackConstraints"/> for internally-inconsistent or unusable input, before it ever
-/// reaches the TEMPORARY <c>Tesserafin.Playback.Dlna.ReverseDlnaAdapter</c> or the legacy pipeline
-/// (PR112b).
+/// <see cref="PlaybackConstraints"/> for contradictory or unusable input, before anything is planned.
+/// Throws an <see cref="ArgumentException"/>, which the exception middleware answers with a 400.
 /// </summary>
-/// <remarks>
-/// Tesserafin.Api has no validation-attribute or filter pipeline (no FluentValidation,
-/// <see cref="System.ComponentModel.DataAnnotations.IValidatableObject"/>, or custom
-/// <see cref="System.ComponentModel.DataAnnotations.ValidationAttribute"/> anywhere in the codebase);
-/// the established idiom is throwing <see cref="ArgumentException"/>, which
-/// <c>Tesserafin.Api.Middleware.ExceptionMiddleware</c> maps to 400 automatically - the same pattern this
-/// controller already uses for 404 (<c>ResourceNotFoundException</c>, uncaught). This only validates
-/// what is actually verifiable from the <see cref="Tesserafin.Playback.Decision"/> vocabulary itself:
-/// there is no "forbidden codec" concept in that vocabulary to check a codec against, but a codec
-/// declared decodable with an explicit zero-or-negative bitrate cap is exactly that same
-/// declared-supported-yet-unusable contradiction in the terms the domain actually has.
-/// </remarks>
 public static class PlaybackSessionRequestValidator
 {
     /// <summary>
@@ -38,10 +25,6 @@ public static class PlaybackSessionRequestValidator
         var errors = new List<string>();
         ValidateCapabilities(request.Capabilities, errors);
         ValidateConstraints(request.Constraints, errors);
-
-        // Issue #43: validated here so BOTH the POST and the PUT get it, and neither can forget to.
-        // Only a value that IS supplied and IS malformed produces an error - a third-party client
-        // that omits the field entirely must keep playing exactly as before.
         PlaybackAttemptIdValidator.Validate(request.PlaybackAttemptId, errors);
 
         if (errors.Count > 0)
@@ -125,10 +108,9 @@ public static class PlaybackSessionRequestValidator
     }
 
     /// <summary>
-    /// Returns the index of the first value that repeats an earlier one (case-insensitively), or
-    /// <c>-1</c> when there is no repeat. Issue #79: the index is the only thing reported, because it
-    /// is computed by the server; the repeated value itself is client-supplied free-form text and
-    /// must never reach an exception message, a response body, or a log sink.
+    /// Returns the index of the first value that repeats an earlier one, whatever its case, or
+    /// <c>-1</c> when none does. Only the index is reported: the value is text the client wrote, which
+    /// belongs neither in an exception message nor in a log.
     /// </summary>
     private static int FirstDuplicateIndex(IEnumerable<string> values)
     {
@@ -136,8 +118,7 @@ public static class PlaybackSessionRequestValidator
         var index = 0;
         foreach (var value in values)
         {
-            // A null codec name is not a domain concept, but the client controls the JSON: treat it
-            // as its own bucket rather than letting the comparer throw.
+            // The client writes the JSON, so a codec name can be null.
             if (!seen.Add(value ?? string.Empty))
             {
                 return index;

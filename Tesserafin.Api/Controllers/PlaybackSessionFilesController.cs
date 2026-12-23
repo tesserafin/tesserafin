@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 using Tesserafin.Api.Attributes;
 using Tesserafin.Api.Helpers;
 using Tesserafin.Common.Api;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Net.PlaybackCredentials;
+using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Net;
 using Tesserafin.Playback.Decision;
 
@@ -22,8 +22,8 @@ namespace Tesserafin.Api.Controllers;
 /// <remarks>
 /// The client names no file. Every request goes through <see cref="PlaybackSessionDeliveryGuard"/>:
 /// the session is re-read, the caller must own it (or be an administrator) and its owner must
-/// still see the item and the selected version; what is served is the source the retained plan
-/// selected, from the source list retained when the session was planned.
+/// still see the item and the selected version; what is served is the source the session's plan
+/// selected.
 /// </remarks>
 [Route("Playback/Sessions")]
 [Tags("Playback")]
@@ -80,7 +80,7 @@ public class PlaybackSessionFilesController : BaseTesserafinApiController
             return Forbid();
         }
 
-        if (delivery.Outcome != PlaybackSessionDeliveryOutcome.Granted || delivery.Source is not { } source)
+        if (delivery is not { Outcome: PlaybackSessionDeliveryOutcome.Granted, Session.Source: { } source })
         {
             return NotFound();
         }

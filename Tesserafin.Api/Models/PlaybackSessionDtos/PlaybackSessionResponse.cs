@@ -35,17 +35,4 @@ public sealed record PlaybackSessionResponse(
     IReadOnlyList<ReasonCode> Reasons,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? PlaybackAttemptId = null)
-{
-    /// <summary>
-    /// The sentinel <see cref="DecisionVersion"/> for sessions whose response was projected from
-    /// the legacy planner rather than an authoritative v2 decision — either because no
-    /// <c>V2PlanRecord</c> is retained for the session, or one is retained but its decision is not
-    /// viable (PR115a: v2 was authoritative for the planning call but produced nothing executable,
-    /// so the response must not claim v2 authorship it did not deliver on). Deliberately distinct
-    /// from any real <c>PlaybackDecision.EngineVersion</c> value (which starts at 1, per
-    /// <see cref="PlaybackDecision"/>'s own invariant), so a client can tell a legacy-sourced
-    /// decision apart from a real v2 one.
-    /// </summary>
-    public const int LegacyDecisionVersion = 0;
-}
+    string? PlaybackAttemptId = null);

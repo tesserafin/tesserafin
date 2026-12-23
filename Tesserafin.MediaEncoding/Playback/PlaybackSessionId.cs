@@ -1,6 +1,6 @@
 using System;
 
-namespace Tesserafin.Controller.MediaEncoding;
+namespace Tesserafin.MediaEncoding.Playback;
 
 /// <summary>
 /// The opaque identifier of a playback session.
