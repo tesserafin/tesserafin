@@ -1,33 +1,7 @@
-# ARMED on 2026-07-30 (#94, slice #156). Both reasons this workflow was held
-# back are gone.
+# Checks that `dotnet format` has nothing to change, analyzers included.
 #
-# 1. Allocation. Fixed since 2026-07-27 — run 30229812748 executed 8 steps on
-#    a real hosted runner, the exact opposite of the parked signature (failure
-#    in 3-4 s, zero steps, no runner).
-#
-# 2. Format debt. Run 30230606255 reported 75 StyleCop XML-documentation
-#    diagnostics (47 SA1615, 26 SA1611, 1 SA1629, 1 SA1618) across 16 test
-#    files — pre-existing debt accumulated while hosted CI was down, which
-#    would have made every pull request permanently red. It is cleared by
-#    writing the missing documentation in this same change. No rule was
-#    suppressed, disabled or downgraded to get there, and the gate was proven
-#    to still be active by deleting one `<param>` line and watching
-#    `dotnet format` fail with SA1611 again.
-#    (The parking narrative said "22 files". That figure was wrong at the
-#    source: re-reading run 30230606255's own log yields 16.)
-#
-# NOT restored by this: required status checks. GET
-# .../branches/master/protection and GET .../rulesets both return 403
-# "Upgrade to GitHub Pro or make this repository public to enable this
-# feature" (private repository, free organisation plan). This workflow
-# reports a status automatically; nothing can make that status mandatory.
-# #94 stays open for that reason, and ./ci/run.sh remains the authoritative
-# merge gate.
-#
-# No path filter and no draft-pull-request skip, deliberately. Format is
-# cheap (one restore, one analyzer pass, no test execution), and any file
-# this gate can read is a file it must be allowed to fail on — a documentation
-# exclusion here would let the very debt above accumulate again unseen.
+# No paths filter: this is a required check, and one that a filter skips reports nothing, so
+# the pull request could never merge.
 
 name: Format
 
@@ -36,14 +10,7 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
-    # `ready_for_review` is REQUIRED here, not decorative. The jobs below are
-    # not draft-gated, so the default set (opened, synchronize, reopened) does
-    # produce their required contexts on an ordinary push. It produces nothing
-    # when a draft is marked ready, and that is the one transition at which
-    # protection is first evaluated. When a pull request's earlier PR-event run
-    # was lost — #254 lost five of them to the 2026-08-26T15:02-15:06Z scheduler
-    # incident — the required context can then only be regained by pushing an
-    # unrelated commit. Same failure mode as #227, different cause.
+    # `ready_for_review`: a draft marked ready must get a run of its own (#227).
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 

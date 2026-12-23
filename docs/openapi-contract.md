@@ -21,8 +21,6 @@ Both are committed and always regenerated together. Never edit them by hand.
 the running server and writes nothing. Keep the two modes apart: a test that writes the file it checks
 can never fail.
 
-`.github/workflows/openapi-generate.yml` generates nothing. It uploads the committed file.
-
 ## Identity
 
 A contract is identified by its `version` and its `sha256` together. The API changes between two

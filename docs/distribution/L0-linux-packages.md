@@ -364,8 +364,8 @@ container's `/opt/tesserafin`, and no gate claims they are.
 
 Existing container gates (`docker/smoke.sh`, `docker/repro-check.sh`,
 `docker/hwa-smoke.sh`) are unchanged by this work. They have always been local
-scripts — this repository has no container workflow and `local-ci.yml` has no
-runner — so their evidence is local, as it has always been.
+scripts, and this repository has no container workflow, so their evidence is
+local, as it has always been.
 
 ---
 

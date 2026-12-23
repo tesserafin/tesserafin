@@ -174,12 +174,10 @@ PROOFS: tuple[Gate, ...] = (
 #: callable, kind, argv, tier and position, and it resolves this file's real
 #: bindings rather than reading its declarations.
 #:
-#: W1-A5-V1-R5 narrows what that means: `ci/run.sh` is the authoritative LOCAL
-#: gate, and `local-ci.yml` — `workflow_dispatch`-only since the self-hosted
-#: runner was parked — is the only workflow that executes it, so the verifier
-#: does not run hosted on an ordinary pull request. It is also itself an
-#: in-tree, presently unpinned trust root: an edit that rewrites it can weaken
-#: what it checks. What it establishes is the behaviour of its reviewed bytes.
+#: `ci/run.sh` is the LOCAL gate and no hosted workflow runs it, so the verifier
+#: does not run on an ordinary pull request. It is also itself an in-tree,
+#: unpinned trust root: an edit that rewrites it can weaken what it checks. What
+#: it establishes is the behaviour of its reviewed bytes.
 #:
 #: This copy stays so that `--list` can say, on the spot, where the roster has
 #: drifted from what was last agreed. It is a hint printed for a reader. It

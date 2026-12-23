@@ -830,12 +830,8 @@ ANCHOR_CONTROLS: list[tuple[str, str, tuple[str, ...], object]] = [
 # The last control is the boundary itself, measured rather than claimed: an
 # edit to the manifest AND to ci/run.sh together does remove the obligation.
 # That is the same two-key boundary tier X already states for the roster.
-# W1-A5-V1-R5 corrects what was claimed of ci/run.sh here: it is the
-# authoritative LOCAL gate and the file the anchor pins are read from, but no
-# hosted workflow runs it on a pull request. `local-ci.yml` is the only workflow
-# that executes it, and its `pull_request`/`push` triggers were removed when the
-# self-hosted runner was parked; it is `workflow_dispatch`-only and is not among
-# master's required contexts. So this boundary rests on ordinary review of a
+# ci/run.sh is the LOCAL gate, and the file the anchor pins are read from. No
+# hosted workflow runs it, so this boundary rests on ordinary review of a
 # reviewed file, not on an enforced hosted gate.
 PUBLISH_REL = ".github/workflows/w1-windows-runtime-publish.yml"
 POLICY_REL = "publication_policy.py"

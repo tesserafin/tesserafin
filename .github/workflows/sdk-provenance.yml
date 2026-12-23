@@ -1,41 +1,18 @@
-# Cross-repository SDK provenance — the hosted half of C4 (#97, #164).
+# Checks that the web client this server is paired with (ci/web-pair.lock.json) carries an SDK
+# generated from this server's OpenAPI contract.
 #
-# #164 lists five properties. Three were already satisfied inside tesserafin-web
-# and two were not: hosted execution, and equality between the contract the web
-# pin NAMES and the contract of the server commit being analysed. This workflow
-# is those two.
+# The web repository is cloned anonymously over HTTPS: no job here is given a credential. A
+# clone that fails is red, never skipped.
 #
-# NO CROSS-REPOSITORY CREDENTIAL. `ci/verify-sdk-provenance.sh` clones the web
-# repository over anonymous HTTPS with `credential.helper=` and
-# `GIT_TERMINAL_PROMPT=0`: no PAT, no deploy key, no GitHub App, no custom
-# secret, and not even $GITHUB_TOKEN. That was impossible while both
-# repositories were private and is what #164 property 4 was blocked on.
-#
-# FAIL-CLOSED, INCLUDING ON ACCESS. A repository that is missing, renamed or no
-# longer public makes the clone fail and this job red. It is never skipped and
-# never degraded to a warning.
-#
-# NEGATIVE CONTROLS RUN IN THE SAME JOB. A gate that has never been observed
-# failing is not evidence that it can fail. Each control mutates a throwaway
-# lock, a throwaway server worktree or an argument, and requires the verifier to
-# reject it for the right reason. A control that unexpectedly PASSES fails this
-# job. They live in `ci/tests/sdk-provenance.test.sh` rather than inline here, so
-# that a maintainer runs exactly what CI runs without a hosted runner; that file
-# also states which failure modes it deliberately does not cover, and why.
+# ci/tests/sdk-provenance.test.sh breaks the pair on purpose in the same job, and each break
+# must be rejected for the right reason. It runs the same way on a developer's machine.
 
 name: SDK Provenance
 
 on:
   pull_request:
     branches: [master]
-    # `ready_for_review` is REQUIRED here, not decorative. The jobs below are
-    # not draft-gated, so the default set (opened, synchronize, reopened) does
-    # produce their required contexts on an ordinary push. It produces nothing
-    # when a draft is marked ready, and that is the one transition at which
-    # protection is first evaluated. When a pull request's earlier PR-event run
-    # was lost — #254 lost five of them to the 2026-08-26T15:02-15:06Z scheduler
-    # incident — the required context can then only be regained by pushing an
-    # unrelated commit. Same failure mode as #227, different cause.
+    # `ready_for_review`: a draft marked ready must get a run of its own (#227).
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]

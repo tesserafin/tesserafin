@@ -893,11 +893,8 @@ further out rather than close it. `ci/run.sh` invokes the verifier
 unconditionally, and a non-zero exit there fails the run.
 
 > **Corrected by W1-A5-V1-R5.** This paragraph originally called `ci/run.sh`
-> "a merge gate for every branch". It is the authoritative **local** gate. The
-> only workflow that executes it is `local-ci.yml`, whose `pull_request` and
-> `push` triggers were removed when the self-hosted runner was parked
-> (2026-07-19); it is `workflow_dispatch`-only and is not among `master`'s
-> required contexts. See §9i.
+> "a merge gate for every branch". It is the authoritative **local** gate: no
+> hosted workflow executes it. See §9i.
 
 ### The reviewed candidate, and its measured delta
 
@@ -1562,10 +1559,8 @@ tree that **nothing pins**. The real boundary:
 * what the proof establishes is therefore the behaviour of the **reviewed
   verifier bytes**, not resistance to an author authorised to rewrite the
   verifier;
-* `ci/run.sh` is the authoritative **local** gate. `local-ci.yml` is the only
-  workflow that runs it, and it is `workflow_dispatch`-only and not a required
-  context — so this boundary rests on ordinary review, not on an enforced
-  hosted gate.
+* `ci/run.sh` is the authoritative **local** gate and no hosted workflow runs
+  it, so this boundary rests on ordinary review, not on an enforced hosted gate.
 
 ### O9b — the success sentence over work that never happened
 
@@ -1639,11 +1634,9 @@ None is added here, and the R5 ruling does not authorise one.
 ### NB-4 — hosted coverage of the external verifier
 
 Measured, not inferred. `ci/windows/verify-retention-gate-pinned.py` is executed
-by `ci/run.sh` alone. Of the six workflows that mention `ci/run.sh`, exactly one
-**runs** it — `local-ci.yml`, line 55 — and that workflow is
-`workflow_dispatch`-only. `w1-windows-runtime-retention.yml`, which does run on
-an ordinary pull request, runs `retention_gates.py --validate`, **not** the
-verifier.
+by `ci/run.sh` alone, and no hosted workflow runs `ci/run.sh`.
+`w1-windows-runtime-retention.yml`, which does run on an ordinary pull request,
+runs `retention_gates.py --validate`, **not** the verifier.
 
 So the external verifier does **not** run hosted on an ordinary PR push. NB-4
 stays **open and non-blocking**. No workflow was added or altered to change

@@ -1,46 +1,12 @@
-# ARMED on 2026-07-30 (#162). Automatic again on every pull request.
+# Compares the committed contract (openapi/openapi.json) of the merge base with the pull
+# request's, and fails on a change that breaks existing clients.
 #
-# WHY IT WAS PARKED, AND WHAT CHANGED. The trigger was reduced to
-# `workflow_dispatch` because `openapitools/openapi-diff:2.1.6` cannot process
-# this contract at all. Run 30230606338 (event `pull_request`, PR #132) had
-# "Common Ancestor", "Head Artifact" and "Base Artifact" all SUCCESS, then
-# "Generate Report" died in its "Detect Changes" step:
+# Whether that file is what the server really generates is another question, answered by
+# OpenApiContractTests in the Tests workflow.
 #
-#   docker run -v /tmp/openapi-report:/data openapitools/openapi-diff:2.1.6 \
-#       /data/base.json /data/head.json --state -l ERROR --markdown ...
-#   Exception in thread "main" java.lang.StackOverflowError
-#   ##[error]Process completed with exit code 1.
-#
-# That was a defect in the diff tool, not a detected incompatibility, and it
-# would have gone red on every pull request. 2.1.7 — the current release —
-# still overflows on the same document, verified on 2026-07-30. The engine is
-# now oasdiff, pinned by version and immutable digest in ci/openapi-compat.sh,
-# which processes the full 2 MB contract in about two seconds.
-#
-# WHAT THIS CHECK IS FOR. It is NOT the drift check. `Tests` already runs
-# OpenApiContractTests.CommittedContract_MatchesRunningServer, which proves the
-# committed openapi/openapi.json is byte-for-byte what the HEAD server
-# generates. This workflow answers a different question: comparing the MERGE
-# BASE contract with the PULL-REQUEST HEAD contract, does the API surface move
-# in a way that breaks existing clients? It never regenerates or rewrites
-# either document — ci/openapi-generate.sh owns that.
-#
-# FAIL-CLOSED. Breaking changes are red. So is every "we do not know": missing
-# or malformed contract, missing or invalid lock file, lock SHA-256 mismatch,
-# engine crash, engine timeout, unparsable engine output, missing report. The
-# "Controls" job proves each of those paths on every run, including against the
-# real contract, so a green "Semantic Diff" is a claim the same run has already
-# tested.
-#
-# NOT restored by this: required status checks. GET .../branches/master/protection
-# and GET .../rulesets both return 403 on a private repository under a free
-# organisation plan. This workflow reports a status automatically; nothing can
-# make that status mandatory. #94 stays open for that reason.
-#
-# The bot-comment companion (openapi-workflow-run.yml) is deleted, not parked:
-# it existed only to repost the report using `secrets.JF_BOT_TOKEN`, a Jellyfin
-# bot credential this organisation does not have. The report now lives in the
-# job summary and in a short-retention artifact, which needs no secret at all.
+# Fail-closed: a missing or malformed contract, a wrong lock file, an engine that crashes or
+# answers nonsense is red too. "OpenAPI - Controls" provokes each of these on every run,
+# against the real contract.
 
 name: OpenAPI Check
 
@@ -48,14 +14,7 @@ on:
   pull_request:
     branches:
       - master
-    # `ready_for_review` is REQUIRED here, not decorative. The jobs below are
-    # draft-gated with `if: github.event.pull_request.draft == false`, and they
-    # are REQUIRED status checks on master. Without this type the default set
-    # (opened, synchronize, reopened) means marking a draft ready fires no run
-    # at all: the draft-time "skipping" result is the last one recorded, a
-    # skipped required check never satisfies protection, and the pull request
-    # is unmergeable until somebody pushes an unrelated commit. Observed on
-    # #227.
+    # `ready_for_review`: a draft marked ready must get a run of its own (#227).
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:

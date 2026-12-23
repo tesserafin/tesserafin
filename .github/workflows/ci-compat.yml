@@ -1,61 +1,12 @@
-# RESTORED on 2026-07-30 (#94). Automatic on every pull request again.
-# Policy 2026-11-14 (#129, AGENTS.md): binary/source breaks are allowed before launch.
-# The comparison remains visible, with ABI_ALLOW_BREAKING=1 on the verdict step;
-# infrastructure and incomplete-artifact failures remain blocking.
+# Compares the public API of the assemblies in ci/abi-assemblies.txt between the merge base
+# and the pull request.
 #
-# What was wrong. Run 30230606251 (pull request #132) is the record: the two
-# build jobs succeeded on hosted runners — allocation was never the problem
-# here — and "ABI - Difference" then failed for two repository-local defects,
-# on top of three more that would have kept the check meaningless even after
-# it went green:
+# Breaking changes are allowed before the public launch (AGENTS.md): they are reported in the
+# job summary, and ABI_ALLOW_BREAKING keeps them from failing the check. What still fails it
+# is a comparison that did not happen: a missing assembly, a tool that crashed, an empty
+# scope. "ABI - Controls" provokes each of these on every run.
 #
-#  1. It compared four pre-rename Jellyfin assemblies this project has not
-#     produced since the rename, and ApiCompat aborted on each:
-#       "Could not find the provided path './abi-base/MediaBrowser.Common.dll'"
-#     Mapping now recorded in ci/abi-assemblies.txt:
-#       MediaBrowser.Common.dll     -> Tesserafin.Common.dll
-#       MediaBrowser.Controller.dll -> Tesserafin.Controller.dll
-#       MediaBrowser.Model.dll      -> Tesserafin.Model.dll
-#       Emby.Naming.dll             -> Tesserafin.Naming.dll
-#  2. The report step authenticated with `secrets.JF_BOT_TOKEN`, a Jellyfin
-#     bot credential this organisation does not have, and died with
-#     "Error: Parameter token or opts.auth is required". The comment is gone;
-#     the report now lives in the job summary and a retained artifact, so no
-#     token beyond the default GITHUB_TOKEN is involved at all.
-#  3. FAIL-OPEN. The comparison loop ran `apicompat ... || true` and then
-#     compared stdout to one exact English sentence. A missing file, a
-#     crashed tool and a genuine breaking change were all turned into report
-#     text in a step that exited 0. Every path is now fail-closed in
-#     ci/abi-compat.sh, whose exit status the job propagates.
-#  4. `Microsoft.DotNet.ApiCompat.Tool` was installed unpinned, so the gate
-#     could change verdict without a commit. It is pinned to 10.0.302 in
-#     .config/dotnet-tools.json — the exact version run 30230606251 resolved
-#     on a hosted runner under this repository's .NET 10 SDK.
-#  5. The ABI scope was an unexplained inline list in YAML. It is now
-#     ci/abi-assemblies.txt, contract data whose entry count is asserted
-#     against a constant in ci/abi-compat.sh, so a scope reduction needs two
-#     visible edits and cannot pass as a one-line data change.
-#
-# The former `workflow_dispatch` trigger is removed rather than kept: every
-# job here is PR-relative (there is no base to compare a dispatch against),
-# and a trigger that cannot produce a verdict is worse than no trigger.
-#
-# NOT restored by this, and #94 stays open for it: required status checks.
-# GET .../branches/master/protection and GET .../rulesets both return 403
-# "Upgrade to GitHub Pro or make this repository public to enable this
-# feature" (private repository, free organisation plan), and CodeQL still
-# needs GitHub Advanced Security. This workflow reports a status
-# automatically; nothing available on this plan can make that status
-# mandatory. ./ci/run.sh remains the authoritative merge gate.
-#
-# ── Parking stamps (historical) ────────────────────────────────────────────
-# Parked 2026-07-19 (#62): GitHub refused to allocate a hosted runner for
-# this PRIVATE repository before the first step — the account's 2000 free
-# Actions minutes/month were exhausted and the spending limit was $0. Runs
-# 29695198403 and 29695198446 failed in 3-4 s with zero steps executed.
-# Re-parked 2026-07-27 (#94) for defects 1 and 2 above, once allocation was
-# proven fixed by run 30229812748. Both stamps are superseded by this file.
-# ───────────────────────────────────────────────────────────────────────────
+# No manual trigger: every job compares against the base of a pull request.
 
 name: ABI Compatibility
 
@@ -63,14 +14,7 @@ on:
   pull_request:
     branches:
       - master
-    # `ready_for_review` is REQUIRED here, not decorative. The jobs below are
-    # draft-gated with `if: github.event.pull_request.draft == false`, and they
-    # are REQUIRED status checks on master. Without this type the default set
-    # (opened, synchronize, reopened) means marking a draft ready fires no run
-    # at all: the draft-time "skipping" result is the last one recorded, a
-    # skipped required check never satisfies protection, and the pull request
-    # is unmergeable until somebody pushes an unrelated commit. Observed on
-    # #227.
+    # `ready_for_review`: a draft marked ready must get a run of its own (#227).
     types: [opened, synchronize, reopened, ready_for_review]
     # Deliberately NO paths-ignore: a file filter here would let a code-only
     # pull request skip ABI checking whenever its file list happened to match.

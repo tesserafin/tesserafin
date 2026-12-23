@@ -1,68 +1,13 @@
-# RESTORED on 2026-08-01 (#94, #180). The blocker recorded in the parking stamp
-# below was never allocation and never code: code scanning requires GitHub
-# Advanced Security, which a PRIVATE repository on a free organisation plan does
-# not have. This repository is now PUBLIC, and code scanning is free on public
-# repositories.
+# Static analysis of the C# code and of the workflows themselves.
 #
-#   $ gh api repos/tesserafin/tesserafin -q '{visibility,private}'
-#   {"visibility":"public","private":false}
+# Advanced setup, because the default one cannot select the `security-extended` suite.
+# The solution is built explicitly: autobuild installs an SDK of its own and builds the
+# projects out of order.
 #
-# ADVANCED SETUP, NOT DEFAULT SETUP. Default setup runs the `default` query
-# suite and offers no way to pin `security-extended`. #94's gate names
-# `security-extended` explicitly, so the workflow stays advanced setup and the
-# suite is declared here, in a file, at the exact commit that is analysed.
+# Not covered: the only TypeScript here is test tooling (docker/browser-gate,
+# tools/recovery-player). The web client has its own CodeQL workflow.
 #
-# LANGUAGE COVERAGE, and why it is what it is.
-#
-#   csharp   — the production language. 2473 tracked `.cs` files; GitHub's own
-#              linguist reports 12.2 MB of C#. Built explicitly (see below).
-#   actions  — the workflow definitions themselves. This repository is now
-#              public, so any stranger can open a pull request that touches
-#              `.github/`. Scanning that surface is not optional here: an
-#              inherited upstream workflow that interpolated
-#              `github.event.issue.comments_url` straight into a `run:` block
-#              was removed in the pre-public hardening pass precisely because
-#              nothing automatic was looking at it.
-#
-# NOT covered, stated rather than silently omitted:
-#
-#   javascript-typescript — the only tracked `.ts` files in this repository
-#              are two Playwright configs and their specs:
-#              `docker/browser-gate/` (container browser gate) and
-#              `tools/recovery-player/` (backup-recovery resume journey). They are
-#              test tooling, they ship in no artifact, and they are not a
-#              production language "actually present" in the sense #94 means.
-#              The browser client is a separate repository with its own CodeQL
-#              workflow covering javascript-typescript.
-#   Shell, HTML, Dockerfile, HCL, CSS — not CodeQL-supported languages.
-#
-# NOT autobuild. Autobuild fails on this solution (run 30230125535): it installs
-# its own SDK, cannot find 10.0.0, then builds projects out of order and dies on
-# CS0234 in Tesserafin.Model, ending on "Could not auto-detect a suitable build
-# method". Building the solution explicitly with the SDK set up above is what
-# GitHub's own error message prescribes, and it is the same build the local gate
-# runs.
-#
-# NO `continue-on-error`, anywhere. A CodeQL job that cannot initialise, cannot
-# build or cannot upload must be red. A green tick that means "the analysis did
-# not happen" is the failure mode this workflow exists to prevent.
-#
-# ── Parking stamp (historical) ────────────────────────────────────────────
-# PARKED 2026-07-19 — manual trigger only (#62, then #94). First cause: an
-# account-wide GitHub Actions allocation refusal (free plan + private repo,
-# 2000 min/month drained, $0 spending limit). That cause cleared on 2026-07-27.
-# Second cause, which outlived it: Advanced Security is unavailable on a private
-# repository under a free organisation plan, so the analysis ran and the upload
-# was refused —
-#   $ gh api repos/tesserafin/tesserafin/code-scanning/alerts
-#   {"message":"Advanced Security must be enabled for this repository to use
-#    code scanning.","status":"403"}
-# and, in the sibling web repository (run 30230774481), after "Initialize
-# CodeQL" and "Autobuild" both succeeded:
-#   ##[error]Please verify that the necessary features are enabled: Advanced
-#   Security must be enabled for this repository to use code scanning.
-# Both causes are now gone.
-# ───────────────────────────────────────────────────────────────────────────
+# No `continue-on-error`: an analysis that did not happen must be red.
 
 name: "CodeQL"
 
@@ -73,14 +18,7 @@ on:
     # a blind spot with a schedule attached.
   pull_request:
     branches: [master]
-    # `ready_for_review` is REQUIRED here, not decorative. The jobs below are
-    # not draft-gated, so the default set (opened, synchronize, reopened) does
-    # produce their required contexts on an ordinary push. It produces nothing
-    # when a draft is marked ready, and that is the one transition at which
-    # protection is first evaluated. When a pull request's earlier PR-event run
-    # was lost — #254 lost five of them to the 2026-08-26T15:02-15:06Z scheduler
-    # incident — the required context can then only be regained by pushing an
-    # unrelated commit. Same failure mode as #227, different cause.
+    # `ready_for_review`: a draft marked ready must get a run of its own (#227).
     types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     # Thursdays 02:24 UTC — the trigger this workflow carried before it was

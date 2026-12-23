@@ -116,20 +116,6 @@ each one comes from and what was decided, plus three entries for the provider cr
 never saw. No value is stored. A new finding needs a decision by the owner; editing these files to
 make CI pass is not a fix.
 
-## Parked workflows
-
-Five inherited workflows only start by hand:
-
-| Workflow | Why |
-| --- | --- |
-| `local-ci.yml` | Runs `./ci/run.sh` on a self-hosted runner labelled `self-hosted, linux, x64, reefin`. None is registered, and an automatic run would stay queued for ever. |
-| `openapi-merge.yml` | Publishes the contract to a Reefin server over SSH. Its publishing jobs only run for an owner whose name contains `reefin`. |
-| `issue-stale.yml`, `pull-request-stale.yaml` | Their jobs only run in a `jellyfin/` repository. |
-| `issue-template-check.yml` | Runs a Jellyfin script with a Jellyfin bot token. |
-
-Their headers describe the July 2026 outage and point to "Retour à la normale" and "Runner
-self-hosted", two sections this page used to have. This section replaces both.
-
 ## History
 
 In July 2026 this repository was private, GitHub refused to start hosted runners for it, and

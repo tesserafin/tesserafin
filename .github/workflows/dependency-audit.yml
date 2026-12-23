@@ -1,34 +1,9 @@
-# Automatic NuGet dependency vulnerability audit — repository-local slice of
-# #95 (C2). New workflow, not a restoration: nothing has ever audited this
-# repository's dependency graph on a hosted runner.
+# Fails on a known High or Critical vulnerability in the NuGet graph, transitive packages
+# included. GitHub's own alerts only see the packages Directory.Packages.props names.
 #
-# WHY A SCHEDULE MATTERS HERE. Unlike a test suite, this gate's verdict changes
-# without a commit: an advisory published tomorrow makes today's green run wrong.
-# The weekly run is what turns "master was clean when we last touched it" into
-# "master is clean", and it is the only trigger that can catch a newly disclosed
-# vulnerability in a repository that is not being actively pushed to.
+# The weekly run catches an advisory published after the last change.
 #
-# WHAT THIS DOES NOT DO, and why.
-#
-#   * No SARIF upload and no code-scanning API call. Both need GitHub Advanced
-#     Security, which a private repository on a free organisation plan does not
-#     have — the failure mode is proven in tesserafin-web run 30230774481 and is
-#     tracked by #94 (C1), not here.
-#   * No `actions/dependency-review-action`. The dependency graph itself IS
-#     available and is now enabled, but the dependency-review API it calls needs
-#     Advanced Security on a private repository. It would also be the wrong tool
-#     here: with no NuGet lockfile the graph resolves only the 99 packages named
-#     in Directory.Packages.props, and reported zero alerts while this gate
-#     reported a High advisory on a transitive package.
-#   * This status is NOT a required check. GET .../branches/master/protection
-#     and GET .../rulesets both return 403 "Upgrade to GitHub Pro or make this
-#     repository public to enable this feature". This workflow reports
-#     automatically; nothing available on this plan can make it mandatory.
-#     #94 stays open for that.
-#
-# Deliberately NO paths-ignore. A dependency advisory has nothing to do with
-# which files a pull request touched, and a filter here would let a
-# documentation-only pull request merge without the graph ever being audited.
+# No paths filter: an advisory has nothing to do with the files a pull request touched.
 
 name: Dependency Audit
 
@@ -36,14 +11,7 @@ on:
   pull_request:
     branches:
       - master
-    # `ready_for_review` is REQUIRED here, not decorative. The jobs below are
-    # not draft-gated, so the default set (opened, synchronize, reopened) does
-    # produce their required contexts on an ordinary push. It produces nothing
-    # when a draft is marked ready, and that is the one transition at which
-    # protection is first evaluated. When a pull request's earlier PR-event run
-    # was lost — #254 lost five of them to the 2026-08-26T15:02-15:06Z scheduler
-    # incident — the required context can then only be regained by pushing an
-    # unrelated commit. Same failure mode as #227, different cause.
+    # `ready_for_review`: a draft marked ready must get a run of its own (#227).
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
