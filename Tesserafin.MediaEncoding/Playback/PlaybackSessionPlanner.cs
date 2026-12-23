@@ -5,9 +5,7 @@ using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
 using Tesserafin.Playback.Decision;
-using Tesserafin.Playback.Dlna;
 using Tesserafin.Playback.Engine;
-using Tesserafin.Playback.Execution;
 
 namespace Tesserafin.MediaEncoding.Playback;
 
@@ -188,13 +186,11 @@ public sealed class PlaybackSessionPlanner : IPlaybackSessionPlanner
     {
         var constraints = WithUserDefaults(request.Constraints, source);
         var decision = _engine.Decide(
-            DlnaPlaybackAdapter.ToContext(request.ItemId, request.UserId, request.MediaSourceId, request.Kind, PlaybackEngine.EngineVersion),
+            new PlaybackRequestContext(Guid.NewGuid(), request.ItemId, request.MediaSourceId, request.UserId, request.Kind, DateTimeOffset.UtcNow, PlaybackEngine.EngineVersion),
             capabilities,
-            [DlnaPlaybackAdapter.ToSnapshot(source)],
+            [source.ToSnapshot()],
             SessionSource.IsLocalFile(source) ? constraints : constraints with { AllowDirectPlay = false });
-        return PlaybackExecutionPlanBuilder.TryBuild(decision, out var plan, out _) && plan is not null
-            ? new PlaybackPlan(decision, plan)
-            : null;
+        return PlaybackExecutionPlan.From(decision) is { } execution ? new PlaybackPlan(decision, execution) : null;
     }
 
     /// <summary>

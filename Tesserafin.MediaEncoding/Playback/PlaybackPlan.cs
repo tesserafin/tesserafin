@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using Tesserafin.Model.Session;
 using Tesserafin.Playback.Decision;
-using Tesserafin.Playback.Execution;
 
 namespace Tesserafin.MediaEncoding.Playback;
 

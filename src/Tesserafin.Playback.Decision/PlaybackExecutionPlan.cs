@@ -1,17 +1,11 @@
+using System;
 using System.Collections.Generic;
-using Tesserafin.Playback.Decision;
 
-namespace Tesserafin.Playback.Execution;
+namespace Tesserafin.Playback.Decision;
 
 /// <summary>
-/// Everything the execution layer needs to actually stream a decision the v2 engine
-/// (<c>Tesserafin.Playback.Engine.PlaybackEngine</c>) already made: the method, the selected source and
-/// streams, the target container/codecs/bitrates/resolution, and the transforms the pipeline must
-/// perform. Frozen (PR114a): every value here is copied verbatim from a <see cref="PlaybackDecision"/>
-/// that was already validated as viable - this type carries no logic of its own, only the shape a
-/// decision takes once it is ready for execution instead of comparison/diagnostics. Built exclusively
-/// by <see cref="PlaybackExecutionPlanBuilder"/>, which refuses (rather than guesses) when the source
-/// decision is incomplete; see that type's remarks for the refusal contract.
+/// What a session executes: the method, the source and its streams, the output, and the transforms that lead
+/// there. It is copied from a <see cref="PlaybackDecision"/>, and nothing is decided again.
 /// </summary>
 /// <param name="Method">The playback method the decision selected.</param>
 /// <param name="SourceId">The identifier of the media source selected for playback.</param>
@@ -60,4 +54,42 @@ public sealed record PlaybackExecutionPlan(
     int? SubtitleStreamIndex,
     SubtitleDeliveryMethod? SubtitleDelivery,
     string? SubtitleFormat,
-    IReadOnlyList<TransformKind> Transforms);
+    IReadOnlyList<TransformKind> Transforms)
+{
+    /// <summary>
+    /// Takes the plan out of a decision.
+    /// </summary>
+    /// <param name="decision">The decision of the engine.</param>
+    /// <returns>The plan, or <see langword="null"/> when the decision leaves nothing to execute: it is not viable, selects no stream, or names no container.</returns>
+    public static PlaybackExecutionPlan? From(PlaybackDecision decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+
+        var streams = decision.SelectedStreams;
+        var output = decision.Output;
+        if (!decision.IsViable || (streams.Video is null && streams.Audio is null) || string.IsNullOrEmpty(output.Container))
+        {
+            return null;
+        }
+
+        return new PlaybackExecutionPlan(
+            Method: decision.Method,
+            SourceId: decision.SelectedSource,
+            Container: output.Container,
+            Protocol: output.Protocol,
+            VideoStreamIndex: streams.Video,
+            VideoCodec: output.VideoCodec,
+            VideoBitrate: output.VideoBitrate,
+            Resolution: output.Resolution,
+            VideoRange: output.VideoRange,
+            AudioStreamIndex: streams.Audio,
+            AudioCodec: output.AudioCodec,
+            AudioBitrate: output.AudioBitrate,
+            AudioChannels: output.AudioChannels,
+            TotalBitrate: output.TotalBitrate,
+            SubtitleStreamIndex: streams.Subtitle?.Index,
+            SubtitleDelivery: streams.Subtitle?.Delivery,
+            SubtitleFormat: output.SubtitleFormat,
+            Transforms: decision.Transforms);
+    }
+}

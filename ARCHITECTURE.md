@@ -98,10 +98,8 @@ are in `tests/`.
 
 | Project | Responsibility |
 |---|---|
-| `Tesserafin.Playback.Decision` | The pure decision **domain** (immutable model, no I/O). |
+| `Tesserafin.Playback.Decision` | The pure decision **domain** (immutable model, no I/O), and the **execution plan** taken from a decision. |
 | `Tesserafin.Playback.Engine` | The decision **engine** (`IPlaybackEngine.Decide`). |
-| `Tesserafin.Playback.Execution` | Projects a decision into a frozen **execution plan**. |
-| `Tesserafin.Playback.Dlna` | Projects a media source of the server into the domain's `MediaSourceSnapshot`. |
 | `Tesserafin.Database` (`.Implementations`, `.Providers.Sqlite`) | The **EF Core** data layer: `TesserafinDbContext` and its provider. |
 | `Tesserafin.Adoption` | One-time import from an existing Jellyfin server. |
 | `Tesserafin.MediaEncoding.Hls` / `.Keyframes` | HLS playlist generation and keyframe extraction. |
@@ -313,9 +311,8 @@ has none of it. A playback session is a resource, and one engine plans it:
   `IPlaybackEngine.Decide(context, capabilities, sources, constraints)`. It selects
   the source and the streams, and handles codecs, levels, bit depth, bitrate and
   resolution limits, HDR and subtitles.
-- **`Tesserafin.Playback.Execution`** turns a viable decision into a frozen
-  `PlaybackExecutionPlan`. It copies the decision and never decides again; when a
-  piece is missing it refuses.
+- **`PlaybackExecutionPlan`** is what a viable decision leaves to execute. It copies
+  the decision and never decides again; when a piece is missing there is no plan.
 - **`PlaybackSessionPlanner`** (`Tesserafin.MediaEncoding/Playback/`) connects them for
   every session: a library file, a Live TV channel or a recording. `SessionSource` says
   what a session reads and `ExecutablePlan` what this server executes: a stream copy, or

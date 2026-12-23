@@ -18,7 +18,6 @@ public sealed class DependencyRulesTests
     [
         "Tesserafin.Playback.Decision",
         "Tesserafin.Playback.Engine",
-        "Tesserafin.Playback.Execution",
     ];
 
     private static readonly Lazy<Dictionary<string, XDocument>> _projects = new(LoadProjects);
@@ -54,7 +53,6 @@ public sealed class DependencyRulesTests
     [Theory]
     [InlineData("Tesserafin.Playback.Decision")]
     [InlineData("Tesserafin.Playback.Engine")]
-    [InlineData("Tesserafin.Playback.Execution")]
     public void The_playback_domain_depends_on_nothing_else(string project)
     {
         var reached = Reach(project);

@@ -6,7 +6,6 @@ using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
 using Tesserafin.Playback.Decision;
 using Tesserafin.Playback.Engine;
-using Tesserafin.Playback.Execution;
 using Xunit;
 using TranscodeReason = Tesserafin.Model.Session.TranscodeReason;
 

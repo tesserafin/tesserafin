@@ -2,7 +2,6 @@ using System;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dto;
 using Tesserafin.Playback.Decision;
-using Tesserafin.Playback.Execution;
 
 namespace Tesserafin.MediaEncoding.Tests.Playback;
 
@@ -33,7 +32,7 @@ internal static class SampleSessions
         engineVersion: 6));
 
     // The plan of a decision.
-    public static PlaybackPlan Of(PlaybackDecision decision) => new(decision, PlaybackExecutionPlanBuilder.Build(decision));
+    public static PlaybackPlan Of(PlaybackDecision decision) => new(decision, PlaybackExecutionPlan.From(decision)!);
 
     // What a client that declares nothing asks for.
     public static PlaybackSessionRequest Request(Guid userId = default, Guid itemId = default, string? deviceId = null, string? liveStreamId = null, params MediaSourceInfo[] sources)

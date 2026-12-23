@@ -1,6 +1,5 @@
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Playback.Decision;
-using Tesserafin.Playback.Execution;
 using Xunit;
 
 namespace Tesserafin.MediaEncoding.Tests.Playback;

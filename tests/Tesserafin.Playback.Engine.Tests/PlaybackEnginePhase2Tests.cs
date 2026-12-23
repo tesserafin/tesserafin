@@ -636,9 +636,7 @@ public static class PlaybackEnginePhase2Tests
     /// Method, transforms, selected streams and the whole <see cref="OutputSpec"/> (target codecs,
     /// container, protocol, channels, every bitrate ceiling) must be identical. Reasoning is
     /// deliberately NOT compared: A legitimately reports VideoCodecNotSupported/AudioCodecNotSupported
-    /// and B has nothing wrong with its media to report. The ExecutionPlan/StreamInfo half of this
-    /// obligation is asserted in Tesserafin.Api.Tests (PlaybackSessionsControllerTests), the only test
-    /// project that can see Tesserafin.Playback.Execution.
+    /// and B has nothing wrong with its media to report.
     /// </summary>
     [Fact]
     public static void Decide_ConstraintDemotedTranscode_EqualsMediaForcedTranscode()

@@ -21,8 +21,6 @@
     <ProjectReference Include="..\Tesserafin.Controller\Tesserafin.Controller.csproj" />
     <ProjectReference Include="..\Tesserafin.Model\Tesserafin.Model.csproj" />
     <ProjectReference Include="..\src\Tesserafin.Playback.Engine\Tesserafin.Playback.Engine.csproj" />
-    <ProjectReference Include="..\src\Tesserafin.Playback.Dlna\Tesserafin.Playback.Dlna.csproj" />
-    <ProjectReference Include="..\src\Tesserafin.Playback.Execution\Tesserafin.Playback.Execution.csproj" />
   </ItemGroup>
 
   <ItemGroup>
