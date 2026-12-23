@@ -1,8 +1,6 @@
 using System;
 using System.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
@@ -108,9 +106,9 @@ public sealed class LocalMediaPlannerTests
     }
 
     [Fact]
-    public void A_remux_the_client_declared_an_hls_output_for_is_owned_without_the_legacy_planner()
+    public void A_remux_the_client_declared_an_hls_output_for_is_owned()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
 
         using var capture = store.BeginCapture();
         using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
@@ -130,7 +128,7 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void A_direct_play_version_is_preferred_over_an_earlier_version_that_needs_a_remux()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
 
         using var capture = store.BeginCapture();
         using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: true), _declared));
@@ -146,7 +144,7 @@ public sealed class LocalMediaPlannerTests
     public void A_remux_with_no_declared_hls_output_has_no_plan()
     {
         // There is no other planner to hand it to (tesserafin#129 step 7): no plan, a 422.
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
 
         using var capture = store.BeginCapture();
         using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(Browser(hlsOutput: false), _declared));
@@ -194,9 +192,9 @@ public sealed class LocalMediaPlannerTests
     }
 
     [Fact]
-    public void An_audio_track_the_client_plays_as_it_is_is_owned_without_the_legacy_planner()
+    public void An_audio_track_the_client_plays_as_it_is_is_owned()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
 
         using var capture = store.BeginCapture();
         using var request = LocalMediaPlanner.BeginRequest(new LocalMediaRequest(AudioPlayer(["mp3"]), _declared));
@@ -210,9 +208,9 @@ public sealed class LocalMediaPlannerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void An_audio_track_that_needs_a_transcode_to_aac_over_hls_is_owned_without_the_legacy_planner(bool coverArt)
+    public void An_audio_track_that_needs_a_transcode_to_aac_over_hls_is_owned(bool coverArt)
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var track = Track("track", "flac");
         if (coverArt)
         {
@@ -239,7 +237,7 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void An_audio_transcode_to_a_target_other_than_aac_is_refused_not_handed_to_the_existing_chain()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var mp3Output = AudioPlayer(["mp3"]) with
         {
             OutputProfiles = [new PlaybackOutputProfile(MediaKind.Audio, StreamingProtocol.Hls, "ts", [], ["mp3"], null, null, null)],
@@ -263,7 +261,7 @@ public sealed class LocalMediaPlannerTests
         };
 
         // Decodes H.264: re-planned to it, owned.
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         using (store.BeginCapture())
         using (LocalMediaPlanner.BeginRequest(new LocalMediaRequest(hevcOutput, _declared)))
         {
@@ -280,7 +278,7 @@ public sealed class LocalMediaPlannerTests
                 VideoCodecs = [new VideoCodecCapability("hevc", [], null, null, [], null, null)],
             },
         };
-        var (refusing, refusingStore) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (refusing, refusingStore) = Planner();
         using (refusingStore.BeginCapture())
         using (LocalMediaPlanner.BeginRequest(new LocalMediaRequest(hevcOnly, _declared)))
         {
@@ -292,7 +290,7 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void A_remux_of_a_codec_the_session_does_not_encode_stays_allowed()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var hevcFilm = Source("film", "hevc", 1, 2, "mkv");
         var hevcClient = Browser(hlsOutput: true) with
         {
@@ -312,9 +310,9 @@ public sealed class LocalMediaPlannerTests
     }
 
     [Fact]
-    public void An_audio_track_whose_codec_the_client_decodes_in_another_container_is_remuxed_without_the_legacy_planner()
+    public void An_audio_track_whose_codec_the_client_decodes_in_another_container_is_remuxed()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var track = Track("track", "aac");
         track.Container = "mka";
         track.Path = "track.mka";
@@ -338,7 +336,7 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void An_opened_tuner_stream_is_remuxed_into_hls_never_played_as_it_is()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var tuner = Source("tuner", "h264", 1, -1, container: "ts");
         tuner.Path = "http://127.0.0.1/LiveTv/LiveStreamFiles/live-1/stream.ts";
         tuner.Protocol = MediaProtocol.Http;
@@ -362,10 +360,9 @@ public sealed class LocalMediaPlannerTests
     }
 
     [Fact]
-    public void A_tuner_stream_the_session_did_not_open_is_refused_not_handed_to_the_existing_chain()
+    public void A_tuner_stream_the_session_did_not_open_is_refused()
     {
-        // The strict inner planner proves the existing chain is not reached (decided 2026-11-27).
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var tuner = Source("tuner", "h264", 1, -1, container: "ts");
         tuner.Protocol = MediaProtocol.Http;
         tuner.IsInfiniteStream = true;
@@ -383,7 +380,7 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void A_request_with_no_source_is_refused_not_handed_to_the_existing_chain()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var declared = new LocalMediaRequest(Browser(hlsOutput: true), _declared);
 
         using var capture = store.BeginCapture();
@@ -400,7 +397,7 @@ public sealed class LocalMediaPlannerTests
     [InlineData("subrip", true)]
     public void A_subtitle_the_client_cannot_render_is_burnt_in_by_an_owned_transcode(string codec, bool external)
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var film = Source("film", "h264", 1, 2, "mkv");
         film.MediaStreams = [.. film.MediaStreams.Where(stream => stream.Type != MediaStreamType.Subtitle),
             new MediaStream { Index = 2, Type = MediaStreamType.Subtitle, Codec = codec, IsExternal = external, Path = external ? "film.srt" : null }];
@@ -428,9 +425,6 @@ public sealed class LocalMediaPlannerTests
     [InlineData(false)]
     public void An_hdr_source_for_an_sdr_client_is_tone_mapped_where_the_executor_can_and_refused_where_it_cannot(bool canTonemap)
     {
-        // The strict inner planner proves the existing chain is never reached: where the executor
-        // cannot tone-map, the session is refused (decided 2026-11-27).
-        var inner = new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict);
         var store = new InMemoryV2PlanStore();
         var planner = new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance, canTonemap: () => canTonemap);
         var film = Source("film", "hevc", 1, 2, "mkv");
@@ -477,7 +471,6 @@ public sealed class LocalMediaPlannerTests
         PlayMethod? expected,
         LocalMediaRefusal refusal)
     {
-        // The strict inner planner proves the existing chain is never reached (decided 2026-11-27).
         var store = new InMemoryV2PlanStore();
         var planner = new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance, canTonemap: () => canTonemap);
         var film = Source("film", "hevc", 1, 2, "mkv");
@@ -517,8 +510,7 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void A_subtitle_planned_as_an_hls_rendition_is_delivered_as_the_external_track_the_client_renders()
     {
-        // The strict inner planner proves the existing chain is never reached (decided 2026-11-27).
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var film = Source("film", "h264", 1, 2, "mkv");
         var client = Browser(hlsOutput: true) with
         {
@@ -547,7 +539,7 @@ public sealed class LocalMediaPlannerTests
     [InlineData(false, null, LocalMediaRefusal.SubtitleDeliveryNotExecuted)]
     public void A_subtitle_the_client_wants_embedded_is_burnt_in_where_possible_and_refused_otherwise(bool allowTranscoding, PlayMethod? expected, LocalMediaRefusal refusal)
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var film = Source("film", "h264", 1, 2, "mkv");
         var client = Browser(hlsOutput: true) with
         {
@@ -577,7 +569,7 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void An_embedded_subtitle_the_client_reads_in_a_direct_play_stays_embedded()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var film = Source("film", "h264", 1, 2, "mp4");
         film.MediaStreams = [.. film.MediaStreams.Where(stream => stream.Type != MediaStreamType.Subtitle),
             new MediaStream { Index = 2, Type = MediaStreamType.Subtitle, Codec = "srt", IsExternal = false }];
@@ -660,7 +652,7 @@ public sealed class LocalMediaPlannerTests
     [InlineData("h264", "mkv", PlaybackMethod.Remux)]
     public void A_client_with_no_hls_output_is_served_by_an_owned_progressive_output(string videoCodec, string container, PlaybackMethod expected)
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var progressiveOnly = Browser(hlsOutput: false) with
         {
             Decode = Browser(hlsOutput: false).Decode with { SupportsHls = false },
@@ -721,7 +713,7 @@ public sealed class LocalMediaPlannerTests
     [Fact]
     public void A_seekable_remote_file_is_executed_by_the_session_never_played_as_it_is()
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var remote = Source("film", "h264", 1, -1, "mp4");
         remote.Path = "http://media.example/film.mp4";
         remote.Protocol = MediaProtocol.Http;
@@ -746,7 +738,7 @@ public sealed class LocalMediaPlannerTests
     [InlineData("rtsp://camera.example/stream", MediaProtocol.Rtsp, 600_000_000L)]
     public void A_non_local_source_no_session_provider_reads_is_refused(string path, MediaProtocol protocol, long runTimeTicks)
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var remote = Source("film", "h264", 1, -1, "ts");
         remote.Path = path;
         remote.Protocol = protocol;
@@ -766,7 +758,7 @@ public sealed class LocalMediaPlannerTests
     [InlineData(VideoType.BluRay)]
     public void A_disc_folder_is_executed_by_the_session_never_played_as_it_is(VideoType videoType)
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object);
+        var (planner, store) = Planner();
         var disc = Source("disc", "h264", 1, -1, "mp4");
         disc.Path = "/media/Disc Probe";
         disc.VideoType = videoType;
@@ -786,7 +778,7 @@ public sealed class LocalMediaPlannerTests
     [InlineData(IsoType.BluRay)]
     public void A_disc_image_this_ffmpeg_opens_is_executed_by_the_session_never_played_as_it_is(IsoType isoType)
     {
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object, kind => kind == isoType);
+        var (planner, store) = Planner(kind => kind == isoType);
         var image = DiscImage(isoType);
 
         using var capture = store.BeginCapture();
@@ -804,11 +796,10 @@ public sealed class LocalMediaPlannerTests
     [InlineData(IsoType.Dvd)]
     [InlineData(IsoType.BluRay)]
     [InlineData(null)]
-    public void A_disc_image_this_ffmpeg_cannot_open_is_refused_not_handed_to_the_legacy_planner(IsoType? isoType)
+    public void A_disc_image_this_ffmpeg_cannot_open_is_refused(IsoType? isoType)
     {
-        // The other kind opens; this one does not (or the scan never recognised it). The strict
-        // inner planner proves the existing chain is not reached.
-        var (planner, store) = Planner(new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict).Object, kind => kind != isoType && isoType is not null);
+        // The other kind opens; this one does not, or the scan never recognised it.
+        var (planner, store) = Planner(kind => kind != isoType && isoType is not null);
         var image = DiscImage(isoType);
 
         using var capture = store.BeginCapture();
@@ -898,7 +889,7 @@ public sealed class LocalMediaPlannerTests
         Assert.False(LocalMediaPlanner.IsExecutableRemux(audio));
     }
 
-    private static (LocalMediaPlanner Planner, InMemoryV2PlanStore Store) Planner(IPlaybackSessionPlanner inner, Func<IsoType, bool>? canReadDiscImage = null)
+    private static (LocalMediaPlanner Planner, InMemoryV2PlanStore Store) Planner(Func<IsoType, bool>? canReadDiscImage = null)
     {
         var store = new InMemoryV2PlanStore();
         return (new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance, canReadDiscImage: canReadDiscImage), store);

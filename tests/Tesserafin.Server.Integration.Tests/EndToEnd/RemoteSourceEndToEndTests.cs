@@ -26,13 +26,11 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, non-local sources (docs/playback-path-inventory.md §7, step 5): a library
-/// item whose source is a remote file over HTTP (a remote url, a <c>.strm</c> target) is executed by
-/// the session from that url - remuxed or transcoded into its own HLS output, never handed to the
-/// client as it is - and a source no session provider reads is refused. The legacy planner throws on
-/// this host.
+/// A library item whose source is a remote file over HTTP (a remote url, a <c>.strm</c> target) is
+/// executed by the session from that url - remuxed or transcoded into its own HLS output, never handed
+/// to the client as it is - and a source no session provider reads is refused.
 /// </summary>
-public sealed class RemoteSourceEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class RemoteSourceEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const string Password = "remote-password";
 
@@ -42,13 +40,13 @@ public sealed class RemoteSourceEndToEndTests : IClassFixture<DirectPlayFilmEndT
         new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = "aac", Channels = 2, IsDefault = true },
     ];
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _logDirectory = null!;
     private string _fixture = null!;
 
-    public RemoteSourceEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public RemoteSourceEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }
@@ -116,7 +114,6 @@ public sealed class RemoteSourceEndToEndTests : IClassFixture<DirectPlayFilmEndT
         var (client, userId) = await SignInAsync("remote-refused");
         var itemId = Seed("rtsp://127.0.0.1:1/stream");
 
-        // On this host the legacy planner throws: a hand-over would be a 500, not this 422.
         var (capabilities, constraints) = EndToEndCapabilityPresets.BrowserRemuxOverHls();
         var request = new CreatePlaybackSessionRequest(itemId, userId, capabilities, constraints, PlaySessionId: "remote-refused-ps");
         using var response = await client.PostAsJsonAsync("Playback/Sessions", request, JsonDefaults.Options, TestContext.Current.CancellationToken);

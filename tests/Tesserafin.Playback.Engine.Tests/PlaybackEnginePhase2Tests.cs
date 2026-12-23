@@ -509,21 +509,9 @@ public static class PlaybackEnginePhase2Tests
     }
 
     // ---------------------------------------------------------------------------------------
-    // Issue #70: constraint-forbidden method DEMOTION.
-    //
-    // EngineTestFixtures.Constraints defaults allowDirectPlay to true and, before this suite, no
-    // test in this project ever passed false - which is exactly why the defect below shipped
-    // untested. A retry PUT carrying AllowDirectPlay:false over a still-directly-playable source
-    // used to pick DirectPlay from the MEDIA alone, find it forbidden by the CONSTRAINTS, and treat
-    // that as a hard veto (SourceCandidate.ForNotViable with an EMPTY blocking-reason list - nothing
-    // is actually wrong with the media). Legacy StreamBuilder demotes the same input to Transcode
-    // (StreamBuilder.cs:729-730) and answers 200; v2 answered NotViable, producing a V2PlanRecord
-    // with a null ExecutionPlan and a PlanNotExecutable fallback to legacy at
-    // PlaybackExecutionPlanResolver.cs:50-51.
-    //
-    // The rule these tests pin: a forbidden method DEMOTES to the next heavier ALLOWED method
-    // (DirectPlay -> Remux -> Transcode). Never the reverse - AllowTranscoding/SupportsTranscoding
-    // keep an absolute veto, because there is nothing heavier than Transcode to fall through to.
+    // A method the constraints forbid demotes to the next heavier allowed one (DirectPlay -> Remux ->
+    // Transcode), never the reverse. A retry with AllowDirectPlay:false over a source that plays
+    // directly was refused before (#70).
     // ---------------------------------------------------------------------------------------
 
     /// <summary>

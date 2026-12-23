@@ -23,24 +23,22 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, Live TV (docs/playback-path-inventory.md §7): a channel of an M3U tuner
-/// played through <c>Playback/Sessions</c> alone. The session opens the tuner stream, the v2
-/// engine decides on that opened source, the session's live HLS route executes the plan reading
-/// the stream through its provider, and the session's end closes the stream. The host replaces the
-/// legacy planner with one that throws (<see cref="DirectPlayFilmEndToEndTests.LegacyFreeFactory"/>);
-/// the tuner is a real HTTP server pacing a real MPEG-TS body (<see cref="SoftwareTuner"/>).
+/// A channel of an M3U tuner played through <c>Playback/Sessions</c>. The session opens the tuner
+/// stream, the engine decides on that opened source, the session's live HLS route reads the stream
+/// through its provider, and the session's end closes the stream. The tuner is a real HTTP server
+/// pacing a real MPEG-TS body (<see cref="SoftwareTuner"/>).
 /// </summary>
-public sealed class LiveTvSessionEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class LiveTvSessionEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 90;
     private const string Password = "livetv-password";
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private SoftwareTuner _tuner = null!;
 
-    public LiveTvSessionEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public LiveTvSessionEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }

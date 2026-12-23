@@ -351,12 +351,10 @@ public sealed class PlaybackEngine : IPlaybackEngine
             }
             else
             {
-                // PR111c: before falling back to burn-in, look for a delivery candidate the client
-                // already declares for a DIFFERENT text subtitle format that the selected subtitle's
-                // format can be re-encoded into (mirrors legacy StreamBuilder's real subtitle
-                // re-encode via MediaStream.SupportsSubtitleConversionTo). Declared order, first
-                // match; a Burn candidate is not eligible here since burning in is the existing
-                // fallback path below, not a conversion.
+                // Before falling back to burn-in, look for a delivery the client declares for
+                // another text format the selected subtitle can be converted to. Declared order,
+                // first match; a Burn candidate is not eligible, since burning in is the fallback
+                // below, not a conversion.
                 var conversionCandidate = IsTextBasedSubtitle(selectedSubtitle.Format)
                     ? capabilities.Decode.SubtitleDelivery.FirstOrDefault(c =>
                         c.Method != SubtitleDeliveryMethod.Burn
@@ -384,9 +382,8 @@ public sealed class PlaybackEngine : IPlaybackEngine
                 needBurnIn = true;
                 subtitleDelivery = SubtitleDeliveryMethod.Burn;
 
-                // Burn-in always wins over a previously found conversion candidate: mirrors legacy
-                // setting Format back to the source codec when it forces burn-in (StreamBuilder.cs:1533),
-                // and prevents an incoherent ConvertSubtitle+BurnInSubtitle pair on the same decision.
+                // Burn-in wins over a conversion candidate found above: one decision never carries
+                // both ConvertSubtitle and BurnInSubtitle.
                 targetSubtitleFormat = selectedSubtitle.Format;
                 needSubtitleConvert = false;
                 subtitleConversionReason = null;
@@ -452,24 +449,10 @@ public sealed class PlaybackEngine : IPlaybackEngine
             _ => false,
         };
 
-        // Issue #70 - METHOD DEMOTION. A method the CONSTRAINTS forbid is not a verdict on the
-        // media: it is a request to do more work, not less. Previously a forbidden naturalMethod
-        // returned ForNotViable outright (with an EMPTY blocking-reason list, because nothing is
-        // actually wrong with the media), so a retry PUT carrying AllowDirectPlay:false over a
-        // still-directly-playable source produced NotViable -> a V2PlanRecord with a null
-        // ExecutionPlan -> PlanNotExecutable fallback to legacy on every subsequent GET /Stream.
-        // Legacy StreamBuilder has always demoted the same input instead (isEligibleForDirectPlay =
-        // options.EnableDirectPlay && ..., StreamBuilder.cs:729-730) and answered 200.
-        //
-        // Strictly DEMOTION, never promotion: the ladder only ever walks toward HEAVIER methods
-        // (DirectPlay -> Remux -> Transcode), so a forbidden lighter method can be traded for a
-        // heavier allowed one, and never the reverse. Because Transcode is the last rung, an
-        // AllowTranscoding/SupportsTranscoding veto stays absolute - there is nothing heavier to
-        // fall through to, and NotViable is still the answer.
-        //
-        // This widens no capability: every rung is built by the SAME code below that already builds
-        // that method when the media asks for it, from the same client-declared OutputProfile and
-        // the same transform vocabulary.
+        // A method the constraints forbid says nothing about the media: a client that retries with
+        // AllowDirectPlay:false asks for more work, not for a refusal (#70). The ladder only walks
+        // toward heavier methods (DirectPlay -> Remux -> Transcode), never back. Nothing is heavier
+        // than Transcode, so where transcoding is forbidden the answer is still NotViable.
         PlaybackMethod? chosenMethod = null;
         foreach (var candidateMethod in DemotionLadder(naturalMethod))
         {
@@ -831,14 +814,9 @@ public sealed class PlaybackEngine : IPlaybackEngine
 
     /// <summary>
     /// Selects the subtitle stream to act on, if any. An explicit <see cref="PlaybackConstraints.PreferredSubtitleStreamIndex"/>
-    /// is used as-is, including when it names no real stream on this source (PR103 characterization:
-    /// unlike <see cref="SelectAudio"/>, there is no "fall through to computed default" for an
-    /// invalid subtitle index - this mirrors legacy's <c>StreamBuilder.BuildVideoItem</c>
-    /// (StreamBuilder.cs:661), which uses <c>options.SubtitleStreamIndex</c> via <c>??</c> without
-    /// revalidating it against the source's actual streams; a stale explicit index there also
-    /// resolves to no real subtitle stream object downstream, the same practical outcome as the
-    /// <see langword="null"/> this returns). With no explicit index, falls through to
-    /// <see cref="SelectDefaultSubtitle"/>.
+    /// is used as-is: one that names no stream of this source selects no subtitle, where
+    /// <see cref="SelectAudio"/> would fall back to the default track. With no explicit index, falls
+    /// through to <see cref="SelectDefaultSubtitle"/>.
     /// </summary>
     private static SubtitleStreamSnapshot? SelectSubtitle(MediaSourceSnapshot source, PlaybackConstraints constraints, string? audioLanguage)
     {
@@ -1106,24 +1084,14 @@ public sealed class PlaybackEngine : IPlaybackEngine
     }
 
     /// <summary>
-    /// Resolves Direct Play eligibility AND, when eligible, the single container value to report as
-    /// <see cref="OutputSpec.Container"/> (PR111e). <paramref name="sourceContainerCsv"/> can be a raw
-    /// ffprobe multi-value CSV (for example <c>"mov,mp4,m4a,3gp,3g2,mj2"</c>); reporting that whole
-    /// CSV verbatim as the output container is not meaningful (it is not itself a container name), so
-    /// this mirrors legacy's two-stage resolution
-    /// (<c>StreamBuilder.GetVideoDirectPlayProfile</c> + <c>NormalizeMediaSourceFormatIntoSingleContainer</c>):
-    /// first pick the WINNING profile - the first <see cref="DecodeProfile"/> in declared order whose
-    /// <see cref="DirectPlayProfileMatches"/> accepts this <paramref name="mediaKind"/>/codec
-    /// combination against the CSV as a whole (declared order is the tie-break legacy's own ranking
-    /// collapses to whenever more than one profile fully matches - see
-    /// <c>StreamBuilder.GetVideoDirectPlayProfile</c>'s <c>.ThenBy(analysis => analysis.Order)</c>) -
-    /// THEN, only within that one profile's own declared containers, return the first CSV value (in
-    /// CSV order) it accepts. Trying CSV values against every profile directly (rather than fixing the
-    /// winning profile first) can return a DIFFERENT, also-valid-looking value than legacy's, because
-    /// two profiles can each independently accept a different member of the same CSV (for example
-    /// Chrome declares both a "mp4,m4v" and a standalone "mov" video profile for h264/aac - legacy
-    /// deterministically prefers the earlier-declared "mp4,m4v" profile and reports "mp4"). A
-    /// <see langword="null"/> return means no profile matches at all - Direct Play is not viable.
+    /// Resolves whether a source can be played directly and, if so, the container to report as
+    /// <see cref="OutputSpec.Container"/>. <paramref name="sourceContainerCsv"/> can be a list from
+    /// ffprobe (<c>"mov,mp4,m4a,3gp,3g2,mj2"</c>), which is not a container name. The first
+    /// <see cref="DecodeProfile"/> in declared order that accepts the whole list
+    /// (<see cref="DirectPlayProfileMatches"/>) wins, and the answer is the first value of the list
+    /// that profile declares. The profile is settled first because two of them can accept different
+    /// values: Chrome declares "mp4,m4v", then "mov", for h264/aac, and must get "mp4". Returns
+    /// <see langword="null"/> when no profile matches: the source cannot be played directly.
     /// </summary>
     private static string? ResolveDirectPlayContainer(ClientCapabilities capabilities, MediaKind mediaKind, string sourceContainerCsv, string? videoCodec, string? audioCodec)
     {

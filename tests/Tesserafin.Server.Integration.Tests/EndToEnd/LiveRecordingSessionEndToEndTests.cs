@@ -31,25 +31,25 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// A Live TV recording still being written, played through <c>Playback/Sessions</c> on the
-/// legacy-free host: the session opens the recording as a stream it holds, the v2 engine decides on
-/// it (never a direct play: the file is still growing), and ffmpeg reads it through its provider
-/// (<c>pipe:0</c>) into the session's live HLS route - never through the <c>[Authorize]</c>d
-/// <c>LiveTv/LiveRecordings</c> route, which ffmpeg cannot authenticate to.
+/// A Live TV recording still being written, played through <c>Playback/Sessions</c>: the session opens
+/// the recording as a stream it holds, the engine decides on it (never a direct play: the file is
+/// still growing), and ffmpeg reads it through its provider (<c>pipe:0</c>) into the session's live
+/// HLS route - never through the <c>[Authorize]</c>d <c>LiveTv/LiveRecordings</c> route, which ffmpeg
+/// cannot authenticate to.
 /// </summary>
-public sealed class LiveRecordingSessionEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class LiveRecordingSessionEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 60;
     private const int AlreadyRecordedSeconds = 12;
     private const string Password = "recording-password";
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private readonly CancellationTokenSource _writing = new();
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private Task _writer = Task.CompletedTask;
 
-    public LiveRecordingSessionEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public LiveRecordingSessionEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }

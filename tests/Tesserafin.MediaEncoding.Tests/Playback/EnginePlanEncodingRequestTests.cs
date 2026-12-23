@@ -1,6 +1,5 @@
 using System;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dlna;
@@ -100,9 +99,8 @@ public sealed class EnginePlanEncodingRequestTests
     }
 
     [Fact]
-    public void The_planner_owns_a_transcode_without_the_legacy_planner_and_keeps_no_stream_info()
+    public void The_planner_owns_a_transcode()
     {
-        var inner = new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict);
         var store = new InMemoryV2PlanStore();
         var planner = new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance);
         var options = new MediaOptions
@@ -121,7 +119,6 @@ public sealed class EnginePlanEncodingRequestTests
         Assert.NotNull(plan);
         Assert.Equal(PlayMethod.Transcode, plan.PlayMethod);
         Assert.Equal(TranscodeReason.ContainerNotSupported | TranscodeReason.AudioCodecNotSupported, plan.TranscodeReasons);
-        inner.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -138,7 +135,6 @@ public sealed class EnginePlanEncodingRequestTests
         Assert.Equal(["aac"], executable.OutputProfiles[0].AudioCodecs);
         Assert.Equal(chrome.Decode, executable.Decode);
 
-        var inner = new Mock<IPlaybackSessionPlanner>(MockBehavior.Strict);
         var store = new InMemoryV2PlanStore();
         var planner = new LocalMediaPlanner(new PlaybackEngine(), store, NullLogger<LocalMediaPlanner>.Instance);
         var options = new MediaOptions
@@ -150,13 +146,11 @@ public sealed class EnginePlanEncodingRequestTests
 
         // MPEG-4 Part 2 is decoded by no browser: the video is encoded, to H.264, and the plan is
         // one the session's HLS route executes. Without the reordering it would be AV1, which it
-        // does not - and the film would fall to the legacy planner (a strict mock here).
+        // does not, and the film would be refused.
         using (LocalMediaPlanner.BeginRequest(new LocalMediaRequest(chrome, _allowed)))
         {
             Assert.Equal(PlayMethod.Transcode, planner.PlanVideo(options)!.PlayMethod);
         }
-
-        inner.VerifyNoOtherCalls();
     }
 
     [Fact]

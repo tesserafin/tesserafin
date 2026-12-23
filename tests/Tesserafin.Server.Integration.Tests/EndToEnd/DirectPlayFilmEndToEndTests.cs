@@ -8,21 +8,14 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
-using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Extensions.Json;
-using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Configuration;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Playback.Decision;
@@ -33,14 +26,9 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, first journey (docs/playback-path-inventory.md §4): a film read from a
-/// local file is decided by the v2 engine alone and served from the session's own file route.
-/// The host these tests run on replaces the legacy planner (<c>StreamBuilder</c>) and the
-/// live-stream resolver (the only caller of <c>PlaybackExecutionPlanAdapter.ToStreamInfo</c>) with
-/// implementations that throw: any request of this journey that still reached the legacy chain
-/// fails with a 500 instead of producing a visually identical result.
+/// A film in a format the client plays is served from the session's own file route.
 /// </summary>
-public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class DirectPlayFilmEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 10;
     private const string Password = "film-password";
@@ -51,7 +39,7 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
         new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = EndToEndCapabilityPresets.FixtureAudioCodec, Channels = 2, IsDefault = true },
     ];
 
-    private readonly LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _fixturePath = null!;
@@ -60,7 +48,7 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
     private IMediaStreamRepository _mediaStreamRepository = null!;
     private IServerConfigurationManager _configManager = null!;
 
-    public DirectPlayFilmEndToEndTests(LegacyFreeFactory factory)
+    public DirectPlayFilmEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }
@@ -488,53 +476,4 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<DirectPlayFilmEn
             MediaBoundaryFixture.AuthorizationHeader(deviceId, document.RootElement.GetProperty("AccessToken").GetString()));
         return client;
     }
-
-    /// <summary>
-    /// The e2e host with the legacy chain made unreachable for this journey: the planner the film
-    /// planner wraps and the live-stream resolver both throw.
-    /// </summary>
-    /// <remarks>
-    /// Shared by <see cref="RemuxFilmEndToEndTests"/>; xUnit builds an <c>IClassFixture</c> by
-    /// reflection and needs it public, so CA1034 is suppressed as in PlaybackSessionsControllerTests.
-    /// </remarks>
-#pragma warning disable CA1034 // Nested types should not be visible
-    public class LegacyFreeFactory : E2eApplicationFactory
-    {
-        /// <summary>
-        /// Gets the FFmpeg the server runs: <c>TESSERAFIN_PROJECT_FFMPEG</c> when set (the project's
-        /// FFmpeg build, which tone-maps and opens disc images), otherwise the default one.
-        /// </summary>
-        protected override string ServerFfmpegPath
-            => Environment.GetEnvironmentVariable("TESSERAFIN_PROJECT_FFMPEG") is { Length: > 0 } path ? path : FfmpegPath;
-
-        /// <summary>
-        /// Gets the channel plugin this host serves channel-plugin items from.
-        /// </summary>
-        internal TestChannel Channel { get; } = new();
-
-        /// <inheritdoc/>
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            base.ConfigureWebHost(builder);
-            builder.ConfigureTestServices(services =>
-            {
-                services.AddSingleton<IPlaybackSessionPlanner>(provider => new LocalMediaPlanner(
-                    provider.GetRequiredService<IPlaybackEngine>(),
-                    provider.GetRequiredService<IV2PlanStore>(),
-                    provider.GetRequiredService<ILogger<LocalMediaPlanner>>(),
-                    canTonemap: () => provider.GetRequiredService<IMediaEncoder>().SupportsFilter("tonemapx"),
-                    canReadDiscImage: isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType)));
-                services.AddSingleton(Channel);
-                services.AddSingleton<IChannel>(Channel);
-            });
-        }
-    }
-
-    private sealed class LegacyChainReached : IPlaybackSessionPlanner
-    {
-        public PlaybackPlan? PlanAudio(MediaOptions options) => throw new InvalidOperationException("The legacy planner (StreamBuilder) was reached.");
-
-        public PlaybackPlan? PlanVideo(MediaOptions options) => throw new InvalidOperationException("The legacy planner (StreamBuilder) was reached.");
-    }
-#pragma warning restore CA1034
 }

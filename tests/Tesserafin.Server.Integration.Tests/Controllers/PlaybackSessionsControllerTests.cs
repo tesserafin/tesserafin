@@ -37,8 +37,8 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
     /// library-facing lookups are replaced (<see cref="IItemLookupService"/>,
     /// <see cref="IMediaSourceManager"/>), because seeding a genuinely playable media file into the
     /// test server's library would drag ffmpeg probing into a contract test. Everything downstream
-    /// of them - <c>PlaybackSessionManager</c>, the real <c>StreamBuilder</c> planner, the live
-    /// stream resolver, the descriptor mapper - is the production wiring.
+    /// of them - <c>PlaybackSessionManager</c>, the planner and its engine, the descriptor mapper -
+    /// is the production wiring.
     ///
     /// Covers the three statuses PR #38 decided (409 / 422 on <c>GET .../Stream</c>, 422 on
     /// <c>PUT</c>) and the two fields issue #44 §8 arbitrage A adds to the descriptor, asserted on
@@ -312,8 +312,7 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
             }
 
             /// <summary>
-            /// A fresh instance per call: <c>StreamBuilder</c> mutates the media source it plans
-            /// against, so sharing one between tests would let an earlier plan leak into a later one.
+            /// A fresh instance per call, so that no test sees what an earlier one did to it.
             /// </summary>
             private static MediaSourceInfo PlayableMediaSource() => new()
             {

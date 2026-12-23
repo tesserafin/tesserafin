@@ -26,28 +26,24 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, audio over HLS (docs/playback-path-inventory.md §7): a library audio track
-/// read from a local file that the client does not play as it is - a codec it does not decode
-/// (transcoded to AAC) or a codec it decodes in a container it does not (remuxed, the audio copied)
-/// - is decided by the v2 engine alone and executed on the session's own HLS route, which builds an
-/// audio-only encoding request from the retained plan. The host replaces the legacy planner and the live-stream resolver with
-/// implementations that throw (<see cref="DirectPlayFilmEndToEndTests.LegacyFreeFactory"/>). What
-/// the output is, is read from the FFmpeg command the server ran and from the segments it
+/// A library audio track the client does not play as it is, over HLS: transcoded to AAC when the
+/// client does not decode its codec, remuxed with the audio copied when only the container is in the
+/// way. What the output is, is read from the FFmpeg command the server ran and from the segments it
 /// produced, not from the decision's label.
 /// </summary>
-public sealed class AudioHlsEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class AudioHlsEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 12;
     private const string Password = "audio-transcode-password";
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private ITranscodeManager _transcodeManager = null!;
     private IPlaybackSessionManager _sessionManager = null!;
     private string _logDirectory = null!;
 
-    public AudioHlsEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public AudioHlsEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }
@@ -136,8 +132,7 @@ public sealed class AudioHlsEndToEndTests : IClassFixture<DirectPlayFilmEndToEnd
         var itemId = await SeedTrackAsync(withCoverArt: false);
 
         // A client whose only output is MP3 over HLS and that decodes no AAC: the only transcode is
-        // to MP3, which a session does not execute. Refused - on this host the legacy planner throws,
-        // so a hand-over would be a 500, not this 422.
+        // to MP3, which a session does not execute.
         var (direct, constraints) = EndToEndCapabilityPresets.AudioDirectPlay();
         var mp3Only = direct with { OutputProfiles = [new PlaybackOutputProfile(MediaKind.Audio, StreamingProtocol.Hls, "ts", [], ["mp3"], null, null, null)] };
         var request = new CreatePlaybackSessionRequest(itemId, userId, mp3Only, constraints, PlaySessionId: "audio-refused-ps");

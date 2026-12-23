@@ -156,8 +156,8 @@ public static class EndToEndCapabilityPresets
     /// </summary>
     /// <remarks>
     /// <see cref="PlaybackConstraints.AllowDirectStream"/> stays true on purpose: that is the exact
-    /// combination that used to let legacy's <c>StreamBuilder.GetVideoTranscodeProfile</c> through on
-    /// the strength of <c>SupportsDirectStream</c> alone and re-encode anyway. DirectPlayProfiles is
+    /// combination that once let a re-encode through on the strength of <c>SupportsDirectStream</c>
+    /// alone. DirectPlayProfiles is
     /// declared but deliberately unsatisfiable (vp9/opus), which also satisfies the validator's
     /// "declared nothing decodable" rule - so this request is VALID, and its rejection is a 422
     /// ("no viable plan"), formally distinct from a 400 ("contradictory request").
@@ -247,9 +247,8 @@ public static class EndToEndCapabilityPresets
 
     /// <summary>
     /// <see cref="TranscodeHls"/> with a progressive HTTP output instead of HLS (an MPEG-TS stream of
-    /// H.264 and AAC): a client that declares no HLS output. The session journey does not execute
-    /// that delivery yet (docs/playback-path-inventory.md §7, step 4), so a session with these
-    /// capabilities is planned by the existing chain, under the live wiring and its kill switch.
+    /// H.264 and AAC): a client that declares no HLS output, which the session serves on its
+    /// progressive route.
     /// </summary>
     /// <returns>Transcode capabilities whose only output is progressive HTTP.</returns>
     public static (ClientCapabilities Capabilities, PlaybackConstraints Constraints) TranscodeProgressiveHttp()

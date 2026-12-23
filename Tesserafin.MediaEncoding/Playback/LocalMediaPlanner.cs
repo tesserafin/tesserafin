@@ -17,27 +17,19 @@ using Tesserafin.Playback.Execution;
 namespace Tesserafin.MediaEncoding.Playback;
 
 /// <summary>
-/// Consolidation step 1 (docs/playback-path-inventory.md §4 to §7): a library video or a library
-/// audio track read from a local file is decided by the v2 engine alone. The engine receives the capabilities and constraints the
-/// client declared on <c>POST Playback/Sessions</c>, not a <c>DeviceProfile</c> round trip, and the
-/// legacy planner (<c>StreamBuilder</c>) is never invoked for it. Three answers are owned here:
-/// a direct play, served verbatim from the session's own file route; a remux this server can
-/// execute as a pure stream copy (<see cref="IsExecutableRemux"/>); and an SDR transcode to
-/// H.264 and/or AAC (<see cref="IsExecutableTranscode"/>). The last two are served from the
-/// session's own HLS route, which builds its encoding request from the retained plan. In every
-/// case the session carries no legacy <c>StreamInfo</c>: its plan is the retained
-/// <see cref="V2PlanRecord"/>. Any other answer — tone mapping, a burnt-in subtitle, a delivery
-/// that is not HLS, refusal, a source that is not a local file — falls through to the existing
-/// chain unchanged, inside the same planning call, so one request still produces exactly one
-/// session.
+/// Plans every playback session with the v2 engine: a library video or audio track, a Live TV
+/// channel or a recording. The engine receives the capabilities and constraints the client declared
+/// on <c>POST Playback/Sessions</c>. Its decision becomes the session's plan only when this server
+/// executes it: a direct play, served verbatim from the session's own file route; a stream copy
+/// (<see cref="IsExecutableRemux"/>, <see cref="IsExecutableAudioRemux"/>); or a transcode to H.264
+/// and/or AAC (<see cref="IsExecutableTranscode"/>, <see cref="IsExecutableAudioTranscode"/>).
+/// Anything else refuses the session, with a <see cref="LocalMediaRefusal"/> when there is a reason
+/// to give the client.
 /// </summary>
 /// <remarks>
 /// The declared inputs reach the planner through an ambient request scope opened by the
 /// controller around <see cref="IPlaybackSessionManager.Create"/>/<see cref="IPlaybackSessionManager.Patch"/>,
-/// the same capture pattern <see cref="IV2PlanStore"/> already uses. Without a scope (the legacy
-/// <c>PlaybackInfo</c> path, a channel item, Live TV), this decorator only delegates. For audio a
-/// direct play, a remux into HLS (<see cref="IsExecutableAudioRemux"/>) and a transcode to AAC over
-/// HLS (<see cref="IsExecutableAudioTranscode"/>) are owned here.
+/// the same capture pattern <see cref="IV2PlanStore"/> uses. Without a scope there is no plan.
 /// </remarks>
 public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
 {
@@ -183,13 +175,12 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
         {
             // Only a library video or audio track, a Live TV channel or a recording is planned
             // (PlaybackSessionsController opens the scope for them): anything else has no plan.
-            // There is no other planner (tesserafin#129 step 7).
             _logger.LogInformation("Playback for item {ItemId} refused: not a library video, audio track or Live TV stream.", options.ItemId);
             return null;
         }
 
-        // A version the request names and this user's source list does not hold (withdrawn, or
-        // never there) is not a decision to hand to another planner: there is nothing to plan.
+        // The request names a version this user's source list does not hold: withdrawn, or never
+        // there. There is nothing to plan.
         if (!string.IsNullOrEmpty(options.MediaSourceId)
             && !options.MediaSources.Any(source => string.Equals(source.Id, options.MediaSourceId, StringComparison.Ordinal)))
         {
@@ -200,7 +191,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
         var record = TryDecide(request, options, kind, out var refusal);
         if (refusal != LocalMediaRefusal.None)
         {
-            // Refused, never handed to the existing chain: the caller says why in its answer.
+            // The caller says why in its answer.
             request.Refusal = refusal;
             _logger.LogInformation("Playback for item {ItemId} refused: {Refusal}.", options.ItemId, refusal);
             return null;
@@ -392,7 +383,6 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
         var live = !string.IsNullOrEmpty(request.LiveStreamId);
         if (sources.Count == 0)
         {
-            // Nothing to decide on is not a decision for another planner (decided 2026-11-27).
             refusal = LocalMediaRefusal.NoSource;
             return null;
         }
@@ -401,11 +391,10 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
             ? IsSessionLiveSource(source, request.LiveStreamId)
             : IsLocalFileSource(source) || IsSeekableRemoteSource(source) || IsLocalDiscSource(source) || IsReadableDiscImage(source)))
         {
-            // A live session decides only on the stream it holds (decided 2026-11-27). A non-local
+            // A live session decides only on the stream it holds. Refused as well: a non-local
             // source no session provider reads (another protocol, a remote stream with no known
             // duration), and a disc image this server's FFmpeg cannot open or whose kind the scan
-            // did not recognise: refused, not handed to the existing chain (decided 2026-11-20,
-            // 2026-11-25).
+            // did not recognise.
             if (live)
             {
                 refusal = LocalMediaRefusal.NotTheHeldLiveStream;
@@ -528,11 +517,10 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// The client's declared output profiles, with the target codecs this server executes from a
     /// session moved to the front of each profile: H.264 for video, AAC for audio. The engine
     /// encodes to a profile's first codec, and a browser declares its fMP4 HLS profile as
-    /// <c>av1, hevc, h264</c> - which this server does not encode from a session (nor, by default,
-    /// on the existing chain: <c>AllowHevcEncoding</c> and <c>AllowAv1Encoding</c> are off). The
-    /// other codecs stay in the profile, after these, because a profile also says which copied
-    /// streams it can carry: an HEVC source is still remuxed into fMP4. Nothing is added and
-    /// nothing a client does not decode becomes a target.
+    /// <c>av1, hevc, h264</c>, of which this server encodes only the last from a session. The other
+    /// codecs stay in the profile, after these, because a profile also says which copied streams it
+    /// can carry: an HEVC source is still remuxed into fMP4. Nothing is added and nothing a client
+    /// does not decode becomes a target.
     /// </summary>
     /// <param name="declared">The capabilities the client declared.</param>
     /// <returns>The capabilities the engine decides with.</returns>
@@ -635,9 +623,8 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
 
     /// <summary>
     /// Determines whether a plan is a transcode refused for its target: a stream it encodes is
-    /// encoded to another codec than H.264 (video) or AAC (audio). Such a plan is refused
-    /// explicitly rather than handed to the existing chain (decided 2026-11-20); a direct play or a
-    /// remux of those codecs is not a transcode and stays allowed.
+    /// encoded to another codec than H.264 (video) or AAC (audio). A direct play or a remux of those
+    /// codecs is not a transcode and stays allowed.
     /// </summary>
     /// <param name="plan">The execution plan.</param>
     /// <returns><see langword="true"/> if the plan encodes to an unexecuted target.</returns>
@@ -651,8 +638,8 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
     /// them onto the source (<see cref="MediaSourceInfo.DefaultAudioStreamIndex"/>,
     /// <see cref="MediaSourceInfo.DefaultSubtitleStreamIndex"/>: language preferences, subtitle mode,
     /// remembered selections; <c>-1</c> or <see langword="null"/> for "no subtitle"), fill whatever the client did not choose
-    /// explicitly. An explicit index from the client still wins, exactly as on the legacy path; a
-    /// client-declared subtitle mode can therefore never turn on subtitles a user set to "None".
+    /// explicitly. An explicit index from the client still wins; a client-declared subtitle mode can
+    /// never turn on subtitles a user set to "None".
     /// </summary>
     /// <param name="declared">The constraints the client declared.</param>
     /// <param name="source">The source the user defaults were resolved onto.</param>
@@ -668,7 +655,7 @@ public sealed class LocalMediaPlanner : IPlaybackSessionPlanner
         };
 
     /// <summary>
-    /// The legacy-shaped reason flags of a transcode, for the session's diagnostics slot only:
+    /// The reason flags of a transcode, for the session's diagnostics slot only:
     /// every rejection the engine recorded whose code has a <see cref="TranscodeReason"/> of the
     /// same name. Nothing is decided from them.
     /// </summary>

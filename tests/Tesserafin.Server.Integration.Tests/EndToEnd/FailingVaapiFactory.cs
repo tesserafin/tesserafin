@@ -4,7 +4,7 @@ using System.IO;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// The legacy-free Sessions host, started with VAAPI selected and an FFmpeg whose VAAPI
+/// The playback host, started with VAAPI selected and an FFmpeg whose VAAPI
 /// transcodes fail as a lost device does.
 /// </summary>
 /// <remarks>
@@ -15,7 +15,7 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// an empty file, so the probe's existence check passes. Linux only: the server selects VAAPI
 /// nowhere else.
 /// </remarks>
-public abstract class FailingVaapiFactory : DirectPlayFilmEndToEndTests.LegacyFreeFactory
+public abstract class FailingVaapiFactory : SessionsApplicationFactory
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("tesserafin-hw-standin-").FullName;
 

@@ -29,25 +29,23 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, channel-plugin items (docs/playback-path-inventory.md §7): an item a channel
-/// plugin supplies is read through the session like any other source of its kind (decided
-/// 2026-11-20) - a remote file its plugin names is executed from its url into the session's own HLS
-/// output, and a source no session provider reads is refused. The channel plugin is
-/// <see cref="TestChannel"/>, registered on the legacy-free host, where the legacy planner throws.
+/// An item a channel plugin (<see cref="TestChannel"/>) supplies is read through the session like any
+/// other source of its kind: a remote file its plugin names is executed from its url into the
+/// session's own HLS output, and a source no session provider reads is refused.
 /// </summary>
-public sealed class ChannelItemEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class ChannelItemEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const string Password = "channel-password";
     private static readonly long _runTimeTicks = TimeSpan.FromSeconds(12).Ticks;
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _logDirectory = null!;
     private string _fixture = null!;
     private Guid _channelId;
 
-    public ChannelItemEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public ChannelItemEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }
@@ -153,7 +151,6 @@ public sealed class ChannelItemEndToEndTests : IClassFixture<DirectPlayFilmEndTo
             ],
         });
 
-        // On this host the legacy planner throws: a hand-over would be a 500, not this 422.
         var (capabilities, constraints) = EndToEndCapabilityPresets.BrowserRemuxOverHls();
         var request = new CreatePlaybackSessionRequest(itemId, userId, capabilities, constraints, PlaySessionId: requiresOpening ? "channel-refused-open-ps" : "channel-refused-endless-ps");
         using var response = await client.PostAsJsonAsync("Playback/Sessions", request, JsonDefaults.Options, TestContext.Current.CancellationToken);

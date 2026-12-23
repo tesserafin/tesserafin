@@ -1,8 +1,7 @@
 namespace Tesserafin.MediaEncoding.Playback;
 
 /// <summary>
-/// Why <see cref="LocalMediaPlanner"/> refused a session instead of deciding it: each is a refusal,
-/// never a hand-over to the legacy planner.
+/// Why <see cref="LocalMediaPlanner"/> refused a session.
 /// </summary>
 public enum LocalMediaRefusal
 {

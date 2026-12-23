@@ -30,23 +30,19 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, third journey (docs/playback-path-inventory.md §6): a film that needs an
-/// SDR transcode - an audio or a video stream the client does not decode, a bitrate or a
-/// resolution ceiling, a stream copy the request forbids - is decided by the v2 engine alone and
-/// executed from the retained plan through the session's own HLS route. Runs on the same host as
-/// <see cref="DirectPlayFilmEndToEndTests"/>: the legacy planner (<c>StreamBuilder</c>) and the
-/// live-stream resolver (the only caller of <c>PlaybackExecutionPlanAdapter.ToStreamInfo</c>) throw
-/// when reached. FFmpeg is real: what was copied and what was encoded is read from the command the
-/// server ran and from the segments it produced, not from the decision's label.
+/// A film that needs an SDR transcode - an audio or a video stream the client does not decode, a
+/// bitrate or a resolution ceiling, a stream copy the request forbids - is transcoded through the
+/// session's own HLS route. FFmpeg is real: what was copied and what was encoded is read from the
+/// command the server ran and from the segments it produced, not from the decision's label.
 /// </summary>
-public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 12;
     private const string Password = "transcode-password";
     private const string Ac3 = "ac3";
     private const string Mpeg4 = "mpeg4";
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private ILibraryManager _libraryManager = null!;
@@ -56,7 +52,7 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<DirectPla
     private IPlaybackSessionManager _sessionManager = null!;
     private string _logDirectory = null!;
 
-    public TranscodeFilmEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public TranscodeFilmEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }

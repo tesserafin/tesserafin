@@ -26,16 +26,14 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, local disc structures (docs/playback-path-inventory.md §7): a DVD folder rip
-/// is executed by the session - its title files concatenated into one input, transcoded into the
-/// session's own HLS output - and never handed to the client as it is (decided 2026-11-20). The
-/// legacy planner throws on this host.
+/// A DVD folder rip is executed by the session - its title files concatenated into one input,
+/// transcoded into the session's own HLS output - and never handed to the client as it is.
 /// </summary>
 /// <remarks>
 /// A Blu-ray folder takes the same path (a concatenation of its playlist's M2TS files) but needs a
 /// real BDMV structure, which cannot be synthesized here.
 /// </remarks>
-public sealed class DiscSourceEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class DiscSourceEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int VobSeconds = 6;
     private const string Password = "disc-password";
@@ -46,12 +44,12 @@ public sealed class DiscSourceEndToEndTests : IClassFixture<DirectPlayFilmEndToE
         new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = "ac3", Channels = 2, IsDefault = true },
     ];
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _logDirectory = null!;
 
-    public DiscSourceEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public DiscSourceEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }

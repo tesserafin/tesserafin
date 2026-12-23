@@ -29,10 +29,9 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, local disc images (docs/playback-path-inventory.md §7): a DVD or Blu-ray
-/// ISO is opened by the session's executor itself - the <c>dvdvideo</c> demuxer, the
-/// <c>bluray</c> protocol - transcoded or remuxed into the session's own HLS output, and never
-/// handed to the client as it is (owner decision 2026-11-25). The legacy planner throws on this host.
+/// A DVD or Blu-ray ISO is opened by the session's executor itself - the <c>dvdvideo</c> demuxer, the
+/// <c>bluray</c> protocol - transcoded or remuxed into the session's own HLS output, and never handed
+/// to the client as it is.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -50,7 +49,7 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// the project's FFmpeg yet. The hosted job allows this skip for that reason.
 /// </para>
 /// </remarks>
-public sealed class DiscImageEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class DiscImageEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const string Password = "disc-image-password";
     private const int BandSeconds = 10;
@@ -65,12 +64,12 @@ public sealed class DiscImageEndToEndTests : IClassFixture<DirectPlayFilmEndToEn
         ("brown", 165, 42, 42), ("black", 0, 0, 0), ("silver", 192, 192, 192), ("gold", 255, 215, 0),
     ];
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _logDirectory = null!;
 
-    public DiscImageEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public DiscImageEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }

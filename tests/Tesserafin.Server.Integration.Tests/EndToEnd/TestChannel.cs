@@ -13,7 +13,7 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// A channel plugin registered on the legacy-free host: it serves, for each item id a test gives
+/// The channel plugin of <see cref="SessionsApplicationFactory"/>: it serves, for each item id a test gives
 /// it, the media sources the test chose - what a real channel plugin returns from
 /// <see cref="IRequiresMediaInfoCallback.GetChannelItemMediaInfo"/>.
 /// </summary>

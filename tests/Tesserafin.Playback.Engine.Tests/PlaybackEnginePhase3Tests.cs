@@ -193,10 +193,7 @@ public static class PlaybackEnginePhase3Tests
     [Fact]
     public static void Decide_InvalidPreferredSubtitleIndex_SelectsNoSubtitle()
     {
-        // Characterized (PR103), not "fixed": mirrors legacy's StreamBuilder.BuildVideoItem
-        // (StreamBuilder.cs:661), which takes options.SubtitleStreamIndex via ?? without
-        // revalidating it against the source's real streams - a stale explicit index resolves to no
-        // real subtitle stream object downstream, the same practical outcome asserted here.
+        // An explicit index is used as-is: one that names no stream selects no subtitle.
         var source = EngineTestFixtures.Source(
             "source-1",
             "mp4",

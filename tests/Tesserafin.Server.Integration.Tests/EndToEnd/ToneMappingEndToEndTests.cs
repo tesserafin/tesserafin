@@ -27,29 +27,28 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, HDR tone mapping (docs/playback-path-inventory.md §7): an HDR10 film for a
-/// client that shows SDR only is decided by the v2 engine as a transcode that tone-maps to SDR, and
-/// executed on the session's own HLS route from the retained plan. The legacy planner throws on
-/// this host. What was produced is read from the FFmpeg command and probed off the segments.
+/// An HDR10 film for a client that shows SDR only is transcoded with a tone map to SDR, on the
+/// session's own HLS route. What was produced is read from the FFmpeg command and probed off the
+/// segments.
 /// </summary>
 /// <remarks>
 /// The executor tone-maps with the <c>tonemapx</c> filter, which the project's FFmpeg build (F0)
-/// carries and a distribution FFmpeg does not. The legacy-free host runs the FFmpeg named by
+/// carries and a distribution FFmpeg does not. The host runs the FFmpeg named by
 /// <c>TESSERAFIN_PROJECT_FFMPEG</c> (the default FFmpeg otherwise); the fixture is encoded with the
 /// default one, which has 10-bit HEVC. Without <c>tonemapx</c> the planner does not own the plan, so
 /// the test is skipped rather than asserting a refusal of its own design.
 /// </remarks>
-public sealed class ToneMappingEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class ToneMappingEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 12;
     private const string Password = "tonemap-password";
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _logDirectory = null!;
 
-    public ToneMappingEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public ToneMappingEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }
@@ -124,9 +123,8 @@ public sealed class ToneMappingEndToEndTests : IClassFixture<DirectPlayFilmEndTo
         Assert.Equal(HttpStatusCode.NoContent, stop.StatusCode);
     }
 
-    // Audit row S2 (decided 2026-11-27): a client that declares HDR10 for H.264 would get an HDR10
-    // H.264 encode, which a session does not produce. It also accepts SDR for H.264, so the session
-    // tone-maps to SDR instead, and is executed on its own HLS route - never the legacy planner.
+    // A client that declares HDR10 for H.264 would get an HDR10 H.264 encode, which a session does
+    // not produce. It also accepts SDR for H.264, so the session tone-maps to SDR instead.
     [Fact]
     public async Task HdrOutput_ForAClientThatAlsoAcceptsSdr_IsToneMappedToSdrOnTheSessionHlsRoute()
     {

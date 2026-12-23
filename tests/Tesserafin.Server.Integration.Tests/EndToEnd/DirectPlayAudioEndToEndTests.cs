@@ -24,12 +24,9 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, audio (docs/playback-path-inventory.md §7): a library audio track read from
-/// a local file, in a format the client plays, is decided by the v2 engine alone and served from the
-/// session's own file route. The host replaces the legacy planner - for audio too - and the
-/// live-stream resolver with implementations that throw (<see cref="DirectPlayFilmEndToEndTests.LegacyFreeFactory"/>).
+/// A library audio track in a format the client plays is served from the session's own file route.
 /// </summary>
-public sealed class DirectPlayAudioEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class DirectPlayAudioEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 10;
     private const string Password = "audio-password";
@@ -39,13 +36,13 @@ public sealed class DirectPlayAudioEndToEndTests : IClassFixture<DirectPlayFilmE
         new MediaStream { Index = 0, Type = MediaStreamType.Audio, Codec = "mp3", Channels = 2, SampleRate = 44100, IsDefault = true },
     ];
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _fixturePath = null!;
     private byte[] _fixtureBytes = null!;
 
-    public DirectPlayAudioEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public DirectPlayAudioEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }

@@ -27,31 +27,28 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, burnt-in subtitles (docs/playback-path-inventory.md §7): a library film
-/// whose selected subtitle the client cannot render is decided by the v2 engine as a transcode
-/// that burns that subtitle into the H.264 video, and executed on the session's own HLS route from
-/// the retained plan. The host replaces the legacy planner with one that throws
-/// (<see cref="DirectPlayFilmEndToEndTests.LegacyFreeFactory"/>). What was burnt in is read from
-/// the FFmpeg command the server ran and from the segments it produced.
+/// A library film whose selected subtitle the client cannot render: the session transcodes it and
+/// burns that subtitle into the H.264 video. What was burnt in is read from the FFmpeg command the
+/// server ran and from the segments it produced.
 /// </summary>
 /// <remarks>
 /// Text subtitles only (an embedded ASS stream and an SRT sidecar): FFmpeg has no PGS encoder, so
 /// a bitmap-subtitle fixture cannot be synthesized here.
 /// </remarks>
-public sealed class BurnInSubtitleEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class BurnInSubtitleEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 12;
     private const int EmbeddedAss = 2;
     private const int Sidecar = 3;
     private const string Password = "burn-in-password";
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _logDirectory = null!;
     private ITranscodeManager _transcodeManager = null!;
 
-    public BurnInSubtitleEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public BurnInSubtitleEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }
@@ -87,15 +84,14 @@ public sealed class BurnInSubtitleEndToEndTests : IClassFixture<DirectPlayFilmEn
     [Fact]
     public Task BurnIn_SrtSidecar_IsBurntIntoTheEncodedVideoOnTheSessionHlsRoute() => BurnsInAsync(Sidecar, "burn-srt");
 
-    // Audit row S3 (decided 2026-11-27): a client that wants the subtitle embedded in the output,
-    // which a session does not produce, and renders no external track for it: burnt in - never the
-    // legacy planner.
+    // A client that wants the subtitle embedded in the output, which a session does not produce, and
+    // renders no external track for it.
     [Fact]
-    public Task Subtitle_WantedEmbedded_IsBurntIntoTheEncodedVideo_NeverTheLegacyPlanner()
+    public Task Subtitle_WantedEmbedded_IsBurntIntoTheEncodedVideo()
         => BurnsInAsync(Sidecar, "burn-embed", [new SubtitleCapability("subrip", SubtitleDeliveryMethod.Embed)]);
 
-    // Audit row S3: a client that wants the subtitle as an HLS rendition and renders WebVTT beside the
-    // stream: delivered as that external track, not burnt in - never the legacy planner.
+    // A client that wants the subtitle as an HLS rendition, which a session does not produce, and
+    // renders WebVTT beside the stream.
     [Fact]
     public async Task Subtitle_WantedAsAnHlsRendition_IsDeliveredAsTheExternalTrackTheClientRenders()
     {
@@ -115,8 +111,7 @@ public sealed class BurnInSubtitleEndToEndTests : IClassFixture<DirectPlayFilmEn
         Assert.Equal(HttpStatusCode.NoContent, stop.StatusCode);
     }
 
-    // Audit row S3: the subtitle can only be embedded and the client forbids the transcode a burn-in
-    // needs: refused with its reason - never the legacy planner, which throws on this host.
+    // The subtitle can only be embedded, and the client forbids the transcode a burn-in needs.
     [Fact]
     public async Task Subtitle_WantedEmbedded_WithTranscodingForbidden_IsRefusedWithItsReason()
     {

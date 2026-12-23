@@ -28,16 +28,11 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, second journey (docs/playback-path-inventory.md §5): a film whose codecs
-/// the client decodes but whose container it does not is remuxed - both streams copied - by the v2
-/// engine's decision alone, and executed from the retained plan through the session's own HLS
-/// route. Runs on the same host as <see cref="DirectPlayFilmEndToEndTests"/>: the legacy planner
-/// (<c>StreamBuilder</c>) and the live-stream resolver (the only caller of
-/// <c>PlaybackExecutionPlanAdapter.ToStreamInfo</c>) throw when reached, so a request of this
-/// journey that still used the legacy chain fails with a 500. FFmpeg is real: the copy is proven
-/// from the command the server ran.
+/// A film whose codecs the client decodes but whose container it does not is remuxed, both streams
+/// copied, through the session's own HLS route. FFmpeg is real: the copy is proven from the command
+/// the server ran.
 /// </summary>
-public sealed class RemuxFilmEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class RemuxFilmEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 18;
     private const string Password = "remux-password";
@@ -55,7 +50,7 @@ public sealed class RemuxFilmEndToEndTests : IClassFixture<DirectPlayFilmEndToEn
         new MediaStream { Index = 2, Type = MediaStreamType.Audio, Codec = EndToEndCapabilityPresets.FixtureAudioCodec, Channels = 2, Language = "eng", IsDefault = true },
     ];
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _fixturePath = null!;
@@ -66,7 +61,7 @@ public sealed class RemuxFilmEndToEndTests : IClassFixture<DirectPlayFilmEndToEn
     private IPlaybackSessionManager _sessionManager = null!;
     private string _logDirectory = null!;
 
-    public RemuxFilmEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public RemuxFilmEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }

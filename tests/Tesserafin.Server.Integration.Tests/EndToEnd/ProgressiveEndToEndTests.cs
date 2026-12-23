@@ -26,24 +26,23 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// Consolidation step 1, progressive output (docs/playback-path-inventory.md §7, step 4): a client
-/// that declares no HLS output is served one HTTP stream from the session's own progressive route,
-/// executing the retained plan with the same executor, job ownership and stop rules as the HLS
-/// route. The legacy planner throws on this host. What was produced is probed off the bytes.
+/// A client that declares no HLS output is served one HTTP stream from the session's own progressive
+/// route, with the same executor, job ownership and stop rules as the HLS route. What was produced is
+/// probed off the bytes.
 /// </summary>
-public sealed class ProgressiveEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
+public sealed class ProgressiveEndToEndTests : IClassFixture<SessionsApplicationFactory>, IAsyncLifetime
 {
     private const int FixtureSeconds = 12;
     private const int ReadBytes = 256 * 1024;
     private const string Password = "progressive-password";
 
-    private readonly DirectPlayFilmEndToEndTests.LegacyFreeFactory _factory;
+    private readonly SessionsApplicationFactory _factory;
     private HttpClient _admin = null!;
     private string _workDir = null!;
     private string _logDirectory = null!;
     private ITranscodeManager _transcodeManager = null!;
 
-    public ProgressiveEndToEndTests(DirectPlayFilmEndToEndTests.LegacyFreeFactory factory)
+    public ProgressiveEndToEndTests(SessionsApplicationFactory factory)
     {
         _factory = factory;
     }
