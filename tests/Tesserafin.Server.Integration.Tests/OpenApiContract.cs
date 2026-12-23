@@ -34,11 +34,7 @@ namespace Tesserafin.Server.Integration.Tests
     ///
     /// <para>
     /// No timestamp is stripped here because the produced document contains none —
-    /// see <c>docs/openapi-contract.md</c> §"Horodatage". The only <c>generatedAt</c>
-    /// in the repo is a runtime response field
-    /// (<c>Tesserafin.Api/Models/PlaybackSessionDtos/PlaybackOperationalMetricsResponse.cs</c>),
-    /// which appears in the spec purely as a schema property *name* — stable by
-    /// construction.
+    /// see <c>docs/openapi-contract.md</c>, "Identity".
     /// </para>
     /// </summary>
     internal static class OpenApiContract
@@ -260,9 +256,8 @@ namespace Tesserafin.Server.Integration.Tests
 
         /// <summary>
         /// Builds the failure text shown when the committed contract no longer matches
-        /// what the server produces. Deliberately verbose: this fires inside
-        /// <c>./ci/run.sh</c>, the mandatory merge gate, where the reader needs to know
-        /// what to run without leaving the terminal.
+        /// what the server produces. Deliberately verbose: the reader needs to know what
+        /// to run without leaving the terminal or the job log.
         /// </summary>
         /// <param name="expectedFingerprint">Fingerprint of the committed contract.</param>
         /// <param name="actualFingerprint">Fingerprint of the freshly generated contract.</param>

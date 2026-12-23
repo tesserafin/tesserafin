@@ -1,8 +1,7 @@
 # CI image for Tesserafin — local, reproducible build/test environment.
 #
-# This replaces the (currently exhausted) hosted GitHub Actions quota as the
-# mandatory merge gate. See docs/local-ci.md for the full story and ci/run.sh
-# for how this image is used.
+# ci/run.sh, ci/smoke.sh, ci/smoke-e2e.sh and ci/openapi-generate.sh run in it.
+# See docs/local-ci.md.
 #
 # The repository itself is NOT baked into this image: it is bind-mounted at
 # runtime by ci/run.sh. That keeps the image small, cacheable across

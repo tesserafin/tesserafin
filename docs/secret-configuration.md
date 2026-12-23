@@ -108,7 +108,7 @@ pulling.
 
 A GHCR token pasted into `.env` would be committed by the next person who does not know it is
 there. This is exactly the class of mistake the scan in [`docs/local-ci.md`](local-ci.md)
-exists to catch, and it would catch it — *after* the commit, not before. See §8.
+exists to catch, and it would catch it — *after* the commit, not before. See §9.
 
 ## 6. The database
 
@@ -158,12 +158,9 @@ verdicts (`0` clean, `1` findings, `2` indeterminate), and runs automatically on
 request, every push to `master`, and weekly.
 
 It **detects**. It does not **prevent**. By the time it runs, GitHub has already accepted the
-push and the object already exists in the repository. Preventing the push requires GitHub-
-native push protection, which requires GitHub Secret Protection, which a private repository on
-a free organisation plan does not have. That gap is tracked by
-[#96](https://github.com/tesserafin/tesserafin/issues/96) and
-[#94](https://github.com/tesserafin/tesserafin/issues/94), and nothing in this
-repository closes it.
+push and the object already exists in the repository. GitHub's own secret scanning and push
+protection are enabled on this repository as well. Push protection refuses a push that contains a
+secret GitHub recognises, and lets through every format it does not know.
 
 It is also blind to two classes this project has actually encountered — short provider
 credentials, and values compiled into .NET metadata heaps. Those are covered by the structural

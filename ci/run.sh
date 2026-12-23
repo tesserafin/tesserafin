@@ -1,20 +1,16 @@
 #!/usr/bin/env bash
 # Local CI — single entry point.
 #
-# Why this exists (issue #62): GitHub refuses to allocate a hosted runner for
-# this PRIVATE repo BEFORE the first step — the all3f0r1 account's 2000 free
-# Actions minutes/month are account-wide and exhausted (~2646 weighted minutes
-# in July 2026, drained mostly by another repo), and the spending limit is $0,
-# so the overage is refused rather than billed. No self-hosted runner is
-# registered either (total_count: 0). Until a human raises the spending limit,
-# makes the repo public, or registers a runner with the labels
-# self-hosted,linux,x64,reefin, this script IS the mandatory merge gate.
+# The checks that allow a merge run on GitHub: see "What runs in CI" in
+# BUILDING.md. This script answers for the build and the tests before you push.
+# It is also the only place that runs the W1 retention pin and the
+# hostile-control self-proofs below: no hosted workflow covers them.
 #
 # This script purges every bin/ and obj/ in the checkout ITSELF, before the
 # first compilation, and refuses to build if that purge did not complete
 # (#94). The caller has no prerequisite to remember and no way to skip it:
 # there is no flag for that. See ci/lib/clean-artifacts.sh for the contract
-# and docs/local-ci.md ("Porte de référence") for why it matters.
+# and docs/local-ci.md for why it matters.
 # This script takes no arguments.
 #
 # What it does: builds the tesserafin-ci image from Dockerfile.ci (repo root),
@@ -117,8 +113,8 @@ banner() {
 # The verifier CONSUMES the manifest and READS these two constants out of this
 # file. It cannot redefine either, because neither is written down where it can
 # reach. Editing the manifest without editing this file is a digest mismatch;
-# editing both is an edit to ci/run.sh, which is the merge gate for every
-# branch and is reviewed as one.
+# editing both is an edit to ci/run.sh, which is the trust root and is reviewed
+# as one.
 #
 # Nothing pins ci/run.sh in turn, and nothing should: a chain of scripts each
 # pinning the next has no last link. That is the trust boundary, and it is
@@ -308,7 +304,7 @@ if [ "$STATUS" -eq 0 ]; then
     echo "      --server-source <40-char commit> \\"
     echo "      --web-repo <path to tesserafin-web> --web-source <40-char commit>"
     echo ""
-    echo "Run it explicitly before a release. Neither gate is hosted CI (#62, #94)."
+    echo "Run it explicitly before a release: no hosted check does."
 else
     echo "RESULT: FAIL — see the first failing stage above (dotnet restore/build/test) (${ELAPSED}s wall time)" >&2
 fi

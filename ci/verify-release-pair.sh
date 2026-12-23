@@ -69,8 +69,8 @@
 #   IMAGE PROVENANCE | BUNDLED WEB PROVENANCE | OPENAPI | GENERATED SDK
 #   | BROWSER E2E | LIFECYCLE CONTRACT
 #
-# NOT hosted CI. This runs on a laptop. #97 / [C4] is the hosted, enforced gate
-# and stays open until #94 / [C1] restores off-laptop enforcement.
+# No hosted workflow runs this. Run it by hand before a release. The hosted checks
+# cover the contract only: "OpenAPI Check" and "SDK Provenance".
 set -euo pipefail
 
 SERVER_IMAGE=""

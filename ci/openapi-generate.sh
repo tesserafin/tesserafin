@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Regenerate the committed OpenAPI contract — Docker, local, no hosted CI.
+# Regenerate the committed OpenAPI contract, in Docker.
 #
-# Why this exists: hosted GitHub Actions quota has been exhausted since
-# ~2026-07-06, so "OpenAPI Check" (.github/workflows/openapi-pull-request.yml)
-# and "OpenAPI Generate" (.github/workflows/openapi-generate.yml) do not run on
-# real PRs. ./ci/run.sh is the only live merge gate. This script is the local
-# replacement for the generate half; the verify half runs inside ci/run.sh as
-# OpenApiContractTests. See docs/openapi-contract.md.
+# This is the only generator. No workflow writes the contract: OpenApiContractTests
+# fails when the committed file differs from what the server produces, and
+# "OpenAPI Check" compares the committed files of the pull request and its base.
+# See docs/openapi-contract.md.
 #
 # What it produces (both committed, both regenerated together):
 #   openapi/openapi.json       canonical contract document

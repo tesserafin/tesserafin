@@ -11,10 +11,9 @@ namespace Tesserafin.Server.Integration.Tests
     /// Guards the committed OpenAPI contract: determinism, version provenance, and drift.
     ///
     /// <para>
-    /// These tests are the OpenAPI stage of the mandatory local merge gate. They live in the
-    /// test suite rather than as extra steps in <c>ci/run.sh</c> deliberately: the suite already
-    /// boots the server once, so the drift check costs a single extra HTTP call instead of a
-    /// second Docker container, and <c>ci/run.sh</c> stays a thin, hard-to-break wrapper.
+    /// They live in the test suite rather than as extra steps in <c>ci/run.sh</c> deliberately:
+    /// the hosted job and <c>ci/run.sh</c> both run them, and the suite already boots the server,
+    /// so the drift check costs a single extra HTTP call.
     /// </para>
     ///
     /// <para>

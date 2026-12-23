@@ -221,9 +221,7 @@ The contract refuses, non-zero and before anything is built:
 
 `.github/workflows/release-version.yaml` runs the same assertions on a published
 release and, separately, can propose the next development version as a pull
-request. **Hosted GitHub Actions are parked for this repository** (#62;
-restoration is tracked as #94). That workflow is correctly wired but has not been
-executed on hosted infrastructure; the assertions are currently run locally.
+request.
 
 ---
 

@@ -75,7 +75,7 @@ This is the exact command the `Format` CI check runs. It fails if any file is
 not formatted or is missing required documentation. Run `dotnet format` without
 `--verify-no-changes` to fix issues in place.
 
-## The authoritative local gate
+## The local gate
 
 ```bash
 ./ci/run.sh
@@ -105,7 +105,7 @@ enforcement), so a pull request cannot merge until they are green:
 | `OpenAPI - Controls`, `Semantic Diff` | `openapi-pull-request.yml` | OpenAPI contract compatibility |
 | `NuGet - Dependency Audit` | `dependency-audit.yml` | no vulnerable/banned packages |
 | `Current tree`, `Complete history and baseline`, `Controls`, `Sanitized report` | `secret-scan.yml` | no leaked secrets |
-| `SDK Provenance` | `sdk-provenance.yml` | build SDK matches `global.json` |
+| `SDK Provenance` | `sdk-provenance.yml` | the web client's generated SDK comes from this OpenAPI contract |
 | `Analyze csharp`, `Analyze actions`, `CodeQL` | `ci-codeql-analysis.yml` | static security analysis |
 
 `Tests` (`ci-tests.yml`) is the exception to the push rule: it runs on pull

@@ -5,10 +5,10 @@ Issue #93 / **[A7] Reconcile server/web contract pairing for release**.
 This document records the immutable identities of one server↔web release pair,
 the evidence produced against them, and — explicitly — what is still not proven.
 
-Everything here was run **locally**. Hosted GitHub Actions were **not** restored
-and did not execute. Actions remain parked for this repository (#62); restoring
-enforced, off-laptop CI is #94 / [C1], and the hosted contract gate is
-#97 / [C4]. A local gate is not an enforced CI gate and is never described as one.
+Everything here was run **locally**. Hosted GitHub Actions were parked for this
+repository at the time (#62) and did not execute. They have been restored since
+(#94, #97), but no hosted workflow runs `ci/verify-release-pair.sh`. A local gate
+is not an enforced CI gate and is never described as one.
 
 ---
 
@@ -707,10 +707,9 @@ rebuilt nor republished. All three accepted rounds above were then run from roun
 
 ## 7. Known limits
 
-1. **Hosted CI was NOT restored and did not run.** Every result here was produced
-   on one developer machine, by hand. GitHub Actions remain parked for this
-   repository (#62); restoring enforced, off-laptop CI is #94 / [C1] and the
-   hosted contract gate is #97 / [C4]. `ci/verify-release-pair.sh` is a local
+1. **Hosted CI did not run.** Every result here was produced on one developer
+   machine, by hand, while GitHub Actions were parked for this repository (#62).
+   They have been restored since, without this gate: `ci/verify-release-pair.sh` is a local
    gate. It is not a required status check, it cannot block a merge, and it must
    not be described as CI.
 

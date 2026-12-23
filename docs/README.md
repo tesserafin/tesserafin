@@ -37,8 +37,8 @@ published-image forward-migration proof.
 | --- | --- |
 | Build, test and format the server | [BUILDING](../BUILDING.md) |
 | Move from Jellyfin to Tesserafin | [Operator guide](adoption/jellyfin-to-tesserafin.md), [import contract](adoption/jellyfin-import-contract.md) |
-| Run the local merge gate and understand CI | [Local CI](local-ci.md) |
-| Change/generate the canonical API contract | [OpenAPI contract](openapi-contract.md); use its current-status notes when reading historical sections |
+| Build and test in Docker before you push | [Local CI](local-ci.md) |
+| Change/generate the canonical API contract | [OpenAPI contract](openapi-contract.md) |
 | Verify the paired generated Web SDK | [SDK provenance gate](../ci/verify-sdk-provenance.sh), [pair lock](../ci/web-pair.lock.json) |
 | Understand content-pack semantics | [Content-pack contract](content-pack-contract.md) |
 | Follow data-model reliability contracts and remaining work | [Data model reliability](data-model-reliability.md) |

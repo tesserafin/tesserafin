@@ -135,9 +135,9 @@ dotnet build Tesserafin.sln
 dotnet test --solution Tesserafin.sln
 ```
 
-`./ci/run.sh` is the authoritative local merge gate — it runs the full suite with
-the analyzers armed. Purge `bin/` and `obj/` before trusting a pass; stale build
-output can skip analyzers.
+`./ci/run.sh` does the same in Docker, after deleting every `bin/` and `obj/`.
+Delete them yourself before you trust a host build: stale output can skip
+analyzers.
 
 **Running the server**
 
@@ -190,8 +190,8 @@ setup and the list of required checks.
 
 For building, testing, and linting the server from source, see
 [BUILDING.md](BUILDING.md) — it documents the reproducible build, the local
-merge gate (`./ci/run.sh`), and the checks that must pass before a pull request
-can merge. A broader contribution guide (coding conventions, review process) is
+gate (`./ci/run.sh`), and the checks that must pass before a pull request can
+merge. A broader contribution guide (coding conventions, review process) is
 not written yet.
 
 **Ordinary bugs and feature requests** —
