@@ -84,9 +84,7 @@ public sealed class HlsJobOwnershipAuthorizer : IHlsJobOwnershipAuthorizer
 
     /// <inheritdoc />
     public HlsJobOwnershipDecision AuthorizeProgressiveByOutputPath(HttpContext context, string outputPath)
-        => _bindings is IProgressiveJobBindingRegistry progressive
-            ? Decide(context, progressive.ResolveProgressiveByOutputPath(outputPath))
-            : throw new NotSupportedException("This registry cannot resolve a progressive job by its output.");
+        => Decide(context, _bindings.ResolveProgressiveByOutputPath(outputPath));
 
     /// <inheritdoc />
     public bool OwnsJob(HttpContext context, Guid ownerUserId, string? ownerDeviceId)

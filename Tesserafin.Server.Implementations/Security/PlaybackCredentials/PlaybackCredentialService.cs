@@ -31,7 +31,7 @@ namespace Tesserafin.Server.Implementations.Security.PlaybackCredentials;
 /// credential would have lived, and every caller-visible response is identical either way, so
 /// nothing leaks to a prober.
 /// </remarks>
-public sealed class PlaybackCredentialService : IPlaybackCredentialService, IOwnedPlaySessionRevocation
+public sealed class PlaybackCredentialService : IPlaybackCredentialService
 {
     /// <summary>
     /// Secret size. 256 bits, against a contract minimum of 128.
@@ -334,10 +334,6 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService, IOwn
     public int RevokeDevice(string deviceId, Guid userId)
         => RevokeCapabilities(e => e.UserId.Equals(userId) && string.Equals(e.DeviceId, deviceId, StringComparison.Ordinal))
            + RevokeTickets(e => e.UserId.Equals(userId) && string.Equals(e.DeviceId, deviceId, StringComparison.Ordinal));
-
-    /// <inheritdoc />
-    public int RevokePlaySession(string playSessionId)
-        => RevokeCapabilities(e => string.Equals(e.PlaySessionId, playSessionId, StringComparison.Ordinal));
 
     /// <inheritdoc />
     public int RevokePlaySession(string playSessionId, Guid userId, string? deviceId)

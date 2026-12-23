@@ -27,7 +27,6 @@ public sealed class PlaybackSessionManagerTests : IDisposable
     private static readonly DateTimeOffset T0 = new(2026, 7, 20, 12, 0, 0, TimeSpan.Zero);
 
     private readonly Mock<ITranscodeManager> _transcodes = new();
-    private readonly Mock<ITranscodeOwnedStop> _stops;
     private readonly Mock<IMediaSourceManager> _mediaSources = new();
     private readonly ConcurrentQueue<string> _closedStreams = new();
     private readonly Mock<IDeviceLoggedOutSource> _devices = new();
@@ -37,8 +36,7 @@ public sealed class PlaybackSessionManagerTests : IDisposable
 
     public PlaybackSessionManagerTests()
     {
-        _stops = _transcodes.As<ITranscodeOwnedStop>();
-        _stops
+        _transcodes
             .Setup(t => t.StopTranscodingJobs(It.IsAny<string>(), It.IsAny<Func<TranscodingJob, bool>>()))
             .Returns(Task.CompletedTask);
         _mediaSources
@@ -188,8 +186,8 @@ public sealed class PlaybackSessionManagerTests : IDisposable
         Assert.Null(_manager.Get(revoked.Id));
         Assert.NotNull(_manager.Get(otherDevice.Id));
         Assert.NotNull(_manager.Get(otherUser.Id));
-        _stops.Verify(t => t.StopTranscodingJobs(PlaySessionA, It.IsAny<Func<TranscodingJob, bool>>()), Times.Once);
-        _stops.VerifyNoOtherCalls();
+        _transcodes.Verify(t => t.StopTranscodingJobs(PlaySessionA, It.IsAny<Func<TranscodingJob, bool>>()), Times.Once);
+        _transcodes.VerifyNoOtherCalls();
     }
 
     [Fact]

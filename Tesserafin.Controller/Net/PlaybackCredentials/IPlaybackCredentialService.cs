@@ -108,15 +108,14 @@ public interface IPlaybackCredentialService
     int RevokeDevice(string deviceId, Guid userId);
 
     /// <summary>
-    /// Revokes only the capabilities of one play session. Other concurrent play sessions of the
-    /// same user and the same device are untouched, which is the whole point of binding to a play
-    /// session rather than to a user.
-    /// A play session id is client-chosen, so this also ends other users' capabilities under the same
-    /// one: a request's own stop goes through <see cref="IOwnedPlaySessionRevocation"/>.
+    /// Revokes a user's capabilities for one play session. Their other play sessions keep theirs, and
+    /// so does another user who chose the same play session id.
     /// </summary>
     /// <param name="playSessionId">The play session that ended.</param>
+    /// <param name="userId">The user whose capabilities end.</param>
+    /// <param name="deviceId">The device whose capabilities end, or <see langword="null"/> for all of the user's.</param>
     /// <returns>How many capabilities were removed.</returns>
-    int RevokePlaySession(string playSessionId);
+    int RevokePlaySession(string playSessionId, Guid userId, string? deviceId);
 
     /// <summary>
     /// Every live capability id bound to a session. Diagnostic only; carries no secret.

@@ -356,7 +356,7 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
         await Task.WhenAny(beforeRemoval.Reached, afterExit.Reached).WaitAsync(Patience, TestContext.Current.CancellationToken);
 
         // The client lets go of the play session, and asks once more on it: a fresh attempt, by design.
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
         var next = NextStart();
         var request = Request(2, actor: "successor");
         var successor = await next.WaitAsync(Patience, TestContext.Current.CancellationToken);
@@ -504,7 +504,7 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
     public async Task StoppedAttempt_IsNotAFailure_AndTheNextRequestStartsAfresh()
     {
         var attempt = await StartPlayback(hardware: true, segments: 6);
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
 
         var next = NextStart();
         var request = Request(2);
@@ -622,6 +622,12 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
         Assert.Equal(StatusCodes.Status200OK, response.Status);
         return attempt;
     }
+
+    // Ends the play session's job by its output, as a seek does; a second release finds no job.
+    private Task Release(bool deleteFiles = false)
+        => _manager!.GetTranscodingJob(SessionA) is { } job
+            ? _manager.StopTranscodingJob(job.Path!, job.Type, job.Generation, _ => deleteFiles)
+            : Task.CompletedTask;
 
     private Task<Start> NextStart()
     {
@@ -969,7 +975,7 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
     /// The real manager as the controller sees it, with a gate where a request takes the output's
     /// lock, and one between a job being found to be the caller's and that job being stopped.
     /// </summary>
-    private sealed class GatedTranscodeManager : ITranscodeManager, IHardwareTranscodeFallback, ITranscodeOutputStop, ITranscodeOwnedStop
+    private sealed class GatedTranscodeManager : ITranscodeManager
     {
         private readonly TranscodeManager _inner;
         private readonly Action _beforeLock;
@@ -998,9 +1004,7 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
 
         public TranscodingJob? GetTranscodingJob(string path, TranscodingJobType type) => _inner.GetTranscodingJob(path, type);
 
-        public void PingTranscodingJob(string playSessionId, bool? isUserPaused) => _inner.PingTranscodingJob(playSessionId, isUserPaused);
-
-        public Task KillTranscodingJobs(string deviceId, string? playSessionId, Func<string, bool> deleteFiles) => _inner.KillTranscodingJobs(deviceId, playSessionId, deleteFiles);
+        public void PingTranscodingJobs(string playSessionId, bool? isUserPaused, Func<TranscodingJob, bool> isCallers) => _inner.PingTranscodingJobs(playSessionId, isUserPaused, isCallers);
 
         public void ReportTranscodingProgress(TranscodingJob job, StreamState state, TimeSpan? transcodingPosition, float? framerate, double? percentComplete, long? bytesTranscoded, int? bitRate)
             => _inner.ReportTranscodingProgress(job, state, transcodingPosition, framerate, percentComplete, bytesTranscoded, bitRate);

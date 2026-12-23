@@ -149,7 +149,7 @@ namespace Tesserafin.Server.Tests.LogForging
         }
 
         [Fact]
-        public async Task ReportPlaybackStopped_HostilePlaySessionId_IsStillPassedToKillTranscodingJobsVerbatim()
+        public async Task ReportPlaybackStopped_HostilePlaySessionId_IsPassedOnVerbatim()
         {
             using var probe = RealFormatterLogProbe.Text(LogEventLevel.Verbose);
             var hostile = Ordinary + "\r\n" + RealFormatterLogProbe.ForgedRecordPrefix;
@@ -187,7 +187,6 @@ namespace Tesserafin.Server.Tests.LogForging
 
                 var transcodeManager = new Mock<ITranscodeManager>();
                 transcodeManager
-                    .As<ITranscodeOwnedStop>()
                     .Setup(x => x.StopTranscodingJobs(It.IsAny<string>(), It.IsAny<Func<TranscodingJob, bool>>()))
                     .Callback<string, Func<TranscodingJob, bool>>((playSessionId, _) => KilledPlaySessionId = playSessionId)
                     .Returns(Task.CompletedTask);

@@ -428,7 +428,7 @@ public class PlaybackCredentialServiceTests
         var first = _service.MintCapability(Request(playSessionId: "play-a"));
         var second = _service.MintCapability(Request(playSessionId: "play-b", itemId: ItemB));
 
-        Assert.Equal(1, _service.RevokePlaySession("play-a"));
+        Assert.Equal(1, _service.RevokePlaySession("play-a", UserA, null));
 
         Assert.False(_service.ValidateCapability(first.Value, Demand()).IsValid);
         Assert.True(_service.ValidateCapability(second.Value, Demand(itemId: ItemB)).IsValid);
@@ -582,7 +582,7 @@ public class PlaybackCredentialServiceTests
         var ticket = _service.MintWebSocketTicket(new WebSocketTicketRequest(UserA, "session-a", "device-a"));
         _service.MintCapability(Request(playSessionId: "play-a"));
 
-        _service.RevokePlaySession("play-a");
+        _service.RevokePlaySession("play-a", UserA, null);
 
         Assert.True(_service.ConsumeWebSocketTicket(ticket.Value).IsValid);
     }

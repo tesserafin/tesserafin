@@ -46,7 +46,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
     public async Task ReleasedOutputReplayedByAnotherUser_IsNotAnsweredWithWhatTheFirstUserLeft(int segment)
     {
         var theirs = await StartPlayback(hardware: false, segments: 6);
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
         Assert.Equal(7, theirs.FilesOnDisk().Count);
 
         // The same url, to the letter: User-Agent, device id and play session id are the first
@@ -80,7 +80,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
     {
         // Its former owner is not known to be its owner either: nothing says so but the url.
         var attempt = await StartPlayback(hardware: false, segments: 6);
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
 
         var next = NextStart();
         var request = Request(2);
@@ -99,7 +99,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
     public async Task ReleasedOutputThatCannotBeEmptied_IsNeitherStartedOnNorServed()
     {
         var theirs = await StartPlayback(hardware: false, segments: 6);
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
         _fileSystem.CannotRemove = theirs.Segment(2);
 
         var replay = Request(2, actor: "replay", user: _stranger, device: OtherDevice);
@@ -117,7 +117,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
         var theirs = await StartPlayback(hardware: false, segments: 6);
         var stopping = new Gate("the stop of the process");
         _stopGate = stopping;
-        var release = Task.Run(() => _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false), TestContext.Current.CancellationToken);
+        var release = Task.Run(() => Release(), TestContext.Current.CancellationToken);
         await stopping.Reached;
         Assert.False(theirs.Job.HasExited);
 
@@ -248,7 +248,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
 
         // Released, and a removal that took the playlist and stopped there. While the playlist was
         // still on disk the live route refused everybody; without it, it starts a transcode.
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
         File.Delete(theirs.Job.Path!);
 
         next = NextStart();
@@ -277,7 +277,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
     {
         // Looked at, not repaired: this route starts nothing, so with no job it has no answer.
         var attempt = await StartPlayback(hardware: false, segments: 6);
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
 
         var owner = await LegacySegmentRequest(attempt, 1);
         var other = await LegacySegmentRequest(attempt, 1, user: _stranger, device: OtherDevice);
@@ -360,7 +360,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
         await decided.Reached;
 
         // Meanwhile that job is released, and another user starts one under the same play session id.
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
         var theirs = await StartPlayback(hardware: false, segments: 6, user: _stranger, device: OtherDevice, namedDevice: OtherDevice, userAgent: "another client");
 
         decided.Open();
@@ -368,7 +368,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
 
         Assert.True(Stopped(mine));
         Assert.False(theirs.Job.HasExited, "a stop decided on one job stopped the one that took its place under the same play session id");
-        Assert.Same(theirs.Job, _manager.GetTranscodingJob(theirs.Job.Path!, TranscodingJobType.Hls));
+        Assert.Same(theirs.Job, _manager!.GetTranscodingJob(theirs.Job.Path!, TranscodingJobType.Hls));
     }
 
     [Fact]
@@ -389,7 +389,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
         // The same request as a progressive transcode writes "{name}.{ext}" in the same folder,
         // under a job that is not an HLS job and may well be running.
         var theirs = await StartPlayback(hardware: false, segments: 6);
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
         var progressive = theirs.Prefix + ".mp4";
         await File.WriteAllTextAsync(progressive, "a progressive transcode", TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(theirs.Prefix + ".m3u8", "#EXTM3U", TestContext.Current.CancellationToken);

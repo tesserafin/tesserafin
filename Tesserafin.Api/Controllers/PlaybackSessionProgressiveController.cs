@@ -9,7 +9,6 @@ using Tesserafin.Api.Attributes;
 using Tesserafin.Api.Auth.HlsJobOwnership;
 using Tesserafin.Api.Helpers;
 using Tesserafin.Common.Api;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
@@ -165,8 +164,7 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
             });
         }
 
-        var encodingOptions = _transcodeManager.GetEffectiveEncodingOptions(request.MediaSourceId)
-            ?? _serverConfigurationManager.GetEncodingOptions();
+        var encodingOptions = _transcodeManager.GetEffectiveEncodingOptions(request.MediaSourceId);
         var command = request is VideoRequestDto
             ? _commandAssembler.BuildProgressiveVideo(state, encodingOptions)
             : _commandAssembler.BuildProgressiveAudio(state, encodingOptions, state.OutputFilePath);

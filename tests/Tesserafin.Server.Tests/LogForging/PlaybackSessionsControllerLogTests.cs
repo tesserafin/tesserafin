@@ -167,8 +167,6 @@ namespace Tesserafin.Server.Tests.LogForging
                 _manager = new Mock<IPlaybackSessionManager>();
                 _manager.Setup(m => m.Get(_session.Id)).Returns(_session);
                 _manager.Setup(m => m.Delete(_session.Id)).Returns(true);
-                var transcodes = new Mock<ITranscodeManager>();
-                transcodes.As<ITranscodeOwnedStop>();
 
                 _controller = new PlaybackSessionsController(
                     Mock.Of<IPlaybackSessionPlanner>(),
@@ -177,7 +175,7 @@ namespace Tesserafin.Server.Tests.LogForging
                     Mock.Of<IUserManager>(),
                     Mock.Of<IMediaSourceManager>(),
                     Mock.Of<IRecordingsManager>(),
-                    transcodes.Object,
+                    Mock.Of<ITranscodeManager>(),
                     Mock.Of<IPlaybackCredentialService>(),
                     probe.LoggerFor<PlaybackSessionsController>());
             }

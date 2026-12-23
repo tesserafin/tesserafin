@@ -32,7 +32,7 @@ using Tesserafin.Model.Session;
 namespace Tesserafin.MediaEncoding.Transcoding;
 
 /// <inheritdoc cref="ITranscodeManager"/>
-public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegistry, IProgressiveJobBindingRegistry, IHardwareTranscodeFallback, ITranscodeOutputStop, ITranscodeOwnedStop, ITranscodeOwnedPing, IDisposable
+public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegistry, IDisposable
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<TranscodeManager> _logger;
@@ -57,21 +57,19 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
 
     private readonly Version _maxFFmpegCkeyPauseSupported = new Version(6, 1);
 
-    // tesserafin#289. HLS outputs still holding what a failed attempt wrote before software took
+    // HLS outputs still holding what a failed attempt wrote before software took
     // over, by the attempt that wrote it. See RemoveFailedOutput.
     private readonly Dictionary<string, TranscodingJob> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
 
-    // #153-LTV-R1. Monotonic across the process, so two jobs that reuse one playlist identifier
-    // are still distinguishable and a stale binding cannot be mistaken for a live one.
-    // tesserafin#119. What a hardware failure in THIS server process has shown cannot work.
-    // In memory only: the stored configuration is never touched, and the next start's own
-    // hardware verification decides afresh.
     private static readonly TimeSpan FailureAnswerLifetime = TimeSpan.FromSeconds(30);
 
+    // What a hardware failure has shown cannot work, for as long as this process runs. The stored
+    // configuration is never touched, and the next start verifies the hardware again.
     private readonly object _fallbackLock = new();
     private readonly HashSet<HardwareAccelerationType> _unavailableBackends = new();
     private readonly HashSet<string> _softwareOnlyMediaSources = new(StringComparer.OrdinalIgnoreCase);
 
+    // Increases with every job, so that two jobs writing the same output are not taken for one.
     private long _jobGeneration;
     private EncodingOptions? _softwareOptionsSource;
     private EncodingOptions? _softwareOptions;
@@ -243,20 +241,13 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
     }
 
     /// <inheritdoc />
-    public void PingTranscodingJob(string playSessionId, bool? isUserPaused)
-        => PingTranscodingJobs(playSessionId, isUserPaused, static _ => true);
-
-    /// <inheritdoc />
     public void PingTranscodingJobs(string playSessionId, bool? isUserPaused, Func<TranscodingJob, bool> isCallers)
     {
         ArgumentException.ThrowIfNullOrEmpty(playSessionId);
         ArgumentNullException.ThrowIfNull(isCallers);
 
-        // Issue #42: named placeholders, so RequestId/PlaySessionId land as structured properties
-        // rather than being baked into the message text. RequestId is the id of the HTTP ping that
-        // caused this call and differs on every ping; PlaySessionId is the same for all of them.
         _logger.LogDebug(
-            "PingTranscodingJob RequestId={RequestId} PlaySessionId={PlaySessionId} isUsedPaused: {IsUserPaused}",
+            "PingTranscodingJobs RequestId={RequestId} PlaySessionId={PlaySessionId} isUsedPaused: {IsUserPaused}",
             _requestCorrelation.CurrentRequestId,
             playSessionId.ToSingleLogLine(),
             isUserPaused);
@@ -265,13 +256,10 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
 
         lock (_activeTranscodingJobs)
         {
-            // This is really only needed for HLS.
-            // Progressive streams can stop on their own reliably.
             jobs = _activeTranscodingJobs.Where(j => string.Equals(playSessionId, j.PlaySessionId, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
-        // Asked outside the registry's lock, and of each job: a play session id is the client's to
-        // send, so two users' jobs can carry the same one.
+        // Asked outside the registry's lock
         foreach (var job in jobs)
         {
             if (!isCallers(job))
@@ -350,31 +338,6 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             // Nobody awaits a timer callback: thrown from here, it would take the server down.
             // A job whose process did not end stays registered, and so does its owner.
             _logger.LogError(ex, "Error killing transcoding job {JobId} after its kill timer", job.Id);
-        }
-    }
-
-    /// <inheritdoc />
-    public Task KillTranscodingJobs(string deviceId, string? playSessionId, Func<string, bool> deleteFiles)
-    {
-        var jobs = new List<TranscodingJob>();
-
-        lock (_activeTranscodingJobs)
-        {
-            // This is really only needed for HLS.
-            // Progressive streams can stop on their own reliably.
-            jobs.AddRange(_activeTranscodingJobs.Where(j => string.IsNullOrWhiteSpace(playSessionId)
-                ? string.Equals(deviceId, j.DeviceId, StringComparison.OrdinalIgnoreCase)
-                : string.Equals(playSessionId, j.PlaySessionId, StringComparison.OrdinalIgnoreCase)));
-        }
-
-        return Task.WhenAll(GetKillJobs());
-
-        IEnumerable<Task> GetKillJobs()
-        {
-            foreach (var job in jobs)
-            {
-                yield return KillTranscodingJob(job, false, deleteFiles);
-            }
         }
     }
 

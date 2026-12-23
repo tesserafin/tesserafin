@@ -290,7 +290,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
 
         // What DELETE /Videos/ActiveEncodings does, and does not wait for: the job is gone at once,
         // its files a second and a half later.
-        var release = _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => true);
+        var release = Release(deleteFiles: true);
 
         // A request still on its way for that play session, for a segment the released attempt
         // never wrote: a fresh attempt, by design.
@@ -323,12 +323,12 @@ public sealed partial class DynamicHlsFailedAttemptTests
 
         _fileSystem.RemoveFirst = attempt.Segment(0);
         var midRemoval = _fileSystem.PauseAfterRemoval(attempt.Segment(0));
-        var release = _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => true);
+        var release = Release(deleteFiles: true);
         await midRemoval.Reached;
 
         using (var giveUp = new CancellationTokenSource())
         {
-            var startersLock = _manager.LockAsync(attempt.Job.Path!, giveUp.Token).AsTask();
+            var startersLock = _manager!.LockAsync(attempt.Job.Path!, giveUp.Token).AsTask();
             Assert.False(startersLock.IsCompleted, "a released output is being removed outside the lock a start takes");
             await giveUp.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => startersLock);
@@ -352,8 +352,8 @@ public sealed partial class DynamicHlsFailedAttemptTests
 
         // The viewer stops, the client releases, and a seek is still on its way. The first of the
         // two takes the job; the second finds none, which is what a second one does.
-        var stop = _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => true);
-        var release = _manager.KillTranscodingJobs(OwnerDevice, SessionA, _ => true);
+        var stop = Release(deleteFiles: true);
+        var release = Release(deleteFiles: true);
         var next = NextStart();
         var seek = Request(40, actor: "successor");
         if (await Task.WhenAny(next, seek).WaitAsync(Patience, TestContext.Current.CancellationToken) == seek)

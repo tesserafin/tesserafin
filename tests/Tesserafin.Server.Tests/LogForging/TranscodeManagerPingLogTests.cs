@@ -17,7 +17,7 @@ using Xunit;
 namespace Tesserafin.Server.Tests.LogForging
 {
     /// <summary>
-    /// <see cref="TranscodeManager.PingTranscodingJob"/> logs the client-supplied
+    /// <see cref="TranscodeManager.PingTranscodingJobs"/> logs the client-supplied
     /// <c>playSessionId</c> before it is used to look anything up. The value reaches it from
     /// <c>POST Sessions/Playing/Ping</c> — an authenticated endpoint whose query string the caller
     /// controls byte for byte, since a play session id is an opaque client-chosen string.
@@ -36,11 +36,11 @@ namespace Tesserafin.Server.Tests.LogForging
         [InlineData("play\nsession")]
         [InlineData("play\r\nsession")]
         [InlineData("play-session-42\r\n" + RealFormatterLogProbe.ForgedRecordPrefix)]
-        public void PingTranscodingJob_HostilePlaySessionId_WritesExactlyOnePhysicalRecord(string playSessionId)
+        public void PingTranscodingJobs_HostilePlaySessionId_WritesExactlyOnePhysicalRecord(string playSessionId)
         {
             using var probe = RealFormatterLogProbe.Text(LogEventLevel.Verbose);
 
-            CreateManager(probe).PingTranscodingJob(playSessionId, isUserPaused: null);
+            CreateManager(probe).PingTranscodingJobs(playSessionId, isUserPaused: null, _ => true);
 
             Assert.Equal(1, probe.TextRecordCount());
             Assert.Single(probe.Lines());
@@ -48,13 +48,14 @@ namespace Tesserafin.Server.Tests.LogForging
         }
 
         [Fact]
-        public void PingTranscodingJob_ForgedRecordPrefix_StaysInsideTheRealRecord()
+        public void PingTranscodingJobs_ForgedRecordPrefix_StaysInsideTheRealRecord()
         {
             using var probe = RealFormatterLogProbe.Text(LogEventLevel.Verbose);
 
-            CreateManager(probe).PingTranscodingJob(
+            CreateManager(probe).PingTranscodingJobs(
                 Ordinary + "\r\n" + RealFormatterLogProbe.ForgedRecordPrefix,
-                isUserPaused: null);
+                isUserPaused: null,
+                _ => true);
 
             var record = Assert.Single(probe.Lines());
             Assert.Contains("[DBG] [1] Tesserafin.MediaEncoding.Transcoding.TranscodeManager:", record, StringComparison.Ordinal);
@@ -63,15 +64,15 @@ namespace Tesserafin.Server.Tests.LogForging
         }
 
         [Fact]
-        public void PingTranscodingJob_OrdinaryPlaySessionId_LogsTheSameLineItLoggedBefore()
+        public void PingTranscodingJobs_OrdinaryPlaySessionId_IsLoggedAsItIs()
         {
             using var probe = RealFormatterLogProbe.Text(LogEventLevel.Verbose);
 
-            CreateManager(probe).PingTranscodingJob(Ordinary, isUserPaused: true);
+            CreateManager(probe).PingTranscodingJobs(Ordinary, isUserPaused: true, _ => true);
 
             var record = Assert.Single(probe.Lines());
             Assert.EndsWith(
-                "PingTranscodingJob RequestId=null PlaySessionId=play-session-42 isUsedPaused: true",
+                "PingTranscodingJobs RequestId=null PlaySessionId=play-session-42 isUsedPaused: true",
                 record.TrimEnd('\r'),
                 StringComparison.Ordinal);
         }

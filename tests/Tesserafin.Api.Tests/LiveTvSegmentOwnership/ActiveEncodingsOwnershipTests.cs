@@ -37,7 +37,7 @@ namespace Tesserafin.Api.Tests.LiveTvSegmentOwnership;
 /// are live. A test that asserted the status code would therefore pass with the authorization
 /// removed. What separates authorized from refused is whether the transcode was actually ENDED —
 /// so every row below asserts the 204 AND the recorded effect: whether
-/// <c>KillTranscodingJobs</c> was called, and with which arguments.
+/// <c>StopTranscodingJobs</c> stopped the job, and for which play session.
 ///
 /// WHAT <c>OwnsJob</c> COMPARES, STATED PLAINLY. It compares identity only: the caller's user id
 /// and the caller's device, resolved exactly as the job's own owner was recorded. It receives no
@@ -294,7 +294,6 @@ public sealed class ActiveEncodingsOwnershipTests : IDisposable
         // one job there is, and records a kill only when the answer was yes.
         var transcodeManager = new Mock<ITranscodeManager>(MockBehavior.Loose);
         transcodeManager
-            .As<ITranscodeOwnedStop>()
             .Setup(t => t.StopTranscodingJobs(It.IsAny<string>(), It.IsAny<Func<TranscodingJob, bool>>()))
             .Callback((string playSessionId, Func<TranscodingJob, bool> isCallers) =>
             {

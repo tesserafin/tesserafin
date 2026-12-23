@@ -304,6 +304,8 @@ public sealed class InFlightRevocationTests : IDisposable
         public HlsSegmentBinding? ResolveByOutputPath(string outputPath)
             => Resolve(string.Equals(outputPath, _binding.CanonicalPlaylistPath, StringComparison.Ordinal));
 
+        public HlsSegmentBinding? ResolveProgressiveByOutputPath(string outputPath) => null;
+
         private HlsSegmentBinding? Resolve(bool namesThisJob)
         {
             Resolves++;

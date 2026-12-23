@@ -14,13 +14,11 @@ using Tesserafin.Api.Auth.PlaybackCapabilityPolicy;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
 using Tesserafin.Common.Api;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Streaming;
 using Tesserafin.MediaEncoding.Hls.Playlist;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Net;
 
@@ -54,7 +52,6 @@ public partial class DynamicHlsController : BaseTesserafinApiController
     private readonly FfmpegCommandAssembler _commandAssembler;
     private readonly IDynamicHlsPlaylistGenerator _dynamicHlsPlaylistGenerator;
     private readonly IHlsJobOwnershipAuthorizer _jobOwnership;
-    private EncodingOptions _encodingOptions;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DynamicHlsController"/> class.
@@ -97,8 +94,6 @@ public partial class DynamicHlsController : BaseTesserafinApiController
         _commandAssembler = commandAssembler;
         _dynamicHlsPlaylistGenerator = dynamicHlsPlaylistGenerator;
         _jobOwnership = jobOwnership;
-
-        _encodingOptions = serverConfigurationManager.GetEncodingOptions();
     }
 
     /// <summary>
@@ -154,8 +149,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
 
         if (!System.IO.File.Exists(playlistPath))
         {
-            // tesserafin#119: the live command is built with the options in force, too.
-            _encodingOptions = _transcodeManager.GetEffectiveEncodingOptions(streamingRequest.MediaSourceId) ?? _encodingOptions;
+            var encodingOptions = _transcodeManager.GetEffectiveEncodingOptions(streamingRequest.MediaSourceId);
 
             using (await _transcodeManager.LockAsync(playlistPath, cancellationToken).ConfigureAwait(false))
             {
@@ -191,7 +185,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
                         job = await _transcodeManager.StartFfMpeg(
                                 state,
                                 playlistPath,
-                                _commandAssembler.BuildHls(state, _encodingOptions, playlistPath, true, 0),
+                                _commandAssembler.BuildHls(state, encodingOptions, playlistPath, true, 0),
                                 Request.HttpContext.User.GetUserId(),
                                 TranscodingJobType,
                                 cancellationTokenSource)
@@ -363,9 +357,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
 
         var playlistPath = Path.ChangeExtension(state.OutputFilePath, ".m3u8");
 
-        // tesserafin#119. Any command built below uses the options that hold for this source
-        // now, which is not always the stored configuration: see GetEffectiveEncodingOptions.
-        _encodingOptions = _transcodeManager.GetEffectiveEncodingOptions(streamingRequest.MediaSourceId) ?? _encodingOptions;
+        var encodingOptions = _transcodeManager.GetEffectiveEncodingOptions(streamingRequest.MediaSourceId);
 
         // #153-LTV-R3. This path is MD5(mediaPath-userAgent-deviceId-playSessionId): the device,
         // the play session and the User-Agent all come from the caller, so a second authenticated
@@ -515,7 +507,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
                     job = await _transcodeManager.StartFfMpeg(
                         state,
                         playlistPath,
-                        _commandAssembler.BuildHls(state, _encodingOptions, playlistPath, false, segmentId),
+                        _commandAssembler.BuildHls(state, encodingOptions, playlistPath, false, segmentId),
                         Request.HttpContext.User.GetUserId(),
                         TranscodingJobType,
                         cancellationTokenSource).ConfigureAwait(false);

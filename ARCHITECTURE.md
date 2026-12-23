@@ -230,7 +230,7 @@ See §5.
 - `TranscodeManager` (`Tesserafin.MediaEncoding/Transcoding/`) owns the registry of
   live jobs and the per-output locks. `StartFfMpeg` registers the job, then starts
   the process under the registry lock, and owns its input, logging, cancellation
-  and clean-up. `KillTranscodingJobs` tears jobs down; idle jobs are reaped when
+  and clean-up. `StopTranscodingJobs` ends them; idle jobs are reaped when
   playback pings stop.
 - `EncodingHelper` builds an `FfmpegCommand`: executable, argument line, child
   environment and working directory. Driver settings travel with the command that

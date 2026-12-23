@@ -100,7 +100,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
 
         // Meanwhile the attempt is released, and another user replaying the same url starts one
         // there: with no job on the output, that is allowed - on an output emptied first.
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
         var next = NextStart();
         var replay = Request(0, user: _stranger, device: OtherDevice);
         var theirs = await next.WaitAsync(Patience, TestContext.Current.CancellationToken);
@@ -116,7 +116,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
 
         Assert.Equal(StatusCodes.Status401Unauthorized, response.Status);
         Assert.False(theirs.Job.HasExited, "a seek decided on an attempt that is gone stopped the one that replaced it");
-        Assert.Same(theirs.Job, _manager.GetTranscodingJob(theirs.Job.Path!, TranscodingJobType.Hls));
+        Assert.Same(theirs.Job, _manager!.GetTranscodingJob(theirs.Job.Path!, TranscodingJobType.Hls));
         Assert.Equal(2, _starts.Count);
     }
 
@@ -131,7 +131,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
         await beforeLock.Reached;
 
         // Released and started again by the same user: the seek was decided on an attempt that is gone.
-        await _manager!.KillTranscodingJobs(OwnerDevice, SessionA, _ => false);
+        await Release();
         var next = NextStart();
         var again = Request(8);
         var replacement = await next.WaitAsync(Patience, TestContext.Current.CancellationToken);
@@ -151,7 +151,7 @@ public sealed partial class DynamicHlsFailedAttemptTests
         await attempt.Ended.WaitAsync(Patience, TestContext.Current.CancellationToken);
         await replacement.Ended.WaitAsync(Patience, TestContext.Current.CancellationToken);
         Assert.Null(replacement.Job.Failure);
-        Assert.Same(successor.Job, _manager.GetTranscodingJob(attempt.Job.Path!, TranscodingJobType.Hls));
+        Assert.Same(successor.Job, _manager!.GetTranscodingJob(attempt.Job.Path!, TranscodingJobType.Hls));
         Assert.Equal(1, _starts.Count(s => !s.Job.HasExited));
     }
 

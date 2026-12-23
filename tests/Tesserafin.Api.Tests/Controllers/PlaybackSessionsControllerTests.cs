@@ -48,9 +48,7 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
     private readonly Mock<IMediaSourceManager> _mediaSources = new();
     private readonly Mock<IRecordingsManager> _recordings = new();
     private readonly Mock<ITranscodeManager> _transcodes = new();
-    private readonly Mock<ITranscodeOwnedStop> _stops;
     private readonly Mock<IPlaybackCredentialService> _credentials = new();
-    private readonly Mock<IOwnedPlaySessionRevocation> _revocations;
     private readonly RecordingLogger _logger = new();
     private readonly PlaybackSessionManager _manager;
 
@@ -58,8 +56,6 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
 
     public PlaybackSessionsControllerTests()
     {
-        _stops = _transcodes.As<ITranscodeOwnedStop>();
-        _revocations = _credentials.As<IOwnedPlaySessionRevocation>();
         _manager = new PlaybackSessionManager(_transcodes.Object, _mediaSources.Object, Mock.Of<IDeviceLoggedOutSource>(), NullLogger<PlaybackSessionManager>.Instance);
         _users.Setup(m => m.GetUserById(It.IsAny<Guid>())).Returns(new User("test", "auth", "reset"));
         Offer(new Movie { Id = _itemId }, new MediaSourceInfo { Id = "film" });
@@ -296,9 +292,9 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
     public async Task ChangingASession_StopsTheJobsOfItsOwner(string action)
     {
         var id = await CreateSession();
-        _stops.Invocations.Clear();
+        _transcodes.Invocations.Clear();
         Func<TranscodingJob, bool>? stopped = null;
-        _stops
+        _transcodes
             .Setup(m => m.StopTranscodingJobs(PlaySessionId, It.IsAny<Func<TranscodingJob, bool>>()))
             .Callback<string, Func<TranscodingJob, bool>>((_, isOwn) => stopped = isOwn)
             .Returns(Task.CompletedTask);
@@ -333,8 +329,7 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
         Assert.IsType<NoContentResult>(await Controller().DeletePlaybackSession(id));
 
         Assert.Null(_manager.Get(id));
-        _revocations.Verify(m => m.RevokePlaySession(PlaySessionId, _userId, null), Times.Once);
-        _credentials.Verify(m => m.RevokePlaySession(It.IsAny<string>()), Times.Never);
+        _credentials.Verify(m => m.RevokePlaySession(PlaySessionId, _userId, null), Times.Once);
     }
 
     [Fact]
