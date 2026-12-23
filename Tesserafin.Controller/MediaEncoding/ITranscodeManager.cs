@@ -11,18 +11,8 @@ namespace Tesserafin.Controller.MediaEncoding;
 public interface ITranscodeManager
 {
     /// <summary>
-    /// Raised when a transcoding job ends: killed, failed to start, or its ffmpeg process
-    /// exited. May be raised more than once for the same job (a kill also triggers the
-    /// process-exit path), so handlers must be idempotent.
-    /// </summary>
-    public event EventHandler<TranscodingJob>? TranscodingJobEnded;
-
-    /// <summary>
-    /// PR113b: raised once the ffmpeg process for a transcoding job has actually been started
-    /// (<c>Process.Start()</c> returned successfully) - never before, and never for a job that
-    /// failed to start. Lets a diagnostics consumer (<see cref="Tesserafin.Controller.MediaEncoding.IPlaybackSessionManager"/>)
-    /// record a real, observed "ffmpeg launched" timestamp instead of approximating it from some
-    /// other event.
+    /// Raised once the FFmpeg process of a transcoding job has started, and never for a job whose
+    /// process failed to start.
     /// </summary>
     public event EventHandler<TranscodingJob>? TranscodingJobStarted;
 

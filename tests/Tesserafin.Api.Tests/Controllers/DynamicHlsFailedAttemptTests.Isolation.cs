@@ -374,16 +374,9 @@ public sealed partial class DynamicHlsFailedAttemptTests
     [Fact]
     public async Task StopThatFails_IsAnError_NotA204()
     {
-        await StartPlayback(hardware: false, segments: 6);
-
-        // Only on the request's own flow of control: the same event is raised when a process exits.
-        _manager!.TranscodingJobEnded += (_, _) =>
-        {
-            if (GatedFileSystem.Actor.Value == "stop")
-            {
-                throw new InvalidOperationException("the stop could not be completed");
-            }
-        };
+        var attempt = await StartPlayback(hardware: false, segments: 6);
+        attempt.Job.CancellationTokenSource!.Token.Register(
+            () => throw new InvalidOperationException("the stop could not be completed"));
 
         // The manager's own error, carrying what went wrong - not any exception at all.
         var error = await Assert.ThrowsAsync<AggregateException>(() => StopEncodings(SessionA));

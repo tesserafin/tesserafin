@@ -7,7 +7,6 @@ using Moq;
 using Tesserafin.Api.Middleware;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Controller.Session;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Session;
@@ -133,7 +132,7 @@ public class PlaybackAttemptCorrelationTests
             PlaybackSessionId.NewId(),
             PlaybackMediaKind.Video,
             "play-session-1",
-            null,
+            BuildRequest(),
             new PlaybackPlan(PlayMethod.DirectPlay, default),
             DateTimeOffset.UnixEpoch,
             DateTimeOffset.UnixEpoch,
@@ -168,8 +167,7 @@ public class PlaybackAttemptCorrelationTests
         planner.Setup(p => p.PlanVideo(It.IsAny<MediaOptions>())).Returns(new PlaybackPlan(PlayMethod.DirectPlay, default));
         return new PlaybackSessionManager(
             planner.Object,
-            new Mock<ITranscodeManager>().Object,
-            new Mock<ISessionManager>().Object);
+            new Mock<ITranscodeManager>().Object);
     }
 
     private static PlaybackSessionRequest BuildRequest() =>

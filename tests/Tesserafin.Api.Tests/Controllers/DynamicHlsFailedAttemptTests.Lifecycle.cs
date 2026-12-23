@@ -44,21 +44,10 @@ public sealed partial class DynamicHlsFailedAttemptTests
         await File.WriteAllTextAsync(attempt.Job.Path!, "#EXTM3U\n", TestContext.Current.CancellationToken);
         Assert.True(SpinWait.SpinUntil(() => attempt.Job.IsLiveOutput, Patience), "the live request never got its transcode");
 
-        var reportedEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _manager!.TranscodingJobEnded += (_, job) =>
-        {
-            if (ReferenceEquals(job, attempt.Job))
-            {
-                reportedEnded.TrySetResult();
-            }
-        };
-
         Fail(attempt, 134, DeviceLost);
 
-        // The end of the process is published and reported whoever holds the lock.
-        await reportedEnded.Task.WaitAsync(Patience, TestContext.Current.CancellationToken);
-        Assert.True(attempt.Job.HasExited);
-        Assert.NotNull(attempt.Job.Failure);
+        // The end of the process is published whoever holds the lock.
+        await Eventually(() => attempt.Job.HasExited && attempt.Job.Failure is not null);
 
         // And the request that was waiting on that process is let go, with the reason.
         AssertFailed(await live.WaitAsync(Patience, TestContext.Current.CancellationToken), "software");

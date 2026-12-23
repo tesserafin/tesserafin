@@ -26,7 +26,6 @@ using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
-using Tesserafin.Model.Session;
 using Tesserafin.Playback.Decision;
 using Tesserafin.Playback.Dlna;
 
@@ -264,7 +263,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
 
         // The plan just changed and the play session did not: see StopJobsOfAnEnginePlan. The job
         // writing the previous plan's output must be gone before the new plan's playlist is read.
-        await StopJobsOfAnEnginePlan(existingSession.PlaySessionId, existingSession.Request?.Options.UserId).ConfigureAwait(false);
+        await StopJobsOfAnEnginePlan(existingSession.PlaySessionId, existingSession.Request.Options.UserId).ConfigureAwait(false);
 
         // Issue #43: the re-plan transition, with the decision bits that actually change on a track/
         // constraint change. The attempt id is read off the PATCHED session, which preserves the one
@@ -322,7 +321,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
 
         if (!_playbackSessionManager.Delete(id))
         {
-            // Raced away between the Get above and the Delete (PlaybackStopped, TTL sweep, a
+            // Raced away between the Get above and the Delete (expiry, a revoked device, a
             // concurrent DELETE) - same observable outcome as the not-found path above.
             // #203: same projection as the deleted line below - same bytes, visible to the analysis.
             _logger.LogInformation("Playback session {SessionId} delete requested, but the session was already gone.", id.Value.ToString("N"));
@@ -334,14 +333,11 @@ public class PlaybackSessionsController : BaseTesserafinApiController
         // user's job, and its capabilities, under the same one survive. Old capability links die with them.
         if (!string.IsNullOrEmpty(session.PlaySessionId))
         {
-            var owner = session.Request?.Options.UserId;
-            if (owner is { } ownerId)
+            var ownerId = session.Request.Options.UserId;
+            _credentialService?.RevokePlaySession(session.PlaySessionId, ownerId, null);
+            if (_transcodeManager is not null)
             {
-                _credentialService?.RevokePlaySession(session.PlaySessionId, ownerId, null);
-                if (_transcodeManager is not null)
-                {
-                    await _transcodeManager.StopTranscodingJobs(session.PlaySessionId, job => ownerId.Equals(job.UserId)).ConfigureAwait(false);
-                }
+                await _transcodeManager.StopTranscodingJobs(session.PlaySessionId, job => ownerId.Equals(job.UserId)).ConfigureAwait(false);
             }
         }
 
@@ -427,8 +423,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
         // PR #38: a session with no such plan is structurally unservable, so it is 422, not 409.
         if (!_v2PlanStore.TryGet(session.Id, out var engineDecided)
             || engineDecided is not { ExecutionPlan: { } enginePlan }
-            || !LocalMediaDescriptorMapper.CanMap(enginePlan)
-            || session.Request?.Options is not { } engineOptions)
+            || !LocalMediaDescriptorMapper.CanMap(enginePlan))
         {
             return UnprocessableEntity("Session has no plannable stream - this endpoint only serves sessions planned via Playback/Sessions.");
         }
@@ -440,7 +435,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
             return Forbid();
         }
 
-        return Ok(LocalMediaDescriptorMapper.Map(session.Id, session.PlaySessionId, engineOptions.ItemId, enginePlan, live: _liveStreams?.Get(session.Id) is not null));
+        return Ok(LocalMediaDescriptorMapper.Map(session.Id, session.PlaySessionId, session.Request.Options.ItemId, enginePlan, live: _liveStreams?.Get(session.Id) is not null));
     }
 
     /// <summary>
@@ -462,13 +457,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
             return null;
         }
 
-        var options = session.Request?.Options;
-        if (options is null || !options.UserId.Equals(User.GetUserId()))
-        {
-            return Forbid();
-        }
-
-        return null;
+        return session.Request.Options.UserId.Equals(User.GetUserId()) ? null : Forbid();
     }
 
     /// <summary>
@@ -478,9 +467,9 @@ public class PlaybackSessionsController : BaseTesserafinApiController
     /// otherwise be found there and served as the new plan's output. Only the owner's jobs, as
     /// on DELETE (#301); a job of another user under the same client-chosen id is not touched.
     /// </summary>
-    private async Task StopJobsOfAnEnginePlan(string? playSessionId, Guid? owner)
+    private async Task StopJobsOfAnEnginePlan(string? playSessionId, Guid ownerId)
     {
-        if (_transcodeManager is null || string.IsNullOrEmpty(playSessionId) || owner is not { } ownerId)
+        if (_transcodeManager is null || string.IsNullOrEmpty(playSessionId))
         {
             return;
         }

@@ -125,7 +125,7 @@ public sealed class PlaybackSessionResponseMapperTests
             PlaybackSessionId.NewId(),
             PlaybackMediaKind.Audio,
             null,
-            null,
+            new PlaybackSessionRequest(PlaybackMediaKind.Video, new MediaOptions()),
             new PlaybackPlan(PlayMethod.DirectPlay, default),
             DateTimeOffset.UnixEpoch,
             DateTimeOffset.UnixEpoch.AddMinutes(1));
@@ -319,7 +319,7 @@ public sealed class PlaybackSessionResponseMapperTests
             PlaybackSessionId.NewId(),
             PlaybackMediaKind.Video,
             null,
-            null,
+            new PlaybackSessionRequest(PlaybackMediaKind.Video, new MediaOptions()),
             new PlaybackPlan(playMethod, reasons),
             DateTimeOffset.UnixEpoch,
             DateTimeOffset.UnixEpoch.AddMinutes(1));

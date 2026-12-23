@@ -194,7 +194,6 @@ namespace Tesserafin.Server.Tests.LogForging
                 Manager = new PlaybackSessionManager(
                     planner.Object,
                     Mock.Of<ITranscodeManager>(),
-                    Mock.Of<ISessionManager>(),
                     logger: probe.LoggerFor<PlaybackSessionManager>());
             }
 

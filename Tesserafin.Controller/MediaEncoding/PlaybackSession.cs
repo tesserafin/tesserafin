@@ -9,40 +9,23 @@ namespace Tesserafin.Controller.MediaEncoding;
 /// <param name="Id">The session identifier.</param>
 /// <param name="Kind">Whether this is an audio or video session.</param>
 /// <param name="PlaySessionId">
-/// The client-supplied play session id this session is tied to, when known. Used to end the
-/// session when the corresponding transcoding job ends.
+/// The client-supplied play session id this session is tied to, when known.
 /// </param>
-/// <param name="Request">
-/// The request the current <paramref name="Plan"/> was produced from, when planned by
-/// <see cref="IPlaybackSessionPlanner"/>. <c>null</c> when the session instead records a
-/// decision made elsewhere (see <see cref="IPlaybackSessionManager.Track(PlaybackMediaKind, PlaybackPlan, string, string)"/>).
-/// </param>
+/// <param name="Request">The request the current <paramref name="Plan"/> was produced from.</param>
 /// <param name="Plan">The current playback plan.</param>
 /// <param name="CreatedAt">When the session was first created.</param>
-/// <param name="UpdatedAt">When the session was last created or patched.</param>
+/// <param name="UpdatedAt">When the session was last created, re-planned or used.</param>
 /// <param name="PlaybackAttemptId">
-/// Issue #43. The opaque, client-supplied identifier of the playback ATTEMPT that produced this
-/// session, or <see langword="null"/> when the client sent none (optional for third-party clients).
-/// <para>
-/// A third scope, distinct from the two identifiers above it and from the per-request
-/// <c>RequestId</c> of issue #42:
-/// </para>
-/// <list type="bullet">
-/// <item><description><c>RequestId</c> — one HTTP round-trip. Changes on every request.</description></item>
-/// <item><description><b><see cref="PlaybackAttemptId"/></b> — one playback attempt, retries included. Spans several requests, and is already set on the <c>PlaybackInfo</c> call that PRECEDES this session's existence.</description></item>
-/// <item><description><see cref="PlaySessionId"/> / <see cref="Id"/> — one server session. Can outlive several attempts.</description></item>
-/// </list>
-/// <para>
-/// Purely diagnostic: never used for authorization, never used to look a session up, and never
-/// used to make a playback decision. Trailing and optional, so every pre-#43 construction keeps
-/// compiling and means exactly what it meant.
-/// </para>
+/// The opaque, client-supplied identifier of the playback attempt that produced this session, or
+/// <see langword="null"/> when the client sent none (#43). An attempt spans several requests, its
+/// retries included, unlike the per-request <c>RequestId</c> of issue #42; a session can outlive
+/// several attempts. Diagnostic only: it authorizes nothing, finds no session and decides nothing.
 /// </param>
 public sealed record PlaybackSession(
     PlaybackSessionId Id,
     PlaybackMediaKind Kind,
     string? PlaySessionId,
-    PlaybackSessionRequest? Request,
+    PlaybackSessionRequest Request,
     PlaybackPlan Plan,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,

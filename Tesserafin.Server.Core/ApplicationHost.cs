@@ -666,6 +666,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IDtoService, DtoService>();
 
             serviceCollection.AddSingleton<ISessionManager, SessionManager>();
+            serviceCollection.AddSingleton<IDeviceLoggedOutSource>(provider => (SessionManager)provider.GetRequiredService<ISessionManager>());
             serviceCollection.AddSingleton<IPlayOnReceiverRegistry, PlayOnReceiverRegistry>();
 
             serviceCollection.AddSingleton<ICollectionManager, CollectionManager>();
@@ -721,9 +722,8 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IPlaybackSessionManager>(provider => new PlaybackSessionManager(
                 provider.GetRequiredService<IPlaybackSessionPlanner>(),
                 provider.GetRequiredService<ITranscodeManager>(),
-                provider.GetRequiredService<ISessionManager>(),
+                provider.GetRequiredService<IDeviceLoggedOutSource>(),
                 provider.GetRequiredService<IV2PlanStore>(),
-                // Issue #71: the removal-side lifecycle log.
                 provider.GetRequiredService<ILogger<PlaybackSessionManager>>(),
                 null,
                 provider.GetRequiredService<PlaybackSessionLiveStreams>()));

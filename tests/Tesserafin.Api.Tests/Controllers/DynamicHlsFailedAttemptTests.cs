@@ -986,12 +986,6 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
             _afterStopDecision = afterStopDecision;
         }
 
-        public event EventHandler<TranscodingJob>? TranscodingJobEnded
-        {
-            add => _inner.TranscodingJobEnded += value;
-            remove => _inner.TranscodingJobEnded -= value;
-        }
-
         public event EventHandler<TranscodingJob>? TranscodingJobStarted
         {
             add => _inner.TranscodingJobStarted += value;

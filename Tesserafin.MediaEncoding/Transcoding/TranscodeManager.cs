@@ -132,9 +132,6 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
     }
 
     /// <inheritdoc />
-    public event EventHandler<TranscodingJob>? TranscodingJobEnded;
-
-    /// <inheritdoc />
     public event EventHandler<TranscodingJob>? TranscodingJobStarted;
 
     /// <summary>
@@ -493,8 +490,6 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
 
             _activeTranscodingJobs.Remove(job);
         }
-
-        TranscodingJobEnded?.Invoke(this, job);
     }
 
     private static bool HasEnded(TranscodingJob job)
@@ -1110,12 +1105,10 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             _logger.LogError("FFmpeg exited with code {0}", process.ExitCode);
         }
 
-        TranscodingJobEnded?.Invoke(this, job);
-
         job.Dispose();
 
         // Last, because it can wait: a request may be holding this output's lock, and nothing
-        // above may wait with it - the job's end is reported and the job disposed first.
+        // above may wait with it - the job's end is published and the job disposed first.
         if (removeOutput)
         {
             using (_transcodingLocks.Lock(job.Path!))

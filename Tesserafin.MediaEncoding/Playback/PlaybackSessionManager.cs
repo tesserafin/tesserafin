@@ -5,56 +5,38 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Tesserafin.Controller.Diagnostics;
-using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Session;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Session;
 
 namespace Tesserafin.MediaEncoding.Playback;
 
 /// <summary>
-/// Issue #71: why a <see cref="PlaybackSession"/> was removed. Threaded down to
-/// <c>PlaybackSessionManager.RemoveNoLock</c> - the single removal funnel - from each of its
-/// callers, so the one structured line that funnel emits says which actor reaped the session.
-/// The whole #71 investigation turns on telling <see cref="TranscodingJobEnded"/> (the ffmpeg job
-/// ending, which is NOT playback ending) apart from <see cref="HttpDelete"/> (the client's own
-/// explicit teardown) and <see cref="TtlSweep"/> (the 6 h backstop).
+/// Why a <see cref="PlaybackSession"/> was removed, as the removal line in the log says it.
 /// </summary>
 internal enum PlaybackSessionRemovalReason
 {
-    /// <summary>An explicit <c>DELETE /Playback/Sessions/{id}</c> from the client.</summary>
+    /// <summary>The client deleted the session.</summary>
     HttpDelete,
 
-    /// <summary><see cref="ITranscodeManager.TranscodingJobEnded"/> - the ffmpeg job ended.</summary>
-    TranscodingJobEnded,
-
-    /// <summary><see cref="ISessionManager.PlaybackStopped"/> - the legacy playback-stop report.</summary>
-    PlaybackStopped,
-
-    /// <summary>The <see cref="PlaybackSessionManager.SweepExpired"/> TTL backstop.</summary>
+    /// <summary>Nothing had used the session for hours (<see cref="PlaybackSessionManager.SweepExpired"/>).</summary>
     TtlSweep,
 
-    /// <summary><see cref="IDeviceLoggedOutSource.DeviceLoggedOut"/> - the owning device's token was revoked (#413).</summary>
+    /// <summary>The token of the session's device was revoked (<see cref="IDeviceLoggedOutSource.DeviceLoggedOut"/>, #413).</summary>
     DeviceLoggedOut,
 }
 
 /// <inheritdoc cref="IPlaybackSessionManager"/>
 public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposable
 {
-    // Direct-play sessions have no transcoding job to signal their end, and a client can call
-    // PlaybackInfo without ever starting playback. PlaybackStopped (see constructor) covers the
-    // former in the common case; this TTL is the backstop for both when that signal never
-    // arrives (crash, client bug, browser closed mid-probe). Generous on purpose: legitimate
-    // playback can run for hours without any Create/Patch/Track call to refresh UpdatedAt.
+    // The end of a session whose client never deleted it: it crashed, or the browser was closed.
+    // Generous on purpose: a paused film asks for nothing for hours.
     private static readonly TimeSpan ExpiryTtl = TimeSpan.FromHours(6);
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(30);
 
     private readonly PlaybackSessionLiveStreams? _liveStreams;
     private readonly IPlaybackSessionPlanner _planner;
     private readonly ITranscodeManager _transcodeManager;
-    private readonly ISessionManager _sessionManager;
     private readonly IDeviceLoggedOutSource? _deviceLogouts;
     private readonly IV2PlanStore _v2PlanStore;
     private readonly ILogger<PlaybackSessionManager> _logger;
@@ -62,16 +44,6 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
     private readonly object _lock = new();
     private readonly Dictionary<PlaybackSessionId, PlaybackSession> _sessions = new();
     private readonly Dictionary<string, PlaybackSessionId> _byPlaySessionId = new(StringComparer.OrdinalIgnoreCase);
-
-    // Issue #71: sessions a CLIENT established through the v2 HTTP API (Create, i.e.
-    // POST /Playback/Sessions) and therefore holds the PlaybackSessionId of. They are ended by that
-    // client's own DELETE, or by the ExpiryTtl backstop - never by a PlaySessionId-keyed signal out
-    // of the legacy transcode pipeline, which is the coupling issue #71 identifies as the root
-    // cause (shared with #70). A session only ever Track()ed, never created by a client, is NOT in
-    // here: nobody holds its id and nobody will ever DELETE it, so its job ending remains the right
-    // moment to drop it.
-    // Guarded by _lock, same as _sessions and _byPlaySessionId; cleared in RemoveNoLock.
-    private readonly HashSet<PlaybackSessionId> _clientOwnedSessions = new();
 
     private readonly Timer _sweepTimer;
     private bool _disposed;
@@ -81,7 +53,7 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
     /// </summary>
     /// <param name="planner">Instance of the <see cref="IPlaybackSessionPlanner"/> interface.</param>
     /// <param name="transcodeManager">Instance of the <see cref="ITranscodeManager"/> interface.</param>
-    /// <param name="sessionManager">Instance of the <see cref="ISessionManager"/> interface.</param>
+    /// <param name="deviceLogouts">Tells which devices lost their token; their sessions end with it.</param>
     /// <param name="v2PlanStore">
     /// PR115a: retains the AUTHORITATIVE v2 plan (<see cref="V2PlanRecord"/>) <paramref name="planner"/>
     /// publishes when a <see cref="Create"/>/<see cref="Patch"/> call is served by v2, keyed by the
@@ -90,20 +62,11 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
     /// exactly as before: no authoritative record is ever retained.
     /// </param>
     /// <param name="logger">
-    /// Issue #71: the sink for this class's removal/replacement lifecycle lines - most importantly
-    /// the single line <see cref="RemoveNoLock"/> emits for EVERY session removal, carrying the
-    /// <see cref="PlaybackSessionRemovalReason"/> that says which actor reaped it. PR #69
-    /// instrumented the four HTTP edges but nothing on the removal side, which is precisely where a
-    /// session disappears. Defaults to <see cref="NullLogger{T}"/> when not supplied, the same
-    /// optional-dependency discipline as every other parameter above, so existing call sites -
-    /// including test constructors - keep compiling and simply log nothing.
+    /// Receives one line per removal, with its <see cref="PlaybackSessionRemovalReason"/>, and one per
+    /// replacement: what a session that disappears mid-playback is diagnosed from (issue #71).
     /// </param>
     /// <param name="timeProvider">
-    /// Issue #71: the clock behind <c>CreatedAt</c>/<c>UpdatedAt</c> (<see cref="StoreOrReplace"/>,
-    /// <see cref="Patch"/>) and the removal line's age. Injected purely so lifetime tests can drive
-    /// creation and re-plan to distinct instants and then call the already time-injected
-    /// <see cref="SweepExpired"/> at a chosen point, instead of sleeping. Defaults to
-    /// <see cref="TimeProvider.System"/>; production behaviour is unchanged.
+    /// The clock behind <c>CreatedAt</c>, <c>UpdatedAt</c> and the expiry; the system's when null.
     /// </param>
     /// <param name="liveStreams">
     /// The Live TV tuner streams sessions opened; every removal path releases the removed session's
@@ -112,7 +75,7 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
     public PlaybackSessionManager(
         IPlaybackSessionPlanner planner,
         ITranscodeManager transcodeManager,
-        ISessionManager sessionManager,
+        IDeviceLoggedOutSource? deviceLogouts = null,
         IV2PlanStore? v2PlanStore = null,
         ILogger<PlaybackSessionManager>? logger = null,
         TimeProvider? timeProvider = null,
@@ -123,13 +86,8 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
         _timeProvider = timeProvider ?? TimeProvider.System;
         _planner = planner;
         _transcodeManager = transcodeManager;
-        _sessionManager = sessionManager;
         _v2PlanStore = v2PlanStore ?? NoOpV2PlanStore.Instance;
-        transcodeManager.TranscodingJobEnded += OnTranscodingJobEnded;
-        sessionManager.PlaybackStopped += OnPlaybackStopped;
-        // #413: the session manager is also the source of device revocations (a separate interface,
-        // so ISessionManager's published surface does not change).
-        _deviceLogouts = sessionManager as IDeviceLoggedOutSource;
+        _deviceLogouts = deviceLogouts;
         if (_deviceLogouts is not null)
         {
             _deviceLogouts.DeviceLoggedOut += OnDeviceLoggedOut;
@@ -154,18 +112,7 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
             return null;
         }
 
-        var session = StoreOrReplace(request.Kind, playSessionId, request, plan, playbackAttemptId);
-
-        // Issue #71: this is the ONLY entry point a client reaches with an id it keeps. Marking it
-        // here (rather than inferring "Request is not null" downstream) states the ownership
-        // explicitly and is what exempts the session from the legacy PlaySessionId-keyed reaping in
-        // OnTranscodingJobEnded/OnPlaybackStopped. A Create landing on a session the legacy pipeline
-        // had already Track()ed promotes it, which is correct - from this point a client holds its
-        // id and owes it a DELETE.
-        lock (_lock)
-        {
-            _clientOwnedSessions.Add(session.Id);
-        }
+        var session = StoreOrReplace(playSessionId, request, plan, playbackAttemptId);
 
         // PR115a: same attach-or-remove discipline for the authoritative v2 record. A replan that is
         // no longer authoritative (mode changed, cohort resized) must evict the stale authoritative
@@ -272,8 +219,16 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
     }
 
     /// <inheritdoc/>
-    public PlaybackSession Track(PlaybackMediaKind kind, PlaybackPlan plan, string? playSessionId = null, string? playbackAttemptId = null)
-        => StoreOrReplace(kind, playSessionId, null, plan, playbackAttemptId);
+    public void Touch(PlaybackSessionId id)
+    {
+        lock (_lock)
+        {
+            if (_sessions.TryGetValue(id, out var session))
+            {
+                _sessions[id] = session with { UpdatedAt = _timeProvider.GetUtcNow() };
+            }
+        }
+    }
 
     /// <inheritdoc/>
     public bool Delete(PlaybackSessionId id)
@@ -281,16 +236,6 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
         lock (_lock)
         {
             return RemoveNoLock(id, PlaybackSessionRemovalReason.HttpDelete);
-        }
-    }
-
-    /// <inheritdoc/>
-    public bool DeleteByPlaySessionId(string playSessionId)
-    {
-        lock (_lock)
-        {
-            return _byPlaySessionId.TryGetValue(playSessionId, out var id)
-                && RemoveNoLock(id, PlaybackSessionRemovalReason.HttpDelete);
         }
     }
 
@@ -321,8 +266,6 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
         }
 
         _disposed = true;
-        _transcodeManager.TranscodingJobEnded -= OnTranscodingJobEnded;
-        _sessionManager.PlaybackStopped -= OnPlaybackStopped;
         if (_deviceLogouts is not null)
         {
             _deviceLogouts.DeviceLoggedOut -= OnDeviceLoggedOut;
@@ -332,10 +275,8 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
     }
 
     /// <summary>
-    /// Removes sessions whose plan has not been refreshed within <see cref="ExpiryTtl"/>. Safety
-    /// net for sessions that never receive an <see cref="ITranscodeManager.TranscodingJobEnded"/>
-    /// or <see cref="ISessionManager.PlaybackStopped"/> signal. Internal (not private) so tests
-    /// can drive it directly instead of depending on the timer's real-time interval.
+    /// Removes the sessions nothing has used within <see cref="ExpiryTtl"/>. Internal (not private)
+    /// so tests can drive it directly instead of depending on the timer's real-time interval.
     /// </summary>
     /// <param name="now">The current time, injected so tests can simulate expiry.</param>
     /// <returns>The number of sessions removed.</returns>
@@ -364,50 +305,13 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
     }
 
     /// <summary>
-    /// Issue #71: the LEGACY-signal reap, used by <see cref="OnTranscodingJobEnded"/> and
-    /// <see cref="OnPlaybackStopped"/> - and the fix for the defect. Both signals are keyed on
-    /// <c>PlaySessionId</c>, which is the legacy transcode pipeline's job key, not the v2 session's
-    /// identity; treating either as "this playback session is over" is what let an ffmpeg process
-    /// exiting destroy a session the user was still watching. So a session a client established and
-    /// still holds the id of (<see cref="_clientOwnedSessions"/>) is left alone here: it ends on
-    /// that client's own <c>DELETE</c>, with <see cref="SweepExpired"/>'s TTL as the backstop for
-    /// the client that never sends one. Sessions the legacy pipeline tracked by itself are reaped
-    /// exactly as before.
-    /// </summary>
-    /// <param name="playSessionId">The legacy play session id the signal carried.</param>
-    /// <param name="reason">Which signal is asking.</param>
-    /// <returns><c>true</c> when a session was removed.</returns>
-    private bool ReapByPlaySessionId(string playSessionId, PlaybackSessionRemovalReason reason)
-    {
-        lock (_lock)
-        {
-            if (!_byPlaySessionId.TryGetValue(playSessionId, out var id))
-            {
-                return false;
-            }
-
-            if (_clientOwnedSessions.Contains(id))
-            {
-                _logger.LogInformation(
-                    "Playback session {SessionId} retained across {RemovalReason} (play session {PlaySessionId}) - client-owned sessions end on an explicit DELETE or the TTL backstop.",
-                    id,
-                    reason,
-                    playSessionId);
-                return false;
-            }
-
-            return RemoveNoLock(id, reason);
-        }
-    }
-
-    /// <summary>
     /// #301: a play session id is the client's to choose, so a second user naming it plans a session
     /// of its own rather than taking over the first user's.
     /// </summary>
-    private static bool BelongToDifferentUsers(PlaybackSessionRequest? existing, PlaybackSessionRequest? incoming)
-        => existing is not null && incoming is not null && !existing.Options.UserId.Equals(incoming.Options.UserId);
+    private static bool BelongToDifferentUsers(PlaybackSessionRequest existing, PlaybackSessionRequest incoming)
+        => !existing.Options.UserId.Equals(incoming.Options.UserId);
 
-    private PlaybackSession StoreOrReplace(PlaybackMediaKind kind, string? playSessionId, PlaybackSessionRequest? request, PlaybackPlan plan, string? playbackAttemptId = null)
+    private PlaybackSession StoreOrReplace(string? playSessionId, PlaybackSessionRequest request, PlaybackPlan plan, string? playbackAttemptId)
     {
         var now = _timeProvider.GetUtcNow();
         lock (_lock)
@@ -417,74 +321,31 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
                 && _sessions.TryGetValue(existingId, out var existing)
                 && !BelongToDifferentUsers(existing.Request, request))
             {
-                // Issue #43: same "null does not erase" rule as Patch - and it now actually applies
-                // to Request too. `Request = request` was unconditional here, which this comment
-                // already claimed it was not: Track (the HLS segment path, DynamicHlsController ->
-                // Track) ALWAYS passes request: null, so any segment fetch landing on the session a
-                // previous Create established for the same play session id silently nulled the
-                // stored request.
-                //
-                // That null is load-bearing downstream, not cosmetic. PlaybackSessionsController
-                // reads ownership off session.Request?.Options.UserId
-                // (EnsureCallerOwnsSessionOrIsAdmin) and forbids when it is null, and
-                // GetPlaybackSessionStream 422s on the same null. So the ordinary client sequence -
-                // POST Playback/Sessions, then fetch a segment - locked the session's OWN OWNER out
-                // of it: PUT and DELETE answered 403 and GET Stream 422, while an administrator was
-                // unaffected (hence the endpoint reading as "admin only"). Issue #43's client-side
-                // teardown is impossible while that holds, DELETE being precisely the verb refused.
-                //
-                // Issue #70: the same holds for Kind and Plan. Track's caller is the session routes'
-                // keepalive (PlaybackSessionDeliveryGuard), which contributes no decision: it must
-                // not replace the plan a client was given.
-                //
-                // The exemption is scoped exactly as issue #71 scoped its Request guard, and for the
-                // same reason - it must not become a blanket "never overwrite":
-                //   - `request is null` : only a caller with no request of its own (Track, the HLS
-                //     segment path) is deferring here. A re-POST re-entering this branch on a live
-                //     play session id carries a freshly planned plan and must still install it.
-                //   - client-owned      : a session the legacy pipeline tracked by itself has no
-                //     v2 plan to protect and nobody holding its id; recording the executing plan
-                //     really is the right thing there, so that path is untouched.
-                var preservePlannedDecision = request is null && _clientOwnedSessions.Contains(existingId);
-
-                // UpdatedAt is deliberately still refreshed on this path even when the planned
-                // decision is preserved: it is the only stamp SweepExpired judges, so freezing it
-                // would hand issue #71's TTL backstop a session the user is actively streaming.
+                // Issue #43: as in Patch, an attempt id the client did not resend is not forgotten.
                 var updated = existing with
                 {
-                    Kind = preservePlannedDecision ? existing.Kind : kind,
-                    Request = request ?? existing.Request,
-                    Plan = preservePlannedDecision ? existing.Plan : plan,
+                    Kind = request.Kind,
+                    Request = request,
+                    Plan = plan,
                     UpdatedAt = now,
                     PlaybackAttemptId = playbackAttemptId ?? existing.PlaybackAttemptId,
                 };
                 _sessions[existingId] = updated;
 
-                // Issue #71: the in-place replacement is the one lifecycle transition that mutates a
-                // live session without removing it - #70's plan-overwrite vector. Old and new state
-                // side by side, plus whether the CALLER brought a request at all, so a v2 plan
-                // silently rewritten by a legacy segment fetch (Track passes request: null) is
-                // visible. IncomingRequestWasNull is literally `request is null` - it names the
-                // caller's input, not an outcome; PlanPreserved next to it is the outcome, and the
-                // two differ precisely on a legacy-tracked session (true / false).
                 _logger.LogInformation(
-                    "Playback session {SessionId} replaced in place (play session {PlaySessionId}, method {OldPlayMethod} -> {NewPlayMethod}, kind {OldKind} -> {NewKind}, incoming request null {IncomingRequestWasNull}, plan preserved {PlanPreserved}, attempt {PlaybackAttemptId}).",
+                    "Playback session {SessionId} replaced in place (play session {PlaySessionId}, method {OldPlayMethod} -> {NewPlayMethod}, kind {OldKind} -> {NewKind}, attempt {PlaybackAttemptId}).",
                     existingId,
                     playSessionId.ToSingleLogLine(),
                     existing.Plan.PlayMethod,
                     updated.Plan.PlayMethod,
                     existing.Kind,
                     updated.Kind,
-                    request is null,
-                    // Issue #70: whether this in-place replacement degraded a client's planned
-                    // decision or faithfully recorded another one.
-                    preservePlannedDecision,
                     updated.PlaybackAttemptId.ToSingleLogLine());
 
                 return updated;
             }
 
-            var session = new PlaybackSession(PlaybackSessionId.NewId(), kind, playSessionId, request, plan, now, now, playbackAttemptId);
+            var session = new PlaybackSession(PlaybackSessionId.NewId(), request.Kind, playSessionId, request, plan, now, now, playbackAttemptId);
             _sessions[session.Id] = session;
             if (!string.IsNullOrEmpty(playSessionId))
             {
@@ -496,10 +357,8 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
     }
 
     /// <summary>
-    /// The single funnel every removal path goes through. Issue #71: it is therefore the only place
-    /// that can emit one line per removal, and the <paramref name="reason"/> its callers thread down
-    /// is the whole point - a session that disappears mid-playback is diagnosable only if the line
-    /// says WHICH actor removed it.
+    /// The one place a session is removed, whatever the reason, so that every removal is logged with
+    /// its reason and releases what the session held.
     /// </summary>
     /// <param name="id">The session to remove.</param>
     /// <param name="reason">Which actor is removing it.</param>
@@ -511,11 +370,8 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
             return false;
         }
 
-        _clientOwnedSessions.Remove(id);
-
-        // Issue #71: THE line. PlaybackAttemptId is what joins this teardown to the created/replaced
-        // lines PR #69 emits on the HTTP edges; RemovalReason is what separates "the client asked"
-        // from "an ffmpeg job ended while the user was still watching".
+        // The attempt id joins this line to the created and replaced ones; the reason says who ended
+        // the session.
         // #203: id.Value.ToString("N") is PlaybackSessionId.ToString()'s own body projected at the
         // logging boundary - the same 32 hex characters, visible to the analysis.
         _logger.LogInformation(
@@ -536,9 +392,6 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
             _byPlaySessionId.Remove(session.PlaySessionId);
         }
 
-        // Evicts the retained engine plan for this session, if any: every removal path (Delete,
-        // DeleteByPlaySessionId, the transcoding-job-ended/playback-stopped handlers, SweepExpired)
-        // funnels through here.
         _v2PlanStore.Remove(id);
 
         // A Live TV session holds one reference on its tuner stream; every removal path releases it
@@ -546,33 +399,6 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
         _liveStreams?.Release(id);
 
         return true;
-    }
-
-    private void OnTranscodingJobEnded(object? sender, TranscodingJob job)
-    {
-        if (string.IsNullOrEmpty(job.PlaySessionId))
-        {
-            return;
-        }
-
-        // Issue #71: logged BEFORE the removal below, because the removal is exactly what this line
-        // exists to attribute. Correlated says whether this ffmpeg job's play session id currently
-        // addresses a tracked v2 session at all - when it does, the removal that follows is the
-        // ffmpeg job's end being treated as playback's end, which is the defect under investigation.
-        PlaybackSessionId? correlatedId;
-        lock (_lock)
-        {
-            correlatedId = _byPlaySessionId.TryGetValue(job.PlaySessionId, out var found) ? found : null;
-        }
-
-        _logger.LogInformation(
-            "Transcoding job ended for play session {PlaySessionId} (job {JobId}, correlated {Correlated}, session {SessionId}).",
-            job.PlaySessionId,
-            job.Id,
-            correlatedId is not null,
-            correlatedId);
-
-        ReapByPlaySessionId(job.PlaySessionId, PlaybackSessionRemovalReason.TranscodingJobEnded);
     }
 
     /// <summary>
@@ -593,9 +419,8 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
         lock (_lock)
         {
             ended = _sessions.Values
-                .Where(s => s.Request?.Options is { } options
-                    && options.UserId.Equals(e.UserId)
-                    && string.Equals(options.DeviceId, e.DeviceId, StringComparison.OrdinalIgnoreCase))
+                .Where(s => s.Request.Options.UserId.Equals(e.UserId)
+                    && string.Equals(s.Request.Options.DeviceId, e.DeviceId, StringComparison.OrdinalIgnoreCase))
                 .ToList();
             foreach (var session in ended)
             {
@@ -625,29 +450,6 @@ public sealed class PlaybackSessionManager : IPlaybackSessionManager, IDisposabl
         catch (Exception ex)
         {
             _logger.LogError(ex, "Stopping the jobs of a revoked device's play session {PlaySessionId} failed.", playSessionId);
-        }
-    }
-
-    private void OnPlaybackStopped(object? sender, PlaybackStopEventArgs e)
-    {
-        if (!string.IsNullOrEmpty(e.PlaySessionId))
-        {
-            // Issue #71: same before-the-removal placement and same purpose as the transcoding-job
-            // line above - this is the OTHER PlaySessionId-keyed reap, and an incident timeline has
-            // to be able to tell the two apart.
-            PlaybackSessionId? correlatedId;
-            lock (_lock)
-            {
-                correlatedId = _byPlaySessionId.TryGetValue(e.PlaySessionId, out var found) ? found : null;
-            }
-
-            _logger.LogInformation(
-                "Playback stopped reported for play session {PlaySessionId} (correlated {Correlated}, session {SessionId}).",
-                e.PlaySessionId,
-                correlatedId is not null,
-                correlatedId);
-
-            ReapByPlaySessionId(e.PlaySessionId, PlaybackSessionRemovalReason.PlaybackStopped);
         }
     }
 

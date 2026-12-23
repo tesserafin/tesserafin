@@ -9,7 +9,6 @@ using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Data;
 using Tesserafin.Data.Enums;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Playback.Execution;
 
@@ -82,12 +81,12 @@ public sealed class PlaybackSessionDeliveryGuard
         ArgumentNullException.ThrowIfNull(servedBy);
 
         var session = _playbackSessionManager.Get(id);
-        var options = session?.Request?.Options;
-        if (session is null || options is null)
+        if (session is null)
         {
             return PlaybackSessionDelivery.NotFound;
         }
 
+        var options = session.Request.Options;
         if (!options.UserId.Equals(caller.GetUserId())
             && !(allowAdministrator && caller.IsInRole(UserRoles.Administrator)))
         {
@@ -148,12 +147,10 @@ public sealed class PlaybackSessionDeliveryGuard
 
         // The session's routes are the only thing a long playback asks of it: a film paused and
         // resumed, or simply longer than the manager's idle limit, must not lose its session while
-        // it is being read. Track with the session's own plan refreshes that stamp and, for a
-        // session a client planned, changes nothing else. Not on every segment: once the stamp is
-        // old enough to matter.
+        // it is being read. Not on every segment: once the stamp is old enough to matter.
         if (DateTimeOffset.UtcNow - session.UpdatedAt > _keepAliveAfter)
         {
-            _playbackSessionManager.Track(session.Kind, session.Plan, session.PlaySessionId, session.PlaybackAttemptId);
+            _playbackSessionManager.Touch(session.Id);
         }
 
         return new PlaybackSessionDelivery(PlaybackSessionDeliveryOutcome.Granted, session, options, plan, source);

@@ -191,31 +191,7 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
         }
 
         /// <summary>
-        /// PR #38 (amended): this used to be a SECOND 409 on the same operation, which OpenAPI cannot
-        /// express - one <c>responses</c> entry per status code per operation - so it was invisible to
-        /// every generated client. It is structurally unservable, not repairable, hence 422. Driven
-        /// through <c>Track</c>, the production entry point that records a plan decided elsewhere and
-        /// therefore stores no request options.
-        /// </summary>
-        /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-        [Fact]
-        public async Task GetStream_NoPlannableStream_UnprocessableEntity()
-        {
-            var client = await CreateAuthenticatedClientAsync();
-            var sessions = _factory.Services.GetRequiredService<IPlaybackSessionManager>();
-            var tracked = sessions.Track(
-                PlaybackMediaKind.Video,
-                new PlaybackPlan(PlayMethod.DirectPlay, default),
-                "integration-tracked-" + Guid.NewGuid().ToString("N"));
-
-            using var response = await client.GetAsync($"Playback/Sessions/{tracked.Id.Value}/Stream", TestContext.Current.CancellationToken);
-
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        }
-
-        /// <summary>
-        /// 404 stays what it always was - an id nobody has ever seen - so the 422 above is a genuinely
-        /// new signal rather than a relabelling.
+        /// An id nobody has ever seen.
         /// </summary>
         /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
         [Fact]

@@ -163,54 +163,6 @@ public class PlaybackSessionsControllerTests
     }
 
     /// <summary>
-    /// Issue #43, end-to-end over a REAL <see cref="PlaybackSessionManager"/> (every other test in
-    /// this file mocks it, which is exactly why the defect below survived): the ordinary client
-    /// sequence - POST Playback/Sessions, then an HLS segment fetch, which reaches
-    /// <see cref="IPlaybackSessionManager.Track"/> with the same PlaySessionId and no request of its
-    /// own - must leave the session's OWNER still able to end their own session.
-    ///
-    /// Before the StoreOrReplace fix, Track nulled the stored request, and
-    /// <c>EnsureCallerOwnsSessionOrIsAdmin</c> reads ownership off <c>session.Request?.Options
-    /// .UserId</c>, forbidding on null. So DELETE answered 403 to the very user who created the
-    /// session, and the client-side teardown of #43 could never complete. An administrator was
-    /// unaffected, which is what made the endpoint read as "admin only".
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact]
-    public async Task DeletePlaybackSession_OwnerAfterSegmentFetchTrackedSession_StillSucceeds()
-    {
-        var item = new Movie { Id = _itemId };
-        SetUpItemAndUser(item);
-        var plan = new PlaybackPlan(PlayMethod.DirectPlay, default);
-        var planner = new Mock<IPlaybackSessionPlanner>();
-        planner.Setup(p => p.PlanVideo(It.IsAny<MediaOptions>())).Returns(plan);
-        using var realManager = new PlaybackSessionManager(
-            planner.Object,
-            new Mock<ITranscodeManager>().Object,
-            new Mock<Tesserafin.Controller.Session.ISessionManager>().Object);
-
-        var controller = new PlaybackSessionsController(
-            realManager,
-            _itemLookupService.Object,
-            _userManager.Object,
-            _mediaSourceManager.Object,
-            _v2PlanStore.Object);
-        SetIdentity(controller, _userId);
-
-        var created = await controller.CreatePlaybackSession(CreateRequest(playSessionId: "play-session-1"));
-        var response = Assert.IsType<PlaybackSessionResponse>(
-            Assert.IsType<Tesserafin.Api.Results.OkResult<PlaybackSessionResponse>>(created.Result).Value);
-
-        // The HLS segment path (DynamicHlsController -> PlaybackSessionManager.Track): same play
-        // session id, no request to contribute.
-        realManager.Track(PlaybackMediaKind.Video, plan, "play-session-1");
-
-        var deleted = await controller.DeletePlaybackSession(new PlaybackSessionId(response.Id));
-
-        Assert.IsType<NoContentResult>(deleted);
-    }
-
-    /// <summary>
     /// Library and channel-plugin videos reach the session planner. A Live TV recording still
     /// being written goes to the existing chain.
     /// </summary>
@@ -241,8 +193,7 @@ public class PlaybackSessionsControllerTests
             .Throws(new InvalidOperationException("offered to the engine"));
         using var manager = new PlaybackSessionManager(
             new LocalMediaPlanner(engine.Object, _v2PlanStore.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalMediaPlanner>.Instance),
-            new Mock<ITranscodeManager>().Object,
-            new Mock<Tesserafin.Controller.Session.ISessionManager>().Object);
+            new Mock<ITranscodeManager>().Object);
         var controller = new PlaybackSessionsController(
             manager,
             _itemLookupService.Object,
@@ -264,7 +215,7 @@ public class PlaybackSessionsControllerTests
     {
         var item = new Movie { Id = _itemId };
         SetUpItemAndUser(item);
-        var session = new PlaybackSession(PlaybackSessionId.NewId(), PlaybackMediaKind.Video, null, null, new PlaybackPlan(PlayMethod.DirectPlay, default), default, default);
+        var session = new PlaybackSession(PlaybackSessionId.NewId(), PlaybackMediaKind.Video, null, new PlaybackSessionRequest(PlaybackMediaKind.Video, new MediaOptions()), new PlaybackPlan(PlayMethod.DirectPlay, default), default, default);
         _playbackSessionManager
             .Setup(m => m.Create(It.IsAny<PlaybackSessionRequest>(), null))
             .Returns(session);
@@ -290,7 +241,7 @@ public class PlaybackSessionsControllerTests
     {
         var item = new Movie { Id = _itemId };
         SetUpItemAndUser(item);
-        var session = new PlaybackSession(PlaybackSessionId.NewId(), PlaybackMediaKind.Video, null, null, new PlaybackPlan(PlayMethod.DirectPlay, default), default, default);
+        var session = new PlaybackSession(PlaybackSessionId.NewId(), PlaybackMediaKind.Video, null, new PlaybackSessionRequest(PlaybackMediaKind.Video, new MediaOptions()), new PlaybackPlan(PlayMethod.DirectPlay, default), default, default);
         PlaybackSessionRequest? captured = null;
         _playbackSessionManager
             .Setup(m => m.Create(It.IsAny<PlaybackSessionRequest>(), null, null))
@@ -344,7 +295,7 @@ public class PlaybackSessionsControllerTests
     {
         var item = new Movie { Id = _itemId };
         SetUpItemAndUser(item);
-        var session = new PlaybackSession(PlaybackSessionId.NewId(), PlaybackMediaKind.Video, null, null, new PlaybackPlan(PlayMethod.Transcode, TranscodeReason.VideoCodecNotSupported), default, default);
+        var session = new PlaybackSession(PlaybackSessionId.NewId(), PlaybackMediaKind.Video, null, new PlaybackSessionRequest(PlaybackMediaKind.Video, new MediaOptions()), new PlaybackPlan(PlayMethod.Transcode, TranscodeReason.VideoCodecNotSupported), default, default);
         _playbackSessionManager.Setup(m => m.Get(session.Id)).Returns(BuildExistingSessionForAuth(session.Id, _userId));
         _playbackSessionManager
             .Setup(m => m.Patch(It.IsAny<PlaybackSessionId>(), It.IsAny<PlaybackSessionRequest>()))
@@ -402,7 +353,7 @@ public class PlaybackSessionsControllerTests
         SetUpItemAndUser(item);
         var id = PlaybackSessionId.NewId();
         _playbackSessionManager.Setup(m => m.Get(id)).Returns(BuildExistingSessionForAuth(id, Guid.NewGuid()));
-        var patchedSession = new PlaybackSession(id, PlaybackMediaKind.Video, null, null, new PlaybackPlan(PlayMethod.Transcode, TranscodeReason.VideoCodecNotSupported), default, default);
+        var patchedSession = new PlaybackSession(id, PlaybackMediaKind.Video, null, new PlaybackSessionRequest(PlaybackMediaKind.Video, new MediaOptions()), new PlaybackPlan(PlayMethod.Transcode, TranscodeReason.VideoCodecNotSupported), default, default);
         _playbackSessionManager.Setup(m => m.Patch(id, It.IsAny<PlaybackSessionRequest>())).Returns(patchedSession);
 
         var controller = CreateController();
@@ -517,10 +468,8 @@ public class PlaybackSessionsControllerTests
     /// <summary>
     /// Issue #71, against a REAL <see cref="PlaybackSessionManager"/> rather than a mock: the
     /// session the POST established is still there the instant before the DELETE, the DELETE
-    /// answers 204, and the <c>deleted</c> line PR #69 added actually gets emitted — carrying the
-    /// session id and the attempt id that join it to the <c>created</c> line. The whole point of
-    /// #71 is that this sequence was NOT observable: an ffmpeg job ending in between reaped the
-    /// session, so the happy path answered 404 and the <c>deleted</c> line never appeared.
+    /// answers 204, and the <c>deleted</c> line carries the session id and the attempt id that join
+    /// it to the <c>created</c> line.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact]
@@ -551,10 +500,9 @@ public class PlaybackSessionsControllerTests
     }
 
     /// <summary>
-    /// Issue #71, the other half of the contract: when the server's own reaping genuinely got there
-    /// first — <c>DeleteByPlaySessionId</c>, the primitive both lifecycle handlers and the TTL
-    /// backstop funnel into — the DELETE answers 404 and says so in the log. The client may treat it as
-    /// a success. An ffmpeg job ending does not produce it.
+    /// Issue #71, the other half of the contract: when the server ended the session first (it
+    /// expired, or its device's token was revoked), the DELETE answers 404 and says so in the log.
+    /// The client may treat it as a success.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact]
@@ -569,8 +517,7 @@ public class PlaybackSessionsControllerTests
             Assert.IsType<Tesserafin.Api.Results.OkResult<PlaybackSessionResponse>>(created.Result).Value);
         var id = new PlaybackSessionId(response.Id);
 
-        // The server-side reap primitive both lifecycle handlers (and the TTL sweep) funnel into.
-        Assert.True(manager.DeleteByPlaySessionId("play-session-1"));
+        Assert.Equal(1, manager.SweepExpired(DateTimeOffset.UtcNow.AddDays(1)));
         logger.Entries.Clear();
 
         var deleted = await controller.DeletePlaybackSession(id);
@@ -595,8 +542,7 @@ public class PlaybackSessionsControllerTests
         planner.Setup(p => p.PlanVideo(It.IsAny<MediaOptions>())).Returns(plan);
         var manager = new PlaybackSessionManager(
             planner.Object,
-            new Mock<ITranscodeManager>().Object,
-            new Mock<Tesserafin.Controller.Session.ISessionManager>().Object);
+            new Mock<ITranscodeManager>().Object);
         var logger = new RecordingLogger();
         var controller = new PlaybackSessionsController(
             manager,
@@ -694,7 +640,7 @@ public class PlaybackSessionsControllerTests
     {
         var item = new Movie { Id = _itemId };
         SetUpItemAndUser(item);
-        var session = new PlaybackSession(PlaybackSessionId.NewId(), PlaybackMediaKind.Video, null, null, new PlaybackPlan(PlayMethod.DirectPlay, default), default, default, AttemptId);
+        var session = new PlaybackSession(PlaybackSessionId.NewId(), PlaybackMediaKind.Video, null, new PlaybackSessionRequest(PlaybackMediaKind.Video, new MediaOptions()), new PlaybackPlan(PlayMethod.DirectPlay, default), default, default, AttemptId);
         _playbackSessionManager
             .Setup(m => m.Create(It.IsAny<PlaybackSessionRequest>(), null, AttemptId))
             .Returns(session);
@@ -724,7 +670,7 @@ public class PlaybackSessionsControllerTests
         SetUpItemAndUser(item);
         var id = PlaybackSessionId.NewId();
         _playbackSessionManager.Setup(m => m.Get(id)).Returns(BuildExistingSessionForAuth(id, _userId) with { PlaybackAttemptId = AttemptId });
-        var patched = new PlaybackSession(id, PlaybackMediaKind.Video, null, null, new PlaybackPlan(PlayMethod.Transcode, TranscodeReason.VideoCodecNotSupported), default, default, AttemptId);
+        var patched = new PlaybackSession(id, PlaybackMediaKind.Video, null, new PlaybackSessionRequest(PlaybackMediaKind.Video, new MediaOptions()), new PlaybackPlan(PlayMethod.Transcode, TranscodeReason.VideoCodecNotSupported), default, default, AttemptId);
         _playbackSessionManager
             .Setup(m => m.Patch(id, It.IsAny<PlaybackSessionRequest>()))
             .Returns(patched);

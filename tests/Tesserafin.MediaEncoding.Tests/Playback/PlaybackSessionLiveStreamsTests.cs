@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Controller.Session;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Session;
@@ -41,7 +40,6 @@ public sealed class PlaybackSessionLiveStreamsTests : IDisposable
         _manager = new PlaybackSessionManager(
             planner.Object,
             new Mock<ITranscodeManager>().Object,
-            new Mock<ISessionManager>().Object,
             logger: NullLogger<PlaybackSessionManager>.Instance,
             timeProvider: _clock,
             liveStreams: _liveStreams);
