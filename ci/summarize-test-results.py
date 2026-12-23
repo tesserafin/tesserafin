@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Summarize TRX results and reject a suite that silently ran nothing.
+"""Summarize TRX results, and reject a suite that did not run what it should.
 
-`dotnet test` exits 0 when a filter matches no test ("No test matches the given
-testcase filter"), so a renamed project, namespace or filter would otherwise
-turn a required check green without running a single test.
+`dotnet test` succeeds when a filter matches no test, and when a test skips
+itself, for instance because the runner has no FFmpeg. Either way a required
+check would turn green without the proof it stands for.
 
-Usage: summarize-test-results.py RESULTS_DIR [--require FULLY.QUALIFIED.Name ...]
+Usage: summarize-test-results.py RESULTS_DIR [--allow-skip FULLY.QUALIFIED.Name ...]
 
-Every --require test must have executed (Passed or Failed): a test that is
-absent, or reported NotExecuted/skipped, fails this script.
+A skipped test fails this script unless --allow-skip names it or its class.
 """
 
 import argparse
@@ -39,22 +38,25 @@ def load(directory):
     return results
 
 
-def matches(test_name, required):
-    """A theory row is reported as `Name(arg: value)`; it counts for `Name`."""
-    return test_name == required or test_name.startswith(required + "(")
+def executed(result):
+    return result.get("outcome") in EXECUTED
 
 
-def check(results, required):
+def covers(allowed, test_name):
+    """A theory row is reported as `Class.Method(arg: value)`."""
+    return test_name == allowed or test_name.startswith((allowed + ".", allowed + "("))
+
+
+def check(results, allowed_skips):
     """Return the list of problems that must fail the suite."""
     problems = []
-    if not any(result.get("outcome") in EXECUTED for result in results):
+    if not any(executed(result) for result in results):
         problems.append("No tests executed; check the suite target and filter.")
 
-    for name in required:
-        outcomes = {r.get("outcome") for r in results if matches(r.get("testName", ""), name)}
-        if not outcomes & set(EXECUTED):
-            seen = ", ".join(sorted(o or "Unknown" for o in outcomes)) or "absent"
-            problems.append(f"Required test {name} did not execute ({seen}).")
+    skipped = {result.get("testName", "Unknown") for result in results if not executed(result)}
+    for name in sorted(skipped):
+        if not any(covers(allowed, name) for allowed in allowed_skips):
+            problems.append(f"{name} was skipped. Give the runner what it needs, or name it in --allow-skip.")
     return problems
 
 
@@ -87,7 +89,7 @@ def summarize(results):
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("directory")
-    parser.add_argument("--require", action="append", default=[], metavar="TEST")
+    parser.add_argument("--allow-skip", action="append", default=[], metavar="TEST_OR_CLASS")
     args = parser.parse_args(argv)
 
     try:
@@ -102,7 +104,7 @@ def main(argv):
         with open(summary_path, "a", encoding="utf-8") as summary:
             summary.write(report)
 
-    problems = check(results, args.require)
+    problems = check(results, args.allow_skip)
     for problem in problems:
         print(f"::error::{problem}")
     return 1 if problems else 0

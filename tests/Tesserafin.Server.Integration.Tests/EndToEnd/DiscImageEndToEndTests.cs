@@ -47,7 +47,7 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// Skipped unless <c>TESSERAFIN_DISC_IMAGE_FIXTURES</c> names the fixture directory and the
 /// server's FFmpeg (<c>TESSERAFIN_PROJECT_FFMPEG</c>) opens the image's kind: a distribution
 /// FFmpeg 6.1 has no <c>dvdvideo</c> demuxer, and the hosted runner has neither the fixtures nor
-/// the project's FFmpeg yet. Not required by name in the hosted job for that reason.
+/// the project's FFmpeg yet. The hosted job allows this skip for that reason.
 /// </para>
 /// </remarks>
 public sealed class DiscImageEndToEndTests : IClassFixture<DirectPlayFilmEndToEndTests.LegacyFreeFactory>, IAsyncLifetime
