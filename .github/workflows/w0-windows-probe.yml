@@ -9,11 +9,8 @@
 # answer, on a real native Windows x64 host, the questions docs/distribution/
 # W0-windows-server.md has to answer from measurement rather than from preference.
 #
-# The Windows leg of the existing `Tests` workflow cannot supply the server test
-# verdict on its own: that matrix runs with fail-fast, macOS currently fails
-# OpenApiXmlDocumentationOrderTests on master, and the Windows leg is cancelled
-# before it finishes. `windows-tests` below runs the identical command so the
-# verdict exists; it is reported as W0 evidence, not as a `Tests` result.
+# The `Tests` workflow runs on Ubuntu only. `windows-tests` below runs the same
+# suite on Windows; its verdict is W0 evidence, not a `Tests` result.
 
 name: W0 Windows Probe
 

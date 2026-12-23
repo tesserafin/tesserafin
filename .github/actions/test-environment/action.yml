@@ -1,0 +1,42 @@
+name: Test environment
+description: >-
+  What building and testing the solution needs on an Ubuntu runner: the .NET SDK,
+  the NuGet packages, and the native packages Dockerfile.ci installs for the local
+  gate. A cache written by a pull request is visible to that pull request only, so
+  ci-test-caches.yml runs this same action on master to seed the shared caches.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+      with:
+        dotnet-version: '10.0.x'
+
+    - name: Cache NuGet packages
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props') }}
+        restore-keys: ${{ runner.os }}-nuget-
+
+    # The Azure Ubuntu mirror can stall on a download: installing FFmpeg took 19 and
+    # 30 minutes on 2026-10-22, against 15 to 30 seconds. The archives are therefore
+    # kept between runs, per runner image. That spares the downloads only: versions
+    # are still resolved against fresh package lists.
+    - name: Native package cache key
+      id: native-key
+      shell: bash
+      run: |
+        echo "prefix=native-debs-${ImageOS}-" >> "$GITHUB_OUTPUT"
+        echo "key=native-debs-${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache native packages
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.cache/native-test-debs
+        key: ${{ steps.native-key.outputs.key }}
+        restore-keys: ${{ steps.native-key.outputs.prefix }}
+
+    - name: Install native packages
+      shell: bash
+      run: ci/install-native-test-deps.sh
