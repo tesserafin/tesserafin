@@ -98,8 +98,7 @@ jobs:
           mkdir -p artifacts/dependency-audit
           ./ci/dependency-audit.sh --scan \
             --work artifacts/dependency-audit \
-            --summary artifacts/dependency-audit/summary.md \
-            --expected-projects 51
+            --summary artifacts/dependency-audit/summary.md
 
       # Always, including on a failing verdict — a report that only exists when
       # the gate is green is useless. There is no pull-request comment and

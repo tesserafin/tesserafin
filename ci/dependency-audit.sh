@@ -50,9 +50,10 @@
 #                          [--expected-projects N]
 #
 # `--scan` runs the two `dotnet list package` commands itself and then
-# evaluates them; the split form evaluates reports produced earlier (that is
-# what the deterministic controls drive, and what a workflow uses when the scan
-# and the verdict are separate steps).
+# evaluates them; the inventory must cover every project of the solution. The
+# split form evaluates reports produced earlier (that is what the deterministic
+# controls drive, and what a workflow uses when the scan and the verdict are
+# separate steps).
 #
 # Requires jq. `--scan` additionally requires the .NET SDK pinned by
 # global.json.
@@ -158,6 +159,7 @@ case "$MODE" in
         [ -n "$VULNERABLE_REPORT" ] && die_indeterminate "--vulnerable-report is not valid with --scan"
         [ -n "$INVENTORY_REPORT" ] && die_indeterminate "--inventory-report is not valid with --scan"
         [ -n "$SCAN_LOG" ] && die_indeterminate "--scan-log is not valid with --scan"
+        [ -n "$EXPECTED_PROJECTS" ] && die_indeterminate "--scan counts the projects of the solution itself"
         ;;
     evaluate)
         [ -n "$INVENTORY_REPORT" ] || die_indeterminate "--inventory-report is required alongside --vulnerable-report"
@@ -178,6 +180,7 @@ fi
 run_scan() {
     command -v dotnet >/dev/null 2>&1 || die_indeterminate "the .NET SDK is required by --scan"
     [ -f "$SOLUTION" ] || die_indeterminate "missing solution: $SOLUTION"
+    EXPECTED_PROJECTS="$(grep -c '^Project(.*\.csproj"' "$SOLUTION")"
 
     if [ -z "$WORK" ]; then
         WORK="$(mktemp -d "${TMPDIR:-/tmp}/tesserafin-dependency-audit.XXXXXX")" \
