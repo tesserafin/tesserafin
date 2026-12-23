@@ -74,6 +74,10 @@ namespace Tesserafin.Server.Tests
         [MemberData(nameof(TestNetworks_TestData))]
         public void TestNetworks(bool ip4, bool ip6, string[] hostList, IPAddress[] knownProxies, IPNetwork[] knownNetworks)
         {
+            Assert.SkipWhen(
+                ip6 && hostList.Contains("localhost") && !Dns.GetHostAddresses("localhost").Contains(IPAddress.IPv6Loopback),
+                "localhost has no IPv6 address on this machine.");
+
             using var nm = CreateNetworkManager();
 
             var settings = new NetworkConfiguration
