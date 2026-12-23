@@ -50,8 +50,9 @@ name: W3 Windows service host
 
 on:
   pull_request:
-    # Draft pull requests are covered: `pull_request` fires for them unless a
-    # type filter excludes them, and W3-A0 is reviewed as a draft.
+    # `ready_for_review`: the job skips drafts, so a draft marked ready must get a
+    # run of its own.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       # The whole authored directory, not a list of names -- the W2-A1-V1 NB-1
       # repair: a file added here must not be reviewable without running the
@@ -91,6 +92,7 @@ env:
 jobs:
   service-host:
     name: Register, start, stop and fail the win-x64 server as a Windows service
+    if: ${{ github.event.pull_request.draft == false }}
     runs-on: windows-latest
     # One 260 MB runtime pull, one Web pull, one self-contained publish, one
     # pack, then a cold first service start that creates the database and

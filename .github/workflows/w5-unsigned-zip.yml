@@ -26,6 +26,9 @@ name: W5 unsigned win-x64 ZIP acceptance
 
 on:
   pull_request:
+    # `ready_for_review`: every job skips drafts, so a draft marked ready must get
+    # a run of its own.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'ci/windows/w5/**'
       - 'ci/windows/w2/**'
@@ -78,6 +81,7 @@ env:
 jobs:
   controls:
     name: W5-A1 hostile controls
+    if: ${{ github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -96,6 +100,7 @@ jobs:
   # requires the provenance inside the archive to name it.
   prepare:
     name: Derive the commit and SOURCE_DATE_EPOCH
+    if: ${{ github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -266,11 +271,12 @@ jobs:
   #    assemble-job statement -- it reads no job output and no hash file, only
   #    the two archives' bytes and a runtime archive it acquires itself through
   #    the frozen W1 consumer. `always()` so a failed or cancelled assemble is a
-  #    RED verdict, never a skipped one.
+  #    RED verdict, never a skipped one. A draft assembles nothing, so it alone
+  #    has no verdict.
   verify:
     name: Verify the pair from the archive bytes
     needs: [controls, prepare, assemble-a, assemble-b]
-    if: ${{ always() }}
+    if: ${{ always() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

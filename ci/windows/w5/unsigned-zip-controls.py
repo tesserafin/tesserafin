@@ -399,8 +399,8 @@ def audit(text, work):
         findings.append("VERIFY-TRUSTS: the verify job reads an assemble job's hash")
     if "ci/windows/w5/verify-unsigned-zip.py" not in verify or "--zip-a" not in verify or "--zip-b" not in verify:
         findings.append("VERIFY-TRUSTS: the verify job does not run the verifier over both archives")
-    if "if: ${{ always() }}" not in verify or not re.search(
-            r"needs: \[controls, prepare, assemble-a, assemble-b\]", verify):
+    if ("if: ${{ always() && github.event.pull_request.draft == false }}" not in verify
+            or not re.search(r"needs: \[controls, prepare, assemble-a, assemble-b\]", verify)):
         findings.append("VERIFY-SKIPPABLE: the verify job is not always() over all four upstream jobs")
 
     for name in ("assemble-a", "assemble-b"):
@@ -466,7 +466,8 @@ def workflow_controls(work):
          "          path: ${{ runner.temp }}\\w5a1-a\\out\\" + ARCHIVE + "\n",
          "          path: ${{ runner.temp }}\\w5a1-a\\out\\sha256.txt\n", "UPLOAD"),
         ("W10", "the verify job can be skipped",
-         "    if: ${{ always() }}\n", "", "VERIFY-SKIPPABLE"),
+         "    if: ${{ always() && github.event.pull_request.draft == false }}\n",
+         "    if: ${{ github.event.pull_request.draft == false }}\n", "VERIFY-SKIPPABLE"),
         ("W11", "artifacts retained under 14 days",
          "          retention-days: 14\n", "          retention-days: 7\n", "RETENTION"),
         ("W12", "the path filter omits Tesserafin.Server.Core (planted one-line C# edit must queue)",

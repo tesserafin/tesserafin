@@ -77,7 +77,7 @@ Three facts, and only these.
 
    `verify` is `if: always()` over `controls`, `prepare` and both assemble jobs,
    and fails first if any of them did not succeed, so a missing pair is RED and
-   never skipped.
+   never skipped. No job runs for a draft.
 
 3. **Pin only after a terminal PASS.** The harness commit `41d3411c98` named no
    ZIP digest. The digest in §1 and the pin file were added by a separate commit
