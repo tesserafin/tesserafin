@@ -17,7 +17,6 @@ using Tesserafin.Api.Auth.HlsJobOwnership;
 using Tesserafin.Api.Auth.PlaybackCapabilityPolicy;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
-using Tesserafin.Api.Models.StreamingDtos;
 using Tesserafin.Common.Api;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;

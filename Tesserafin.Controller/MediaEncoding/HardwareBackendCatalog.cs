@@ -7,7 +7,7 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Controller.MediaEncoding;
 
 /// <summary>
-/// The priority-ordered list of hardware acceleration backends <see cref="HardwareBackendSelector"/>
+/// The priority-ordered list of hardware acceleration backends <see cref="HardwareSelectionPlanner"/>
 /// considers for auto-selection.
 /// </summary>
 /// <remarks>
@@ -24,7 +24,7 @@ namespace Tesserafin.Controller.MediaEncoding;
 ///   render node. Playback can also ask FFmpeg to select an Intel device when no node is set.
 /// - NVENC, AMF, VideoToolbox, RKMPP and V4L2M2M use minimal trial commands. They still
 ///   require validation on physical devices. Per
-///   <see cref="HardwareBackendSelector"/>'s invariant, a wrong guess here just means that backend
+///   <see cref="HardwareSelectionPlanner"/>'s invariant, a wrong guess here just means that backend
 ///   is never selected - it cannot select a broken one.
 /// </remarks>
 public static class HardwareBackendCatalog

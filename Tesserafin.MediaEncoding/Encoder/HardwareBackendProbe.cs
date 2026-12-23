@@ -11,7 +11,7 @@ namespace Tesserafin.MediaEncoding.Encoder;
 /// works - not just that its build support is compiled in and its device path exists (which is all
 /// <see cref="HardwareBackendCandidate.IsApplicable"/> checks). This generalizes PR8's VAAPI-only
 /// startup probe (transcoding-pipeline plan PR10) to any backend's trial-encode argument line, for
-/// use by <see cref="MediaEncoder"/> together with <see cref="HardwareBackendSelector"/>.
+/// use by <see cref="MediaEncoder"/> together with <see cref="HardwareSelectionPlanner"/>.
 /// </summary>
 public sealed class HardwareBackendProbe
 {

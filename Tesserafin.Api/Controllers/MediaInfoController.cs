@@ -14,7 +14,6 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Api.Attributes;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
-using Tesserafin.Api.Models.MediaInfoDtos;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller.Devices;

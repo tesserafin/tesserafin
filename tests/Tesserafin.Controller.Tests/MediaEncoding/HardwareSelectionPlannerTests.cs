@@ -74,6 +74,32 @@ public class HardwareSelectionPlannerTests
     }
 
     [Fact]
+    public void CandidateThatDoesNotApply_IsNeverProbed()
+    {
+        var decision = HardwareSelectionPlanner.Decide(
+            [Candidate(HardwareAccelerationType.nvenc, applicable: false), Candidate(HardwareAccelerationType.vaapi)],
+            Options(),
+            _capabilities,
+            (candidate, args) => HardwareProbeOutcome.Success);
+
+        Assert.Equal(HardwareAccelerationType.vaapi, decision.Backend);
+        Assert.Equal([HardwareAccelerationType.vaapi], decision.CandidatesProbed);
+    }
+
+    [Fact]
+    public void CandidateWithNoTrialCommand_IsSkippedWithoutProbing()
+    {
+        var decision = HardwareSelectionPlanner.Decide(
+            [new HardwareBackendCandidate(HardwareAccelerationType.qsv, (o, c) => true, o => null)],
+            Options(),
+            _capabilities,
+            (candidate, args) => HardwareProbeOutcome.Success);
+
+        Assert.Equal(HardwareSelectionMode.Software, decision.Mode);
+        Assert.Empty(decision.CandidatesProbed);
+    }
+
+    [Fact]
     public void EveryApplicableProbeFails_SelectsSoftwareWithAllProbesFailed()
     {
         var decision = HardwareSelectionPlanner.Decide(

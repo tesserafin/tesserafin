@@ -5,7 +5,7 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Controller.MediaEncoding;
 
 /// <summary>
-/// One hardware acceleration backend <see cref="HardwareBackendSelector"/> can consider for
+/// One hardware acceleration backend <see cref="HardwareSelectionPlanner"/> can consider for
 /// auto-selection: whether it is even worth probing (<see cref="IsApplicable"/>, cheap - platform
 /// check plus build capability plus configured device), and if so, the real ffmpeg trial-encode
 /// command to probe it with (<see cref="BuildTrialEncodeArguments"/>, expensive - spawns ffmpeg).
