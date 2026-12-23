@@ -313,25 +313,11 @@ namespace Tesserafin.Data.Entities
         /// </summary>
         public virtual ICollection<ItemDisplayPreferences> ItemDisplayPreferences { get; private set; }
 
-        /*
-        /// <summary>
-        /// Gets the list of groups this user is a member of.
-        /// </summary>
-        public virtual ICollection<Group> Groups { get; private set; }
-        */
-
         /// <summary>
         /// Gets the list of permissions this user has.
         /// </summary>
         [ForeignKey("Permission_Permissions_Guid")]
         public virtual ICollection<Permission> Permissions { get; private set; }
-
-        /*
-        /// <summary>
-        /// Gets the list of provider mappings this user has.
-        /// </summary>
-        public virtual ICollection<ProviderMapping> ProviderMappings { get; private set; }
-        */
 
         /// <summary>
         /// Gets the list of preferences this user has.
