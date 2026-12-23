@@ -118,14 +118,14 @@ public class HlsSegmentController : BaseTesserafinApiController
         [FromServices] PlaybackSessionDeliveryGuard deliveryGuard)
     {
         ArgumentNullException.ThrowIfNull(deliveryGuard);
-        var delivery = deliveryGuard.Resolve(id, User, itemId, mediaSourceId, playSessionId, LocalMediaPlanner.IsExecutableHlsOutput, allowAdministrator: false);
+        var delivery = deliveryGuard.Resolve(id, User, itemId, mediaSourceId, playSessionId, ExecutablePlan.IsHls, allowAdministrator: false);
         if (delivery.Outcome == PlaybackSessionDeliveryOutcome.Forbidden)
         {
             return Forbid();
         }
 
         if (delivery is not { Outcome: PlaybackSessionDeliveryOutcome.Granted, Session: { } session }
-            || !LocalMediaPlanner.IsSessionLiveSource(session.Source, session.Request.LiveStreamId))
+            || !SessionSource.IsHeldLiveStream(session.Source, session.Request.LiveStreamId))
         {
             return NotFound();
         }

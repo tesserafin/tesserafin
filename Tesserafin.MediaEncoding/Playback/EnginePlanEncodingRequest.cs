@@ -57,7 +57,7 @@ public static class EnginePlanEncodingRequest
 
     /// <summary>
     /// Renders the encoding request of a session with an HLS or a progressive output
-    /// (<see cref="LocalMediaPlanner.IsExecutableSessionOutput"/>). The output is named after its play
+    /// (<see cref="ExecutablePlan.IsSessionOutput"/>). The output is named after its play
     /// session.
     /// </summary>
     /// <param name="session">The session.</param>
@@ -71,7 +71,7 @@ public static class EnginePlanEncodingRequest
         ArgumentNullException.ThrowIfNull(session);
 
         var plan = session.Plan.Execution;
-        if (!LocalMediaPlanner.IsExecutableSessionOutput(plan))
+        if (!ExecutablePlan.IsSessionOutput(plan))
         {
             throw new ArgumentException("Only an executable remux or transcode plan has an encoding request.", nameof(session));
         }

@@ -73,16 +73,16 @@ public sealed class ToneMappingRefusalEndToEndTests : IClassFixture<ToneMappingR
         var (client, userId) = await SignInAsync("tonemap-refusal");
         var itemId = await SeedHdrFilmAsync();
 
-        await AssertRefusedAsync(client, itemId, userId, ["SDR"], LocalMediaRefusal.ToneMappingUnavailable);
+        await AssertRefusedAsync(client, itemId, userId, ["SDR"], PlaybackSessionRefusal.ToneMappingUnavailable);
     }
 
     // The engine would keep HDR10 in an H.264 encode, which a session does not produce. When the
     // client accepts SDR for H.264 the session is re-planned to SDR, and refused here, where the
     // server cannot tone-map; when it does not, it is refused outright.
     [Theory]
-    [InlineData(new[] { "SDR", "HDR10" }, LocalMediaRefusal.ToneMappingUnavailable)]
-    [InlineData(new[] { "HDR10" }, LocalMediaRefusal.HdrOutputNotExecuted)]
-    public async Task HdrOutput_TheSessionDoesNotExecute_IsReplannedToSdrOrRefused(string[] h264Ranges, LocalMediaRefusal expected)
+    [InlineData(new[] { "SDR", "HDR10" }, PlaybackSessionRefusal.ToneMappingUnavailable)]
+    [InlineData(new[] { "HDR10" }, PlaybackSessionRefusal.HdrOutputNotExecuted)]
+    public async Task HdrOutput_TheSessionDoesNotExecute_IsReplannedToSdrOrRefused(string[] h264Ranges, PlaybackSessionRefusal expected)
     {
         var (client, userId) = await SignInAsync("hdr-output-" + h264Ranges.Length);
         var itemId = await SeedHdrFilmAsync();
@@ -90,7 +90,7 @@ public sealed class ToneMappingRefusalEndToEndTests : IClassFixture<ToneMappingR
         await AssertRefusedAsync(client, itemId, userId, h264Ranges, expected);
     }
 
-    private static async Task AssertRefusedAsync(HttpClient client, Guid itemId, Guid userId, string[] h264Ranges, LocalMediaRefusal expected)
+    private static async Task AssertRefusedAsync(HttpClient client, Guid itemId, Guid userId, string[] h264Ranges, PlaybackSessionRefusal expected)
     {
         // HEVC is decoded in SDR only, so the HDR10 source is encoded, to H.264.
         var (capabilities, constraints) = EndToEndCapabilityPresets.BrowserRemuxOverHls();
@@ -186,9 +186,9 @@ public sealed class ToneMappingRefusalEndToEndTests : IClassFixture<ToneMappingR
         {
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
-                services.AddSingleton<IPlaybackSessionPlanner>(provider => new LocalMediaPlanner(
+                services.AddSingleton<IPlaybackSessionPlanner>(provider => new PlaybackSessionPlanner(
                     provider.GetRequiredService<IPlaybackEngine>(),
-                    provider.GetRequiredService<ILogger<LocalMediaPlanner>>(),
+                    provider.GetRequiredService<ILogger<PlaybackSessionPlanner>>(),
                     canTonemap: () => false,
                     canReadDiscImage: isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType))));
         }

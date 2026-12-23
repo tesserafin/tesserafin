@@ -102,7 +102,7 @@ public sealed class PlaybackSessionDeliveryGuard
         }
 
         var source = session.Source;
-        if (LocalMediaPlanner.IsSessionLiveSource(source, session.Request.LiveStreamId))
+        if (SessionSource.IsHeldLiveStream(source, session.Request.LiveStreamId))
         {
             // A Live TV channel: the tuner stream the session opened, still held by it. The channel
             // itself was checked above; a tuner source is not an item of its own.
@@ -122,10 +122,10 @@ public sealed class PlaybackSessionDeliveryGuard
 
             // A local file, disc image or disc folder that is still there, or a remote file the
             // executor reads from its url.
-            if (!(LocalMediaPlanner.IsLocalFileSource(source) && System.IO.File.Exists(source!.Path))
-                && !(LocalMediaPlanner.IsLocalDiscImageSource(source) && System.IO.File.Exists(source!.Path))
-                && !(LocalMediaPlanner.IsLocalDiscSource(source) && System.IO.Directory.Exists(source!.Path))
-                && !LocalMediaPlanner.IsSeekableRemoteSource(source))
+            if (!(SessionSource.IsLocalFile(source) && System.IO.File.Exists(source!.Path))
+                && !(SessionSource.IsLocalDiscImage(source) && System.IO.File.Exists(source!.Path))
+                && !(SessionSource.IsLocalDisc(source) && System.IO.Directory.Exists(source!.Path))
+                && !SessionSource.IsSeekableRemote(source))
             {
                 return PlaybackSessionDelivery.NotFound;
             }

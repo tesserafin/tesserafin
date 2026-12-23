@@ -112,7 +112,7 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
     [Fact]
     public async Task Create_WithoutAPlan_ReturnsUnprocessableEntityWithTheReason()
     {
-        Plan(null, LocalMediaRefusal.ToneMappingUnavailable);
+        Plan(null, PlaybackSessionRefusal.ToneMappingUnavailable);
 
         var result = await Controller().CreatePlaybackSession(Request());
 
@@ -513,10 +513,10 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
     /// <summary>
     /// Makes the planner answer every request with the given plan, or refuse it.
     /// </summary>
-    private void Plan(PlaybackPlan? plan, LocalMediaRefusal refusal = LocalMediaRefusal.None, Action? whilePlanning = null)
+    private void Plan(PlaybackPlan? plan, PlaybackSessionRefusal refusal = PlaybackSessionRefusal.None, Action? whilePlanning = null)
         => _planner
             .Setup(m => m.Plan(It.IsAny<PlaybackSessionRequest>(), out refusal))
-            .Callback((PlaybackSessionRequest request, out LocalMediaRefusal reason) =>
+            .Callback((PlaybackSessionRequest request, out PlaybackSessionRefusal reason) =>
             {
                 _planned = request;
                 reason = refusal;

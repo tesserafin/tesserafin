@@ -692,17 +692,14 @@ namespace Tesserafin.Server.Core
 
             serviceCollection.AddSingleton<ITranscodeManager, TranscodeManager>();
 
-            // #153-LTV-R1. The same instance, resolved through a narrower interface: the
-            // legacy HLS segment route asks who owns a playlist and nothing else, and the
-            // answer has to come from the live job list rather than from a second store
-            // that could fall out of step with it.
+            // The same instance: who owns a playlist or a segment is asked of the live jobs.
             serviceCollection.AddSingleton<IHlsSegmentBindingRegistry>(
                 provider => (TranscodeManager)provider.GetRequiredService<ITranscodeManager>());
 
             serviceCollection.AddSingleton<IPlaybackEngine, PlaybackEngine>();
-            serviceCollection.AddSingleton<IPlaybackSessionPlanner>(provider => new LocalMediaPlanner(
+            serviceCollection.AddSingleton<IPlaybackSessionPlanner>(provider => new PlaybackSessionPlanner(
                 provider.GetRequiredService<IPlaybackEngine>(),
-                provider.GetRequiredService<ILogger<LocalMediaPlanner>>(),
+                provider.GetRequiredService<ILogger<PlaybackSessionPlanner>>(),
                 // This server tone-maps with the software tonemapx filter, or with the hardware when
                 // the operator enabled it.
                 () => provider.GetRequiredService<IMediaEncoder>().SupportsFilter("tonemapx")

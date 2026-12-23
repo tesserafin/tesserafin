@@ -585,7 +585,7 @@ namespace Tesserafin.Server.Core.Library
 
                 var originalLanguage = item?.GetInheritedOriginalLanguage();
 
-                // Explicit session constraints override these defaults in LocalMediaPlanner.
+                // Explicit session constraints override these defaults in PlaybackSessionPlanner.
                 // Resolve audio first because automatic subtitles depend on the audio language.
                 (int? Audio, int? Subtitle) tracks = allowRememberingSelection && item is Episode episode
                     ? _seriesTracks.Resolve(user, episode.SeriesId, source.MediaStreams)

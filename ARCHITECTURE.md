@@ -90,7 +90,7 @@ are in `tests/`.
 | `Tesserafin.Providers` | Metadata and image **orchestration** (`ProviderManager`, `MetadataService`), the built-in online providers, media probing. |
 | `Tesserafin.LocalMetadata` / `Tesserafin.XbmcMetadata` | Local metadata: collection and playlist XML, and Kodi `.nfo` reading and writing. |
 | `Tesserafin.Naming` | Pure filename and path parser (episode, season, movie, stack). No database. |
-| `Tesserafin.MediaEncoding` | Playback planning and the transcoding engine: `LocalMediaPlanner`, `TranscodeManager`, `MediaEncoder`, ffmpeg process control. |
+| `Tesserafin.MediaEncoding` | Playback planning and the transcoding engine: `PlaybackSessionPlanner`, `TranscodeManager`, `MediaEncoder`, ffmpeg process control. |
 | `Tesserafin.Data` | Shared POCO entities, enums, interfaces, query objects and event args. No EF Core dependency. |
 | `Tesserafin.Common` / `Tesserafin.Photos` | Small shared utilities; photo-library support. |
 
@@ -292,13 +292,13 @@ has none of it. A playback session is a resource, and one engine plans it:
  (ClientCapabilities, PlaybackConstraints)
         │
         ▼
- ┌───────────────────┐   ┌────────────┐   ┌────────────────┐
- │ LocalMediaPlanner │──▶│   Engine   │──▶│   Execution    │
- │                   │   │  .Decide() │   │  (plan builder)│
- └─────────┬─────────┘   └────────────┘   └───────┬────────┘
-           │ cannot be executed                   │ kept with the session
-           ▼                                      ▼
-   422 and the reason          GET Playback/Sessions/{id}/File, Hls, Progressive
+ ┌────────────────────────┐   ┌────────────┐   ┌────────────────┐
+ │ PlaybackSessionPlanner │──▶│   Engine   │──▶│   Execution    │
+ │                        │   │  .Decide() │   │  (plan builder)│
+ └───────────┬────────────┘   └────────────┘   └───────┬────────┘
+             │ cannot be executed                      │ kept with the session
+             ▼                                         ▼
+    422 and the reason          GET Playback/Sessions/{id}/File, Hls, Progressive
 ```
 
 - **The client declares, the server decides.** `POST` and `PUT Playback/Sessions`
@@ -316,10 +316,11 @@ has none of it. A playback session is a resource, and one engine plans it:
 - **`Tesserafin.Playback.Execution`** turns a viable decision into a frozen
   `PlaybackExecutionPlan`. It copies the decision and never decides again; when a
   piece is missing it refuses.
-- **`LocalMediaPlanner`** (`Tesserafin.MediaEncoding/Playback/`) connects them for
-  every session: a library file, a Live TV channel or a recording. It accepts only
-  what this server executes: a direct play, a stream copy, or a transcode to H.264
-  and AAC. Anything else is refused with a `LocalMediaRefusal`.
+- **`PlaybackSessionPlanner`** (`Tesserafin.MediaEncoding/Playback/`) connects them for
+  every session: a library file, a Live TV channel or a recording. `SessionSource` says
+  what a session reads and `ExecutablePlan` what this server executes: a stream copy, or
+  a transcode to H.264 and AAC. When the engine picks another output, it is asked again
+  without it; what still cannot be executed is refused with a `PlaybackSessionRefusal`.
 - **`EnginePlanEncodingRequest.Build`** writes the executor's input from the plan
   alone. What the client sends on a media request is compared with the session,
   never read as an encoding option.
@@ -437,7 +438,7 @@ and the `jellyfin-ffmpeg` build.
 | A library scan | `Tesserafin.Server.Core/Library/LibraryScanCoordinator.cs`, `LibraryScanTraversal.cs` |
 | A change to an item | `Tesserafin.Server.Core/Library/ItemWriteCommands.cs` |
 | Metadata fetching | `Tesserafin.Providers/Manager/ProviderManager.cs` |
-| Why something transcodes | `src/Tesserafin.Playback.Engine/PlaybackEngine.cs`, `Tesserafin.MediaEncoding/Playback/LocalMediaPlanner.cs` |
+| Why something transcodes | `src/Tesserafin.Playback.Engine/PlaybackEngine.cs`, `Tesserafin.MediaEncoding/Playback/PlaybackSessionPlanner.cs` |
 | How a stream is produced | `Tesserafin.Api/Controllers/DynamicHlsController.PlaybackSessions.cs`, `Tesserafin.MediaEncoding/Transcoding/TranscodeManager.cs` |
 | Hardware acceleration | `Tesserafin.Controller/MediaEncoding/HardwareSelectionPlanner.cs` |
 | Host and DI startup | `Tesserafin.Server/Program.cs`, `Tesserafin.Server.Core/ApplicationHost.cs` |

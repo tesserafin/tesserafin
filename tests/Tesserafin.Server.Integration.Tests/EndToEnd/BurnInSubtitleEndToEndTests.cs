@@ -120,7 +120,7 @@ public sealed class BurnInSubtitleEndToEndTests : IClassFixture<SessionsApplicat
 
         Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, FormattableString.Invariant($"POST Playback/Sessions: {(int)response.StatusCode} {body}"));
         using var problem = JsonDocument.Parse(body);
-        Assert.Equal(nameof(LocalMediaRefusal.SubtitleDeliveryNotExecuted), problem.RootElement.GetProperty("reason").GetString());
+        Assert.Equal(nameof(PlaybackSessionRefusal.SubtitleDeliveryNotExecuted), problem.RootElement.GetProperty("reason").GetString());
     }
 
     private async Task BurnsInAsync(int subtitleIndex, string name, SubtitleCapability[]? subtitles = null)

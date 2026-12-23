@@ -241,7 +241,7 @@ public partial class DynamicHlsController
         string mediaSourceId,
         string playSessionId)
     {
-        var delivery = deliveryGuard.Resolve(id, User, itemId, mediaSourceId, playSessionId, LocalMediaPlanner.IsExecutableHlsOutput, allowAdministrator: false);
+        var delivery = deliveryGuard.Resolve(id, User, itemId, mediaSourceId, playSessionId, ExecutablePlan.IsHls, allowAdministrator: false);
         if (delivery.Outcome == PlaybackSessionDeliveryOutcome.Forbidden)
         {
             return (Forbid(), null);

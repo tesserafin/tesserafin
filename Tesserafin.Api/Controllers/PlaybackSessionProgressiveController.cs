@@ -107,7 +107,7 @@ public class PlaybackSessionProgressiveController : BaseTesserafinApiController
         [FromQuery, Required] string playSessionId,
         [FromQuery] long startTimeTicks = 0)
     {
-        var delivery = _deliveryGuard.Resolve(id, User, itemId, mediaSourceId, playSessionId, LocalMediaPlanner.IsExecutableProgressive, allowAdministrator: false);
+        var delivery = _deliveryGuard.Resolve(id, User, itemId, mediaSourceId, playSessionId, ExecutablePlan.IsProgressive, allowAdministrator: false);
         if (delivery.Outcome == PlaybackSessionDeliveryOutcome.Forbidden)
         {
             return Forbid();

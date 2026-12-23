@@ -13,8 +13,8 @@ using TranscodeReason = Tesserafin.Model.Session.TranscodeReason;
 namespace Tesserafin.MediaEncoding.Tests.Playback;
 
 /// <summary>
-/// Which transcode plans a session executes, and how the executor's request is rendered from a session:
-/// every encoding input comes from its plan, none from a client.
+/// How the executor's request is rendered from a session: every encoding input comes from its plan, none
+/// from a client.
 /// </summary>
 public sealed class EnginePlanEncodingRequestTests
 {
@@ -60,41 +60,6 @@ public sealed class EnginePlanEncodingRequestTests
     };
 
     [Fact]
-    public void A_transcode_of_one_stream_or_both_to_h264_and_aac_over_hls_is_executable()
-    {
-        Assert.True(LocalMediaPlanner.IsExecutableTranscode(_audioOnly));
-        Assert.True(LocalMediaPlanner.IsExecutableTranscode(VideoOnly));
-        Assert.True(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Transforms = [TransformKind.TranscodeVideo, TransformKind.TranscodeAudio, TransformKind.Downmix] }));
-        Assert.True(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Container = "ts" }));
-        Assert.True(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with
-        {
-            SubtitleStreamIndex = 2,
-            SubtitleDelivery = SubtitleDeliveryMethod.External,
-            SubtitleFormat = "vtt",
-            Transforms = [.. _audioOnly.Transforms, TransformKind.ConvertSubtitle, TransformKind.ExtractSubtitle],
-        }));
-        Assert.True(LocalMediaPlanner.IsExecutableHlsOutput(_audioOnly));
-        Assert.False(LocalMediaPlanner.IsExecutableRemux(_audioOnly));
-    }
-
-    [Fact]
-    public void Tone_mapping_burn_in_another_target_codec_or_another_delivery_is_not_executable_from_here()
-    {
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { Transforms = [.. VideoOnly.Transforms, TransformKind.Tonemap] }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { VideoRange = "SDR" }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { Transforms = [.. VideoOnly.Transforms, TransformKind.BurnInSubtitle] }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { SubtitleStreamIndex = 2, SubtitleDelivery = SubtitleDeliveryMethod.Burn }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(VideoOnly with { VideoCodec = "hevc" }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { AudioCodec = "mp3" }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Protocol = StreamingProtocol.Http }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Container = "mkv" }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Method = PlaybackMethod.Remux }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { Transforms = [TransformKind.RemuxContainer, TransformKind.CopyVideo, TransformKind.CopyAudio] }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(_audioOnly with { VideoStreamIndex = null }));
-        Assert.False(LocalMediaPlanner.IsExecutableTranscode(null));
-    }
-
-    [Fact]
     public void A_transcode_records_what_the_client_does_not_support()
     {
         var plan = Plan(Browser(), Source("ac3"));
@@ -116,7 +81,7 @@ public sealed class EnginePlanEncodingRequestTests
             OutputProfiles = [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, "mp4", ["av1", "hevc", "h264"], ["aac"], null, null, null)],
         };
 
-        var executable = LocalMediaPlanner.WithExecutableTargetsFirst(chrome);
+        var executable = chrome.WithExecutableTargetsFirst();
 
         Assert.Equal(["h264", "av1", "hevc"], executable.OutputProfiles[0].VideoCodecs);
         Assert.Equal(["aac"], executable.OutputProfiles[0].AudioCodecs);
@@ -275,7 +240,7 @@ public sealed class EnginePlanEncodingRequestTests
 
     private static PlaybackPlan Plan(ClientCapabilities capabilities, MediaSourceInfo source)
     {
-        var planner = new LocalMediaPlanner(new PlaybackEngine(), NullLogger<LocalMediaPlanner>.Instance, static () => false, static _ => false);
+        var planner = new PlaybackSessionPlanner(new PlaybackEngine(), NullLogger<PlaybackSessionPlanner>.Instance, static () => false, static _ => false);
         var plan = planner.Plan(Request(capabilities, source), out _);
         Assert.NotNull(plan);
         return plan;
