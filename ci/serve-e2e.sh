@@ -1,150 +1,60 @@
 #!/usr/bin/env bash
-# Real, TCP-bound Tesserafin server for browser-driven end-to-end tests.
+# Starts a real Tesserafin server for browser tests: bound to a TCP port, serving a web build, with
+# an administrator, a restricted user and four small libraries. Everything lives in a temporary
+# folder that is removed on exit. See docs/e2e-real-server.md.
 #
-# WHY THIS EXISTS — the gap it closes:
-#
-#   The server's own end-to-end tests exercise it through Tesserafin.Server.Integration.Tests'
-#   WebApplicationFactory, i.e. an IN-PROCESS TestServer. That
-#   factory's ConfigureWebHostBuilder never actually binds Kestrel: there is NO listening socket, so
-#   no real browser can reach it. reefin-web's playwright.config.ts says as much in its own header
-#   and deliberately ships no `webServer` block — which is why
-#   `npx playwright test tests/e2e/theme-glass.spec.ts` fails with `connect ECONNREFUSED ::1:8096`.
-#
-#   This script is the missing link: it boots the REAL Tesserafin.Server executable, bound to a real TCP
-#   port, serving a real reefin-web build, with a real admin user and a real movie library — against
-#   a throwaway data directory that never touches a developer's actual Tesserafin installation.
-#
-# WHAT IT DOES, IN ORDER:
-#
-#   1. Picks a free TCP port (never assumes 8096 is free — override with --port).
-#   2. Creates a throwaway data/config/cache/log tree under a mktemp -d directory.
-#   3. Synthesizes real, decodable media fixtures with ffmpeg from the testsrc/sine lavfi sources
-#      tests/Tesserafin.Server.Integration.Tests/EndToEnd/EndToEndMediaFixtures.cs also uses,
-#      so this depends on no committed binary test assets — but with
-#      FOUR technically distinct playback scenarios rather than one recipe repeated (see the
-#      "MEDIA FIXTURES" section below), each one ffprobe-asserted immediately after it is written.
-#   4. Writes network.xml with the chosen port. This is the ONLY way to set the listen port:
-#      Tesserafin.Server/Extensions/WebHostBuilderExtensions.cs calls `options.Listen(addr, httpPort)`
-#      explicitly from `appHost.HttpPort`, which ApplicationHost reads from
-#      NetworkConfiguration.InternalHttpPort. ASPNETCORE_URLS / --urls are IGNORED — don't try.
-#   5. Boots Tesserafin.Server with --datadir/--webdir pointed at the throwaway tree and the web bundle.
-#   6. Waits for readiness by POLLING /System/Info/Public — never a fixed `sleep`.
-#   7. Seeds through the REAL public API, no database surgery and no invented endpoints:
-#        GET  /Startup/User          -> initializes the user manager, creates the default user
-#        POST /Startup/User          -> renames it to $TESSERAFIN_E2E_USER, sets $TESSERAFIN_E2E_PASSWORD
-#        POST /Startup/Complete      -> marks the setup wizard done
-#        POST /Users/AuthenticateByName -> obtains an access token
-#        POST /Library/VirtualFolders?collectionType=movies&refreshLibrary=false      -> the library
-#        POST /Library/VirtualFolders?collectionType=homevideos&refreshLibrary=true   -> the probes
-#        POST /Users/New + POST /Users/{id}/Policy -> a second, NON-admin user granted the
-#                                       Movies library only (reefin-web #15's access fixture;
-#                                       see the "Restricted user" section for its contract)
-#      refreshLibrary is requested exactly once, on the LAST folder: it scans the whole library
-#      root, so one scan covers both — and two of them race and cancel each other (see
-#      add_library). Then POLLS /UserViews until BOTH views actually materialize (the library
-#      scan is asynchronous — "server up" is NOT "library visible").
-#   8. Verifies through /Items that every fixture actually indexed with the codecs it was built
-#      with, and that the movies library still holds EXACTLY two items (see the cross-repo
-#      contract below). ffprobe proves the bytes on disk; this proves the server agreed.
-#   9. Prints the base URL and the exact environment variables the Playwright specs consume.
-#  10. ALWAYS tears down — server process AND temp directory — via a trap, on success, failure,
-#      Ctrl-C or SIGTERM alike. Pass --keep to retain the temp tree for debugging.
-#
-# MEDIA FIXTURES — seven scenarios, four libraries:
-#
-#   library "Movies" (CollectionType=movies) — EXACTLY TWO ITEMS, SEE THE CONTRACT NOTE BELOW
-#     Smoke Test Movie (2020)/Smoke Test Movie (2020).mp4      H264 + AAC in MP4    -> DIRECT PLAY
-#     Smoke Test Movie (2020)/Smoke Test Movie (2020).en.srt   SubRip sidecar       -> EXTERNAL SUB
-#     Transcode Probe (2021)/Transcode Probe (2021).mp4        MPEG-4 Part 2 + AC-3 -> TRANSCODE
-#
-#   library "Codec Probes" (CollectionType=homevideos)
-#     Remux Probe (2022)/Remux Probe (2022).ts                 H264 + AAC in MPEG-TS -> REMUX
-#
-#   library "Film Probes" (no CollectionType: mixed content)
-#     Container Film (2023)/Container Film (2023).ts           H264 + AAC in MPEG-TS -> REMUX, AS A MOVIE
-#     Container Film (2023)/Container Film (2023).en.srt       SubRip sidecar       -> EXTERNAL SUB
-#     Dubbed Film (2024)/Dubbed Film (2024).mkv                H264 1.2 Mbps + 2 x AC-3 in MKV -> TRANSCODE, AS A MOVIE
-#     Dubbed Film (2024)/Dubbed Film (2024).en.srt             SubRip sidecar       -> EXTERNAL SUB
-#       (video a browser decodes, audio it does not: the video is copied and the audio encoded;
-#        two audio tracks that differ - 1000 Hz French, 440 Hz English and default - so a track
-#        change is audible in what is produced; a bitrate ceiling under the source's turns it into
-#        a video encode. The server lists the external subtitle first: its audio indices are 2, 3)
-#
-#   library "Series Probes" (CollectionType=tvshows)
-#     Probe Series/Season 01/Probe Series S01E01.mkv           H264 + AC-3 in MKV, 20 s  -> TRANSCODE (audio), AS AN EPISODE
-#     Probe Series/Season 01/Probe Series S01E02.ts            H264 + AAC in MPEG-TS, 20 s -> REMUX, AS AN EPISODE
-#       (the session video journey owns episodes as it owns films; two consecutive episodes so
-#        the browser proof also covers the queue moving from one to the next)
-#
-#   WHY A THIRD LIBRARY FOR THE REMUX FILM: "Remux Probe" is a `Video` (homevideos resolves
-#   nothing else), and the film playback journey only owns items of type `Movie`. A Movie cannot
-#   go into "Movies" (exactly two items, below) and a second movies-typed library is ruled out
-#   too, so the film lives in a mixed-content library, where a folder named "Title (Year)"
-#   resolves as a Movie. It is 30 s long with a keyframe every second, unlike the 2 s fixtures:
-#   a copy can only be cut at keyframes, and a seek and a resume need somewhere to go.
-#
-#   WHY MPEG-TS FOR THE REMUX CASES: the Web client can declare H264/AAC in Matroska
-#   when the browser supports it. The original Matroska Remux Probe direct-played in
-#   Chrome and bundled Chromium. The Web client declares no MPEG-TS direct-play
-#   combination in the tested browser channels. See docs/playback-remux-rig.md.
-#
-#   WHY MPEG-4 PART 2 + AC-3 FOR THE TRANSCODE FIXTURE: Chromium ships no MPEG-4 Part 2 (a.k.a.
-#   MPEG-4 Visual / DivX / Xvid, ffprobe codec_name "mpeg4") video decoder and no AC-3 audio
-#   decoder in any build — AC-3/E-AC-3 are compiled out of Chromium and only enabled in licensed
-#   Google Chrome builds. Neither stream can direct-play, so the server has no choice but to
-#   transcode. The container stays .mp4 on purpose: the incompatibility is carried entirely by the
-#   codecs, so the item's resolution as a Movie never depends on an exotic container.
-#
-#   The home-video remux fixture is made with `-c copy` from the direct-play MP4. The
-#   elementary streams are copied and the rig checks that their stream metadata matches.
-#
-#   WHY "Codec Probes" IS A SEPARATE, NON-movies LIBRARY: reefin-web's tests/e2e/library.spec.ts
-#   asserts `toHaveCount(2)` on the movies grid in four places and indexes cards [0]/[1] by
-#   position in its SortName test. Adding ANY third item to the movies library breaks those specs
-#   against a perfectly healthy rig. It also resolves its library via
-#   `.find(item => item.CollectionType === 'movies')`, which stays unambiguous only while exactly
-#   one movies-typed library exists — hence homevideos for the probes library. The /Items check in
-#   step 8 enforces both halves of that contract so a future fixture cannot silently break it.
-#
-# WHY 127.0.0.1 AND NOT localhost: the original failure was `ECONNREFUSED ::1:8096` — `localhost`
-# resolved to IPv6 while the server listens on IPv4. The printed base URL is always explicitly
-# 127.0.0.1 to remove that ambiguity.
+# The integration tests cannot stand in for it: they run the server in process, with no socket a
+# browser could reach.
 #
 # USAGE:
 #
-#   # Foreground: boot, seed, print the URL, hold the server up until Ctrl-C.
-#   ./ci/serve-e2e.sh --webdir ../reefin-web/dist
+#   # Hold the server up until Ctrl-C.
+#   ./ci/serve-e2e.sh --webdir ../tesserafin-web/dist
 #
-#   # One-shot: boot, seed, run a command with TESSERAFIN_E2E_* exported, tear everything down.
-#   ./ci/serve-e2e.sh --webdir ../reefin-web/dist \
-#       --exec 'cd ../reefin-web && npx playwright test tests/e2e/theme-glass.spec.ts'
-#
-# The web bundle must be a `npm run build:production` output (a directory containing index.html).
-# See docs/e2e-real-server.md for the full reefin-web build + run recipe.
+#   # Run a command with TESSERAFIN_E2E_* exported, then stop the server.
+#   ./ci/serve-e2e.sh --webdir ../tesserafin-web/dist \
+#       --exec 'cd ../tesserafin-web && npx playwright test'
 #
 # OPTIONS:
-#   --webdir PATH     reefin-web production bundle to serve (default: ../reefin-web/dist)
-#   --port N          TCP port to bind (default: an auto-detected free port)
-#   --exec CMD        run CMD once the server is seeded and ready, then tear down; exit with its status
-#   --user NAME       admin username to create   (default: $TESSERAFIN_E2E_USER or smokeadmin)
-#   --password PW     admin password to set      (default: $TESSERAFIN_E2E_PASSWORD or smokepass123)
-#   --datadir PATH    use PATH instead of a mktemp -d tree (implies --keep)
+#   --webdir PATH     web build to serve, from `npm run build:production` (default: ../tesserafin-web/dist)
+#   --port N          TCP port to bind (default: a free port)
+#   --exec CMD        run CMD once the server is ready, then stop; exit with its status
+#   --user NAME       administrator to create    (default: $TESSERAFIN_E2E_USER or smokeadmin)
+#   --password PW     password of that user      (default: $TESSERAFIN_E2E_PASSWORD or smokepass123)
+#   --datadir PATH    use PATH instead of a temporary folder (implies --keep)
 #   --no-build        skip `dotnet build`, reuse the existing Tesserafin.Server binary
-#   --keep            do not delete the temp tree on exit (prints its path)
-#   --timeout N       readiness timeout in seconds (default: 180)
-#   -h, --help        show this header
+#   --keep            keep the temporary folder on exit (prints its path)
+#   --timeout N       seconds to wait for the server, and again for its libraries (default: 180)
+#   -h, --help        show this text
+#
+# FIXTURES. The web specs find them by title: change both repositories together.
+#
+#   library "Movies" (movies): exactly these two items, the only library of its kind
+#     Smoke Test Movie (2020).mp4 + .en.srt   H264 + AAC in MP4            direct play, external subtitle
+#     Transcode Probe (2021).mp4              MPEG-4 Part 2 + AC-3 in MP4  transcode
+#
+#   library "Codec Probes" (homevideos): withheld from the restricted user
+#     Remux Probe (2022).ts                   H264 + AAC in MPEG-TS        remux
+#
+#   library "Film Probes" (mixed content, so that its items are films without joining "Movies")
+#     Container Film (2023).ts + .en.srt      H264 + AAC in MPEG-TS        remux
+#     Dubbed Film (2024).mkv + .en.srt        H264 + 2 x AC-3 in Matroska  audio transcode; video too, below 1.2 Mbps
+#
+#   library "Series Probes" (tvshows): two episodes in a row, for the play queue
+#     Probe Series S01E01.mkv                 H264 + AC-3 in Matroska      audio transcode
+#     Probe Series S01E02.ts                  H264 + AAC in MPEG-TS        remux
+#
+# Chromium decodes neither MPEG-4 Part 2 nor AC-3, and the web client declares no MPEG-TS, which is
+# what makes the remux and transcode cases certain (docs/playback-remux-rig.md).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 SERVER_PROJECT="Tesserafin.Server/Tesserafin.Server.csproj"
-# Tesserafin.Server.csproj sets <AssemblyName>tesserafin</AssemblyName>, so the built entry
-# point is tesserafin.dll — NOT Tesserafin.Server.dll.
 SERVER_DLL="Tesserafin.Server/bin/Debug/net10.0/tesserafin.dll"
 
-# The Authorization header shape Tesserafin requires on every request. Mirrors the one
-# reefin-web's tests/e2e specs send, so seeding and the specs authenticate identically.
+# The Authorization header every request needs; api() adds the token to it.
 AUTH_CLIENT='MediaBrowser Client="Tesserafin E2E Harness", Device="ci/serve-e2e.sh", DeviceId="tesserafin-ci-serve-e2e", Version="0.0.0"'
 
 PORT=""
@@ -156,7 +66,7 @@ KEEP=0
 READY_TIMEOUT=180
 E2E_USER="${TESSERAFIN_E2E_USER:-smokeadmin}"
 E2E_PASSWORD="${TESSERAFIN_E2E_PASSWORD:-smokepass123}"
-# The reefin-web #15 access-restriction fixture (see the "Restricted user" section below).
+# See "Restricted user" below.
 RESTRICTED_USER="${TESSERAFIN_E2E_RESTRICTED_USER:-smokerestricted}"
 RESTRICTED_PASSWORD="${TESSERAFIN_E2E_RESTRICTED_PASSWORD:-restrictedpass123}"
 
@@ -169,6 +79,8 @@ banner() {
 
 log() { echo "[serve-e2e] $*"; }
 fail_usage() { echo "ERROR: $*" >&2; exit 2; }
+json_string() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+urlenc() { python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
 
 # ---------------------------------------------------------------------------
 # Argument parsing
@@ -184,7 +96,7 @@ while [ $# -gt 0 ]; do
         --timeout)  [ $# -ge 2 ] || fail_usage "--timeout requires seconds";  READY_TIMEOUT="$2"; shift 2 ;;
         --no-build) DO_BUILD=0; shift ;;
         --keep)     KEEP=1; shift ;;
-        -h|--help)  sed -n '2,115p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)  awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; exit 0 ;;
         *)          fail_usage "unexpected argument: $1" ;;
     esac
 done
@@ -194,18 +106,17 @@ command -v ffmpeg >/dev/null 2>&1 || fail_usage "ffmpeg is required to synthesiz
 command -v dotnet >/dev/null 2>&1 || fail_usage "dotnet is required but not on PATH"
 
 # ---------------------------------------------------------------------------
-# Resolve the web bundle. Serving a real bundle is mandatory: the specs call
-# page.goto('/'), so the SERVER has to hand back the reefin-web SPA.
+# The web build
 # ---------------------------------------------------------------------------
-[ -n "$WEBDIR" ] || WEBDIR="$REPO_ROOT/../reefin-web/dist"
+[ -n "$WEBDIR" ] || WEBDIR="$REPO_ROOT/../tesserafin-web/dist"
 WEBDIR_ABS="$(cd "$WEBDIR" 2>/dev/null && pwd || true)"
-[ -n "$WEBDIR_ABS" ] || fail_usage "--webdir path does not exist: $WEBDIR (build it with: cd reefin-web && npm run build:production)"
+[ -n "$WEBDIR_ABS" ] || fail_usage "--webdir path does not exist: $WEBDIR (build it with: npm run build:production)"
 [ -f "$WEBDIR_ABS/index.html" ] || fail_usage \
-    "'$WEBDIR_ABS' has no index.html — not a reefin-web production bundle (build it with: npm run build:production)"
+    "'$WEBDIR_ABS' has no index.html: not a web build (build it with: npm run build:production)"
 
 # ---------------------------------------------------------------------------
-# Pick a free port. Binding :0 and reading back what the kernel assigned is the
-# only race-free way to learn a port that is actually free right now.
+# A free port, as the kernel gives it. The address is 127.0.0.1 and not "localhost", which may
+# resolve to IPv6 while the server listens on IPv4.
 # ---------------------------------------------------------------------------
 if [ -z "$PORT" ]; then
     PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()' 2>/dev/null || true)"
@@ -218,15 +129,13 @@ BASE_URL="http://127.0.0.1:${PORT}"
 # ---------------------------------------------------------------------------
 CREATED_TMP=0
 if [ -z "$DATADIR" ]; then
-    DATADIR="$(mktemp -d -t reefin-e2e-XXXXXXXX)"
+    DATADIR="$(mktemp -d -t tesserafin-e2e-XXXXXXXX)"
     CREATED_TMP=1
 fi
 mkdir -p "$DATADIR"
 DATADIR="$(cd "$DATADIR" && pwd)"
 CONFIG_DIR="$DATADIR/config"
 MEDIA_DIR="$DATADIR/media/movies"
-# Second media root, indexed as a separate non-movies library so the movies library keeps the
-# exactly-two-items shape reefin-web's library.spec.ts hard-codes (see the header).
 PROBE_DIR="$DATADIR/media/probes"
 FILM_ROOT="$DATADIR/media/films"
 SERIES_ROOT="$DATADIR/media/series"
@@ -243,9 +152,7 @@ cleanup() {
 
     if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
         log "stopping server (pid $SERVER_PID)"
-        # SIGINT first: the host uses UseConsoleLifetime, which treats it as Ctrl-C and
-        # shuts down promptly. Plain SIGTERM was observed to take >10s here. SIGKILL is
-        # the backstop so this function can never leave an orphan holding the port.
+        # SIGINT: the server stops at once, where SIGTERM took more than 10 s
         kill -INT "$SERVER_PID" 2>/dev/null || true
         for _ in $(seq 1 20); do
             kill -0 "$SERVER_PID" 2>/dev/null || break
@@ -268,7 +175,6 @@ cleanup() {
 
     exit "$status"
 }
-# Fires on normal exit, on any `set -e` failure, and on Ctrl-C / SIGTERM alike.
 trap cleanup EXIT INT TERM
 
 # ---------------------------------------------------------------------------
@@ -281,17 +187,9 @@ fi
 [ -f "$SERVER_DLL" ] || fail_usage "server binary not found at $SERVER_DLL (drop --no-build, or run: dotnet build $SERVER_PROJECT)"
 
 # ---------------------------------------------------------------------------
-# Media fixtures — real, decodable files, synthesized on the fly, each one a
-# TECHNICALLY DISTINCT playback scenario (see the MEDIA FIXTURES section in the
-# header for the full rationale). Named "<Title> (<Year>).<ext>" inside a
-# matching folder so Tesserafin's resolvers actually register them.
-#
-# EVERY fixture is ffprobe-asserted immediately after it is written. This is not
-# ceremony: until 2026-07 this script built BOTH fixtures with one identical
-# H264/AAC recipe, so "Transcode Probe" was a transcode scenario in name only and
-# the transcode E2E path was silently exercising direct play. A fixture whose
-# actual codec and container are unproven is worthless, and a filename is not
-# proof of anything.
+# Media fixtures, made with ffmpeg and named "<Title> (<Year>).<ext>" in a folder
+# of the same name, as the server expects of a film. ffprobe checks each one: the
+# playback case it stands for depends on its codecs and container.
 # ---------------------------------------------------------------------------
 command -v ffprobe >/dev/null 2>&1 || fail_usage "ffprobe is required to verify the media fixtures but is not on PATH"
 
@@ -354,24 +252,9 @@ assert_under_1mib() {
     log "    size ok: ${bytes} bytes"
 }
 
-# CROSS-REPO CONTRACT — these two TITLES are consumed by name in reefin-web:
-#   tests/e2e/library.spec.ts:31-32  MOVIE_TITLE / OTHER_MOVIE_TITLE
-# The specs assert on the displayed title (Tesserafin strips the parenthesised year), and
-# library.spec.ts:108-109 additionally relies on "Smoke Test Movie" sorting BEFORE
-# "Transcode Probe" under SortName ascending. Renaming either side in isolation silently
-# breaks those specs — the harness still boots, seeds and serves, so the failure looks like
-# an application bug rather than a fixture mismatch. That is exactly what happened with the
-# previous names ("Tesserafin E2E Fixture" / "Tesserafin E2E Second Fixture"): 2 of 7 specs failed
-# on a fully healthy rig. Change both repos together, or neither.
-#
-# The contract is over the TITLES only. "Transcode Probe"'s codecs are deliberately NOT
-# H264/AAC (that was the bug); its title, extension and sort position are unchanged, so the
-# specs above are unaffected.
 DIRECTPLAY_DIR="$MEDIA_DIR/Smoke Test Movie (2020)"
 DIRECTPLAY_FILE="$DIRECTPLAY_DIR/Smoke Test Movie (2020).mp4"
-# Prefix + a MediaFlagDelimiter + language, which is what Tesserafin.Providers.MediaInfo's
-# MediaInfoResolver.GetExternalFiles matches on: same directory, filename starting with the
-# video's own filename-without-extension, remainder parsed by Tesserafin.Naming's ExternalPathParser.
+# The name of the film, then the language: how the server recognises an external subtitle
 SUBTITLE_FILE="$DIRECTPLAY_DIR/Smoke Test Movie (2020).en.srt"
 TRANSCODE_DIR="$MEDIA_DIR/Transcode Probe (2021)"
 TRANSCODE_FILE="$TRANSCODE_DIR/Transcode Probe (2021).mp4"
@@ -405,8 +288,6 @@ assert_under_1mib "$DIRECTPLAY_FILE"
 
 # --- 2. EXTERNAL SUBTITLE: SubRip sidecar next to fixture 1 ----------------
 log "fixture: $SUBTITLE_FILE (external subtitle — SubRip sidecar)"
-# Real cues inside the movie's 2s runtime. An empty or cue-less .srt probes as zero
-# streams and would attach nothing, so the assertion below is the point of the file.
 cat > "$SUBTITLE_FILE" <<'SRT'
 1
 00:00:00,200 --> 00:00:01,000
@@ -422,8 +303,6 @@ assert_under_1mib "$SUBTITLE_FILE"
 
 # --- 3. TRANSCODE: MPEG-4 Part 2 + AC-3 in MP4 -----------------------------
 log "fixture: $TRANSCODE_FILE (transcode — MPEG-4 Part 2 + AC-3 in MP4)"
-# Do NOT "fix" this back to libx264/aac: identical codecs are precisely what made this
-# fixture a transcode scenario in name only. Both streams must stay undecodable by Chromium.
 ffmpeg -hide_banner -loglevel error -y \
     -f lavfi -i "testsrc=size=320x240:rate=15:duration=2" \
     -f lavfi -i "sine=frequency=1000:duration=2" \
@@ -543,8 +422,7 @@ assert_codec     "$EPISODE2_FILE" a:0 aac
 assert_under_1mib "$EPISODE2_FILE"
 
 # ---------------------------------------------------------------------------
-# network.xml — the ONLY way to set the listen port (see this script's header).
-# Unspecified elements fall back to NetworkConfiguration's own defaults.
+# network.xml: the server takes its port from there and ignores ASPNETCORE_URLS
 # ---------------------------------------------------------------------------
 cat > "$CONFIG_DIR/network.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -562,29 +440,9 @@ cat > "$CONFIG_DIR/network.xml" <<XML
 XML
 
 # ---------------------------------------------------------------------------
-# encoding.xml — pin SOFTWARE transcoding. This is a determinism requirement,
-# not a preference.
-#
-# Without this file the server AUTO-DETECTS hardware acceleration at startup and
-# persists the result: on a host with /dev/dri it writes
-# <HardwareAccelerationType>vaapi</HardwareAccelerationType> and every transcode
-# then runs through h264_vaapi. The transcode arguments Tesserafin builds include
-# `-rc_mode VBR -b:v 0 -maxrate 0 -bufsize 0`; libx264 accepts a zero bitrate,
-# but VAAPI rejects it outright:
-#
-#   [h264_vaapi] Bitrate must be set for VBR RC mode.
-#   [vost#0:0/h264_vaapi] Error while opening encoder
-#   Conversion failed!
-#
-# So the SAME fixture transcodes on a GPU-less machine and fails on a GPU-bearing
-# one. ci/run.sh never saw it because its container has no /dev/dri. This harness
-# is supposed to be reproducible; leaving the encoder to whatever hardware the
-# host happens to expose defeats that.
-#
-# Pinning `none` makes the rig match the gate and keeps the E2E scope where it
-# belongs: the URL/descriptor contract, not the encoder. The underlying VAAPI
-# zero-bitrate defect is a real server bug, tracked separately — it is NOT fixed
-# or hidden by this line, only kept out of a contract test that cannot diagnose it.
+# encoding.xml: software encoding, for the same result on every machine. Without
+# it the server picks the graphics card of the host when it starts.
+# ---------------------------------------------------------------------------
 cat > "$CONFIG_DIR/encoding.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <EncodingOptions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
@@ -603,6 +461,10 @@ log "data directory: $DATADIR"
 log "web bundle:     $WEBDIR_ABS"
 log "server log:     $LOG_FILE"
 
+# The specs sign in more often per minute than the server allows one address (SignInRateLimit)
+export TESSERAFIN_SignInRateLimit__PermitsPerWindow=100000
+export TESSERAFIN_SignInRateLimit__PollingPermitsPerWindow=100000
+
 dotnet "$SERVER_DLL" \
     --datadir "$DATADIR" \
     --configdir "$CONFIG_DIR" \
@@ -614,18 +476,9 @@ dotnet "$SERVER_DLL" \
 SERVER_PID=$!
 
 # ---------------------------------------------------------------------------
-# Readiness — polling, never a fixed sleep. Also fails fast if the process dies.
+# Readiness. /System/Info/Public would not do: the page shown while the server
+# starts answers it too, on the same port, and answers 503 to everything else.
 # ---------------------------------------------------------------------------
-# CAREFUL — /System/Info/Public is NOT a valid readiness probe. Tesserafin.Server binds the
-# configured port TWICE in sequence: first with ServerSetupApp/SetupServer.cs (a placeholder
-# host shown while the real app boots), then with the real application. SetupServer explicitly
-# maps /System/Info/Public and answers it 200 with StartupWizardCompleted=false, while 503-ing
-# every OTHER route. So a probe on /System/Info/Public goes green during startup and every
-# subsequent seeding call then fails with 503.
-#
-# /Startup/User is the discriminator: SetupServer 503s it (its catch-all), the real app answers
-# it 200. Polling it until 200 is therefore a true "the real app is serving" signal — and it is
-# the first seeding step anyway.
 banner "Waiting for the real application to serve (not the startup placeholder)"
 ready=0
 for _ in $(seq 1 "$READY_TIMEOUT"); do
@@ -651,14 +504,10 @@ fi
 log "real application is serving on ${BASE_URL}"
 
 # ---------------------------------------------------------------------------
-# Seeding, entirely through the real public API.
+# Seeding, through the public API only
 # ---------------------------------------------------------------------------
-banner "Seeding admin user '${E2E_USER}' and the two fixture libraries"
+banner "Seeding administrator '${E2E_USER}' and the four libraries"
 
-# Tesserafin authenticates via the Authorization header, with the access token folded into
-# it as a Token="..." field — the exact shape reefin-web's specs send. A bare
-# `X-Emby-Token` alongside a tokenless Authorization header is rejected with 401, so
-# once TOKEN is known every call must carry it *inside* Authorization.
 api() {
     # api METHOD PATH [curl args...]
     local method="$1" path="$2"; shift 2
@@ -677,7 +526,7 @@ log "default user initialized"
 # POST /Startup/User renames it and sets the password.
 api POST /Startup/User \
     -H 'Content-Type: application/json' \
-    -d "{\"Name\":$(printf '%s' "$E2E_USER" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'),\"Password\":$(printf '%s' "$E2E_PASSWORD" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}" \
+    -d "{\"Name\":$(json_string "$E2E_USER"),\"Password\":$(json_string "$E2E_PASSWORD")}" \
     >/dev/null
 log "admin user configured: ${E2E_USER}"
 
@@ -689,28 +538,18 @@ log "startup wizard completed"
 # yields the token needed to create the library.
 AUTH_JSON="$(api POST /Users/AuthenticateByName \
     -H 'Content-Type: application/json' \
-    -d "{\"Username\":$(printf '%s' "$E2E_USER" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'),\"Pw\":$(printf '%s' "$E2E_PASSWORD" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}")"
+    -d "{\"Username\":$(json_string "$E2E_USER"),\"Pw\":$(json_string "$E2E_PASSWORD")}")"
 TOKEN="$(printf '%s' "$AUTH_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["AccessToken"])')"
 # From here on api() automatically authenticates with this token.
 USER_ID="$(printf '%s' "$AUTH_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["User"]["Id"])')"
 [ -n "$TOKEN" ] || { echo "ERROR: authentication returned no access token" >&2; exit 1; }
 log "authenticated — userId=${USER_ID}"
 
-urlenc() { printf '%s' "$1" | python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""))'; }
-
 add_library() {
     # add_library DISPLAY_NAME COLLECTION_TYPE MEDIA_PATH REFRESH(true|false)
     #
-    # EXACTLY ONE call in this script may pass REFRESH=true, and it must be the last one.
-    # refreshLibrary=true makes LibraryManager.AddVirtualFolder call StartScanInBackground(),
-    # which is a fire-and-forget Task.Run(ValidateMediaLibrary) over the WHOLE library root —
-    # not just the folder being added. Two such calls race: the second scan cancels the first
-    # mid-flight (visible in the server log as "Attempting to cancel Scheduled Task Scan Media
-    # Library" followed by an OperationCanceledException out of
-    # ItemPersistenceService.UpdateOrInsertItems), and the cancelled scan can leave a library
-    # with no items at all. That is a genuine, intermittent seeding failure — the rig then
-    # burns the full --timeout and dies with correct fixtures that were simply never indexed.
-    # One scan, fired after every folder is registered, covers every root.
+    # REFRESH scans every library, not only the new one, and a second scan cancels the first: only
+    # the last call may ask for it.
     api POST "/Library/VirtualFolders?name=$(urlenc "$1")&collectionType=$2&paths=$(urlenc "$3")&refreshLibrary=$4" \
         -H 'Content-Type: application/json' \
         -d '{"LibraryOptions":{"EnableRealtimeMonitor":false,"EnableChapterImageExtraction":false,"ExtractChapterImagesDuringLibraryScan":false}}' \
@@ -718,23 +557,13 @@ add_library() {
     log "library '$1' (collectionType=$2, refreshLibrary=$4) created over $3"
 }
 
-# The specs specifically look for a view with CollectionType == "movies", so the
-# library MUST be created as a movies collection — and must remain the ONLY one, because
-# library.spec.ts and theme-glass.spec.ts both resolve it with a first-match `.find()`.
 add_library "Movies" movies "$MEDIA_DIR" false
-# The remux FILM: a mixed-content library (no collection type), where it resolves as a Movie
-# without becoming a third card of the movies grid or a second movies-typed library.
 add_library "Film Probes" "" "$FILM_ROOT" false
-# The episodes: a tvshows library, so the folders resolve as a Series, a Season and Episodes.
 add_library "Series Probes" tvshows "$SERIES_ROOT" false
-# The remux fixture lives here rather than in Movies so the movies grid keeps exactly two
-# cards. homevideos still resolves to Video items, so ffprobe metadata and external-subtitle
-# resolution work identically — only the card count of the contract library is protected.
-# Last folder registered, so this is the one that triggers the single library scan.
 add_library "Codec Probes" homevideos "$PROBE_DIR" true
 
 # ---------------------------------------------------------------------------
-# Wait for the library scan — asynchronous, so "server up" is NOT "view present".
+# The scan runs in the background: wait for the libraries to appear
 # ---------------------------------------------------------------------------
 banner "Waiting for the four library views to materialize in /UserViews"
 views_ready=0
@@ -774,15 +603,8 @@ PROBES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next
 FILMS_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("Name") == "Film Probes"))')"
 
 # ---------------------------------------------------------------------------
-# Fixture materialization — ffprobe proved the bytes on disk; this proves the SERVER
-# agreed. Without it a fixture that failed to resolve, or resolved with the wrong
-# streams, would leave the rig looking perfectly healthy while the scenario it is
-# supposed to exercise silently does not exist.
-#
-# The item count assertion on the movies library is the machine-checked half of the
-# cross-repo contract documented in this script's header: reefin-web's library.spec.ts
-# hard-codes `toHaveCount(2)`. If you add a movie fixture, this fails here — loudly,
-# in this repo — instead of failing there as a mystery UI bug.
+# Check that the server read the fixtures as they were made. Otherwise a playback
+# case could be missing behind a server that looks ready.
 # ---------------------------------------------------------------------------
 banner "Verifying every fixture indexed with the codecs it was built with"
 fetch_items() {
@@ -830,15 +652,12 @@ episodes = [i for i in load("TESSERAFIN_ITEMS_SERIES") if i.get("Type") in ("Vid
 
 problems = []
 
-# CROSS-REPO CONTRACT: reefin-web tests/e2e/library.spec.ts asserts toHaveCount(2).
+# tests/e2e/library.spec.ts of the web client counts them.
 if len(movies) != 2:
     problems.append("movies library holds %d items, expected exactly 2 (names: %s)"
                     % (len(movies), [i.get("Name") for i in movies]))
 
-# Prefix match, not equality: without an external metadata provider the resolver keeps the
-# parenthesised year in Name ("Smoke Test Movie (2020)"), and reefin-web matches these titles
-# with a substring `getByText` for exactly that reason. Asserting equality here would fail on
-# a perfectly correct library.
+# Without an online metadata provider the name keeps its year: "Smoke Test Movie (2020)".
 def find(items, name):
     return next((i for i in items if (i.get("Name") or "").startswith(name)), None)
 
@@ -871,8 +690,6 @@ probe = check(probes, "Remux Probe", "h264", "aac", "ts")
 if probe is not None and probe.get("Type") != "Video":
     problems.append("Remux Probe resolved as %r, expected a Video" % probe.get("Type"))
 
-# The remux film must be a MOVIE: the film playback journey owns nothing else, and a fixture
-# that resolved as a plain Video would leave that journey untested behind a green rig.
 film = check(films, "Container Film", "h264", "aac", "ts")
 dubbed = check(films, "Dubbed Film", "h264", "ac3", "mkv")
 if len(films) != 2:
@@ -893,8 +710,6 @@ if film is not None:
                for s in film.get("MediaStreams", []) or []):
         problems.append("Container Film has no external subrip subtitle stream")
 
-# The episodes must be EPISODES of one series, in order: the session video journey owns them,
-# and the queue proof moves from the first to the second.
 episode1 = check(episodes, "Probe Series S01E01", "h264", "ac3", "mkv")
 episode2 = check(episodes, "Probe Series S01E02", "h264", "aac", "ts")
 if len(episodes) != 2:
@@ -909,8 +724,6 @@ for label, episode, number in (("S01E01", episode1, 1), ("S01E02", episode2, 2))
         problems.append("%s numbered S%sE%s, expected S1E%d"
                         % (label, episode.get("ParentIndexNumber"), episode.get("IndexNumber"), number))
 
-# The external subtitle must arrive as an IsExternal subtitle stream, not merely as a
-# file sitting in the folder.
 if smoke is not None:
     ext = [ s for s in smoke.get("MediaStreams", []) or []
             if s.get("Type") == "Subtitle" and s.get("IsExternal") ]
@@ -962,45 +775,22 @@ for var in ("TESSERAFIN_ITEMS_MOVIES", "TESSERAFIN_ITEMS_PROBES"):
     exit 1
 fi
 printf '%s\n' "$CHECK_REPORT"
-log "all four fixtures verified against the running server"
+log "every fixture verified against the running server"
 
 # ---------------------------------------------------------------------------
-# Restricted user — the reefin-web #15 access-restriction fixture.
-#
-# A second, NON-admin user whose policy grants access to the Movies library only:
-# EnableAllFolders=false, EnabledFolders=[Movies]. The "Codec Probes" library exists on
-# the server but is deliberately NOT granted, which is what lets a browser test observe
-# the server's REAL semantics for a library that exists-but-is-invisible (reefin-web
-# library.spec.ts explicitly disclaims this case today for want of exactly this fixture).
-#
-# Everything below goes through the real public API, like the rest of this script:
-#   POST /Users/New                  -> creates the user (RequiresElevation, so admin token)
-#   GET  /Users/{id}                 -> fetches the REAL current policy
-#   POST /Users/{id}/Policy          -> posts that policy back, modified only in
-#                                       IsAdministrator/EnableAllFolders/EnabledFolders.
-#                                       Posting a hand-built partial policy instead would
-#                                       silently reset every unmentioned field to its
-#                                       serializer default — this mutation keeps the
-#                                       server's own defaults for everything else.
-#   POST /Users/AuthenticateByName   -> proves the credentials the specs will use
-#   GET  /UserViews (restricted)     -> proves the policy actually took: movies visible,
-#                                       homevideos ABSENT. This is the fixture's contract.
-#
-# What this deliberately does NOT assert: the HTTP status of directly addressing the
-# hidden library with the restricted token (404 vs empty vs 403). That is the very
-# semantics the browser test exists to pin down — the rig OBSERVES and prints it, so a
-# server-side change shows up here in the log, but the assertion belongs to the spec.
+# Restricted user: may see "Movies" and nothing else, so that the specs can check
+# what the server answers about a library that exists but is withheld.
 # ---------------------------------------------------------------------------
 banner "Seeding restricted user '${RESTRICTED_USER}' (Movies only, Codec Probes withheld)"
 
 RESTRICTED_JSON="$(api POST /Users/New \
     -H 'Content-Type: application/json' \
-    -d "{\"Name\":$(printf '%s' "$RESTRICTED_USER" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'),\"Password\":$(printf '%s' "$RESTRICTED_PASSWORD" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}")"
+    -d "{\"Name\":$(json_string "$RESTRICTED_USER"),\"Password\":$(json_string "$RESTRICTED_PASSWORD")}")"
 RESTRICTED_ID="$(printf '%s' "$RESTRICTED_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Id"])')"
 [ -n "$RESTRICTED_ID" ] || { echo "ERROR: /Users/New returned no user id" >&2; exit 1; }
 log "restricted user created — userId=${RESTRICTED_ID}"
 
-# Real current policy, mutated only where the restriction lives.
+# The policy is replaced as a whole: start from the current one.
 RESTRICTED_POLICY="$(api GET "/Users/${RESTRICTED_ID}" \
     | TESSERAFIN_MOVIES_VIEW_ID="$MOVIES_VIEW_ID" python3 -c '
 import json, os, sys
@@ -1014,16 +804,12 @@ api POST "/Users/${RESTRICTED_ID}/Policy" \
     -d "$RESTRICTED_POLICY" >/dev/null
 log "restricted policy applied: EnableAllFolders=false, EnabledFolders=[${MOVIES_VIEW_ID}]"
 
-# The credentials the specs will use must actually authenticate.
 RESTRICTED_AUTH="$(api POST /Users/AuthenticateByName \
     -H 'Content-Type: application/json' \
-    -d "{\"Username\":$(printf '%s' "$RESTRICTED_USER" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'),\"Pw\":$(printf '%s' "$RESTRICTED_PASSWORD" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}")"
+    -d "{\"Username\":$(json_string "$RESTRICTED_USER"),\"Pw\":$(json_string "$RESTRICTED_PASSWORD")}")"
 RESTRICTED_TOKEN="$(printf '%s' "$RESTRICTED_AUTH" | python3 -c 'import json,sys; print(json.load(sys.stdin)["AccessToken"])')"
 [ -n "$RESTRICTED_TOKEN" ] || { echo "ERROR: restricted user authentication returned no access token" >&2; exit 1; }
 
-# The fixture's contract: through the restricted user's own eyes, movies is there and
-# homevideos is not. Polled briefly — policy application is synchronous, but the view
-# endpoint goes through the same caches as everything else.
 restricted_ok=0
 for _ in $(seq 1 30); do
     RVIEWS="$(curl -fsS --max-time 10 "${BASE_URL}/UserViews?userId=${RESTRICTED_ID}" \
@@ -1046,21 +832,6 @@ if [ "$restricted_ok" -ne 1 ]; then
 fi
 log "restricted /UserViews: movies visible, homevideos and Film Probes absent — fixture contract holds"
 
-# OBSERVED, not asserted (see the header note): what direct addressing of the withheld
-# library answers for this user, so the semantics the browser spec pins are on record here.
-OBSERVED_STATUS="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
-    "${BASE_URL}/Items?userId=${RESTRICTED_ID}&parentId=${PROBES_VIEW_ID}&recursive=true" \
-    -H "Authorization: ${AUTH_CLIENT}, Token=\"${RESTRICTED_TOKEN}\"" || echo 000)"
-OBSERVED_BODY_LEN="$(curl -fsS --max-time 10 \
-    "${BASE_URL}/Items?userId=${RESTRICTED_ID}&parentId=${PROBES_VIEW_ID}&recursive=true" \
-    -H "Authorization: ${AUTH_CLIENT}, Token=\"${RESTRICTED_TOKEN}\"" 2>/dev/null | python3 -c 'import json,sys
-try:
-    body = json.load(sys.stdin)
-    print("Items=%d TotalRecordCount=%s" % (len(body.get("Items", [])), body.get("TotalRecordCount")))
-except Exception:
-    print("unparseable")' || echo 'no body')"
-log "observed: GET /Items on the withheld library as the restricted user -> HTTP ${OBSERVED_STATUS} (${OBSERVED_BODY_LEN})"
-
 # ---------------------------------------------------------------------------
 # Ready
 # ---------------------------------------------------------------------------
@@ -1073,7 +844,7 @@ Data dir:  ${DATADIR}
 Web bundle:${WEBDIR_ABS}
 Server log:${LOG_FILE}
 
-Point the reefin-web Playwright specs at it with:
+Point the Playwright specs of the web client at it with:
 
   export TESSERAFIN_E2E_BASE_URL='${BASE_URL}'
   export TESSERAFIN_E2E_USER='${E2E_USER}'
@@ -1081,7 +852,7 @@ Point the reefin-web Playwright specs at it with:
   export TESSERAFIN_E2E_RESTRICTED_USER='${RESTRICTED_USER}'
   export TESSERAFIN_E2E_RESTRICTED_PASSWORD='${RESTRICTED_PASSWORD}'
   export TESSERAFIN_E2E_RESTRICTED_LIBRARY_ID='${PROBES_VIEW_ID}'
-  cd <reefin-web> && npx playwright test tests/e2e/theme-glass.spec.ts
+  cd <tesserafin-web> && npx playwright test
 EOF
 
 export TESSERAFIN_E2E_BASE_URL="$BASE_URL"
@@ -1089,8 +860,7 @@ export TESSERAFIN_E2E_USER="$E2E_USER"
 export TESSERAFIN_E2E_PASSWORD="$E2E_PASSWORD"
 export TESSERAFIN_E2E_RESTRICTED_USER="$RESTRICTED_USER"
 export TESSERAFIN_E2E_RESTRICTED_PASSWORD="$RESTRICTED_PASSWORD"
-# The library the restricted user is NOT granted — what the reefin-web access spec addresses
-# directly to pin the server's exists-but-invisible semantics.
+# The library withheld from the restricted user
 export TESSERAFIN_E2E_RESTRICTED_LIBRARY_ID="$PROBES_VIEW_ID"
 
 if [ -n "$EXEC_CMD" ]; then
