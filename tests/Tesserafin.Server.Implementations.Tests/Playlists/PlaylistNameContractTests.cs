@@ -41,6 +41,7 @@ public class PlaylistNameContractTests
         ".",
         "..",
         "...",
+        "  ..  ",
     };
 
     [Theory]
@@ -80,10 +81,9 @@ public class PlaylistNameContractTests
         }
     }
 
-    // Names that merely contain dots — as opposed to consisting only of dots — are ordinary names.
-    // They remain accepted and remain a direct child of the playlists root.
+    // A name with anything besides dots and spaces is an ordinary name: it is accepted and stays a
+    // direct child of the playlists root.
     [Theory]
-    [InlineData("  ..  ")]
     [InlineData("A.K.A.")]
     [InlineData(".hidden")]
     [InlineData("Sigur Rós")]

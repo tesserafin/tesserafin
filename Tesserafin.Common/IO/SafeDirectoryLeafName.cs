@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace Tesserafin.Common.IO;
 
@@ -28,19 +29,15 @@ public static class SafeDirectoryLeafName
     /// <param name="name">The candidate leaf name.</param>
     /// <returns><c>true</c> if the name is a valid leaf name; otherwise <c>false</c>.</returns>
     /// <remarks>
-    /// A valid leaf name is non-empty, is not composed only of white space, is not composed only of
-    /// <c>.</c> characters, contains no directory separator and no volume separator, is not rooted,
-    /// and is equal to its own <see cref="Path.GetFileName(string)"/>. Unicode letters, spaces and
-    /// ordinary punctuation are all valid.
+    /// A valid leaf name has at least one character that is neither a <c>.</c> nor white space,
+    /// contains no directory separator and no volume separator, is not rooted, and is equal to its
+    /// own <see cref="Path.GetFileName(string)"/>. Unicode letters, spaces and ordinary punctuation
+    /// are all valid.
     /// </remarks>
     public static bool IsValid(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return false;
-        }
-
-        if (IsDotOnly(name))
+        // Windows drops trailing dots and spaces, so a name made only of them is the root itself.
+        if (string.IsNullOrEmpty(name) || name.All(static c => c == '.' || char.IsWhiteSpace(c)))
         {
             return false;
         }
@@ -119,18 +116,5 @@ public static class SafeDirectoryLeafName
         }
 
         return candidate;
-    }
-
-    private static bool IsDotOnly(string name)
-    {
-        foreach (var c in name)
-        {
-            if (c != '.')
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

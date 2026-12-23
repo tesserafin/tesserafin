@@ -16,7 +16,9 @@ public class SafeDirectoryLeafNameTests
     [InlineData("..")]
     [InlineData("...")]
     [InlineData("....")]
-    public void IsValid_DotOnly_Rejected(string name)
+    [InlineData("  ..  ")]
+    [InlineData(". .")]
+    public void IsValid_DotsAndSpacesOnly_Rejected(string name)
         => Assert.False(SafeDirectoryLeafName.IsValid(name));
 
     [Theory]
@@ -116,6 +118,7 @@ public class SafeDirectoryLeafNameTests
     [InlineData(".")]
     [InlineData("..")]
     [InlineData("...")]
+    [InlineData("  ..  ")]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("../sibling")]
