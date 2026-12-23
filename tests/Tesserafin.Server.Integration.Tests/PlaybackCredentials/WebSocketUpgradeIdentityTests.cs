@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using Tesserafin.Api.Constants;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net.PlaybackCredentials;
-using Tesserafin.Controller.Session;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.PlaybackCredentials;

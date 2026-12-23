@@ -1,4 +1,3 @@
-using Tesserafin.Extensions;
 using Xunit;
 
 namespace Tesserafin.Extensions.Tests

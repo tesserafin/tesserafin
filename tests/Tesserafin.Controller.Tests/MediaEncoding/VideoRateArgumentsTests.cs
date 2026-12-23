@@ -1,6 +1,5 @@
 using Moq;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Entities;
 using Xunit;
 

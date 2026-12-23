@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Data.Events;
-using Tesserafin.LiveTv.Recordings;
 using Tesserafin.Model.LiveTv;
 
 namespace Tesserafin.LiveTv.Timers

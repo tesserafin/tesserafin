@@ -13,7 +13,6 @@ using AsyncKeyedLock;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common;
 using Tesserafin.Common.Configuration;
-using Tesserafin.Common.Extensions;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Diagnostics;
 using Tesserafin.Controller.Library;

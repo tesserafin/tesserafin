@@ -6,7 +6,6 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using Tesserafin.Controller.Entities.Audio;
-using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
 

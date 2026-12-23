@@ -13,7 +13,6 @@ using Tesserafin.Controller.Authentication;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Events;
-using Tesserafin.Controller.Library;
 using Tesserafin.Data;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
@@ -21,7 +20,6 @@ using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Cryptography;
-using Tesserafin.Model.Users;
 using Tesserafin.Server.Implementations.Users;
 using Xunit;
 

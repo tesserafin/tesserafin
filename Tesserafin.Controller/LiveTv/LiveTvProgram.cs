@@ -7,13 +7,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Serialization;
-using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Entities;
-using Tesserafin.Model.Providers;
 
 namespace Tesserafin.Controller.LiveTv
 {

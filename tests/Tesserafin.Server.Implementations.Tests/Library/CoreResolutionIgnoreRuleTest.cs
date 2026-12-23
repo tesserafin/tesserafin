@@ -6,7 +6,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Naming.Common;
-using Tesserafin.Naming.Video;
 using Tesserafin.Server.Core.Library;
 using Xunit;
 

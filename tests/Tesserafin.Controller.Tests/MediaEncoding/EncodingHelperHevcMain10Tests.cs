@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Moq;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.IO;
-using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.MediaEncoding.Software;
 using Tesserafin.Controller.Streaming;
@@ -11,7 +10,6 @@ using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
-using Tesserafin.Model.MediaInfo;
 using Xunit;
 using IConfiguration = Microsoft.Extensions.Configuration.IConfiguration;
 

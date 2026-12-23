@@ -4,7 +4,6 @@
 using System;
 using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Dto;
-using Tesserafin.Model.System;
 using Tesserafin.Model.Updates;
 
 namespace Tesserafin.Model.Configuration;

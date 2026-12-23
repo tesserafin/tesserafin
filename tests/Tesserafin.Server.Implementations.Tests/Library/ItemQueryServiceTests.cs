@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Collections;

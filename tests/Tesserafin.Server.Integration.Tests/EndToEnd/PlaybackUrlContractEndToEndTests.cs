@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -7,21 +6,15 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Extensions.Json;
-using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Playback.Decision;
-using Tesserafin.Playback.Dlna;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;

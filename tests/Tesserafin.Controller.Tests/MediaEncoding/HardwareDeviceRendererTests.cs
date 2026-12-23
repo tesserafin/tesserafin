@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using Moq;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Xunit;
 

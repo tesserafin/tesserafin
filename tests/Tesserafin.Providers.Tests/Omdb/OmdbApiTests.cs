@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
-using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Model.IO;

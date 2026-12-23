@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -12,7 +9,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Api.Attributes;
 using Tesserafin.Api.Auth.HlsJobOwnership;
 using Tesserafin.Api.Auth.PlaybackCapabilityPolicy;
 using Tesserafin.Api.Extensions;
@@ -22,18 +18,11 @@ using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Streaming;
-using Tesserafin.Data.Enums;
-using Tesserafin.Extensions;
-using Tesserafin.MediaEncoding.Encoder;
 using Tesserafin.MediaEncoding.Hls.Playlist;
 using Tesserafin.Model.Configuration;
-using Tesserafin.Model.Dlna;
-using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Net;
-using Tesserafin.Model.Session;
 
 namespace Tesserafin.Api.Controllers;
 

@@ -26,8 +26,6 @@ using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
-using Tesserafin.Playback.Decision;
-using Tesserafin.Playback.Dlna;
 
 namespace Tesserafin.Api.Controllers;
 

@@ -3,7 +3,6 @@ using System.Linq;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Data.Enums;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;

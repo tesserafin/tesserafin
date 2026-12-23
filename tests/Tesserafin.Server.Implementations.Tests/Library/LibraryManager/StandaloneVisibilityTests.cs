@@ -20,8 +20,6 @@ using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Model.LiveTv;
-using Tesserafin.Model.MediaInfo;
-using Tesserafin.Model.Serialization;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.Library.LibraryManager;

@@ -20,7 +20,6 @@ using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Events;
 using Tesserafin.Controller.Events.Updates;
-using Tesserafin.Data.Events;
 using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Plugins;

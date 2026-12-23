@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using Tesserafin.Playback.Decision;
 
 namespace Tesserafin.Playback.Decision.Tests;
 

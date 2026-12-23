@@ -1,19 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Collections;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Tests.TestSupport;
 using Tesserafin.Controller.TV;
 using Tesserafin.Data.Entities;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Querying;
 using Xunit;
 

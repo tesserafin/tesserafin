@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using System.IO;
 using Microsoft.Extensions.Logging.Abstractions;
-using Tesserafin.MediaEncoding.Subtitles;
 using Xunit;
 
 namespace Tesserafin.MediaEncoding.Subtitles.Tests

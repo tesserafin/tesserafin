@@ -9,7 +9,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Resolvers;
 using Tesserafin.Data.Enums;
-using Tesserafin.Model.Entities;
 using Tesserafin.Naming.Audio;
 using Tesserafin.Naming.Common;
 

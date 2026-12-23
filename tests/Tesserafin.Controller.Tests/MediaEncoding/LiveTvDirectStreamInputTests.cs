@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using Moq;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.IO;
@@ -8,7 +7,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Streaming;
 using Tesserafin.Model.Configuration;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;

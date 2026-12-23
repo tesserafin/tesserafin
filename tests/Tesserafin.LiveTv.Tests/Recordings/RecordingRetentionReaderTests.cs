@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using Moq;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.TV;

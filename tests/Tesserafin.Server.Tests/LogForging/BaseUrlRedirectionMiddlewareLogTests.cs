@@ -8,7 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Serilog.Events;
 using Tesserafin.Api.Middleware;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
 using Xunit;

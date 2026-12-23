@@ -1,6 +1,5 @@
 using System;
 using System.Text.Json;
-using Tesserafin.Playback.Decision;
 using Xunit;
 
 namespace Tesserafin.Playback.Decision.Tests;

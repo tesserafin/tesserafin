@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Controller.Library;
 

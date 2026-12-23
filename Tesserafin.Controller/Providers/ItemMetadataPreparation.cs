@@ -4,7 +4,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
-using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Controller.Providers;
 

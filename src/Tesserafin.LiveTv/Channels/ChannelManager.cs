@@ -23,7 +23,6 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
-using Tesserafin.LiveTv;
 using Tesserafin.Model.Channels;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;

@@ -1,6 +1,5 @@
 using System;
 using Moq;
-using Tesserafin.Controller.BaseItemManager;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;

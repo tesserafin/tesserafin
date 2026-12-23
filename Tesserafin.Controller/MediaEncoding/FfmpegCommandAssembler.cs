@@ -9,7 +9,6 @@ using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dlna;
-using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Controller.MediaEncoding;
 

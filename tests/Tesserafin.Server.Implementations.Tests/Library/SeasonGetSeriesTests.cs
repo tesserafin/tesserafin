@@ -1,6 +1,5 @@
 using System;
 using Moq;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Xunit;

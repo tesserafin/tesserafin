@@ -15,7 +15,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Serilog;
-using Serilog.Core;
 using Serilog.Extensions.Logging;
 using Tesserafin.Common;
 using Tesserafin.Common.Configuration;
@@ -23,7 +22,6 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Server.Core;
 using Tesserafin.Server.Extensions;
 using Tesserafin.Server.Helpers;
-using Tesserafin.Server.Integration.Tests;
 using Tesserafin.Server.ServerSetupApp;
 
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;

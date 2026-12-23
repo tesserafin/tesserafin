@@ -13,7 +13,6 @@ using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Model.IO;
-using Tesserafin.Providers.Manager;
 using Tesserafin.Providers.TV;
 using Xunit;
 

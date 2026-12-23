@@ -8,8 +8,6 @@ using Moq;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.LiveTv;
-using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Data.Entities;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;

@@ -11,7 +11,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Api.Models.StartupDtos;
 using Tesserafin.Extensions.Json;
-using Tesserafin.Model.Dto;
 using Tesserafin.Model.Session.PlayOn;
 using Tesserafin.Server.Integration.Tests.PlaybackCredentials;
 using Xunit;

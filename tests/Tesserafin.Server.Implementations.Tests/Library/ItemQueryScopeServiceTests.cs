@@ -9,7 +9,6 @@ using Tesserafin.Controller.Playlists;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Data.Entities;
 using Tesserafin.Model.Library;
-using Tesserafin.Model.Querying;
 using Tesserafin.Server.Core.Library;
 using Xunit;
 

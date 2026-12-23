@@ -17,7 +17,6 @@ using Tesserafin.Common.IO;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
-using Tesserafin.Controller.Extensions;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Playlists;
 using Tesserafin.Controller.Providers;

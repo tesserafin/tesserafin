@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Tesserafin.Playback.Decision;
 using Xunit;
 

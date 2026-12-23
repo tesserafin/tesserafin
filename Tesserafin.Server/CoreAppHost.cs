@@ -24,7 +24,6 @@ using Tesserafin.Drawing;
 using Tesserafin.Drawing.Skia;
 using Tesserafin.LiveTv;
 using Tesserafin.Model.Activity;
-using Tesserafin.Providers.Lyric;
 using Tesserafin.Server.Core;
 using Tesserafin.Server.Implementations.Activity;
 using Tesserafin.Server.Implementations.Devices;

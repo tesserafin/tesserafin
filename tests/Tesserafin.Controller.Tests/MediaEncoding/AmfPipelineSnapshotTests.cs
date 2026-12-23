@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using System.Linq;
 using Moq;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.MediaEncoding.Amf;
 using Xunit;
 

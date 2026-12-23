@@ -1,7 +1,6 @@
 using System;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
-using Tesserafin.Controller.Sorting;
 using Tesserafin.Server.Core.Sorting;
 using Xunit;
 

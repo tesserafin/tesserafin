@@ -1,7 +1,5 @@
 #nullable disable
 
-using Tesserafin.Data.Enums;
-
 namespace Tesserafin.Controller.Entities
 {
     /// <summary>

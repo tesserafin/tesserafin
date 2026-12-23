@@ -9,7 +9,6 @@ using Tesserafin.Data.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
-using Tesserafin.Model.MediaInfo;
 using Tesserafin.Model.Session;
 using Xunit;
 

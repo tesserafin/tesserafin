@@ -6,9 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Controller.Persistence;
 using Tesserafin.Model.Entities;
-using Tesserafin.Server.Core.Data;
 using Tesserafin.Server.Implementations.Item;
 using Xunit;
 

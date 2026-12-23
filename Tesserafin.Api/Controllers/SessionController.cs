@@ -14,7 +14,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Session;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Dto;
-using Tesserafin.Model.Entities;
 using Tesserafin.Model.Session;
 
 namespace Tesserafin.Api.Controllers;

@@ -8,7 +8,6 @@ using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Resolvers;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Entities;
 using Tesserafin.Naming.Common;
 using Tesserafin.Naming.Video;
 

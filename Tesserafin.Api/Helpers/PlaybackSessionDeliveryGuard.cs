@@ -9,7 +9,6 @@ using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Data;
 using Tesserafin.Data.Enums;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Dto;
 using Tesserafin.Playback.Execution;
 
 namespace Tesserafin.Api.Helpers;

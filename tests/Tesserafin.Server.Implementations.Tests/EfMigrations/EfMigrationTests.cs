@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Database.Providers.Sqlite.Migrations;
-using Tesserafin.Server.Implementations.Migrations;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.EfMigrations;

@@ -13,7 +13,6 @@ using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
-using Tesserafin.LiveTv;
 using Tesserafin.LiveTv.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;

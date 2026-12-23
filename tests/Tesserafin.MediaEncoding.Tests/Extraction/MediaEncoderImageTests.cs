@@ -10,8 +10,6 @@ using Moq;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
-using Tesserafin.Controller.IO;
-using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.MediaEncoding.Encoder;
 using Tesserafin.Model.Configuration;

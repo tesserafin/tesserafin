@@ -1,7 +1,6 @@
 #pragma warning disable CS1591
 
 using System.Text.Json.Serialization;
-using Tesserafin.Controller.Channels;
 using Tesserafin.Data.Enums;
 
 namespace Tesserafin.Controller.Entities

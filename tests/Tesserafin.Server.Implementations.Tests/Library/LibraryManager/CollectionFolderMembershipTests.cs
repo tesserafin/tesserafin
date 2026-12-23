@@ -8,7 +8,6 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Resolvers;
 using Tesserafin.Controller.Sorting;
@@ -16,7 +15,6 @@ using Tesserafin.Data;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Configuration;
-using Tesserafin.Model.MediaInfo;
 using Tesserafin.Model.Serialization;
 using Xunit;
 

@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using Tesserafin.Model.Drawing;
 using Xunit;
 
 namespace Tesserafin.Model.Drawing;

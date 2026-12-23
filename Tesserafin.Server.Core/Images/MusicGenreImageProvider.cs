@@ -13,7 +13,6 @@ using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
-using Tesserafin.Model.Querying;
 
 namespace Tesserafin.Server.Core.Images
 {

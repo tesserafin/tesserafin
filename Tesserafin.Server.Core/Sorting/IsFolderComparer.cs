@@ -3,7 +3,6 @@
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Data.Enums;
-using Tesserafin.Model.Querying;
 
 namespace Tesserafin.Server.Core.Sorting
 {

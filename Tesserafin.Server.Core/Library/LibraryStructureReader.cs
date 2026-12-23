@@ -8,7 +8,6 @@ using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.Persistence;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 

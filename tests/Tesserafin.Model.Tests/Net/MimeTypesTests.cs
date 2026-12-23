@@ -1,4 +1,3 @@
-using Tesserafin.Model.Net;
 using Xunit;
 
 namespace Tesserafin.Model.Tests.Net

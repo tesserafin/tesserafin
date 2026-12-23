@@ -13,7 +13,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using Tesserafin.Adoption.Jellyfin;
 using Tesserafin.Controller.Adoption;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;

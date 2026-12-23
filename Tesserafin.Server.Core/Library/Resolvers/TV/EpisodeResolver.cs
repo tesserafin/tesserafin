@@ -10,7 +10,6 @@ using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Entities;
 using Tesserafin.Naming.Common;
-using Tesserafin.Server.Core.Library;
 
 namespace Tesserafin.Server.Core.Library.Resolvers.TV
 {

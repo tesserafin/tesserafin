@@ -1,8 +1,6 @@
 using System;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Controller.Session;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Session;

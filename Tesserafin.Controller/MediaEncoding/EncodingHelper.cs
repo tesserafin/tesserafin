@@ -12,7 +12,6 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Extensions.Configuration;
 using Tesserafin.Common.Configuration;
-using Tesserafin.Controller.Extensions;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.MediaEncoding.Amf;
 using Tesserafin.Controller.MediaEncoding.Filters;
@@ -23,14 +22,12 @@ using Tesserafin.Controller.MediaEncoding.Software;
 using Tesserafin.Controller.MediaEncoding.Vaapi;
 using Tesserafin.Controller.MediaEncoding.VideoToolbox;
 using Tesserafin.Data;
-using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.MediaInfo;
-using Tesserafin.Model.Session;
 using IConfigurationManager = Tesserafin.Common.Configuration.IConfigurationManager;
 
 namespace Tesserafin.Controller.MediaEncoding

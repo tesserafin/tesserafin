@@ -7,17 +7,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Serialization;
-using System.Threading;
-using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Entities;
-using Tesserafin.Model.IO;
 
 namespace Tesserafin.Controller.Entities.TV
 {

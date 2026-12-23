@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.Intrinsics.X86;
 using Tesserafin.Model.Dto;
 
 namespace Tesserafin.Controller.Entities;

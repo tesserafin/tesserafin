@@ -1,7 +1,6 @@
 using System;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;

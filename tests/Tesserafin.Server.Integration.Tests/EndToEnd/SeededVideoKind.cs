@@ -1,6 +1,5 @@
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
-using Tesserafin.Controller.Entities.TV;
 
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 

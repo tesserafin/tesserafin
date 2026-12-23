@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,7 +12,6 @@ using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Configuration;
-using Tesserafin.Model.Entities;
 using Tesserafin.Server.Core.Data;
 using Tesserafin.Server.Implementations.Item;
 using Xunit;

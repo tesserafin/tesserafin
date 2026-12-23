@@ -198,6 +198,9 @@ csharp_preserve_single_line_blocks = true
 ###############################
 ### ERROR #
 ###########
+# error on IDE0005: Using directive is unnecessary
+dotnet_diagnostic.IDE0005.severity = error
+
 # error on SA1000: The keyword 'new' should be followed by a space
 dotnet_diagnostic.SA1000.severity = error
 

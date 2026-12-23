@@ -13,10 +13,8 @@ using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Persistence;
-using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 
 namespace Tesserafin.Server.Core.Library;

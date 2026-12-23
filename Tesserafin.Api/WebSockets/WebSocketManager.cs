@@ -16,7 +16,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Session;
-using Tesserafin.Data;
 using Tesserafin.Extensions;
 
 namespace Tesserafin.Api.WebSockets

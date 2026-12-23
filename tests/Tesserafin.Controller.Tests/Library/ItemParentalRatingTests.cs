@@ -1,4 +1,3 @@
-using System;
 using Moq;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;

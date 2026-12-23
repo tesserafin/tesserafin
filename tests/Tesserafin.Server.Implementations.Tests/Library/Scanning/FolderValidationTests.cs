@@ -10,7 +10,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LibraryTaskScheduler;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Model.IO;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.Library.Scanning;

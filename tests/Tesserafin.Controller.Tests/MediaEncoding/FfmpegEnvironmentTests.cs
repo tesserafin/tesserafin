@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Model.Entities;
 using Xunit;
 
 namespace Tesserafin.Controller.Tests.MediaEncoding;

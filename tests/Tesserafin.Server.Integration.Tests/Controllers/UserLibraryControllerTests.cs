@@ -1,10 +1,7 @@
 using System;
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using System.Threading.Tasks;
-using Tesserafin.Model.Dto;
-using Tesserafin.Model.Querying;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.Controllers;

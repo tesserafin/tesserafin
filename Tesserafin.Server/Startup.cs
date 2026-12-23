@@ -26,7 +26,6 @@ using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Diagnostics;
 using Tesserafin.Controller.Extensions;
-using Tesserafin.Database.Implementations;
 using Tesserafin.LiveTv.Extensions;
 using Tesserafin.LiveTv.Recordings;
 using Tesserafin.MediaEncoding.Hls.Extensions;

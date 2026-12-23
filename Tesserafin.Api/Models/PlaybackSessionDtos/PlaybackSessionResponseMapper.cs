@@ -2,14 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Dlna;
-using Tesserafin.Model.Entities;
 using Tesserafin.Model.Session;
 using Tesserafin.Playback.Decision;
-using LegacySubtitleDeliveryMethod = Tesserafin.Model.Dlna.SubtitleDeliveryMethod;
 
 namespace Tesserafin.Api.Models.PlaybackSessionDtos;
 

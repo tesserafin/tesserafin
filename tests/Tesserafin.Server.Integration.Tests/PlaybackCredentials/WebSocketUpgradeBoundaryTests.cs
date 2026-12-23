@@ -4,7 +4,6 @@ using System.Linq;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Server.Implementations.Security.PlaybackCredentials;
 using Xunit;

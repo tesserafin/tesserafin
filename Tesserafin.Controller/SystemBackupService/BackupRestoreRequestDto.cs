@@ -1,4 +1,3 @@
-using System;
 using Tesserafin.Common.Configuration;
 
 namespace Tesserafin.Controller.SystemBackupService;

@@ -1,4 +1,3 @@
-using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Playback.Decision;
 
 namespace Tesserafin.Api.Models.PlaybackSessionDtos;

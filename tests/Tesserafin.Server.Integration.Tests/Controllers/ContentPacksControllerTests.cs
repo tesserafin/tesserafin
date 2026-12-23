@@ -10,8 +10,6 @@ using Tesserafin.Api.Models.ContentPackDtos;
 using Tesserafin.Api.Models.UserDtos;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.ContentPacks;
-using Tesserafin.Model.Dto;
-using Tesserafin.Model.Users;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.Controllers;

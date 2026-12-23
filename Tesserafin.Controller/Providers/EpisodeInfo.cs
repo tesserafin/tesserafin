@@ -4,7 +4,6 @@
 
 using System;
 using System.Collections.Generic;
-using Tesserafin.Data.Enums;
 
 namespace Tesserafin.Controller.Providers
 {

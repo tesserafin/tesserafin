@@ -2,7 +2,6 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Tesserafin.Api.Constants;
-using Tesserafin.Api.Extensions;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Net;
 

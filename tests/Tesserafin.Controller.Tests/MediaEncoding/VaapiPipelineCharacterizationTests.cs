@@ -6,7 +6,6 @@ using System.Text.Json;
 using Moq;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.IO;
-using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dlna;

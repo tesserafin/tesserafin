@@ -1,5 +1,3 @@
-using System;
-
 namespace Tesserafin.Controller.SystemBackupService;
 
 /// <summary>

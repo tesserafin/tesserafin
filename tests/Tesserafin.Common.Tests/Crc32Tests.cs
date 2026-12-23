@@ -1,6 +1,5 @@
 using System;
 using System.Text;
-using Tesserafin.Common;
 using Xunit;
 
 namespace Tesserafin.Common.Tests

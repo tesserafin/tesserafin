@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
-using Tesserafin.Data.Entities;
 using Tesserafin.Model.Configuration;
 using LinkedChildType = Tesserafin.Controller.Entities.LinkedChildType;
 

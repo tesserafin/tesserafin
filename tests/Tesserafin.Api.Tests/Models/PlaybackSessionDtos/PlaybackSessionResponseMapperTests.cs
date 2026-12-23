@@ -5,13 +5,10 @@ using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Dlna;
-using Tesserafin.Model.Dto;
-using Tesserafin.Model.Entities;
 using Tesserafin.Model.Session;
 using Tesserafin.Playback.Decision;
 using Tesserafin.Playback.Execution;
 using Xunit;
-using LegacySubtitleDeliveryMethod = Tesserafin.Model.Dlna.SubtitleDeliveryMethod;
 
 namespace Tesserafin.Api.Tests.Models.PlaybackSessionDtos;
 

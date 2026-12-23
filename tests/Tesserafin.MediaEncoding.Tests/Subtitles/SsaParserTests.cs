@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
-using Tesserafin.MediaEncoding.Subtitles;
 using Tesserafin.Model.MediaInfo;
 using Xunit;
 

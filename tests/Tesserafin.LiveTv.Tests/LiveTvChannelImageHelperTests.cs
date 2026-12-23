@@ -2,7 +2,6 @@ using System;
 using Moq;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.LiveTv;
-using Tesserafin.LiveTv;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Xunit;

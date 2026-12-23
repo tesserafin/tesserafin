@@ -1,11 +1,9 @@
 #pragma warning disable CS1591
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Tesserafin.Extensions;
 
 namespace Tesserafin.Controller.Sorting
 {

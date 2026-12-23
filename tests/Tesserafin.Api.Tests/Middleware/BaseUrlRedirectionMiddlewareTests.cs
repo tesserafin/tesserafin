@@ -16,7 +16,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Moq;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
 using Xunit;

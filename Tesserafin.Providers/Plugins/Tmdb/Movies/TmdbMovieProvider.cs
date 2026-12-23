@@ -15,7 +15,6 @@ using Tesserafin.Extensions;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Providers;
 using TMDbLib.Objects.Find;
-using TMDbLib.Objects.General;
 using TMDbLib.Objects.Search;
 
 namespace Tesserafin.Providers.Plugins.Tmdb.Movies

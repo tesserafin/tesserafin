@@ -15,7 +15,6 @@ using Tesserafin.Data;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Channels;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Model.Library;
 using Tesserafin.Model.Querying;

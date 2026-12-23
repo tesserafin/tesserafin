@@ -16,7 +16,6 @@ using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Streaming;
 using Tesserafin.MediaEncoding.Playback;
-using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Api.Controllers;
 

@@ -6,7 +6,6 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Tesserafin.Controller.MediaEncoding.Software;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Xunit;
 

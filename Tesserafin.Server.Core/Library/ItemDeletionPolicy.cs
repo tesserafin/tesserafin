@@ -11,7 +11,6 @@ using Tesserafin.Controller.Playlists;
 using Tesserafin.Data;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Server.Core.Library;
 
