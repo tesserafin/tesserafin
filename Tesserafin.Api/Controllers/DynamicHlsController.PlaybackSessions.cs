@@ -17,11 +17,8 @@ using Tesserafin.Model.Dlna;
 namespace Tesserafin.Api.Controllers;
 
 /// <summary>
-/// The HLS routes of a playback session the v2 engine alone decided to remux or to transcode
-/// (docs/playback-path-inventory.md §5 and §6). They live on this controller because they execute through
-/// the same playlist generator, segment path, job ownership and transcode manager as every other
-/// HLS output; what differs is where the encoding request comes from. Here the client names no
-/// codec, container, stream or offset: the request is built from the session's retained execution
+/// The HLS routes of a playback session that is remuxed or transcoded. The client names no codec,
+/// container, stream or offset: the encoding request is built from the session's retained execution
 /// plan, and the item, media source and play session the client sends are only compared with it.
 /// </summary>
 public partial class DynamicHlsController

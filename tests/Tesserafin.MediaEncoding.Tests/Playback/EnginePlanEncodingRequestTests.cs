@@ -16,9 +16,8 @@ using TranscodeReason = Tesserafin.Model.Session.TranscodeReason;
 namespace Tesserafin.MediaEncoding.Tests.Playback;
 
 /// <summary>
-/// Consolidation step 1, transcode film (docs/playback-path-inventory.md §6): which transcode plans
-/// the film planner owns, and how the executor's request is rendered from a retained plan - every
-/// encoding input comes from the plan, none from a client.
+/// Which transcode plans the planner owns, and how the executor's request is rendered from a retained
+/// plan: every encoding input comes from the plan, none from a client.
 /// </summary>
 public sealed class EnginePlanEncodingRequestTests
 {

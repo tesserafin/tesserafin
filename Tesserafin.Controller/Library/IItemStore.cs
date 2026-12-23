@@ -4,22 +4,12 @@ using Tesserafin.Controller.Entities;
 namespace Tesserafin.Controller.Library
 {
     /// <summary>
-    /// Narrow leaf port covering item id generation and the create/register subset of
-    /// <see cref="ILibraryManager"/> actually exercised by named/shadow user-view creation
-    /// (<c>GetNamedView</c>/<c>GetShadowView</c>, RFC <c>docs/rfc-di-query-user-views-v2.md</c> §2).
+    /// Item ids, and saving one new item: what creating a named or shadow user view needs.
     /// </summary>
     /// <remarks>
-    /// Introduced in PR106a as an explicit prerequisite for <c>IUserViewFactory</c> (PR106b):
-    /// without it, <c>GetNamedView</c>/<c>GetShadowView</c> cannot be extracted off
-    /// <see cref="ILibraryManager"/>, since they need <see cref="GetNewItemId"/> and the
-    /// save-then-register sequence, neither of which is exposed on any existing port. Deliberately
-    /// narrow: this is the subset of item-CRUD that named/shadow view creation actually uses
-    /// (single-item <c>UserView</c>, <c>parent</c> always <c>null</c> at the real call sites), not a
-    /// general-purpose replacement for <see cref="ILibraryManager"/>'s full create/update/delete
-    /// surface. See the concrete <c>ItemStore</c> implementation (Tesserafin.Server.Core) for the
-    /// characterized failure semantics and the RFC invariant I1 proof (no dependency on
-    /// <see cref="ILibraryManager"/>, <see cref="IUserViewManager"/>, <c>IChannelManager</c> or
-    /// <c>ILiveTvManager</c>).
+    /// This is not a general way to write items; <see cref="IItemWriteCommands"/> is. The constructor graph
+    /// of this port must not reach <see cref="ILibraryManager"/>, <see cref="IUserViewManager"/>,
+    /// <c>IChannelManager</c> or <c>ILiveTvManager</c>.
     /// </remarks>
     public interface IItemStore
     {

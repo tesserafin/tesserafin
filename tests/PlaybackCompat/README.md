@@ -1,29 +1,18 @@
-# Playback compatibility lab
+# Playback decision fixtures
 
-Data-only skeleton (PR93). Compares the **legacy** playback decision (projected to
-`PlayMethod` + `TranscodeReason` + selected streams) against the **v2**
-`PlaybackDecision` (see `docs/pr91-rfc-playback-decision-v2.md`), **by category** —
-never by raw `StreamInfo` equality.
+Each file in `fixtures/` is one playback request (`input`) and the decision the engine
+must make for it (`expected`). `tests/Tesserafin.Playback.Engine.Tests` runs them all:
 
-## Layout
-
-- `schema/fixture.schema.json` — JSON Schema (draft-07) for fixture format v1.
-- `fixtures/*.json` — one case per file.
-- `fixtures/MANIFEST.md` — the 12 mandatory categories and their status.
+- `FixtureSchemaValidationTests` checks every file against `schema/fixture.schema.json`;
+- `FixtureParityTests` runs the engine on the input and compares its decision.
 
 ## Adding a fixture
 
-1. Copy an existing fixture in `fixtures/`, name it `<category>-<detail>.json`.
-2. Fill `input` from the PR91 domain objects (`ClientCapabilities`,
-   `MediaSourceSnapshot`, `PlaybackConstraints`, `PlaybackRequestContext`).
-   No DLNA types, no file paths, no secrets.
-3. Fill `expected` with the intended **v2** decision.
-4. Add a row to `MANIFEST.md`.
-5. Validate: `input`/`expected` must satisfy `schema/fixture.schema.json`.
-
-## Runner
-
-Not yet present. The C# runner that loads each fixture, runs both engines and
-classifies divergences (`equivalent` / `expected-improvement` /
-`known-v2-limitation` / `potential-regression` / `unexplained`) arrives in **PR98**,
-once the v2 engine (PR96–PR97) exists. See `docs/pr93-compatibility-lab.md` §4.
+1. Copy a file in `fixtures/` and name it `<what it covers>.json`. `id` is the file name
+   without its extension.
+2. Fill `input` with the domain objects (`ClientCapabilities`, `MediaSourceSnapshot`,
+   `PlaybackConstraints`). No file paths, no secrets.
+3. Fill `expected` with the decision, and say why in `description`. Let the case exceed one
+   limit only, so that `expected.reasonCodes` is exactly what that limit produces.
+4. Run the project's tests. A new `category` has to be added both to the schema and to
+   `FixtureParityTests`.

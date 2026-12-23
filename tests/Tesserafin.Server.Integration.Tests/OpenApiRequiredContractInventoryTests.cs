@@ -16,8 +16,7 @@ namespace Tesserafin.Server.Integration.Tests
     /// The expected sets below are written out by hand from the C# declarations in
     /// <c>src/Tesserafin.Playback.Decision/</c>, deliberately <b>not</b> derived by re-running the
     /// filter's own rule. A test that recomputed the rule would pass for any rule; this one fails
-    /// if the filter's behaviour ever stops matching the reviewed inventory in
-    /// <c>docs/pr-openapi-required-audit.md</c> §3 (approach C: 29 entries, 13 schemas; 18 entries, 8 schemas since the diagnostic snapshot schemas went with the shadow comparison, tesserafin#129 step 7).
+    /// if the filter's behaviour ever stops matching this inventory.
     /// </para>
     /// </summary>
     public sealed class OpenApiRequiredContractInventoryTests

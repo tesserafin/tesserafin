@@ -4,29 +4,17 @@ using Tesserafin.Model.Library;
 namespace Tesserafin.Controller.Library
 {
     /// <summary>
-    /// Composed leaf port mirroring <see cref="IUserViewManager.GetUserViews"/> - the single
-    /// user-views listing entry point, built entirely on the PR106-108 leaves (RFC
-    /// <c>docs/rfc-di-query-user-views-v2.md</c> §9, PR109). Deliberately narrower than
-    /// <see cref="IUserViewManager"/>: only <c>GetUserViews</c> is in scope for this PR -
-    /// <c>GetUserSubView</c>/<c>GetLatestItems</c> stay on <see cref="IUserViewManager"/>, out of
-    /// scope here.
+    /// Lists the views of a user's home. <see cref="IUserViewManager.GetUserViews"/> returns the same list.
     /// </summary>
     /// <remarks>
-    /// See the concrete <c>UserViewCatalog</c> implementation (Tesserafin.Server.Core) for the RFC
-    /// invariant I1 (no eager construction-graph edge to <c>ILibraryManager</c>,
-    /// <see cref="IUserViewManager"/>, <c>IChannelManager</c> or <c>ILiveTvManager</c>) proof, and for
-    /// a PR109 finding not anticipated by the RFC's dependency list: <c>IItemQueryService</c> (used
-    /// for the playlist/boxset probe, RFC §3) is not eager-safe to inject directly here, the same
-    /// trap class as <c>Lazy&lt;IProviderManager&gt;</c> (PR106b) and
-    /// <c>Lazy&lt;IReadOnlyList&lt;ILiveTvService&gt;&gt;</c> (PR108). <see cref="IUserViewManager"/>
-    /// keeps its own <c>GetUserViews</c> member for its own consumers; this port does not replace it
-    /// (migration is PR110).
+    /// Sub views and latest items stay on <see cref="IUserViewManager"/>. The constructor graph of this port
+    /// must not reach <c>ILibraryManager</c>, <see cref="IUserViewManager"/>, <c>IChannelManager</c> or
+    /// <c>ILiveTvManager</c>: the library queries are scoped with it.
     /// </remarks>
     public interface IUserViewCatalog
     {
         /// <summary>
-        /// Gets user views, identical in behavior to <c>IUserViewManager.GetUserViews</c> for the
-        /// same <paramref name="query"/> (RFC §9).
+        /// Gets the views of a user's home.
         /// </summary>
         /// <param name="query">Query to use.</param>
         /// <returns>Set of folders.</returns>

@@ -10,9 +10,9 @@ using Tesserafin.Playback.Execution;
 namespace Tesserafin.MediaEncoding.Playback;
 
 /// <summary>
-/// The executor's input, rendered from a retained execution plan and nothing else
-/// (docs/playback-path-inventory.md §5 and §6): which source and streams, which of them are copied,
-/// what the others are encoded to, under which bitrate, resolution and channel ceilings. The
+/// The executor's input, rendered from a retained execution plan and nothing else: which source and
+/// streams, which of them are copied, what the others are encoded to, under which bitrate, resolution
+/// and channel ceilings. The
 /// executor is told; it does not decide. Whatever the client's request carries is only compared
 /// with the session, never read as an encoding option.
 /// </summary>

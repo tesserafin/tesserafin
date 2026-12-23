@@ -39,12 +39,11 @@ namespace Tesserafin.Server.Filters;
 /// accepted (e.g. <c>VideoCodecCapability.MaxLevel</c>).</item>
 /// </list>
 /// Property initialisers are not visible in metadata, which is precisely why the rule is restricted
-/// to primary-constructor parameters rather than to all non-nullable reference members. See
-/// <c>docs/pr-openapi-required-audit.md</c>.
+/// to primary-constructor parameters rather than to all non-nullable reference members.
 /// </para>
 /// <para>
 /// The namespace is matched by exact equality, not prefix, so sibling vocabularies
-/// (<c>Tesserafin.Playback.Engine</c>, <c>.Dlna</c>, <c>.Execution</c>, <c>.Shadow</c>) are untouched.
+/// (<c>Tesserafin.Playback.Engine</c>, <c>.Dlna</c>, <c>.Execution</c>) are untouched.
 /// Widening the scope is a separate change that needs its own measurement.
 /// </para>
 /// </remarks>

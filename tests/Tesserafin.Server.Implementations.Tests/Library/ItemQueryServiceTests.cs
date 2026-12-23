@@ -141,8 +141,7 @@ public class ItemQueryServiceTests
         var child2 = new Movie { Id = Guid.NewGuid(), Name = "Beta" };
         folder.Children = new BaseItem[] { child1, child2 };
 
-        // Parity test deliberately compares against the obsolete 5-parameter overload — see
-        // docs/major-rewrite-plan-v13.md § PR28/N.
+        // Parity test: compares with the obsolete overload on purpose.
 #pragma warning disable CS0618
         var expected = folder.GetItems(new InternalItemsQuery { Visibility = PermissiveVisibility.Scope }, channelManager.Object, collectionManager.Object, userViewManager.Object, tvSeriesManager.Object);
 #pragma warning restore CS0618
@@ -164,8 +163,7 @@ public class ItemQueryServiceTests
 
         InternalItemsQuery MakeQuery() => new() { Visibility = PermissiveVisibility.Scope, User = user, CollapseBoxSetItems = false };
 
-        // Parity test deliberately compares against the obsolete 5-parameter overload — see
-        // docs/major-rewrite-plan-v13.md § PR28/N.
+        // Parity test: compares with the obsolete overload on purpose.
 #pragma warning disable CS0618
         var expected = folder.GetItems(MakeQuery(), channelManager.Object, collectionManager.Object, userViewManager.Object, tvSeriesManager.Object);
 #pragma warning restore CS0618
@@ -197,8 +195,7 @@ public class ItemQueryServiceTests
         var visibility = PermissiveVisibility.Create((true, true));
         InternalItemsQuery MakeQuery() => new() { Visibility = visibility, User = user, CollapseBoxSetItems = true };
 
-        // Parity test deliberately compares against the obsolete 5-parameter overload — see
-        // docs/major-rewrite-plan-v13.md § PR28/N.
+        // Parity test: compares with the obsolete overload on purpose.
 #pragma warning disable CS0618
         var expected = folder.GetItems(MakeQuery(), channelManager.Object, collectionManager.Object, userViewManager.Object, tvSeriesManager.Object);
 #pragma warning restore CS0618
@@ -243,8 +240,7 @@ public class ItemQueryServiceTests
             NameLessThan = nameLessThan,
         };
 
-        // Parity test deliberately compares against the obsolete 5-parameter overload — see
-        // docs/major-rewrite-plan-v13.md § PR28/N.
+        // Parity test: compares with the obsolete overload on purpose.
 #pragma warning disable CS0618
         var expected = folder.GetItems(MakeQuery(), channelManager.Object, collectionManager.Object, userViewManager.Object, tvSeriesManager.Object);
 #pragma warning restore CS0618

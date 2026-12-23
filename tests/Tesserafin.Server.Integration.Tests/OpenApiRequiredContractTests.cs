@@ -31,7 +31,7 @@ namespace Tesserafin.Server.Integration.Tests
     /// request body through <c>CreatePlaybackSessionRequest</c> / <c>ReplacePlaybackSessionRequest</c>
     /// -&gt; <c>PlaybackDecisionClientCapabilities</c> -&gt; <c>PlaybackDecisionDecodeCapabilities</c>,
     /// so a client that trusts the contract and omits them gets a 400 it had no way to predict.
-    /// See <c>docs/pr-openapi-required-audit.md</c> (issue #51).
+    /// See issue #51.
     /// </para>
     /// </summary>
     public sealed class OpenApiRequiredContractTests

@@ -16,17 +16,9 @@ using Xunit;
 namespace Tesserafin.Server.Implementations.Tests.Library;
 
 /// <summary>
-/// Behavioral parity tests for <see cref="ItemQueryScopeService"/>, mirroring the characterization
-/// tests in <c>LibraryManagerGlobalQueryTests</c> (PR85) that pinned down the equivalent
-/// <c>LibraryManager</c> private helpers this service copies from
-/// (<c>SetTopParentIdsOrAncestors</c>/<c>AddUserToQuery</c>/<c>GetTopParentIdsForQuery</c>). These
-/// exercise the extracted service directly, with <see cref="IItemLookupService"/>,
+/// Behavioral tests for <see cref="ItemQueryScopeService"/>, with <see cref="IItemLookupService"/>,
 /// <see cref="IUserViewCatalog"/>, <see cref="IItemSortService"/> and
-/// <see cref="IUserRootFolderProvider"/> mocked. <b>PR110</b>: this service now depends on
-/// <see cref="IUserViewCatalog"/> instead of <c>IUserViewManager</c> - it holds no direct or
-/// transitive reference to <c>ILibraryManager</c>, <c>IUserViewManager</c>, <c>IChannelManager</c> or
-/// <c>ILiveTvManager</c>, so it is a fully cycle-free leaf (see
-/// <c>docs/pr85b-item-query-scope-service.md</c>).
+/// <see cref="IUserRootFolderProvider"/> mocked.
 /// </summary>
 public class ItemQueryScopeServiceTests
 {

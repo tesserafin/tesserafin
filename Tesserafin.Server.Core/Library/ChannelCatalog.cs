@@ -15,45 +15,19 @@ using Tesserafin.Model.Querying;
 namespace Tesserafin.Server.Core.Library
 {
     /// <summary>
-    /// Sole production implementation of <see cref="IChannelCatalog"/> - the raw channel catalog
-    /// subset of <c>ChannelManager.GetChannelsInternalAsync</c> actually exercised by user-views,
-    /// ported off <c>IChannelManager</c> with behavior preserved exactly for that subset (RFC
-    /// <c>docs/rfc-di-query-user-views-v2.md</c> §4, §8, §9, PR108).
+    /// Reads the channel items the user views list, and creates none.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Depends only on <see cref="IEnumerable{IChannel}"/> (the injected channel plugins, exactly as
-    /// <c>ChannelManager</c> already receives them), <see cref="IItemLookupService"/> (item lookup),
-    /// <see cref="IItemStore"/> (deterministic id generation via <c>GetNewItemId</c>, PR106a) and
-    /// <see cref="IUserManager"/> (optional user-scoped filtering). None of these reference
-    /// <c>ILibraryManager</c>, <c>IUserViewManager</c>, <c>IChannelManager</c>, <c>ILiveTvManager</c>
-    /// or <c>IDtoService</c> - this satisfies RFC invariant I1 (eager construction graph) for this
-    /// leaf.
+    /// A channel plugin with no item yet is left out. <c>ChannelManager</c> creates the item, because that
+    /// takes <c>IProviderManager.RefreshItemAsync</c>, and <c>RefreshChannelsScheduledTask</c> does it for
+    /// every plugin. Until that task has run, <c>ChannelManager.GetChannelsInternalAsync</c> returns a new
+    /// channel and this class does not.
     /// </para>
     /// <para>
-    /// <b>Lookup-only, by design (RFC finding, PR108)</b>: <c>ChannelManager</c>'s
-    /// <c>GetAllChannelEntitiesAsync</c> (which <c>GetChannelsInternalAsync</c> calls) does not just
-    /// look items up - for a channel plugin with no matching library item yet, it falls back to a
-    /// private async <c>GetChannel(IChannel, CancellationToken)</c> that creates the item and then
-    /// unconditionally calls <c>IProviderManager.RefreshItemAsync</c> on it,
-    /// which depends on <c>ILibraryManager</c>. That is exactly the kind of SCC-reaching runtime
-    /// edge PR108 exists to keep out of this leaf, so it is deliberately <b>not</b> ported here:
-    /// materialization stays <c>ChannelManager</c>'s job (its own <c>GetChannel</c>/<c>RefreshChannels</c>,
-    /// the latter run periodically by <c>RefreshChannelsScheduledTask</c>). In steady state this
-    /// scheduled task has already materialized every plugin channel as a library item by the time
-    /// user-views run, so <see cref="GetChannelsAsync"/> and <c>ChannelManager.GetChannelsInternalAsync</c>
-    /// return the same set; a channel plugin installed but not yet refreshed once is the one case
-    /// where they would differ - this leaf silently omits such a channel from its result (see
-    /// <see cref="GetAllChannelEntities"/>) rather than reaching into the SCC to materialize it.
-    /// </para>
-    /// <para>
-    /// <b>Two <see cref="ChannelQuery"/> options are intentionally unsupported</b>, both because no
-    /// known caller sets them (<c>UserViewManager.GetUserViews</c> only ever passes
-    /// <c>new ChannelQuery { UserId = user.Id }</c>) and because supporting them would require
-    /// dependencies outside PR108's authorized set: <see cref="ChannelQuery.IsFavorite"/> needs
-    /// <c>IUserDataManager</c>, and <see cref="ChannelQuery.RefreshLatestChannelItems"/> needs the
-    /// same channel-refresh machinery as the materialization path above. Both throw
-    /// <see cref="NotSupportedException"/> rather than silently ignoring the option.
+    /// Two options of <see cref="ChannelQuery"/> throw <see cref="NotSupportedException"/> instead of being
+    /// ignored: <see cref="ChannelQuery.IsFavorite"/> needs <c>IUserDataManager</c>, and
+    /// <see cref="ChannelQuery.RefreshLatestChannelItems"/> needs the refresh above. No caller sets them.
     /// </para>
     /// </remarks>
     internal sealed class ChannelCatalog : IChannelCatalog
@@ -68,8 +42,8 @@ namespace Tesserafin.Server.Core.Library
         /// Initializes a new instance of the <see cref="ChannelCatalog"/> class.
         /// </summary>
         /// <param name="channels">The channel plugins (injected directly, as <c>ChannelManager</c> already does).</param>
-        /// <param name="itemLookupService">The item lookup service (read side; see PR75/PR76).</param>
-        /// <param name="itemStore">The item store leaf (deterministic id generation; see PR106a).</param>
+        /// <param name="itemLookupService">The item lookup service (read side).</param>
+        /// <param name="itemStore">The item store (deterministic id generation).</param>
         /// <param name="userManager">The user manager (optional user-scoped filtering).</param>
         /// <param name="visibility">Decides item visibility through the services, never the entity statics.</param>
         public ChannelCatalog(
@@ -94,13 +68,13 @@ namespace Tesserafin.Server.Core.Library
             if (query.IsFavorite.HasValue)
             {
                 throw new NotSupportedException(
-                    $"{nameof(ChannelCatalog)} does not support {nameof(ChannelQuery.IsFavorite)} - it has no {nameof(IUserDataManager)} dependency (RFC PR108, not part of the exercised subset).");
+                    $"{nameof(ChannelCatalog)} does not support {nameof(ChannelQuery.IsFavorite)}: it has no {nameof(IUserDataManager)}.");
             }
 
             if (query.RefreshLatestChannelItems)
             {
                 throw new NotSupportedException(
-                    $"{nameof(ChannelCatalog)} does not support {nameof(ChannelQuery.RefreshLatestChannelItems)} - channel item refresh is out of scope for this lookup-only leaf (RFC PR108).");
+                    $"{nameof(ChannelCatalog)} does not support {nameof(ChannelQuery.RefreshLatestChannelItems)}: it only looks items up.");
             }
 
             var user = query.UserId.IsEmpty()

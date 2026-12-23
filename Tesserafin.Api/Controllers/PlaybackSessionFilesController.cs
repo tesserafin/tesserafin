@@ -15,9 +15,8 @@ using Tesserafin.Playback.Decision;
 namespace Tesserafin.Api.Controllers;
 
 /// <summary>
-/// The byte route of a playback session the v2 engine alone decided to direct play
-/// (docs/playback-path-inventory.md §4). Kept out of <see cref="PlaybackSessionsController"/>
-/// because it is a media-delivery route: a media element cannot send a header, so it authenticates
+/// The byte route of a playback session that is played directly. Kept out of
+/// <see cref="PlaybackSessionsController"/> because a media element cannot send a header: it authenticates
 /// with a <c>playbackCapability</c> (or the durable token) under <see cref="Policies.MediaDelivery"/>,
 /// which that controller's class-level default policy would not accept.
 /// </summary>

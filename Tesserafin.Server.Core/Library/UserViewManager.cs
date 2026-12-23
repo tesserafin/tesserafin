@@ -23,29 +23,12 @@ using Tesserafin.Model.Querying;
 namespace Tesserafin.Server.Core.Library
 {
     /// <summary>
-    /// Class UserViewManager.
+    /// The user views the API serves. <see cref="IUserViewCatalog"/> lists them; sub views and latest items
+    /// are built here.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>PR110</b>: <see cref="GetUserViews"/> now delegates entirely to <see cref="IUserViewCatalog"/>
-    /// (RFC <c>docs/rfc-di-query-user-views-v2.md</c> §9/§10.7) - <c>UserViewCatalog</c> is the sole
-    /// real implementation of the listing logic; this class no longer duplicates it. The former
-    /// per-folder named/shadow-view creation helpers that only <see cref="GetUserViews"/> called
-    /// (<c>GetUserView(Folder, ...)</c>, the private list-grouping overload) were removed along with
-    /// it - zero other callers, in or out of this class (verified by repo-wide grep before removal).
-    /// </para>
-    /// <para>
-    /// <see cref="GetUserSubView"/>/<see cref="GetLatestItems"/> remain implemented here (out of
-    /// <see cref="IUserViewCatalog"/>'s narrower scope, PR109) and still route named-view creation
-    /// through <see cref="IUserViewFactory"/> instead of <c>ILibraryManager.GetNamedView</c>.
-    /// <see cref="ILibraryManager"/> itself stays as a dependency: <see cref="GetLatestItems"/>'s
-    /// <c>GetItemsForLatestItems</c> helper needs <c>GetItemById</c>, <c>GetLatestItemList</c> and
-    /// <c>GetItemList(InternalItemsQuery, List&lt;BaseItem&gt;)</c>, none of which are exposed on any
-    /// narrower leaf port - out of this RFC's scope. This is a one-way edge only
-    /// (<c>UserViewManager -&gt; ILibraryManager</c>): <c>LibraryManager</c> no longer references
-    /// <see cref="IUserViewManager"/> (direct or <see cref="Lazy{T}"/>) at all, so the SCC is broken
-    /// even though this residual edge remains.
-    /// </para>
+    /// The latest items are read through <see cref="ILibraryManager"/>. <c>LibraryManager</c> must not depend
+    /// on this class in return.
     /// </remarks>
     public class UserViewManager : IUserViewManager
     {

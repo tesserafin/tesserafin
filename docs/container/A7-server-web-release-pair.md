@@ -118,7 +118,6 @@ The related scan for `all3f0r1/reefin` / `all3f0r1/reefin-web` finds only:
 
 | Location | Classification |
 |---|---|
-| `docs/pr76-audit-cloture-lookup-v1.md`, `docs/design-playback-v2-lifecycle.md`, `docs/pr116-client-migration-design.md`, `docs/major-rewrite-plan-v13.md` (server) | historical design documentation |
 | `docs/local-ci.md` (both repos) | stale repository-facing documentation — the CI-restoration procedure still names the pre-rename slugs. Identity scope, tracked by #101; **not** an A7 dependency, and not rewritten here |
 | `docs/tesserafin/bench-hdr/hdr-detection-feasibility.md` (web) | historical issue link |
 | `tests/e2e/playback-v2-lifecycle-oracle.spec.ts` (web) | provenance comment naming issue #43 |

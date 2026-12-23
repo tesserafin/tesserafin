@@ -26,20 +26,12 @@ namespace Tesserafin.Server.Implementations.Tests.Library;
 
 /// <summary>
 /// Parity tests: <see cref="ChannelCatalog.GetChannelsAsync"/> against the real
-/// <c>ChannelManager.GetChannelsInternalAsync</c> (RFC <c>docs/rfc-di-query-user-views-v2.md</c>
-/// §4, PR108), both driven off the exact same channel-plugin array and the exact same materialized
-/// item registry (a shared <see cref="Dictionary{Guid, Channel}"/> plus a shared deterministic id
-/// function fed to both <c>ChannelCatalog</c>'s leaf mocks and <c>ChannelManager</c>'s
-/// <c>ILibraryManager</c> mock), so that any divergence in filtering/paging behavior for the
-/// lookup-only subset shows up as a real assertion failure rather than an artifact of
-/// differently-configured fakes.
+/// <c>ChannelManager.GetChannelsInternalAsync</c>. Both read the same channel plugins, the same items and
+/// the same id function, so any difference in filtering or paging fails an assertion.
 /// </summary>
 /// <remarks>
-/// Only the query shape <c>UserViewManager</c> actually uses (<c>ChannelQuery { UserId = user.Id }</c>,
-/// RFC §4) plus a couple of adjacent variants are exercised here - <see cref="ChannelCatalog"/>
-/// deliberately does not support <c>IsFavorite</c>/<c>RefreshLatestChannelItems</c> (see
-/// <see cref="ChannelCatalogTests"/>), so no materialization path (which would diverge, see
-/// <see cref="ChannelCatalog"/>'s type-level remarks) is ever exercised by either side here.
+/// Only the query the user views use (<c>ChannelQuery { UserId = user.Id }</c>) and its close variants are
+/// compared. Neither side has to create a channel item, which <see cref="ChannelCatalog"/> does not do.
 /// </remarks>
 public sealed class ChannelCatalogParityTests
 {

@@ -19,8 +19,7 @@ using Xunit;
 
 namespace Tesserafin.Controller.Tests.Entities;
 
-// This class deliberately tests the obsolete 5-parameter Folder.GetItems/GetItemList overloads
-// (documented legitimate caller) — see docs/major-rewrite-plan-v13.md § PR28/N.
+// This class deliberately tests the obsolete 5-parameter Folder.GetItems/GetItemList overloads.
 #pragma warning disable CS0618
 [Collection(BaseItemStaticStateFixture.Name)]
 public class FolderTests

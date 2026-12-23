@@ -30,6 +30,8 @@ define what is published.
 | Task | Reference |
 | --- | --- |
 | Build, test and format the server | [BUILDING](../BUILDING.md) |
+| Find your way in the code | [Architecture](../ARCHITECTURE.md) |
+| Know what the product is for (in French) | [Product ambition](product-ambition.md) |
 | Move from Jellyfin to Tesserafin | [Operator guide](adoption/jellyfin-to-tesserafin.md), [import contract](adoption/jellyfin-import-contract.md) |
 | Build and test in Docker before you push | [Local CI](local-ci.md) |
 | Change/generate the canonical API contract | [OpenAPI contract](openapi-contract.md) |
@@ -49,16 +51,14 @@ primary-source findings and unresolved commercial/distribution questions for
 TMDB, TheAudioDB and OMDb. It is pending owner decision and changes no credentials
 or provider defaults.
 
-
 - [Container A1](container/A1-implementation-note.md) and
   [A7](container/A7-server-web-release-pair.md) record implementation/release-pair
   work; start an installation with A3 instead.
 - [Distribution records](distribution/) include F0 and W0–W5 build, lifecycle and
   acceptance packets. Their commit IDs, run IDs and exclusions identify what was
   actually measured; they are not a catalogue of downloadable artifacts.
-- The `pr*.md`, `issue*.md`, RFC and design documents describe specific changes
-  or decisions. Consult their own status and accepted decision, rather than
-  treating every historical plan as current product behavior.
+- The design notes of finished migrations are not kept here. They are in the Git
+  history, up to commit `ba8d882267`.
 
 For current work and sequencing use
 [the roadmap](https://github.com/tesserafin/tesserafin/issues/129), not

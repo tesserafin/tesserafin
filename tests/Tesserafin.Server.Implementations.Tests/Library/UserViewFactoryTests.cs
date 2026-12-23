@@ -17,12 +17,9 @@ using Xunit;
 namespace Tesserafin.Server.Implementations.Tests.Library;
 
 /// <summary>
-/// Standalone tests for <see cref="UserViewFactory"/> (PR106b): guard clauses and the two RFC
-/// invariant proofs (<c>docs/rfc-di-query-user-views-v2.md</c> §8) that do not need a real
-/// <c>LibraryManager</c> - I1 (eager construction graph) and DI wiring shape. Parity/behavior tests
-/// against the real, delegating <c>LibraryManager</c> facade (and the I2 evaluation-timing tests,
-/// which need a shared <c>ItemLookupService</c>/<c>ItemStore</c> pair to set up an "existing view")
-/// live in <c>LibraryManager/LibraryManagerUserViewFactoryTests.cs</c>.
+/// Tests of <see cref="UserViewFactory"/> that need no real lookup or store: guard clauses, its
+/// constructor graph and its registration. The behavior of the views it creates is covered by
+/// <c>LibraryManager/LibraryManagerUserViewFactoryTests.cs</c>.
 /// </summary>
 public class UserViewFactoryTests
 {

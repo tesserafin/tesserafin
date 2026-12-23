@@ -19,24 +19,12 @@ using Tesserafin.Model.Library;
 namespace Tesserafin.Server.Core.Library
 {
     /// <summary>
-    /// Sole production implementation of <see cref="IUserViewCatalog"/> - <c>GetUserViews</c>,
-    /// ported off <c>UserViewManager.cs:54-175</c> with behavior preserved exactly, built entirely on
-    /// the PR106-108 leaves (RFC <c>docs/rfc-di-query-user-views-v2.md</c> §9, PR109).
+    /// Builds the list of views of a user's home.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Depends on <see cref="IUserRootFolderProvider"/> (PR107, root folder + children),
-    /// <see cref="IUserViewFactory"/> (PR106b, named/shadow view creation), <see cref="IChannelCatalog"/>
-    /// and <see cref="ILiveTvPresenceProvider"/> (PR108, external catalogs), <see cref="IItemSortService"/>
-    /// (already a leaf, RFC §6), <see cref="IServerConfigurationManager"/> (<c>EnableFolderView</c>),
-    /// <see cref="ILocalizationManager"/> (view labels) and <see cref="IVisibleContentProbe"/> (the
-    /// playlist/boxset probe, RFC §3). None of them reaches <c>ILibraryManager</c>,
-    /// <c>IUserViewManager</c>, <c>IChannelManager</c>, <c>ILiveTvManager</c> or
-    /// <c>IItemQueryService</c>, directly or deferred - RFC invariant I1 (eager construction graph) holds
-    /// for this leaf, and since DEBT-SERVER-1 so does the runtime path of the probe (formerly the
-    /// <c>Lazy&lt;IItemQueryService&gt;</c> exception 4 of <c>docs/pr111-di-closure-audit.md</c>). Both
-    /// are verified by architectural tests (<c>UserViewCatalogTests.DiWiring_...</c>).
-    /// </para>
+    /// Its constructor takes neither <c>ILibraryManager</c>, <c>IUserViewManager</c>, <c>IChannelManager</c>,
+    /// <c>ILiveTvManager</c> nor <c>IItemQueryService</c>, plain or <see cref="Lazy{T}"/>, because their
+    /// queries are scoped with this list. <c>UserViewCatalogTests.DiWiring_...</c> checks it.
     /// </remarks>
     internal sealed class UserViewCatalog : IUserViewCatalog
     {
@@ -53,11 +41,11 @@ namespace Tesserafin.Server.Core.Library
         /// <summary>
         /// Initializes a new instance of the <see cref="UserViewCatalog"/> class.
         /// </summary>
-        /// <param name="userRootFolderProvider">The user root folder provider leaf (PR107).</param>
-        /// <param name="userViewFactory">The user view factory leaf (PR106b).</param>
-        /// <param name="channelCatalog">The channel catalog leaf (PR108).</param>
-        /// <param name="liveTvPresenceProvider">The Live TV presence provider leaf (PR108).</param>
-        /// <param name="itemSortService">The item sort service (already a leaf, RFC §6).</param>
+        /// <param name="userRootFolderProvider">The root folder of the user views, and its children.</param>
+        /// <param name="userViewFactory">Creates the named and shadow views.</param>
+        /// <param name="channelCatalog">The channels to list.</param>
+        /// <param name="liveTvPresenceProvider">Whether the user has Live TV, and its folder.</param>
+        /// <param name="itemSortService">The item sort service.</param>
         /// <param name="config">The server configuration manager (<c>EnableFolderView</c>).</param>
         /// <param name="localizationManager">The localization manager (view labels).</param>
         /// <param name="visibleContentProbe">The playlist/boxset visible-content probe.</param>

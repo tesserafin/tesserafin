@@ -16,7 +16,7 @@ namespace Tesserafin.Controller.Tests.Entities.TV;
 
 /// <summary>
 /// Characterization tests for the <see cref="Series.GetSeasonEpisodes"/>/<see cref="Series.GetEpisodes"/>/
-/// <see cref="Season.GetEpisodes"/> chain (docs/major-rewrite-plan-v13.md § PR49/N, § PR50/N). These
+/// <see cref="Season.GetEpisodes"/> chain. These
 /// entities still read the <c>BaseItem.LibraryManager</c> static, so this
 /// class joins <see cref="BaseItemStaticStateFixture"/> like <c>FolderTests</c>.
 ///

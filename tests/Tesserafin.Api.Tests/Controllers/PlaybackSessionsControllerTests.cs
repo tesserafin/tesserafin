@@ -553,9 +553,8 @@ public class PlaybackSessionsControllerTests
     /// <summary>
     /// Issue #71, the other half of the contract: when the server's own reaping genuinely got there
     /// first — <c>DeleteByPlaySessionId</c>, the primitive both lifecycle handlers and the TTL
-    /// backstop funnel into — the DELETE answers 404 and says so in the log. This is the case
-    /// <c>docs/issue43-design-playback-session-lifecycle.md</c> §4 calls a client-side success; what
-    /// #71 changes is only that an ffmpeg job ending no longer produces it.
+    /// backstop funnel into — the DELETE answers 404 and says so in the log. The client may treat it as
+    /// a success. An ffmpeg job ending does not produce it.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact]

@@ -25,15 +25,10 @@ using Xunit;
 namespace Tesserafin.Server.Implementations.Tests.Library.LibraryManager;
 
 /// <summary>
-/// Parity tests between <see cref="Tesserafin.Server.Core.Library.UserRootFolderProvider"/> (PR107) and
-/// the historical <c>LibraryManager.ResolvePath(fileInfo).DeepCopy&lt;Folder, UserRootFolder&gt;()</c>
-/// construction it replaces (still reachable directly via the still-public
-/// <see cref="Tesserafin.Server.Core.Library.LibraryManager.ResolvePath(FileSystemMetadata, Folder, IDirectoryService, Tesserafin.Data.Enums.CollectionType?)"/>
-/// - only its use *inside* <c>GetUserRootFolder</c> was removed, see
-/// <c>UserRootFolderProvider</c>'s type remarks for the full trace/finding). Exercises the real
-/// resolver pipeline with a single, real <see cref="FolderResolver"/> (<c>ResolverPriority.Last</c>)
-/// and a real, empty temp directory - the deterministic outcome this provider's bounded replication
-/// reproduces (RFC <c>docs/rfc-di-query-user-views-v2.md</c> §9/PR107).
+/// Compares the folder <see cref="Tesserafin.Server.Core.Library.UserRootFolderProvider"/> builds with the
+/// one the resolver pipeline gives for the same directory
+/// (<c>LibraryManager.ResolvePath(fileInfo).DeepCopy&lt;Folder, UserRootFolder&gt;()</c>), with a real
+/// <see cref="FolderResolver"/> and a real, empty temp directory.
 /// </summary>
 [Collection(LibraryManagerStaticStateFixture.Name)]
 public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable

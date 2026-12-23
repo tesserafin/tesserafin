@@ -21,11 +21,10 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Api.Controllers;
 
 /// <summary>
-/// The progressive output of a playback session the v2 engine alone decided to remux or transcode,
-/// for a client that declares no HLS output (docs/playback-path-inventory.md §7, step 4): one HTTP
-/// stream in the plan's container, produced by the same executor, job ownership and stop rules as
-/// the session's HLS route. The request is built from the retained plan; the client names no codec,
-/// container, stream or bitrate, only where in the item it starts.
+/// The progressive output of a playback session that is remuxed or transcoded for a client that
+/// declares no HLS output: one HTTP stream in the plan's container, with the executor, job ownership
+/// and stop rules of the session's HLS route. The request is built from the retained plan; the client
+/// names no codec, container, stream or bitrate, only where in the item it starts.
 /// </summary>
 [Route("Playback/Sessions")]
 [ApiExplorerSettings(IgnoreApi = true)]

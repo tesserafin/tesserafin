@@ -33,11 +33,9 @@ using Tesserafin.Playback.Dlna;
 namespace Tesserafin.Api.Controllers;
 
 /// <summary>
-/// The client-facing playback session protocol (docs/pr92-design-playback-api-and-diagnostics.md
-/// §2-3): create, fully replace, and end a session. Responses are the stable, versioned
-/// <see cref="PlaybackSessionResponse"/> (PR91 decision vocabulary), never the internal
-/// <see cref="PlaybackSession"/> record. Responses reflect the engine's decision
-/// (<c>DecisionVersion</c> = the real engine version): it is the only planner (tesserafin#129 step 7).
+/// The client-facing playback session protocol: create, fully replace, and end a session. Responses
+/// are the versioned <see cref="PlaybackSessionResponse"/>, never the internal
+/// <see cref="PlaybackSession"/> record, and carry the engine's decision and its version.
 /// </summary>
 [Route("Playback/Sessions")]
 [Authorize]
@@ -240,10 +238,9 @@ public class PlaybackSessionsController : BaseTesserafinApiController
         // second one for the same playback.
         var (kind, options, isLocalMedia, liveStreamId) = await ResolveOptions(request, existingSession.PlaySessionId, _liveStreams?.Get(id), HttpContext.RequestAborted).ConfigureAwait(false);
 
-        // PR #38 (docs/design-playback-v2-lifecycle.md, decided in 2cf777d2): the session was just
-        // proven to exist above, so a null here can only mean re-planning produced NO viable plan -
-        // a 404 said "unknown id" for what is really an unsatisfiable request, and left the client's
-        // track-change path unable to tell the two apart. 404 stays reserved for the unknown id.
+        // The session was found above, so a null here can only mean that re-planning produced no
+        // viable plan. That is a 422; 404 stays reserved for an unknown id, so that a client changing
+        // tracks can tell the two apart.
         //
         // Issue #43: the SAME attempt id the POST carried, when the client is re-planning inside
         // one attempt. That identity across two different HTTP requests is exactly what a request

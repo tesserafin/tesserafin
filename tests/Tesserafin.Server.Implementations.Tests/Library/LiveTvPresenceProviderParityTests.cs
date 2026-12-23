@@ -27,14 +27,8 @@ namespace Tesserafin.Server.Implementations.Tests.Library;
 
 /// <summary>
 /// Parity tests: <see cref="LiveTvPresenceProvider"/> against the real
-/// <c>LiveTvManager.GetEnabledUsers</c>/<c>GetInternalLiveTvFolder</c> (RFC
-/// <c>docs/rfc-di-query-user-views-v2.md</c> §5, PR108), sharing the exact same
-/// <see cref="IUserManager"/>, <see cref="IServerConfigurationManager"/>,
-/// <see cref="IEnumerable{ILiveTvService}"/> and <see cref="ILocalizationManager"/> fakes between
-/// both sides. <b>PR110</b>: <c>LiveTvManager.GetInternalLiveTvFolder</c> now also calls
-/// <c>IUserViewFactory.GetNamedView</c> (no more <c>ILibraryManager.GetNamedView</c>) - both sides
-/// share the exact same <see cref="IUserViewFactory"/> mock, configured to return the same sentinel
-/// <see cref="UserView"/> instance for the same arguments.
+/// <c>LiveTvManager.GetEnabledUsers</c> and <c>GetInternalLiveTvFolder</c>, with the same fakes on both
+/// sides.
 /// </summary>
 public sealed class LiveTvPresenceProviderParityTests
 {

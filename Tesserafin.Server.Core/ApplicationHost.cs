@@ -701,11 +701,9 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IHlsSegmentBindingRegistry>(
                 provider => (TranscodeManager)provider.GetRequiredService<ITranscodeManager>());
 
-            // The v2 engine, and the store retaining each session's authoritative engine plan.
+            // The engine that plans every session, and the store that keeps each session's plan.
             serviceCollection.AddSingleton<IPlaybackEngine, PlaybackEngine>();
             serviceCollection.AddSingleton<IV2PlanStore, InMemoryV2PlanStore>();
-            // Consolidation (docs/playback-path-inventory.md §7): the v2 engine decides every
-            // session alone; there is no other planner (tesserafin#129 step 7).
             serviceCollection.AddSingleton<IPlaybackSessionPlanner>(provider => new LocalMediaPlanner(
                 provider.GetRequiredService<IPlaybackEngine>(),
                 provider.GetRequiredService<IV2PlanStore>(),

@@ -31,7 +31,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library;
 
 /// <summary>
 /// Parity tests: <see cref="UserViewCatalog.GetUserViews"/> against the real
-/// <c>UserViewManager.GetUserViews</c> (RFC <c>docs/rfc-di-query-user-views-v2.md</c> §9, PR109).
+/// <c>UserViewManager.GetUserViews</c>.
 /// </summary>
 /// <remarks>
 /// <para>

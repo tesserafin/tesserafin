@@ -546,8 +546,6 @@ namespace Tesserafin.Controller.Entities
             }
 
             // The listing services are the caller's (IItemListingServices), not statics.
-            // Documented legitimate caller of the obsolete 5-parameter overload — see
-            // docs/major-rewrite-plan-v13.md § PR28/N.
 #pragma warning disable CS0618
             var result = GetItems(
                 new InternalItemsQuery(user)
@@ -654,13 +652,9 @@ namespace Tesserafin.Controller.Entities
             return items.OrderBy(i => Array.IndexOf(query.ItemIds, i.Id)).ToArray();
         }
 
-        // PR28/N (major-rewrite-plan-v13.md): the 5-parameter signature was an intermediate
-        // migration step (GetItemsInternal cluster, PR11/PR12), not a stable API. Marked obsolete
-        // (warning) so no new application consumer picks it up; the remaining documented callers
-        // (internal fallback sites here and in UserView, UserViewBuilder's relay, ItemQueryService's
-        // own fallback path, UserViewManager's self-reference) suppress CS0618 locally with a
-        // pointer back to that doc section.
-        [Obsolete("Application code should use IItemQueryService instead of calling Folder.GetItems/GetItemList directly. See docs/major-rewrite-plan-v13.md § PR28/N.")]
+        // The two overloads without a sort service are obsolete. Their remaining callers, here and in
+        // UserView, UserViewBuilder, UserViewManager and ItemQueryService, suppress CS0618.
+        [Obsolete("Use IItemQueryService instead of calling Folder.GetItems or GetItemList directly.")]
         public QueryResult<BaseItem> GetItems(InternalItemsQuery query, IChannelManager channelManager, ICollectionManager collectionManager, IUserViewManager userViewManager, ITVSeriesManager tvSeriesManager)
         {
             return GetItemsCore(query, q => GetItemsInternal(q, channelManager, collectionManager, userViewManager, tvSeriesManager));
@@ -671,8 +665,7 @@ namespace Tesserafin.Controller.Entities
             return GetItemsCore(query, q => GetItemsInternal(q, channelManager, collectionManager, userViewManager, tvSeriesManager, itemSortService));
         }
 
-        // PR28/N: same deprecation rationale as GetItems above.
-        [Obsolete("Application code should use IItemQueryService instead of calling Folder.GetItems/GetItemList directly. See docs/major-rewrite-plan-v13.md § PR28/N.")]
+        [Obsolete("Use IItemQueryService instead of calling Folder.GetItems or GetItemList directly.")]
         public IReadOnlyList<BaseItem> GetItemList(InternalItemsQuery query, IChannelManager channelManager, ICollectionManager collectionManager, IUserViewManager userViewManager, ITVSeriesManager tvSeriesManager)
         {
             return GetItemListCore(query, q => GetItemsInternal(q, channelManager, collectionManager, userViewManager, tvSeriesManager));

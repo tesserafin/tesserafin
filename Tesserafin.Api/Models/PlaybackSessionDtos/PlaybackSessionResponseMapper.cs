@@ -15,24 +15,16 @@ namespace Tesserafin.Api.Models.PlaybackSessionDtos;
 
 /// <summary>
 /// Maps a legacy-planned <see cref="PlaybackSession"/> into the stable
-/// <see cref="PlaybackSessionResponse"/> contract (docs/pr92-design-playback-api-and-diagnostics.md
-/// §4.2). Mirrors the derivation heuristics of
-/// <c>Tesserafin.Playback.Shadow.LegacyDecisionProjector</c> (PR98/PR111c) — same method mapping, same
-/// best-effort tonemap/subtitle-conversion detection — but retargets them from the shadow
-/// comparator's <c>DecisionVector</c>/<c>TransformClass</c> vocabulary onto the real
-/// <see cref="Tesserafin.Playback.Decision"/> vocabulary this response exposes, and never onto that
-/// shadow vocabulary itself.
+/// <see cref="PlaybackSessionResponse"/> contract.
 /// </summary>
 /// <remarks>
 /// Legacy has no explicit transform vocabulary and <see cref="PlaybackPlan.TranscodeReasons"/>
 /// records which walls a decision hit, not what the pipeline will actually do about it, so
-/// <see cref="PlaybackSessionResponse.Transforms"/> is derived, best-effort, exactly as
-/// <c>LegacyDecisionProjector</c> documented. Likewise, a session without a retained engine record
+/// <see cref="PlaybackSessionResponse.Transforms"/> is derived, best-effort. Likewise, a session
+/// without a retained engine record
 /// does not expose a reliable "selected video stream index", so
 /// <see cref="PlaybackSessionResponse.SelectedStreams"/>.Video is always left <see langword="null"/>
-/// for legacy-sourced sessions rather than fabricate one — the real
-/// <see cref="SelectedStreams"/> contract has no tri-state "unknown" the way the shadow
-/// <c>StreamSelection</c> type does, so this is a real (documented) loss of precision, not a bug.
+/// for legacy-sourced sessions rather than fabricate one.
 /// </remarks>
 public static class PlaybackSessionResponseMapper
 {

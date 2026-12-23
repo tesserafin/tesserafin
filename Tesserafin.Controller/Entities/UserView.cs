@@ -141,8 +141,6 @@ namespace Tesserafin.Controller.Entities
             query = PrepareChildrenQuery(user, query);
 
             // The listing services come from the query (IItemListingServices), not from statics.
-            // Documented legitimate caller of the obsolete 5-parameter overload — see
-            // docs/major-rewrite-plan-v13.md § PR28/N.
 #pragma warning disable CS0618
             var listing = query.RequireListing();
             var result = GetItemList(query, listing.Channels, listing.Collections, listing.UserViews, listing.TVSeries);
@@ -175,8 +173,6 @@ namespace Tesserafin.Controller.Entities
             query = PrepareRecursiveChildrenQuery(user, query);
 
             // The listing services come from the query, as in GetChildren above.
-            // Documented legitimate caller of the obsolete 5-parameter overload — see
-            // docs/major-rewrite-plan-v13.md § PR28/N.
 #pragma warning disable CS0618
             var listing = query.RequireListing();
             var data = GetItemList(query, listing.Channels, listing.Collections, listing.UserViews, listing.TVSeries);

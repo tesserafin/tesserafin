@@ -14,41 +14,13 @@ using Tesserafin.Model.IO;
 namespace Tesserafin.Server.Core.Library
 {
     /// <summary>
-    /// Sole production implementation of <see cref="IUserViewFactory"/> - named/shadow user-view
-    /// creation, ported off <c>LibraryManager.cs:2756-2980</c> with behavior preserved exactly (RFC
-    /// <c>docs/rfc-di-query-user-views-v2.md</c> §2, §8, §9, PR106b).
+    /// Finds, or creates, the named and shadow views of a user's home.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Depends on <see cref="IItemLookupService"/> (item lookup), <see cref="IItemStore"/>
-    /// (id generation plus initial view persistence), <see cref="IItemWriteCommands"/>
-    /// (subsequent view updates), <see cref="IServerConfigurationManager"/>,
-    /// <see cref="IFileSystem"/> and <see cref="Lazy{IProviderManager}"/>. None of these concrete
-    /// implementations (<c>ItemLookupService</c>, <c>ItemStore</c>) reference <c>ILibraryManager</c>,
-    /// <c>IUserViewManager</c>, <c>IChannelManager</c> or <c>ILiveTvManager</c> - this satisfies RFC
-    /// invariant I1 (eager construction graph) for this leaf, verified by a dedicated architectural
-    /// test (<c>UserViewFactoryTests.DiWiring_...</c>).
-    /// </para>
-    /// <para>
-    /// <b>Why <c>Lazy&lt;IProviderManager&gt;</c>, not a direct injection</b>: <c>ProviderManager</c>
-    /// injects <c>ILibraryManager</c> directly in its own constructor
-    /// (<c>Tesserafin.Providers/Manager/ProviderManager.cs:117</c>). Since <c>LibraryManager</c> now
-    /// delegates <c>GetNamedView</c>/<c>GetShadowView</c> to this class, a direct
-    /// <c>IProviderManager</c> injection here would recreate the construction cycle
-    /// <c>LibraryManager -&gt; UserViewFactory -&gt; IProviderManager -&gt; ILibraryManager</c>. The
-    /// <see cref="Lazy{T}"/> wrapper is excluded from the eager construction graph (I1) while still
-    /// providing a real runtime dependency on <c>ProviderManager</c> for <c>QueueRefresh</c> (the
-    /// single RFC-assumed I2 exception) - identical in shape to how <c>LibraryManager</c> itself
-    /// already holds <c>IProviderManager</c> (<c>LibraryManager.cs:76/258</c>).
-    /// </para>
-    /// <para>
-    /// <b>I2 - when <c>Lazy&lt;IProviderManager&gt;.Value</c> is evaluated</b>: only inside the
-    /// <c>if (refresh) { ... ProviderManager.QueueRefresh(...) ... }</c> branches below, which always
-    /// run after the item has already been looked up and, for a new view, persisted+registered via
-    /// <see cref="IItemStore.CreateItem"/>. For an existing view that does not need a refresh (the
-    /// common case), <c>.Value</c> is never evaluated at all. See
-    /// <c>UserViewFactoryTests.LazyProviderManager_...</c> for the empirical assertion.
-    /// </para>
+    /// <c>IProviderManager</c> is a <see cref="Lazy{T}"/> because the constructor graph of
+    /// <c>ProviderManager</c> reaches <c>ILibraryManager</c>, whose queries are scoped with the user views
+    /// created here. It is resolved only to queue a refresh, once the view has been saved and registered; a
+    /// view that needs no refresh never resolves it (<c>UserViewFactoryTests.LazyProviderManager_...</c>).
     /// </remarks>
     internal sealed class UserViewFactory : IUserViewFactory
     {
@@ -65,13 +37,13 @@ namespace Tesserafin.Server.Core.Library
         /// Initializes a new instance of the <see cref="UserViewFactory"/> class.
         /// </summary>
         /// <param name="writes">Explicit item write/resolution ownership.</param>
-        /// <param name="itemLookupService">The item lookup service (read side; see PR75/PR76).</param>
-        /// <param name="itemStore">The item store leaf (id generation, save+register; see PR106a).</param>
+        /// <param name="itemLookupService">The item lookup service (read side).</param>
+        /// <param name="itemStore">The item store (id generation, saving and registering a new view).</param>
         /// <param name="configurationManager">The server configuration manager.</param>
         /// <param name="fileSystem">The file system.</param>
         /// <param name="providerManagerFactory">
         /// The provider manager, lazily resolved - <b>must</b> stay <see cref="Lazy{T}"/>, never a
-        /// direct <see cref="IProviderManager"/> injection (see type-level remarks: RFC I1, PR106b).
+        /// direct <see cref="IProviderManager"/> injection (see the remarks on the class).
         /// </param>
         public UserViewFactory(
             IItemWriteCommands writes,
