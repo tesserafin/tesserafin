@@ -3,7 +3,7 @@
 Where to bring a problem, what to include, and what this project does and does not promise in
 return.
 
-Tesserafin has published `1.0.0` and `1.1.0`. Everything below describes the channels that
+Tesserafin `0.3.0` is a public pre-release. Everything below describes the channels that
 exist today; none of it is a support contract, and none of it is a commitment on anyone's time.
 
 ## The channels
@@ -19,10 +19,8 @@ Server, container, packaging, API: [tesserafin issues](https://github.com/tesser
 Browser client and UI: [tesserafin-web issues](https://github.com/tesserafin/tesserafin-web/issues).
 
 Successful, partial and failed installation runs can use the
-[installation report form and guide](installation-reports.md). These remain
-public server issues, collected under
-[#117](https://github.com/tesserafin/tesserafin/issues/117); no bug is
-required to share a result.
+[installation report form and guide](installation-reports.md). These are ordinary
+public issues; no bug is required to share a result.
 
 If you are unsure whether something has security impact, **use the private form**. A maintainer
 will move it to a public issue if it turns out not to.
@@ -42,8 +40,8 @@ Most reports that stall do so because one of these is missing:
 
 * **The exact build you are running.** For the container, a digest or an immutable version
   tag, not "latest" — `docker compose ps --format '{{.Image}}'`; see
-  [the admin guide](./admin-guide.md#1-know-exactly-what-you-are-running). For a native
-  install, the package name and version, or the SHA-256 of the `win-x64` ZIP you unpacked.
+  [the admin guide](./admin-guide.md#1-know-exactly-what-you-are-running). For a build from
+  source, the commit.
 * **What `/health` says** — `curl -fsS http://127.0.0.1:8096/health`. The three fields
   distinguish "still starting" from "the database is not answering" from "startup failed".
 * **The relevant logs**, not the whole file. For playback and transcoding problems the decisive
@@ -53,12 +51,7 @@ Most reports that stall do so because one of these is missing:
 * **Whether it reproduces from a clean start**, if you can tell.
 
 **Redact before you paste.** Logs and diagnostics can carry paths, file names and identifiers
-from your own library. The project's diagnostics posture is a published decision — see
-[#80](https://github.com/tesserafin/tesserafin/issues/80) and its trackers
-[#82](https://github.com/tesserafin/tesserafin/issues/82),
-[#83](https://github.com/tesserafin/tesserafin/issues/83),
-[#84](https://github.com/tesserafin/tesserafin/issues/84) — and nothing in it obliges
-you to share more than you want to.
+from your own library. Nothing obliges you to share more than you want to.
 
 ## What to expect
 
@@ -68,16 +61,10 @@ you to share more than you want to.
 * **Everything else is best-effort.** Tesserafin is maintained by volunteers and makes no
   contractual commitment of anyone's time. There is no SLA, no triage rota and no
   guaranteed response.
-* **Report against a published release.** `1.0.0` and `1.1.0` are the published releases;
-  anything else, including the private build packages, is a development build — see
-  [`docs/versioning-policy.md`](./versioning-policy.md) and [`CHANGELOG.md`](../CHANGELOG.md).
+* **Report against `0.3.0` or `master`.** The builds published earlier as `1.0.0` and `1.1.0` are
+  unsupported — see [`docs/versioning-policy.md`](./versioning-policy.md).
 
 ## Before reporting, check whether it is a known limit
 
 Several behaviours are documented as limits rather than defects, and reporting them again does
-not move them. The current list is in the *Known limitations* section of `1.0.0` and the
-*Not in 1.1* section of `1.1.0` in [`CHANGELOG.md`](../CHANGELOG.md), and §7 of
-[the admin guide](./admin-guide.md) — unvalidated acceleration backends, no live mid-session
-transcode retry, the unproven forward-migration boundary, no Jellyfin client compatibility, no
-Authenticode signature on the Windows artifacts, and no `win-arm64`. The Linux container is the
-1.0 path; 1.1 adds native Linux packages and an unsigned `win-x64` portable ZIP.
+not move them. The list is in §7 of [the admin guide](./admin-guide.md).

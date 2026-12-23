@@ -1,15 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Containers>
-  <Beta>False</Beta>
+  <Beta>True</Beta>
   <Category>MediaApp:Video MediaApp:Music MediaApp:Photos MediaServer:Video MediaServer:Music MediaServer:Photos</Category>
   <Name>Tesserafin</Name>
   <Description>
     Tesserafin is a free-software media server (a fork of Jellyfin). It manages and
     streams your own movies, shows, music and photos from your Unraid box to any
     device.[br][br]
-    [b]Installation suspended until the 1.0.0 launch.[/b] The repository field is
-    empty. Keep this template out of Community Applications until launch. The server
-    runs as the non-root user 10000:10000.[br][br]
+    [b]This is a pre-release.[/b] The server runs as the non-root user 10000:10000: give it
+    read and write access to the config, data and cache folders.[br][br]
     [b]/config[/b] : server + network configuration, plugins, SSL, logs. [b]Back up.[/b][br]
     [b]/data[/b] : SQLite databases, metadata, collections, playlists, watch state. [b]Back up.[/b][br]
     [b]/cache[/b] : regenerable transcode/image cache. Disposable.[br]
@@ -18,14 +17,14 @@
   </Description>
   <Overview>
     Tesserafin media server (Jellyfin fork). Streams your personal media library.
-    Installation suspended until the 1.0.0 launch.
+    Pre-release.
   </Overview>
   <Support>https://github.com/tesserafin/tesserafin/issues</Support>
   <Project>https://github.com/tesserafin/tesserafin</Project>
   <GitHub>https://github.com/tesserafin/tesserafin</GitHub>
-  <!-- Restore the registry and an accepted immutable repository reference at launch.
-       The pre-launch image provenance is recorded in docs/container/A6-versioning-and-upgrades.md. -->
-  <Repository/>
+  <Registry>https://github.com/orgs/tesserafin/packages/container/package/server</Registry>
+  <!-- The exact version. No tag that moves is published (docs/versioning-policy.md). -->
+  <Repository>ghcr.io/tesserafin/server:0.3.0</Repository>
   <BindTime>true</BindTime>
   <Privileged>false</Privileged>
   <Networking>

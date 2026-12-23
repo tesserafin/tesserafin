@@ -91,7 +91,7 @@ There is no new backport or release in this procedure.
 
 ## Native Linux `.deb` recovery procedure
 
-For the `tesserafin-server` package from the [installation guide](install.md#native-linux),
+For the `tesserafin-server` package described in [Linux packages](distribution/L0-linux-packages.md),
 run as root. Paths are the package defaults in
 [`tesserafin.conf`](../packaging/linux/tesserafin.conf); if you changed them, archive the
 directories you actually configured.

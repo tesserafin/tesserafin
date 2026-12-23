@@ -3,23 +3,17 @@
 The single entry point for running a Tesserafin server after it is installed: knowing what
 you are running, watching it, backing it up, upgrading it, and getting transcoding to behave.
 
-**Installing** is a different document — for the container, follow
-[`docs/container/A3-guided-install.md`](./container/A3-guided-install.md), which the
-[README](../README.md) links as the 1.0 install path. The native forms added by 1.1 are
-[`docs/distribution/L0-linux-packages.md`](./distribution/L0-linux-packages.md) and
-[`docs/distribution/install-windows.md`](./distribution/install-windows.md).
+**Installing** is a different document: [`docs/install.md`](./install.md).
 
 This guide **routes**; it does not restate. Each operational area has one authoritative
 document, and that document is where the exact procedure, its guarantees and its limits live.
 The commands quoted here are the short ones you need at the keyboard; when a quoted command
 and its authoritative document ever disagree, the document wins.
 
-**Surfaces.** Docker, the Linux container, is the 1.0 path, and every command quoted in this
-guide is written for it. 1.1 adds native Linux packages (`.deb`, `.rpm`, `.tar.gz` for
-`linux-x64` and `linux-arm64`) and an unsigned `win-x64` portable ZIP; the MSI is documented but
-not attached to the 1.1.0 release. For a native install the routes below still name the right
-topic, but paths, service commands and log locations are the ones in L0 and
-`install-windows.md`, not the `docker` commands quoted here.
+**Every command quoted here is for the container**, the only published form. Paths, service commands
+and log locations of the Linux packages and of the Windows build are in
+[L0](./distribution/L0-linux-packages.md) and
+[`install-windows.md`](./distribution/install-windows.md).
 
 | I need to… | Go to |
 | --- | --- |
@@ -48,7 +42,7 @@ $ curl -fsS http://127.0.0.1:8096/health
 ```
 
 The image should be referenced by an **immutable digest or an exact version tag**, never by a
-mutable tag. `docker-compose.yml` pins a digest by default, and the project publishes no
+mutable tag. `.env` names the exact version, and the project publishes no
 mutable tag (`latest`, `stable`, `1`, `1.0`) at all — see
 [`docs/versioning-policy.md`](./versioning-policy.md).
 
@@ -63,7 +57,7 @@ else:
 
 ```console
 $ curl -i http://127.0.0.1:8096/health
-{"status":"healthy","version":"1.0.0","database":"healthy"}
+{"status":"healthy","version":"0.3.0","database":"healthy"}
 ```
 
 **200 means ready**, not merely "the process is alive". Before readiness the server answers
@@ -87,8 +81,11 @@ bad upgrade is *restore the pre-upgrade backup*; it is not *re-run the old tag* 
 
 ```sh
 docker/backup.sh --out /backups/tesserafin-$(date +%F).tgz \
-  --config tf_config --data tf_data --container tesserafin
+  --config tesserafin_tesserafin_config --data tesserafin_tesserafin_data --container tesserafin
 ```
+
+Compose puts the name of the folder in front of the name of a volume. The names above are those of an
+installation in a folder called `tesserafin`; `docker volume ls` shows yours.
 
 The script stops the container around the snapshot and restarts it, because SQLite is only
 guaranteed consistent while the server is stopped. It writes the archive plus two sidecars —
@@ -99,9 +96,10 @@ a credential, not as a media file.
 Restoring goes into *fresh* volumes, and the target must be empty unless you pass `--force`:
 
 ```sh
-docker volume create tf_config_new tf_data_new
+docker volume create tesserafin_config_restored
+docker volume create tesserafin_data_restored
 docker/restore.sh --archive /backups/tesserafin-2026-07-23.tgz \
-  --config tf_config_new --data tf_data_new
+  --config tesserafin_config_restored --data tesserafin_data_restored
 ```
 
 Migrations apply when the server next boots on the restored volumes. The full safety contract,
@@ -170,18 +168,13 @@ node, and — importantly — **which backends are actually hardware-validated**
 
 Stated rather than omitted:
 
-* **Only VAAPI and software transcoding are hardware-validated.** QSV, NVENC, AMF,
-  VideoToolbox, RKMPP and V4L2M2M are probe-gated but not validated on real hardware.
-  MJPEG VAAPI is [#76](https://github.com/tesserafin/tesserafin/issues/76).
-* **No live mid-session retry** after a hardware transcode failure. Selection is re-probed at
-  start, not mid-playback — [#119](https://github.com/tesserafin/tesserafin/issues/119).
-* **The forward-migration boundary is unproven.** The upgrade round trip preserves users,
-  libraries, media visibility, playback state and configuration, but no published image pair
-  has had a pending migration between it, so *"runs forward migrations"* has not been
-  demonstrated end to end — [#127](https://github.com/tesserafin/tesserafin/issues/127).
+* **Only VAAPI on an AMD graphics card and software transcoding are validated on real hardware.**
+  QSV, NVENC, AMF, VideoToolbox, RKMPP and V4L2M2M are tested by a trial encode at start, no more.
+* **Playback continues in software after a hardware failure on VAAPI with an AMD card only.** With
+  another backend the viewer gets an error message, with the position kept and a button to try
+  again — [how it works](./hardware-transcode-recovery.md).
+* **No upgrade between two published versions exists yet.** `0.3.0` is the first supported one, and
+  there is no path to it from the builds published earlier as `1.0.0` and `1.1.0`.
 * **Tesserafin is not a Jellyfin drop-in.** Client, plugin and protocol compatibility is
   deliberately given up; a plugin declaring an upstream `10.x` or an inherited `12.x`
   `targetAbi` is reported as not supported.
-* **The inherited `12.0.0-dev.*` images are not releases.** They are retained, unsupported
-  development artifacts, and moving from one to the `1.x` line is a change of version epoch
-  rather than a supported upgrade — [`docs/versioning-policy.md`](./versioning-policy.md).

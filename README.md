@@ -21,11 +21,11 @@ read the [changelog](CHANGELOG.md) before relying on it. `1.0.0` is reserved for
 first public launch.
 
 Two pre-launch builds were published earlier as `1.0.0` (2026-08-05) and `1.1.0`
-(2026-09-13). They are renumbered **0.1.0** and **0.2.0**, their GitHub Releases
-and tags are scheduled for deletion. Withdrawal was approved on 2026-11-05. What they
-contained is recorded in the [changelog](CHANGELOG.md). Nothing is
-Authenticode-signed yet; signing starts with the launch
-([proposed signing plan](https://github.com/tesserafin/tesserafin/pull/385)).
+(2026-09-13). They are renumbered **0.1.0** and **0.2.0**, are unsupported, and are
+no longer available. What they contained is recorded in the [changelog](CHANGELOG.md).
+Nothing is Authenticode-signed yet; signing starts with the launch
+([signing plan](docs/distribution/W6-signing-and-msi-publication-plan.md)).
+
 - `1.0.0` is the first public version epoch. The server and the web client share
   that number.
 - The build package `ghcr.io/tesserafin/tesserafin-server` and the

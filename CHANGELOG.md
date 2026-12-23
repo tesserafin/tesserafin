@@ -8,11 +8,26 @@ follows [`docs/versioning-policy.md`](./docs/versioning-policy.md), which is aut
 **`1.0.0` is reserved for the first public launch; everything before it is a pre-launch `0.x`.**
 
 **Pre-launch renumbering (2026-11-05).** The builds originally published as
-`1.0.0` and `1.1.0` are recorded as **0.1.0** and **0.2.0**. Both are unsupported.
-Deletion of the original GitHub releases and tags follows the documentation
-and website updates (#386). The changelog links to the original commits.
+`1.0.0` and `1.1.0` are recorded as **0.1.0** and **0.2.0**. Both are unsupported, and their
+GitHub releases, tags and images are deleted. The changelog links to the original commits.
 
 ## [Unreleased]
+
+### Added
+
+- **Import from Jellyfin.** An administrator can read an existing Jellyfin server, review what would
+  be imported, apply it, and undo it. See
+  [`docs/adoption/jellyfin-to-tesserafin.md`](./docs/adoption/jellyfin-to-tesserafin.md).
+- **Passkeys.** An account can register passkeys, manage them, and sign in with one.
+- Quick Connect shows which device asks for access before the code is approved.
+- The audio and subtitle choices made while watching a series are remembered for each viewer.
+
+### Changed
+
+- An account that was given a temporary password has to choose its own before doing anything else.
+- One address can try to sign in 20 times a minute, all methods together. Beyond that the server
+  answers `429`.
+- Custom display preferences have a maximum size for each account.
 
 ### Fixed
 
@@ -23,6 +38,40 @@ and website updates (#386). The changelog links to the original commits.
   replaced in one step, so that a crash or a full disk during a save no longer damages them.
   Recording timers, task triggers, library options and plugin settings that cannot be read are
   copied to `<file>.damaged` before the defaults take over.
+- NVIDIA transcoding stays on the graphics card when its FFmpeg has no CUDA tone mapping.
+
+## [0.3.0] - 2026-12-16
+
+The first public pre-release, meant for evaluation. It is a container image only,
+`ghcr.io/tesserafin/server:0.3.0` (`linux/amd64` and `linux/arm64`), built from commit `37ff24e31f`.
+There is no supported upgrade from 0.1.0 or 0.2.0: start from a fresh installation.
+
+### Security
+
+- Failed sign-in attempts are saved, so the lockout after too many of them works
+  ([GHSA-wjr2-wg32-7vqm](https://github.com/tesserafin/tesserafin/security/advisories/GHSA-wjr2-wg32-7vqm)).
+- A session can be read and controlled only by the accounts allowed to
+  ([GHSA-wv9q-m7q4-342v](https://github.com/tesserafin/tesserafin/security/advisories/GHSA-wv9q-m7q4-342v)).
+- Clearing a password requires the current one, not only an access token
+  ([GHSA-95q2-6vg9-rxmv](https://github.com/tesserafin/tesserafin/security/advisories/GHSA-95q2-6vg9-rxmv)).
+- Items, media files, box sets and playlists are listed and served only to the accounts that may see
+  them ([GHSA-cwrw-qr7v-jhqc](https://github.com/tesserafin/tesserafin/security/advisories/GHSA-cwrw-qr7v-jhqc),
+  [GHSA-c5pr-6h39-jp86](https://github.com/tesserafin/tesserafin/security/advisories/GHSA-c5pr-6h39-jp86),
+  [GHSA-pqfh-q2p3-w7q7](https://github.com/tesserafin/tesserafin/security/advisories/GHSA-pqfh-q2p3-w7q7)).
+- The address of a stream no longer contains the account's access token, and revoking a device ends
+  its playback.
+
+### Added
+
+- Personal lists, and a preview before a series is identified again.
+- TVmaze as an optional metadata provider. A TMDb key takes effect without a restart.
+- Clients can offer to skip the introductions that an episode marks as a chapter.
+- Software transcoding can produce 10-bit HEVC when FFmpeg supports it.
+
+### Changed
+
+- **One planner decides every playback.** Films, episodes, music, live television, recordings that
+  are still being written and disc images all play through `/Playback/Sessions`.
 - **A hardware transcode that fails no longer ends the playback or the server's ability to
   transcode** ([#119](https://github.com/tesserafin/tesserafin/issues/119)). When
   ffmpeg's own output positively identifies a hardware failure, the playback continues in
@@ -32,28 +81,15 @@ and website updates (#386). The changelog links to the original commits.
   such. Observed and proven on VAAPI with an AMD GPU only. See
   [`docs/hardware-transcode-recovery.md`](./docs/hardware-transcode-recovery.md).
 
-### Changed
+### Removed
 
-- **Historical publication: the pre-launch 0.2.0 build received native Linux packages.** They were attached on 2026-09-17, four days after the release and one day after
-  this changelog last said they were not. Attached at the time: `.deb` (`amd64`, `arm64`), `.rpm`
-  (`x86_64`, `aarch64`), `.tar.gz` (`linux-x64`, `linux-arm64`), the `linux-x64` Tesserafin
-  FFmpeg runtime archive with its corresponding-source archive, and `SHA256SUMS-linux-x64.txt`.
-  What that does and does not establish:
-  - a file being downloadable is not a new acceptance. The acceptance is still the one in
-    [`docs/distribution/L0-linux-packages.md`](./docs/distribution/L0-linux-packages.md), made
-    on architecture-native runners. The repository pins no digest for the server packages, so
-    nothing in it shows the attached packages are the accepted bytes. The two FFmpeg archives
-    are the exception: their SHA-256 values match `ci/package/f0-accepted-digests.txt`;
-  - `SHA256SUMS-linux-x64.txt` covers `linux-x64` only. No checksum file is attached for the
-    `arm64` / `aarch64` files, and no `linux-arm64` FFmpeg runtime archive is attached;
-  - that checksum file also lists `tesserafin-server_1.0.0-2_amd64.deb` and
-    `tesserafin-server-1.0.0-2.x86_64.rpm`, which are not attached. Use
-    `sha256sum -c --ignore-missing`;
-  - the MSI is still not attached, and nothing is signed.
+- **SyncPlay.**
+- **`PlaybackInfo`, the legacy stream routes and the playback diagnostics API.** Clients play through
+  `/Playback/Sessions`.
 
 ## [0.2.0] - 2026-09-13
 
-Published as `1.1.0` (Git tag `v1.1.0`, commit `bb2234aebb`); release and tag scheduled for deletion.
+Published as `1.1.0` (Git tag `v1.1.0`, commit `bb2234aebb`); release, tag and images are deleted.
 0.2.0 adds native distribution surfaces to the contents of [0.1.0](#010---2026-08-05), below.
 The acceptance contract is
 [`docs/distribution/W5-A0-acceptance-contract.md`](./docs/distribution/W5-A0-acceptance-contract.md);
@@ -61,7 +97,7 @@ tracker [#276](https://github.com/tesserafin/tesserafin/issues/276).
 
 **Unsigned.** Nothing in 1.1.0 is Authenticode-signed. **The MSI is not attached** to the GitHub
 Release. On the release date the one attached asset was the unsigned `win-x64` ZIP pinned below;
-the native Linux packages were attached on 2026-09-17 (see [Unreleased](#unreleased)). The application version was
+the native Linux packages were attached on 2026-09-17. The application version was
 `1.0.0`, which is why that ZIP is named `tesserafin-server_1.0.0_win-x64.zip`.
 
 ### Added
@@ -115,8 +151,8 @@ Stated rather than omitted:
 
 ## [0.1.0] - 2026-08-05
 
-Published as **1.0.0 — Foundation** (Git tag `1.0.0`, commit `6227dbef66`); release and tag
-scheduled for deletion.
+Published as **1.0.0 — Foundation** (Git tag `1.0.0`, commit `6227dbef66`); release, tag and images
+are deleted.
 
 Tesserafin is a fork of [Jellyfin](https://github.com/jellyfin/jellyfin). It inherited a
 `12.x` server line and a `13.x` web line from upstream history; those numbers describe a
@@ -232,13 +268,11 @@ Stated rather than omitted:
   under coordinated disclosure and is deliberately not described publicly.
 - **The Linux container is the first release's deployment surface.**
   [0.2.0](#020---2026-09-13) (published as 1.1.0), above, adds native Linux `.deb`, `.rpm` and `.tar.gz` forms,
-  *accepted* on architecture-native runners. Until 2026-09-16 they were **not attached** to the
-  1.1.0 GitHub Release and the container was the only published Linux path; they were attached
-  on 2026-09-17 (see [Unreleased](#unreleased) for what is and is not there). The MSI is still
-  not attached.
+  *accepted* on architecture-native runners and attached to that release on 2026-09-17.
   The full server test suite is not green on native Windows; see
   [`docs/distribution/W0-windows-server.md`](./docs/distribution/W0-windows-server.md) §2.7.
 
-[Unreleased]: https://github.com/tesserafin/tesserafin/compare/bb2234aebbf0ff2c1cbe291df48f2ffa62beea46...master
+[Unreleased]: https://github.com/tesserafin/tesserafin/compare/v0.3.0...master
+[0.3.0]: https://github.com/tesserafin/tesserafin/tree/v0.3.0
 [0.2.0]: https://github.com/tesserafin/tesserafin/tree/bb2234aebbf0ff2c1cbe291df48f2ffa62beea46
 [0.1.0]: https://github.com/tesserafin/tesserafin/tree/6227dbef66c631081e3179a521561b32b94dac59

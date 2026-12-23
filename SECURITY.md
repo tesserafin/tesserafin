@@ -7,23 +7,13 @@ and a different scope — see
 
 ## 1. Supported versions
 
-**Tesserafin has not published its first Stable release yet.** Public Tesserafin
-SemVer begins at `1.0.0`; the `12.x` server and `13.x` web numbers inherited from
-upstream history describe a lineage, not a Tesserafin release history. This is
-recorded authoritatively in
+**`0.3.0`, a pre-release, is the only supported public version.** Reports about it and about the
+default branch (`master`) are accepted. The builds published earlier as `1.0.0` and `1.1.0` are
+unsupported and no longer available.
+
+A fix lands on `master` and reaches users in the next published version. Older versions do not
+receive it. There are no beta, nightly or long-term-support channels. The numbers are explained in
 [`docs/versioning-policy.md`](./docs/versioning-policy.md).
-
-Consequently:
-
-* Reports concerning the **current release candidate and the current default branch
-  (`master`)** are accepted.
-* Reports concerning the pre-release development container images are accepted, but
-  those images are internal, unsupported development artifacts and carry no
-  compatibility or support promise.
-* **Once public releases begin, the latest Stable release is the supported public
-  line.** This section will be updated at that point.
-
-There are no beta, nightly or long-term-support channels. Do not assume one exists.
 
 ## 2. Confidential reporting
 
@@ -100,35 +90,9 @@ for a maintainer to arrange a safe transfer — never send it through a public o
 
 ## 6. Diagnostics and privacy
 
-Tesserafin's diagnostics posture is a published decision, not an implicit one. Read
-it before attaching diagnostic output to a report:
+The server collects no diagnostics on its own and sends nothing to the project. Logs stay on the
+server.
 
-* **Policy decision:**
-  [#80 — historical diagnostic surfaces and the scope of the #75 closure test](https://github.com/tesserafin/tesserafin/issues/80)
-  (closed as completed; the decision and its per-surface rulings are in its closure
-  comments).
-* **Implementation:**
-  [PR #85 — slice 75a, closed contract-mapping diagnostic behind the existing shadow gate](https://github.com/tesserafin/tesserafin/pull/85)
-  and
-  [PR #86 — slice 75b, bounded single-pass structural scan of the request body](https://github.com/tesserafin/tesserafin/pull/86).
-* **Open follow-ups:**
-  [#82 — strict UUID type for `PlaybackAttemptId` (future contract)](https://github.com/tesserafin/tesserafin/issues/82),
-  [#83 — structured `DivergenceSummary` codes (future, conditional)](https://github.com/tesserafin/tesserafin/issues/83),
-  [#84 — shareable redacted fixture export (future)](https://github.com/tesserafin/tesserafin/issues/84).
-
-What that means in practice:
-
-* **Diagnostic collection is bounded and structured.** Shadow diagnostic records are
-  captured only when the shadow mode actually ran, are held in memory, are evicted on
-  the session lifecycle, and introduce no separate persistence. Divergence summaries
-  are server-generated; no client string is interpolated into them.
-* **The elevated fixture export must not be assumed safe for public sharing.**
-  `GET .../{id}/Fixture` is a deliberate pull by an elevated administrator, never
-  produced or uploaded automatically, and it contains diagnostic capabilities and
-  identifiers. Treat its output as sensitive by default.
-* **#84's shareable redacted export is future work, not a delivered feature.** There
-  is currently no redaction pass you can rely on. Do not treat any existing export as
-  pre-redacted.
 * **Reporters must redact before sharing evidence**: remove tokens, API keys, session
   identifiers, user and device identifiers, absolute filesystem paths, internal
   hostnames and network addresses, and any media metadata you do not intend to
@@ -142,8 +106,7 @@ What that means in practice:
 * playback — session lifecycle, stream and transcode paths, media delivery;
 * the container image and its runtime, including startup, permissions and volume
   handling;
-* server-side diagnostics, including the administrative diagnostics endpoints and the
-  fixture export;
+* server-side diagnostics, such as the remote-access diagnostics API;
 * packaging and distribution of the server artifacts.
 
 **Out of scope here** (report against the correct repository instead):

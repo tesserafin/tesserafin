@@ -1,7 +1,7 @@
 # A6 — Image versioning, channels and the upgrade contract
 
-The public pre-launch image `0.1.0` is unsupported and scheduled for
-withdrawal. No supported public replacement is available until launch.
+The public image is the `0.3.0` pre-release, `ghcr.io/tesserafin/server:0.3.0`. No upgrade between
+two published images exists yet: there is no supported path from the withdrawn `0.1.0` and `0.2.0`.
 
 Issue [#92](https://github.com/tesserafin/tesserafin/issues/92). This is
 both the operator-facing upgrade contract and the A6 implementation note: the
@@ -11,15 +11,8 @@ Prerequisites: [A1](./A1-implementation-note.md) (the image),
 [A2](./A2-persistent-state.md) (volumes, migrations, backup/restore),
 [A3](./A3-guided-install.md) (installation).
 
-> **Current operator scope.** Set an accessible immutable image reference as
-> described in [the installation guide](../install.md). The development/audit evidence in the
-> later sections is retained at its original paths and identities; it is not a
-> source of supported installation defaults. No mutable public channel exists.
->
-> The historical harness proves state preservation between its recorded builds.
-> It does not prove a pending forward migration between published `1.x` images;
-> [#127](https://github.com/tesserafin/tesserafin/issues/127) remains the
-> separate acceptance gate. No database downgrade or backport is promised here.
+> Sections 1 to 4 are for operators. Sections 5b to 6 record the images and the audit this
+> contract was built on; none of those images is meant to be installed.
 
 ---
 
@@ -32,29 +25,20 @@ contract rather than inferring it from a release label:
 docker/version-contract.sh version
 ```
 
-The published `v1.1.0` native assets still contain `1.0.0` in their filenames and
-application version. Those are different identifiers, not a reason to rename the
-downloads. [The version policy](../versioning-policy.md) owns this distinction.
 Image labels, `/health`, `/System/Info/Public` and build metadata must agree with
 the application version of the artifact they describe.
 
 ## 2. The tag policy
 
 [The version policy](../versioning-policy.md) is authoritative for publication.
-The old public container default is unsupported and scheduled for withdrawal.
-Compose requires `TESSERAFIN_IMAGE`. There is no published
-`latest`, `stable`, `preview`, `1` or `1.0` channel. Do not invent one or use a
-private development package as an installation fallback.
-
-Development tag derivation in `docker/version-contract.sh` serves build
-provenance; it does not publish a release. Historical `12.x` references below
-belong to the frozen archive and are outside the supported `1.x` upgrade graph.
+A published version has its exact tag, such as `0.3.0`, and nothing that moves: there is no `latest`,
+`stable`, `preview`, `1` or `1.0`. The `-dev` tags that `docker/version-contract.sh` derives identify
+builds; they do not publish a release.
 
 ### Compose policy
 
-Set `TESSERAFIN_IMAGE` in `.env` to an accessible immutable reference. Pulling that reference does not choose
-a future version for you. Before deliberately replacing it, record the old
-reference and take the backup in section 4. See section 3 for inspection commands.
+`TESSERAFIN_IMAGE` in `.env` names the exact image to run, and only you change it. Before you do,
+write the old reference down and take the backup of section 4. Section 3 shows how to see what runs.
 
 ---
 
@@ -75,7 +59,7 @@ $ docker image inspect --format '{{index .RepoDigests 0}}' <image>
 
 # What the running application reports
 $ curl -fsS http://localhost:8096/health
-{"status":"healthy","version":"1.0.0","database":"healthy"}
+{"status":"healthy","version":"0.3.0","database":"healthy"}
 ```
 
 `/health` answers the same JSON schema from the moment the container starts. It
@@ -93,7 +77,7 @@ $ docker/version-verify.sh "$TESSERAFIN_IMAGE" --require-digest
 
 ```dotenv
 # .env — digest pin, the strongest form; survives a tag being re-pointed
-TESSERAFIN_IMAGE=<registry>/<image>@sha256:<digest>
+TESSERAFIN_IMAGE=ghcr.io/tesserafin/server@sha256:<digest>
 ```
 
 Resolve a tag to its digest before pinning:
@@ -109,10 +93,9 @@ $ docker image inspect --format '{{index .RepoDigests 0}}' "$TESSERAFIN_IMAGE"
 
 ### What is supported
 
-* **Use only an explicitly published and accepted target.** A release label is
-  not a verified database migration boundary. When newer minor targets exist,
-  proceed through intervening minors; skipping them has no acceptance evidence.
-  The genuine published-image forward-migration proof remains #127.
+* **Use only a published version, and do not skip minor versions.** Skipping them is not
+  tested. The migration of a real database between two published builds is
+  ([#127](https://github.com/tesserafin/tesserafin/issues/127)).
 * **Migrations run automatically on container replacement.** There is no manual
   migration command, no SQL to run, and no maintenance mode. The server runs its
   migration routines during startup and only then answers `/health` as healthy.
@@ -132,7 +115,7 @@ $ docker image inspect --format '{{index .RepoDigests 0}}' "$TESSERAFIN_IMAGE"
 ```console
 # 1. Back up first. This stops the server, snapshots /config and /data, restarts it.
 $ docker/backup.sh --out ~/tesserafin-preupgrade.tgz \
-    --config tesserafin_config --data tesserafin_data --container tesserafin
+    --config tesserafin_tesserafin_config --data tesserafin_tesserafin_data --container tesserafin
 
 # 2. Choose the new immutable reference and record the old one.
 $ docker image inspect --format '{{index .RepoDigests 0}}' <current image>   # write this down
@@ -149,6 +132,9 @@ $ until curl -fsS http://localhost:8096/health | grep -q '"status":"healthy"'; d
 $ curl -fsS http://localhost:8096/health
 $ docker compose logs tesserafin | grep -i "migration"
 ```
+
+Compose puts the name of the folder in front of the name of a volume: the names in step 1 are those
+of an installation in a folder called `tesserafin`. `docker volume ls` shows yours.
 
 If step 4 never completes, do **not** start deleting volumes. Read
 `docker compose logs tesserafin`, then restore the step-1 backup into fresh
@@ -400,7 +386,6 @@ alone with a reason.
 | `docker-bake.hcl` | derived `<version>-dev.<short(VCS_REF)>` itself | derives nothing; consumes `TAGS` |
 | `src/Tesserafin.Database/…Implementations.csproj` | `<VersionPrefix>10.11.0</VersionPrefix>` against a 12.0.0 source | aligned to 12.0.0 |
 | `src/Tesserafin.MediaEncoding.Keyframes.csproj` | `<VersionPrefix>10.11.0</VersionPrefix>` | aligned to 12.0.0 |
-| `.github/ISSUE_TEMPLATE/issue report.yml` | a hard-coded 10.11.x dropdown | left as-is; it is a Jellyfin-era support-version picker, not a version source, and rewriting it belongs to #101 |
 
 **References to files that no longer exist.**
 

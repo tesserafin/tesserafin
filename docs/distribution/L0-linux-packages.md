@@ -4,11 +4,9 @@ Issue [#225]. This document is the artifact contract for the downloadable native
 Linux server distribution: what is produced, what is inside it, what the service
 does on your machine, and — just as importantly — what is *not* claimed.
 
-For the current release downloads and installation commands, start with the
-[installation guide](../install.md#native-linux). The provenance and acceptance
-records below describe their original artifacts; they are not a promise that
-every build output or sidecar is attached to a public release. In particular,
-there is no APT/DNF repository and no signed-package claim.
+**No Linux package is published today**; the [installation guide](../install.md) says what is. The
+provenance and acceptance records below describe their original artifacts. There is no APT or DNF
+repository and no signed package.
 
 Docker/OCI remains an equally supported distribution path. Nothing here changes
 it. See `docs/container/` for that half.
@@ -628,17 +626,8 @@ public release, no publication of any artifact, no automatic updates. The
 workflow has no `release:` trigger and no push step; artifacts exist only as
 workflow artifacts.
 
-That paragraph describes this work, and is still true of it. Separately, on
-2026-09-17 the `.deb`, `.rpm` and `.tar.gz` files for
-both architectures were attached to the
-1.1.0 GitHub Release (pre-launch `0.2.0`, scheduled for deletion),
-with `SHA256SUMS-linux-x64.txt`. They are unsigned, there is still no APT or DNF
-repository, and no checksum file is attached for `linux-arm64`. The acceptance
-described in this document was made on the workflow's own outputs, and the
-repository pins no digest for the server packages, so nothing here shows that
-the attached packages are those bytes. The two attached FFmpeg archives are the
-exception: their SHA-256 values are the ones in
-`ci/package/f0-accepted-digests.txt`.
+No package built this way is published today. Those of the withdrawn pre-launch `0.2.0` build are
+deleted with it.
 
 The packaging checks are **not** branch-protection required checks. Branch
 protection lists a fixed set of contexts, and this work does not modify it.

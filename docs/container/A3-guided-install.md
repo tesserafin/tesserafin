@@ -22,49 +22,7 @@ Related docs:
 `latest`; to pin the exact bytes, use the digest recorded in the release notes. See
 the [versioning policy](../versioning-policy.md) §4.1.
 
-Historical provenance of the withdrawn pre-launch image
-`ghcr.io/tesserafin/server:1.0.0` (now `0.1.0`):
-
-- Multi-arch manifest digest: `sha256:bc7587bc7d99b40d77770046d49a2931ff8162b6d1df3da8d3f108b7677d7dc3`
-  (`linux/amd64` `sha256:63961ace461302693646a77e3204b1706d5cdc66a38152c910849c4a7b0912c8`,
-  `linux/arm64` `sha256:27f555cc38c999dd9aa84ce66caa47f4dbb0f0e041a061c010e6a470ba004a28`).
-  Built from `6227dbef66c631081e3179a521561b32b94dac59`. It reports version
-  `1.0.0`. It was the checked-in Compose default at publication.
-- It supersedes `1.0.0-dev.28ace1b74f42`
-  (`sha256:636c3038a7eb…`), the accepted B2 presentation/responsive/a11y release
-  candidate ([tesserafin-web#55](https://github.com/tesserafin/tesserafin-web/issues/55)).
-  That image's presentation evidence still stands, but it carried three
-  third-party metadata provider credentials inherited from upstream and compiled
-  into `Tesserafin.Providers.dll`:
-  **SUPERSEDED — contains inherited upstream provider credentials; do not use.**
-  It stays published and immutable — it is not deleted — but it is no longer an
-  installation default. The image above is the same tree with those credentials
-  removed; nothing else about the build changed. See
-  [tesserafin#174](https://github.com/tesserafin/tesserafin/issues/174)
-  and [`metadata-provider-keys.md`](../metadata-provider-keys.md).
-- Bundled Tesserafin Web `1.0.0` at commit `a9a362eec764a9fe3fa6ba9b4a7dd7473677e35a`
-  (`ghcr.io/tesserafin/tesserafin-web-assets@sha256:6150380052c8a3a154a8a25a9f40a741175a7563afdf89284f9c1f46d3042a6c`),
-  recorded in the image's `org.tesserafin.web.revision` label and in
-  `/opt/tesserafin-web.revision.json` inside the image.
-
 For upgrades and backups, see [A6](./A6-versioning-and-upgrades.md).
-
-> **Do not use `12.0.0-dev.e2999e4e2feb` for this guide.** That earlier image is
-> API-only: it runs with `--nowebclient` and bundles no web client, so
-> `http://<host>:8096/` shows the Swagger API documentation and **there is no
-> onboarding wizard**. It is still published and is not deleted, but it is
-> **superseded for [A3]** because it cannot satisfy a browser install. See #115
-> and the "Bundled web client" section of
-> [`A1-implementation-note.md`](./A1-implementation-note.md).
-
-> **Do not use `1.0.0-dev.965fadf37e20`
-> (`sha256:fffb46a41919dfedf0d5bacc68b9c37ebbca0400df74b487ba5858b395440e5c`)
-> either.** Published immutable candidate; failed A3/A7 browser acceptance because
-> it bundled the upstream Jellyfin `10.10.0` minimum-version boundary, so the
-> browser rendered `Update Required` instead of the onboarding wizard; never
-> pinned as an installation default; superseded by the validated replacement named
-> above. It remains published, immutable and private, and is not deleted, retagged,
-> moved or overwritten. See tesserafin/tesserafin-web#65.
 
 ## Prerequisites
 
@@ -72,7 +30,6 @@ For upgrades and backups, see [A6](./A6-versioning-and-upgrades.md).
   (`docker compose version` works), or a NAS with a container manager (Unraid /
   Synology sections below).
 - Somewhere to keep your media files, reachable from the host.
-- An accessible immutable image reference that bundles Tesserafin Web.
 
 You do **not** need: the Tesserafin source, a compiler, the .NET SDK, or Jellyfin's
 installation docs.
@@ -83,19 +40,18 @@ Steps are counted honestly: each is one action or one decision.
 
 **1. Create an install folder and save the compose file.** Put the repository's
 root [`docker-compose.yml`](../../docker-compose.yml) into an empty folder, e.g.
-`~/tesserafin/docker-compose.yml`. Nothing else is required in that folder.
+`~/tesserafin/docker-compose.yml`.
 
-**2. Select the image and media path.** In the same folder create a `.env` file (copy
-[`.env.example`](../../.env.example)) and replace the image placeholder with
-your accessible immutable reference:
+**2. Set the path of your media.** Save [`.env.example`](../../.env.example) as `.env` in the same
+folder and set `TESSERAFIN_MEDIA`:
 
 ```sh
-TESSERAFIN_IMAGE=<registry>/<image>@sha256:<digest>
+TESSERAFIN_IMAGE=ghcr.io/tesserafin/server:0.3.0
 TESSERAFIN_MEDIA=/absolute/path/to/your/media
 ```
 
-Leave `TESSERAFIN_MEDIA` unset to start with an empty `./media`.
-`TESSERAFIN_IMAGE` is required.
+`TESSERAFIN_IMAGE` is required and already set. Leave `TESSERAFIN_MEDIA` unset to start with an empty
+`./media`.
 
 **3. Start the server.**
 
@@ -110,8 +66,7 @@ manual `chown`.
 **4. Open the web UI.** Browse to `http://<host-ip>:8096/` (or
 `http://localhost:8096/` on the same machine). The server redirects `/` to
 `/web/` and serves the Tesserafin Web client from the same origin and the same
-port as the API. If you land on API documentation instead, you are running the
-superseded API-only image. Verify that the selected image bundles Tesserafin Web.
+port as the API.
 
 **5. Complete first-run onboarding.** In the browser wizard: pick your language →
 create your admin username + password → add a media library (type *Movies*, folder
@@ -178,16 +133,26 @@ spaces are supported (quote them). See A2 for the full permission model.
 
 ## Unraid
 
-The [Unraid template](../../deployment/unraid/docker-templates/tesserafin.xml)
-is suspended until launch. Its repository field is empty. Import resumes when
-the template contains a supported immutable image reference.
+1. Copy the [template](../../deployment/unraid/docker-templates/tesserafin.xml) to the Unraid flash
+   drive, from the Unraid terminal:
+   ```sh
+   curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-Tesserafin.xml \
+     https://raw.githubusercontent.com/tesserafin/tesserafin/master/deployment/unraid/docker-templates/tesserafin.xml
+   ```
+2. In the *Docker* tab, select *Add Container*, choose the *Tesserafin* template and set the path of
+   your media.
+3. The server runs as UID/GID `10000:10000`. Give that identity read and write access to the
+   `config`, `data` and `cache` folders before the first start.
+4. Apply, then open `http://<unraid-ip>:8096/` and complete onboarding.
+
+The template names the `0.3.0` image. It is not in Community Applications, and nobody has reported a
+run on Unraid yet: [tell us how it went](../installation-reports.md).
 
 ## Synology DSM (Container Manager)
 
 DSM 7.2+ with **Container Manager** installed.
 
-1. **Select your image.** Import the same accessible immutable reference used
-   for Compose. Authentication depends on your selected registry and image.
+1. **Select the image.** Add `ghcr.io/tesserafin/server` with the tag `0.3.0`. It needs no account.
 2. **Create folders.** In *File Station*, under a `docker` shared folder create
    `tesserafin/config`, `tesserafin/data`, `tesserafin/cache`, and note your media
    share.
@@ -207,26 +172,6 @@ Notes:
 - Back up `/config` + `/data` per [`A2-persistent-state.md`](./A2-persistent-state.md).
 - Only DSM steps that are standard Container Manager operations are described here;
   no untested DSM-specific integrations are claimed.
-
-## History: why this guide was rewritten (#115)
-
-The first version of this guide pointed at `12.0.0-dev.e2999e4e2feb` and claimed
-that step 4 opens a web UI and step 5 completes onboarding in the browser. That
-claim was **not true of that image**, and the validation that accepted it was
-false-green:
-
-- the image ran with `--nowebclient` and bundled no web client;
-- `Tesserafin.Server/Program.cs` therefore redirected `/` to `/api-docs/swagger`;
-- opening port 8096 showed API endpoint documentation, not a wizard;
-- `docker/compose-smoke.sh` asserted only that `/System/Info/Public` answered —
-  API reachability, which is not browser-installability.
-
-A tester started the published container and reported exactly that. The repair is
-tracked by #115: the distributable image now bundles a pinned Tesserafin Web
-production build and starts with `--webdir`, and the A3 smoke was rewritten to
-fail unless a real browser reaches the first-run wizard on pristine volumes and
-completes onboarding. Every validation claim tied only to the API-only image was
-removed rather than reworded.
 
 ## Scope / exclusions
 

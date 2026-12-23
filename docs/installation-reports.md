@@ -6,8 +6,7 @@ help improve the instructions. Native ARM64 hardware, Unraid and Synology DSM
 Container Manager are particularly useful gaps to cover.
 
 [Open an installation report](https://github.com/tesserafin/tesserafin/issues/new?template=installation_report.yml).
-The reports are collected under [#117](https://github.com/tesserafin/tesserafin/issues/117).
-Search that tracker and existing reports first; add another run to an existing
+Search the existing reports first; add another run to an existing
 report if it is the same host, artifact and procedure.
 
 Start from the [installation guide](install.md) and its published artifacts.
@@ -97,35 +96,3 @@ Use the repository's **Security** tab → **Report a vulnerability** for suspect
 security issues, following [SECURITY.md](../SECURITY.md). Other problems follow
 the [support guide](support.md); the installation form adds no new support
 channel or response-time promise.
-
-## Collection target and maintainer triage
-
-This bounded collection pass targets **one independently submitted, usable
-report for each row**, rather than an endless request for more hardware:
-
-| Path to cover | Evidence needed |
-| --- | --- |
-| Canonical Docker Compose on native x64 | Published artifact, fresh-state onboarding, restart and recreation observations |
-| Container on native ARM64 hardware | Actual host/container architecture, published artifact, onboarding and persistence observations |
-| Unraid template | Unraid version, actual template/import steps, mappings and persistence observations |
-| Synology DSM Container Manager | DSM/manager versions, actual creation steps, permissions and persistence observations |
-
-A single report may cover more than one row when it establishes both, such as
-an ARM64 DSM installation. Reports are independent when submitted by someone
-outside the maintainer/automated acceptance runs. A failed run counts as useful
-coverage when its artifact, steps and failure are reproducible and any blocked
-stages are marked; it never counts as a successful installation proof. Partial
-reports remain useful while missing evidence is collected. Native Linux and
-Windows reports are welcome and tracked separately from these four targets.
-
-For each report, link it from #117, record the covered row(s), artifact, outcome
-and missing evidence, and open or link a concrete bug/documentation follow-up
-for each confirmed problem. Link back to the report so a failure remains
-traceable even if the report itself is closed after triage.
-
-Close #117 only after the entry point is published, the four rows have usable
-independent reports (or an explicit maintainer disposition of a missing row),
-and confirmed defects have linked follow-ups. Keep successful coverage separate
-from failures and gaps in the closing record. This collection target adds no
-new release gate and does not reopen the existing installation acceptance.
-Publishing this guide or merging its PR supplies no hardware evidence itself.

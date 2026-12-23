@@ -12,7 +12,7 @@ define what is published.
 | Choose Docker/NAS, native Linux or Windows | [Install Tesserafin](install.md) |
 | Set up a Docker/NAS installation | [A3 guided install](container/A3-guided-install.md) |
 | Check the native Linux platform/filesystem contract | [L0 Linux packages](distribution/L0-linux-packages.md) |
-| Install the published Windows ZIP | [Windows installation](distribution/install-windows.md) |
+| Run the Windows ZIP or MSI | [Windows installation](distribution/install-windows.md) |
 | Complete onboarding, browse or play | [User guide](user-guide.md) |
 | Operate an installed server | [Administrator guide](admin-guide.md) |
 | Understand Docker state, back up or restore | [A2 persistent state](container/A2-persistent-state.md) |
@@ -24,12 +24,6 @@ define what is published.
 | Report an ordinary problem | [Support](support.md) |
 | Share an independent installation result | [Installation reports](installation-reports.md) |
 | Report a suspected vulnerability privately | [Security policy](../SECURITY.md) |
-
-The Linux guide distinguishes architecture-native package lifecycle evidence
-from GPU evidence and independent NAS reports. The Windows guide distinguishes
-the downloadable unsigned ZIP from an MSI form that is not published. The
-Docker upgrade guide retains historical build evidence without treating it as a
-published-image forward-migration proof.
 
 ## Develop and verify
 
@@ -55,10 +49,6 @@ primary-source findings and unresolved commercial/distribution questions for
 TMDB, TheAudioDB and OMDb. It is pending owner decision and changes no credentials
 or provider defaults.
 
-
-The [documentation inventory](documentation-inventory.md) records the selected
-cleanup, which entry points remain authoritative, and which material is retained
-as evidence. No archive or removal is implied by a filename.
 
 - [Container A1](container/A1-implementation-note.md) and
   [A7](container/A7-server-web-release-pair.md) record implementation/release-pair
