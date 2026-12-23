@@ -7,9 +7,9 @@ Tesserafin 1.1 blocks on. Tracker: #234. Linux precedent: #225 / #228 and
 
 **This document decides. It does not implement.** No Windows packaging, no
 Windows Service integration, no Windows FFmpeg runtime and no installer ships
-with it. The only code it lands is the disposable probe harness under
-`ci/windows/w0/` and the workflow that runs it, and nothing either produces is
-ever a production input.
+with it. Its measurements came from a disposable probe harness, `ci/windows/w0/`
+and the workflow `w0-windows-probe.yml`. Both were deleted once W1 to W5 had been
+built on the results; commit `53b3c5e973` is the last one that has them.
 
 Measured on `origin/master` at `f7479d504ffeb2e895dcafc454ce55420ecc7fec`,
 server version `1.0.0`.
@@ -371,6 +371,11 @@ suite itself is never reported as passing: it is red on both trees, and what is
 asserted is that an architecture-only change leaves it red in exactly the same
 places. `ci/windows/w0/Compare-W0TestBaseline.ps1` carries the logic and its own
 negative controls.
+
+**Last measurement, 2026-12-23, at `53b3c5e973`:** 323 of 8115 tests fail. 227
+only need an FFmpeg that this runner does not have, and 70 compare log lines
+without the carriage return Windows writes. The other 26 have not been looked
+into.
 
 They are recorded here because a Windows distribution whose server fails 72
 tests on the platform it is being distributed for is not a distribution anyone
