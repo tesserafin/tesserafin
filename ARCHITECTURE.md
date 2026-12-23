@@ -281,7 +281,7 @@ The data layer is **EF Core**, and it is intentionally split:
 - `IItemQueryHelpers`, whose signatures take `TesserafinDbContext`, lives with its implementor in
   `Tesserafin.Server.Implementations/Item/`, rather than leaking the context through Controller's
   service contracts. `Data`, `Model` and `Controller` are checked for direct and transitive EF
-  package references by `ConsolidationRatchetTests`; Model's allowance to use Data is conditional
+  package references by `DependencyRulesTests`; Model's allowance to use Data is conditional
   on Data remaining EF-free. Shared-type assembly ownership is checked in `SharedDataBoundaryTests`.
 - The namespace/assembly move is a breaking source change. It introduces no compatibility
   facade or duplicate types. The current SQLite model snapshot names the new POCO namespaces;
@@ -432,8 +432,7 @@ manager depends on `IPlaybackSessionDiagnostics` and an opaque planning capture,
 attach observations to a successful session or discard them on failure. The Shadow assembly
 references MediaEncoding and owns the decorator, records and stores. Core injects the same store
 through the execution port and the admin diagnostics interface. `IV2PlanStore` remains the separate
-execution authority. `ConsolidationRatchetTests` forbids the old edge transitively, with no
-remaining forbidden-dependency exceptions. See `docs/playback-path-inventory.md` §10.
+execution authority. `DependencyRulesTests` holds the layering. See `docs/playback-path-inventory.md` §10.
 
 **How it reaches ffmpeg.** Execution does not call `MediaEncoding` directly. A
 plan is retained per session and read back by `PlaybackExecutionPlanResolver`

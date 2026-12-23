@@ -3,8 +3,8 @@
 Status: consolidation programme, step 1 (#129, owner #305). Baseline (§1–§3) measured on server
 `master` `ac6570e75f` and Web `main` `e7a33187de`, 2026-11-12; §4, §5 and §6 describe what has been
 delivered since. Update this file in the same change that
-removes or adds a path; the architecture check `tests/Tesserafin.Server.Tests/Architecture/ConsolidationRatchetTests.cs` (baseline `consolidation-ratchet-baseline.json` beside it) holds the
-named exceptions and may only shrink.
+removes or adds a path. `tests/Tesserafin.Server.Tests/Architecture/DependencyRulesTests.cs` holds the
+layering this programme established.
 
 ## 1. Server chain as it runs today
 
