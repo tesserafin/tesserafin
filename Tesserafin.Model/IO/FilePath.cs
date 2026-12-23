@@ -60,16 +60,16 @@ public static class FilePath
         }
     }
 
-    /// <summary>Checks whether a path contains the specified directory and a separator.</summary>
-    /// <param name="parentPath">The directory to look for.</param>
+    /// <summary>Checks whether a path is below a directory.</summary>
+    /// <param name="parentPath">The directory.</param>
     /// <param name="path">The path to check.</param>
-    /// <returns>Whether the directory occurs in the path.</returns>
+    /// <returns>Whether the path starts with the directory and a separator.</returns>
     public static bool ContainsSubPath(string parentPath, string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(parentPath);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
-        return path.Contains(
+        return path.StartsWith(
             Path.TrimEndingDirectorySeparator(parentPath) + Path.DirectorySeparatorChar,
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }

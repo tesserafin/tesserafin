@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Tesserafin.Model.IO;
 using Xunit;
 
@@ -37,5 +38,20 @@ public class FilePathTests
         var generatedPath = FilePath.MakeAbsolute(folderPath, filePath);
 
         Assert.Equal(expectedAbsolutePath, generatedPath);
+    }
+
+    [Theory]
+    [InlineData("/movies", "/movies/a.mkv", true)]
+    [InlineData("/movies/", "/movies/a.mkv", true)]
+    [InlineData("/movies", "/movies/kids/a.mkv", true)]
+    [InlineData("/movies", "/movies", false)]
+    [InlineData("/movies", "/movies-4k/a.mkv", false)]
+    [InlineData("/movies", "/mnt/nas/movies/a.mkv", false)]
+    public void ContainsSubPath_IsTrueOnlyBelowTheDirectory(string parentPath, string path, bool expected)
+    {
+        parentPath = parentPath.Replace('/', Path.DirectorySeparatorChar);
+        path = path.Replace('/', Path.DirectorySeparatorChar);
+
+        Assert.Equal(expected, FilePath.ContainsSubPath(parentPath, path));
     }
 }

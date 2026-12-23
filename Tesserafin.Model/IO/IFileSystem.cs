@@ -112,11 +112,11 @@ namespace Tesserafin.Model.IO
         bool AreEqual(string path1, string path2);
 
         /// <summary>
-        /// Determines whether [contains sub path] [the specified parent path].
+        /// Checks whether a path is below a directory.
         /// </summary>
-        /// <param name="parentPath">The parent path.</param>
-        /// <param name="path">The path.</param>
-        /// <returns><c>true</c> if [contains sub path] [the specified parent path]; otherwise, <c>false</c>.</returns>
+        /// <param name="parentPath">The directory.</param>
+        /// <param name="path">The path to check.</param>
+        /// <returns><c>true</c> if the path starts with the directory and a separator; otherwise, <c>false</c>.</returns>
         bool ContainsSubPath(string parentPath, string path);
 
         /// <summary>

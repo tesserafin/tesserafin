@@ -66,8 +66,7 @@ public sealed class LibraryDirectoryDiscoveryTests
         files.Setup(f => f.ResolveShortcut(invalid)).Returns(string.Empty);
         files.Setup(f => f.ResolveShortcut(unreachable)).Throws<IOException>();
         files.Setup(f => f.GetDirectoryInfo(It.IsAny<string>())).Returns((string path) => Entry(path, true));
-        files.Setup(f => f.ContainsSubPath(It.IsAny<string>(), It.IsAny<string>()))
-            .Returns((string parent, string path) => path.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        files.Setup(f => f.ContainsSubPath(It.IsAny<string>(), It.IsAny<string>())).Returns(FilePath.ContainsSubPath);
         var paths = new Mock<IServerApplicationPaths>();
         paths.SetupGet(p => p.VirtualDataPath).Returns("%MEDIA%");
         paths.SetupGet(p => p.DataPath).Returns(target);
@@ -82,6 +81,32 @@ public sealed class LibraryDirectoryDiscoveryTests
         Assert.Equal(entries, discovery.Entries.Select(entry => entry.FullName));
         Assert.Equal(locations, discovery.PhysicalLocations);
         directories.Verify(d => d.GetFileSystemEntries(target), Times.Never);
+    }
+
+    [Fact]
+    public void ReadLibraryDirectory_KeepsALocationWhosePathOnlyContainsAnother()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "aggregate");
+        var movies = Path.Combine(Path.GetPathRoot(root)!, "movies");
+        var kids = Path.Combine(Path.GetTempPath(), "nas", "movies", "kids");
+        var directories = new Mock<IDirectoryService>(MockBehavior.Strict);
+        directories.Setup(d => d.GetFileSystemEntries(root)).Returns([Entry("movies.mblink"), Entry("kids.mblink")]);
+        var files = new Mock<IFileSystem>();
+        files.Setup(f => f.IsShortcut(It.IsAny<string>())).Returns(true);
+        files.Setup(f => f.ResolveShortcut("movies.mblink")).Returns(movies);
+        files.Setup(f => f.ResolveShortcut("kids.mblink")).Returns(kids);
+        files.Setup(f => f.GetDirectoryInfo(It.IsAny<string>())).Returns((string path) => Entry(path, true));
+        files.Setup(f => f.ContainsSubPath(It.IsAny<string>(), It.IsAny<string>())).Returns(FilePath.ContainsSubPath);
+        var paths = new Mock<IServerApplicationPaths>();
+        paths.SetupGet(p => p.VirtualDataPath).Returns("%AppDataPath%");
+        paths.SetupGet(p => p.DataPath).Returns(root);
+        paths.SetupGet(p => p.VirtualInternalMetadataPath).Returns("%MetadataPath%");
+        paths.SetupGet(p => p.InternalMetadataPath).Returns(root);
+
+        var discovery = FileData.ReadLibraryDirectory(Entry(root, true), directories.Object, files.Object, paths.Object, NullLogger.Instance, physicalRoot: true);
+
+        Assert.NotNull(discovery.Entries);
+        Assert.Equal([movies, kids], discovery.Entries.Select(entry => entry.FullName));
     }
 
     [Fact]
