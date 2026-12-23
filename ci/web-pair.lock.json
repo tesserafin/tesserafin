@@ -1,5 +1,5 @@
 {
   "$comment": "Immutable server-to-web pair lock (C4, #97/#164). webCommit is ALWAYS a full 40-character commit SHA — never a branch name, never a tag. ci/verify-sdk-provenance.sh refuses anything else. Moving this lock is a deliberate act with a recorded provenance reason, not maintenance.",
   "webRepository": "tesserafin/tesserafin-web",
-  "webCommit": "0b0fd3ccbe0f2f5c1cc285ba0117fa1c607d21ab"
+  "webCommit": "a177f37238561ed22b028b4c75cd1f19d1e2d98b"
 }
