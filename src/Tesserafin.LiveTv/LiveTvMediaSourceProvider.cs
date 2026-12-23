@@ -281,9 +281,7 @@ namespace Tesserafin.LiveTv
             _logger.LogInformation("Opening channel stream from {0}, external channel Id: {1}", service.Name, channel.ExternalId);
 
             MediaSourceInfo info;
-#pragma warning disable CA1859 // TODO: Analyzer bug?
             ILiveStream liveStream;
-#pragma warning restore CA1859
             if (service is ISupportsDirectStreamProvider supportsManagedStream)
             {
                 liveStream = await supportsManagedStream.GetChannelStreamWithDirectStreamProvider(channel.ExternalId, mediaSourceId, currentLiveStreams, cancellationToken).ConfigureAwait(false);

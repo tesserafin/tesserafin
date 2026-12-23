@@ -1,6 +1,6 @@
 #nullable disable
 
-#pragma warning disable CS1591, SA1306
+#pragma warning disable CS1591
 
 using System;
 using System.Collections.Generic;

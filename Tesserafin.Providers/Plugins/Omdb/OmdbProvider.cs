@@ -1,6 +1,6 @@
 #nullable disable
 
-#pragma warning disable CS159, SA1300
+#pragma warning disable SA1300
 
 using System;
 using System.Collections.Generic;

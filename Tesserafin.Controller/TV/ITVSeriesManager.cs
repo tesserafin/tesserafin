@@ -1,5 +1,3 @@
-#pragma warning disable CS1591
-
 using System;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;

@@ -1,6 +1,6 @@
 #nullable disable
 
-#pragma warning disable CA1002, CA1724, CA1826, CS1591
+#pragma warning disable CA1724, CA1826, CS1591
 
 using System;
 using System.Collections.Generic;
