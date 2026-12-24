@@ -14,9 +14,9 @@ the others, and leaving all three unconfigured is a supported state.
 
 | Provider | Setting | Configuration file under `/config/plugins/configurations/` |
 |---|---|---|
-| TheMovieDb | **TheMovieDb API key** (Plugins → TMDb) | `Tesserafin.Plugin.Tmdb.xml` |
-| TheAudioDB | **TheAudioDB API key** (Plugins → AudioDB) | `Tesserafin.Plugin.AudioDb.xml` |
-| OMDb | **OMDb API key** (Plugins → OMDb) | `Tesserafin.Plugin.Omdb.xml` |
+| TheMovieDb | **TheMovieDb API key** | `Tesserafin.Plugin.Tmdb.xml` |
+| TheAudioDB | **TheAudioDB API key** | `Tesserafin.Plugin.AudioDb.xml` |
+| OMDb | **OMDb API key** | `Tesserafin.Plugin.Omdb.xml` |
 
 Every one of those files lives inside the `/config` volume, so all three are covered
 by the A2 backup and none is part of any image. Treat them as sensitive: each carries
@@ -57,7 +57,7 @@ catalogue is distributed under [CC BY-SA](https://www.tvmaze.com/api#licensing).
 1. Create a free account at <https://www.themoviedb.org/signup>.
 2. Request an API key from **Settings → API**. The v3 API key (a 32-character
    string) is the one Tesserafin uses.
-3. In the Tesserafin dashboard, open **Plugins → TMDb** and paste the key into
+3. In the Tesserafin dashboard, open **Libraries → Metadata providers** and paste the key into
    **TheMovieDb API key**, then **Save**.
 
 ### What happens without a key
@@ -66,8 +66,6 @@ catalogue is distributed under [CC BY-SA](https://www.tvmaze.com/api#licensing).
 - The TMDb provider returns no results: no movie/series/season/episode/person
   metadata, no TMDb images, no TMDb-sourced similar items.
 - A single warning is logged at startup of the TMDb client naming the setting to fill in.
-- The TMDb plugin configuration page still loads; the image-size selectors fall back
-  to the stored values rather than TMDb's live configuration.
 
 ## TheAudioDB
 
@@ -75,12 +73,12 @@ catalogue is distributed under [CC BY-SA](https://www.tvmaze.com/api#licensing).
 
 1. Create an account at <https://www.theaudiodb.com/> and obtain an API key from your
    account page.
-2. In the Tesserafin dashboard, open **Plugins → AudioDB** and paste the key into
+2. In the Tesserafin dashboard, open **Libraries → Metadata providers** and paste the key into
    **TheAudioDB API key**, then **Save**.
 
 The field is masked and is never pre-filled with the stored value. Leaving it empty
-and saving **keeps** the stored key; to remove a key, tick **Remove the stored API
-key when saving**. That is deliberate — a blank field must never silently delete a
+and saving **keeps** the stored key; to remove a key, tick **Remove the TheAudioDB
+key**. That is deliberate — a blank field must never silently delete a
 working credential.
 
 ### What happens without a key
@@ -99,7 +97,7 @@ working credential.
 
 1. Request a key at <https://www.omdbapi.com/apikey.aspx> and activate it from the
    confirmation email.
-2. In the Tesserafin dashboard, open **Plugins → OMDb** and paste the key into
+2. In the Tesserafin dashboard, open **Libraries → Metadata providers** and paste the key into
    **OMDb API key**, then **Save**.
 
 The field behaves exactly like TheAudioDB's: masked, never pre-filled, empty means
