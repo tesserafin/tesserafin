@@ -86,7 +86,7 @@ ACCEPTED_JSON = os.path.join(REPO_ROOT, "ci", "windows", "runtime-retention",
 # independent statements of one identity, rather than one statement read
 # several times.
 # ---------------------------------------------------------------------------
-WEB_PAYLOAD_SHA256 = "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
+WEB_PAYLOAD_SHA256 = "0192c11829703e6ca7bf99b8c50e7167aed7892899998df5f0f1f642a83197fd"
 ACCEPTED_RUNTIME_SHA256 = "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e"
 # Descriptive only, and never a trust boundary.
 DESCRIPTIVE_TAG = "accepted-83e23b957940"
@@ -106,9 +106,9 @@ FROZEN_PINS = {
     # post-publish endpoints canonicalisation. Every other pin below is
     # unchanged.
     "ci/windows/w2/assemble-server-zip.ps1":
-        "76091f2c8e5c1dc374767c0ecf313993057dfcc98e7fc89c5d36b2ff870d9775",
+        "eac824bb50024450d4eee8b4d366aee7aae42fa407a127e3c48580eb8ff6094c",
     "ci/windows/w2/consume-web-payload.ps1":
-        "a23c302b144558fabdc8409906df14165d39d9700492df37cff0215694596400",
+        "1421bc6d7ed21a2a3b2a0b6aa102d5882fbdf1820ecd5b9f872049d75da52b0a",
     "ci/windows/w2/pkg-tree-digest.py":
         "0c70114c69e85d06bc3d95249cc1a86f917eb2b8deb44718cc05ad6f3afa70b4",
     "ci/windows/runtime-retention/consume.ps1":
@@ -116,7 +116,7 @@ FROZEN_PINS = {
     "ci/windows/runtime-retention/accepted-runtime.json":
         "b599c3c1a2e6130549759b2beb5701fef6a196357a8244d4f0ecd751e4d11adb",
 }
-WORKFLOW_SHA256 = "d493f1f25cdc94fecf33649fdbfe6bd401795b6db14c410fe9f1ac123ba07ce9"
+WORKFLOW_SHA256 = "da0974778a18674282c290303b86d1551bfacc8f5cbe7b77043d4339d46221b1"
 
 WORKFLOW_ALLOWED_TRIGGERS = ("pull_request",)
 WORKFLOW_ALLOWED_JOBS = ("relocate-start",)

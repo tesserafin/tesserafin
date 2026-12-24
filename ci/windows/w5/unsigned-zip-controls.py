@@ -530,13 +530,13 @@ def pin_controls():
 
     verifier = load_verifier()
     pins_env = open(os.path.join(REPO_ROOT, "ci", "package", "pins.env"), encoding="utf-8").read()
-    web = re.search(r"^WINDOWS_WEB_PAYLOAD_SHA256=([0-9a-f]{64})$", pins_env, re.M).group(1)
+    web = re.search(r"^WEB_PAYLOAD_SHA256=([0-9a-f]{64})$", pins_env, re.M).group(1)
     accepted = json.load(open(os.path.join(REPO_ROOT, "ci", "windows", "runtime-retention",
                                            "accepted-runtime.json"), encoding="utf-8"))
     record(verifier.PINS == {"web": web, "ffmpeg": accepted["runtimeSha256"]}
-           and web == "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
+           and web == "0192c11829703e6ca7bf99b8c50e7167aed7892899998df5f0f1f642a83197fd"
            and accepted["runtimeSha256"] == "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e",
-           "P02", "the verifier's pins equal pins.env WINDOWS_WEB_PAYLOAD_SHA256 and accepted-runtime.json runtimeSha256")
+           "P02", "the verifier's pins equal pins.env WEB_PAYLOAD_SHA256 and accepted-runtime.json runtimeSha256")
 
 
 def main():

@@ -20,6 +20,10 @@ publish anything, or touch any package. Those are later W2 work.
 
 ## The accepted contract
 
+The values below are the ones measured for this gate. The current ones are the
+defaults of `ci/windows/w2/consume-web-payload.ps1`; the tree digest is
+`WEB_PAYLOAD_SHA256` in `ci/package/pins.env`, shared with the Linux packages.
+
 | Input | Value |
 | --- | --- |
 | Image | `ghcr.io/tesserafin/tesserafin-web-assets@sha256:6150380052c8a3a154a8a25a9f40a741175a7563afdf89284f9c1f46d3042a6c` |

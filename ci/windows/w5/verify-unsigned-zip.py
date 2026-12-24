@@ -45,7 +45,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TREE_DIGEST = os.path.join(HERE, "..", "w2", "pkg-tree-digest.py")
 
-WEB_PAYLOAD_SHA256 = "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
+WEB_PAYLOAD_SHA256 = "0192c11829703e6ca7bf99b8c50e7167aed7892899998df5f0f1f642a83197fd"
 FFMPEG_RUNTIME_SHA256 = "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e"
 PINS = {"web": WEB_PAYLOAD_SHA256, "ffmpeg": FFMPEG_RUNTIME_SHA256}
 

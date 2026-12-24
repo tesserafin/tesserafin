@@ -124,7 +124,7 @@ $ErrorActionPreference = 'Stop'
 # with the file the frozen consumer actually reads, so a drift in either is a
 # refusal rather than a silent preference for whichever was checked last.
 # ---------------------------------------------------------------------------
-$WEB_PAYLOAD_SHA256 = '4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f'
+$WEB_PAYLOAD_SHA256 = '0192c11829703e6ca7bf99b8c50e7167aed7892899998df5f0f1f642a83197fd'
 $ACCEPTED_RUNTIME_SHA256 = 'f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e'
 
 # 1980-01-01T00:00:00Z. The MS-DOS date field in a ZIP local header cannot
