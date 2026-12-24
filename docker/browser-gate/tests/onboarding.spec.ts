@@ -256,7 +256,7 @@ test.describe.serial('first-run onboarding through the browser', () => {
         // must reflect the state the browser just created.
         await page.goto('/');
         await page.waitForURL(/\/login/, { timeout: 60_000 });
-        await expect(visible(page, 'form.manualLoginForm')).toBeVisible();
+        await expect(visible(page, '#txtManualName')).toBeVisible();
         await expect(page).toHaveTitle(/tesserafin/i);
         // The server name set during onboarding is asserted from
         // /System/Info/Public in the previous test; the header renders it

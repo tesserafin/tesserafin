@@ -12,16 +12,13 @@ export async function signIn(page: Page, account: Account) {
     await page.goto('/web/#/login');
     const updateNeeded = page.getByText(/Mise à jour requise|Server Update Needed/i);
     const form = page.locator('#txtManualName');
-    await expect(updateNeeded.or(form.or(page.locator('.btnManual'))).first()).toBeAttached({ timeout: 60_000 });
+    await expect(updateNeeded.or(form).first()).toBeAttached({ timeout: 60_000 });
     expect(await updateNeeded.count(), 'Web client refuses this server version (ServerUpdateNeeded)').toBe(0);
     await waitForIdle(page);
-    if (!(await visible(page, '#txtManualName').isVisible())) {
-        await visible(page, '.btnManual').click();
-    }
     await visible(page, '#txtManualName').fill(account.user);
     await visible(page, '#txtManualPassword').fill(account.password);
     const authenticated = page.waitForResponse(r => /\/Users\/AuthenticateByName/i.test(r.url()));
-    await visible(page, '.manualLoginForm button[type=submit]').click();
+    await visible(page, 'form:has(#txtManualPassword) button[type=submit]').click();
     const response = await authenticated;
     expect(response.status(), 'sign-in').toBe(200);
     const body = await response.json();

@@ -128,9 +128,9 @@ every artifact derives from it.
 
 | Input | Value |
 | --- | --- |
-| Tesserafin Web commit | `6112f44a2ed21dc76732fb0551bd87671ed50744` |
-| Tesserafin Web assets image | `ghcr.io/tesserafin/tesserafin-web-assets@sha256:e027944be561614a2ae62a0357975888ecc1e0775718acf4c21a5f3a68b8ebf0` |
-| Tesserafin Web payload SHA-256 | `b1dd23a2869387565c49ce9b038b5d658abda88ac298bca34682d9ae74c73596` |
+| Tesserafin Web commit | `f373fc2a2113f7f8ccc5d607417ababcd99be31b` |
+| Tesserafin Web assets image | `ghcr.io/tesserafin/tesserafin-web-assets@sha256:410c1a7a961a175f441d2f0a65b4ab7ae5924bc93618df72f366855a1f2f4397` |
+| Tesserafin Web payload SHA-256 | `0192c11829703e6ca7bf99b8c50e7167aed7892899998df5f0f1f642a83197fd` |
 | FFmpeg runtime revision | `7.1.4-tesserafin.1` |
 | FFmpeg upstream commit | `d4590e12452f94d40e413caecb34b08de608353b` |
 
