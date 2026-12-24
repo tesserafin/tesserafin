@@ -408,7 +408,8 @@ public class ItemLookupController : BaseTesserafinApiController
         var options = new MetadataRefreshOptions(new DirectoryService(_fileSystem))
         {
             MetadataRefreshMode = replaceMetadata ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.None,
-            ImageRefreshMode = replaceAllImages || item is not Series ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.None,
+            // Without ReplaceAllImages, only the images the item lacks are fetched.
+            ImageRefreshMode = MetadataRefreshMode.FullRefresh,
             ForceSave = true,
             ReplaceAllMetadata = replaceMetadata,
             ReplaceAllImages = replaceAllImages,
@@ -418,6 +419,11 @@ public class ItemLookupController : BaseTesserafinApiController
         if (item is Series)
         {
             await _providerManager.RefreshSingleItem(item, options, HttpContext.RequestAborted).ConfigureAwait(false);
+            if (replaceMetadata)
+            {
+                // The episodes follow in the background: a long series would hold the request for minutes.
+                _providerManager.QueueRefresh(item.Id, new MetadataRefreshOptions(options) { SearchResult = null }, RefreshPriority.High);
+            }
         }
         else
         {
