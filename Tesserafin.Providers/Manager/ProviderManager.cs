@@ -960,10 +960,10 @@ namespace Tesserafin.Providers.Manager
                 return;
             }
 
-            _refreshQueue.Enqueue((itemId, options), priority);
-
             lock (_refreshQueueLock)
             {
+                _refreshQueue.Enqueue((itemId, options), priority);
+
                 if (!_isProcessingRefreshQueue)
                 {
                     _isProcessingRefreshQueue = true;
@@ -982,7 +982,7 @@ namespace Tesserafin.Providers.Manager
             var cancellationToken = _disposeCancellationTokenSource.Token;
 
             _scans.ClearIgnoreRuleCache();
-            while (_refreshQueue.TryDequeue(out var refreshItem, out _))
+            while (TryTakeRefresh(out var refreshItem))
             {
                 if (_disposed)
                 {
@@ -1003,9 +1003,9 @@ namespace Tesserafin.Providers.Manager
 
                     await task.ConfigureAwait(false);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    break;
+                    return;
                 }
                 catch (Exception ex)
                 {
@@ -1013,10 +1013,21 @@ namespace Tesserafin.Providers.Manager
                 }
             }
 
+            _scans.ClearIgnoreRuleCache();
+        }
+
+        /// <summary>Takes the next item, or ends the processing in the same step so that no item is left behind.</summary>
+        private bool TryTakeRefresh(out (Guid ItemId, MetadataRefreshOptions RefreshOptions) refreshItem)
+        {
             lock (_refreshQueueLock)
             {
+                if (_refreshQueue.TryDequeue(out refreshItem, out _))
+                {
+                    return true;
+                }
+
                 _isProcessingRefreshQueue = false;
-                _scans.ClearIgnoreRuleCache();
+                return false;
             }
         }
 

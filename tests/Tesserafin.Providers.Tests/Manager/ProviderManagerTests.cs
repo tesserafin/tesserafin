@@ -432,6 +432,49 @@ namespace Tesserafin.Providers.Tests.Manager
             Assert.Equal(expected ? 1 : 0, actualProviders.Length);
         }
 
+        [Fact]
+        public async Task GetRefreshQueue_CanBeRead_WhileItemsAreQueuedAndTaken()
+        {
+            using var manager = GetProviderManager(itemLookup: Mock.Of<IItemLookupService>());
+            var options = new MetadataRefreshOptions(Mock.Of<IDirectoryService>());
+
+            var writers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+            {
+                for (var i = 0; i < 250; i++)
+                {
+                    manager.QueueRefresh(Guid.NewGuid(), options, RefreshPriority.Normal);
+                }
+            })).ToArray();
+            var written = Task.WhenAll(writers);
+            while (!written.IsCompleted)
+            {
+                manager.GetRefreshQueue();
+            }
+
+            await written;
+            Assert.True(SpinWait.SpinUntil(() => manager.GetRefreshQueue().Count == 0, TimeSpan.FromSeconds(30)));
+        }
+
+        [Fact]
+        public async Task QueueRefresh_GoesOnWithTheNextItem_WhenARequestTimesOut()
+        {
+            var next = Guid.NewGuid();
+            var reached = new TaskCompletionSource();
+            var lookup = new Mock<IItemLookupService>();
+            lookup.Setup(l => l.GetItemById(next)).Callback(reached.SetResult).Returns((BaseItem?)null);
+            var ready = new TaskCompletionSource();
+            var first = Guid.NewGuid();
+            lookup.Setup(l => l.GetItemById(first)).Callback(() => ready.Task.Wait(TimeSpan.FromSeconds(10))).Throws(new TaskCanceledException());
+            using var manager = GetProviderManager(itemLookup: lookup.Object);
+            var options = new MetadataRefreshOptions(Mock.Of<IDirectoryService>());
+
+            manager.QueueRefresh(first, options, RefreshPriority.High);
+            manager.QueueRefresh(next, options, RefreshPriority.Low);
+            ready.SetResult();
+
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }
+
         public static TheoryData<Exception, RemoteSearchSourceState> SearchFailures()
         {
             // TMDbLib keeps the constructor of its rate-limit exception to itself.
