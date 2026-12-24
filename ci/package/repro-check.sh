@@ -17,9 +17,9 @@
 # digest-only comparison cannot see.
 #
 # PKG_REPRO=1 is exported for every build this script runs. It makes
-# ci/package/ffmpeg-runtime.sh refuse `--reuse`, so each side rebuilds the FFmpeg
-# runtime from source rather than sharing one. An independent rebuild that reuses
-# anything has not rebuilt.
+# ci/package/ffmpeg-runtime.sh refuse `--reuse`, so each side takes its own FFmpeg
+# runtime: built from source, or unpacked from archives that carry the accepted
+# digests.
 
 set -euo pipefail
 

@@ -7,11 +7,11 @@ name: '📦 Linux packages'
 # runners: ubuntu-24.04 for amd64 and ubuntu-24.04-arm for arm64. Metadata
 # inspection and emulation are not acceptance and are not used here.
 #
-# Each build first RECONSTRUCTS the accepted Tesserafin FFmpeg runtime (F0 /
-# #229) from the pinned sources with the merged ci/ffmpeg scripts. Nothing is
-# downloaded from a release page, no expiring workflow artifact is consulted, and
-# no previously accepted binary is an input. That is why both architectures build
-# on native runners now: the runtime is never cross-built or emulated.
+# The FFmpeg runtime (F0 / #229) is built from the pinned sources with the merged
+# ci/ffmpeg scripts, on a native runner. When the two archives of an earlier build
+# are in the Actions cache and carry the accepted digests, they are unpacked
+# instead: a rebuild would have to give the same bytes. ffmpeg-runtime.yml keeps
+# proving on a schedule that it does.
 #
 # This workflow PUBLISHES NOTHING. It has no `release:` trigger, no tag trigger,
 # no registry push, no signing key and no credential beyond the read-only
@@ -128,9 +128,18 @@ jobs:
       # FF_INCREMENTAL and PKG_ALLOW_COMPRESSOR_DRIFT are deliberately absent.
       # Every hosted build is a clean build against the accepted F0 digests, and
       # this runner image is the one that produced them.
+      # Never trusted: ffmpeg-runtime.sh unpacks these archives only if they carry
+      # the accepted digests, and builds from source otherwise.
+      - name: Restore the accepted FFmpeg archives
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/ffmpeg-archives
+          key: ffmpeg-runtime-${{ matrix.rid }}-${{ hashFiles('ci/package/f0-accepted-digests.txt') }}
+
       - name: Build every artifact for ${{ matrix.rid }}
         env:
           RID: ${{ matrix.rid }}
+          PKG_FFMPEG_ARCHIVES: ${{ runner.temp }}/ffmpeg-archives
         run: ./ci/package/build-all.sh --rid "${RID}" --out "${RUNNER_TEMP}/packages"
 
       - name: Verify equivalence, runtime layout, licensing and content hygiene
@@ -262,19 +271,26 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_ACTOR}" --password-stdin
 
-      # Only the checksum manifest is taken from the first build. No compiled
-      # object, no staged payload and no FFmpeg runtime crosses this boundary:
-      # repro-check.sh exports PKG_REPRO=1, which makes the runtime adapter refuse
-      # to reuse anything, so this machine rebuilds the encoder from source too.
+      # Never trusted: ffmpeg-runtime.sh unpacks these archives only if they carry
+      # the accepted digests, and builds from source otherwise.
+      - name: Restore the accepted FFmpeg archives
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/ffmpeg-archives
+          key: ffmpeg-runtime-${{ matrix.rid }}-${{ hashFiles('ci/package/f0-accepted-digests.txt') }}
+
+      # Only the checksum manifest is taken from the first build: no compiled
+      # object and no staged payload.
       - name: Download the first build's checksum manifest
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: linux-packages-${{ matrix.rid }}
           path: ${{ runner.temp }}/first
 
-      - name: Rebuild from source and compare the complete delivery
+      - name: Rebuild and compare the complete delivery
         env:
           RID: ${{ matrix.rid }}
+          PKG_FFMPEG_ARCHIVES: ${{ runner.temp }}/ffmpeg-archives
         run: ./ci/package/repro-check.sh --rid "${RID}" --against "${RUNNER_TEMP}/first/SHA256SUMS-${RID}.txt"
 
   accept-deb:

@@ -30,10 +30,13 @@
 #   * a delivered digest that differs from the accepted baseline while
 #     ci/ffmpeg/** is unchanged.
 #
-# It downloads no release asset, consults no workflow run, and unpacks no
-# previously accepted binary. The accepted digests in
-# ci/package/f0-accepted-digests.txt are a comparison ORACLE and are never an
-# input to anything that is built.
+# PKG_FFMPEG_ARCHIVES names a directory that may hold the two archives of an
+# earlier build. They are unpacked instead of rebuilt only when both match
+# ci/package/f0-accepted-digests.txt and that file still describes ci/ffmpeg/**:
+# a rebuild would have to produce the same bytes to be accepted. Anything else in
+# the directory is ignored and the runtime is built from source, then left there
+# for the next build. ffmpeg-runtime.yml proves on a schedule that the sources
+# still give those bytes.
 #
 # Prints the packaged runtime directory (the F0 --out) as its last line.
 
@@ -70,6 +73,7 @@ STAGE="${OUT}/stage/${RUNTIME_DIR_NAME}"
 PKG="${OUT}/pkg"
 RT="${PKG}/${RUNTIME_DIR_NAME}"
 SRC_ARCHIVE="${PKG}/${F0_SOURCE_ARCHIVE}"
+RUNTIME_ARCHIVE="$(pkg_f0_runtime_archive_name "${RID}")"
 
 # The runtime is never cross-built or emulated; F0 refuses that itself. Saying so
 # here turns an opaque failure deep inside the builder into one line.
@@ -97,6 +101,12 @@ if [[ "${REUSE}" -eq 1 && -f "${RT}/bin/ffmpeg" && -f "${SRC_ARCHIVE}" ]]; then
     [[ "${PKG_REPRO:-0}" != "1" ]] || pkg_die \
         "a runtime already exists at ${PKG} and PKG_REPRO=1 is set: the reproducibility side must build its own"
     pkg_log "reusing the runtime already built in ${PKG} for ${RID}"
+elif [[ -n "${PKG_FFMPEG_ARCHIVES:-}" ]] && pkg_f0_archives_accepted "${PKG_FFMPEG_ARCHIVES}" "${RID}"; then
+    pkg_log "unpacking the accepted FFmpeg runtime ${F0_BUILD_REVISION} for ${RID}: both archive digests match"
+    rm -rf "${PKG}"
+    mkdir -p "${PKG}"
+    cp "${PKG_FFMPEG_ARCHIVES}/${RUNTIME_ARCHIVE}" "${PKG_FFMPEG_ARCHIVES}/${F0_SOURCE_ARCHIVE}" "${PKG}/"
+    tar --extract --xz --same-permissions --file "${PKG}/${RUNTIME_ARCHIVE}" --directory "${PKG}"
 else
     pkg_log "building the accepted FFmpeg runtime ${F0_BUILD_REVISION} for ${RID}"
     rm -rf "${OUT}/stage" "${PKG}"
@@ -316,4 +326,9 @@ if [[ "${FAILURES}" -gt 0 ]]; then
     exit 1
 fi
 note "FFMPEG RUNTIME: PASS — ${F0_BUILD_REVISION} ${RID}"
+if [[ -n "${PKG_FFMPEG_ARCHIVES:-}" ]] && pkg_f0_archives_accepted "${PKG}" "${RID}" \
+    && ! pkg_f0_archives_accepted "${PKG_FFMPEG_ARCHIVES}" "${RID}"; then
+    mkdir -p "${PKG_FFMPEG_ARCHIVES}"
+    cp "${PKG}/${RUNTIME_ARCHIVE}" "${SRC_ARCHIVE}" "${PKG_FFMPEG_ARCHIVES}/"
+fi
 printf '%s\n' "${PKG}"

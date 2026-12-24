@@ -166,6 +166,28 @@ if grep -q 'PKG_REPRO=1 is set: the reproducibility side must build its own' <<<
 else
     bad "PKG_REPRO=1 adopted a pre-existing runtime: an independent rebuild could reuse one"
 fi
+# Archives of an earlier build are taken only with the accepted digests. The
+# baseline is replaced here so the check runs on small files.
+echo "== only archives with the accepted digests are unpacked"
+ARCHIVE_DIR="$(mktemp -d)"
+archives_accepted() (
+    PKG_F0_BASELINE="${ARCHIVE_DIR}/baseline"
+    local state="$1"
+    pkg_f0_baseline_state() { printf '%s\n' "${state}"; }
+    pkg_f0_archives_accepted "${ARCHIVE_DIR}" linux-x64
+)
+runtime_archive="$(pkg_f0_runtime_archive_name linux-x64)"
+printf 'runtime' > "${ARCHIVE_DIR}/${runtime_archive}"
+printf 'source' > "${ARCHIVE_DIR}/${F0_SOURCE_ARCHIVE}"
+( cd "${ARCHIVE_DIR}" && sha256sum "${runtime_archive}" "${F0_SOURCE_ARCHIVE}" > baseline )
+if archives_accepted current; then ok "archives with the accepted digests are taken"; else bad "archives with the accepted digests are refused"; fi
+if archives_accepted stale; then bad "archives are taken although ci/ffmpeg has moved"; else ok "archives are refused once ci/ffmpeg has moved"; fi
+printf 'x' >> "${ARCHIVE_DIR}/${runtime_archive}"
+if archives_accepted current; then bad "a changed runtime archive is taken"; else ok "a changed runtime archive is refused"; fi
+printf 'runtime' > "${ARCHIVE_DIR}/${runtime_archive}"
+rm "${ARCHIVE_DIR}/${F0_SOURCE_ARCHIVE}"
+if archives_accepted current; then bad "a missing source archive goes unnoticed"; else ok "a missing source archive is refused"; fi
+
 # And without PKG_REPRO the same directory IS reused, which is what lets one
 # freshly built runtime feed all three formats in a single job.
 reuse_out="$( "${REPO_ROOT}/ci/package/ffmpeg-runtime.sh" --rid linux-x64 \

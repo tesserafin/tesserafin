@@ -583,10 +583,17 @@ What makes it hold:
 
 ### What crosses between the two sides
 
-Only the checksum manifest. `ci/package/repro-check.sh` exports `PKG_REPRO=1`,
-which makes `ci/package/ffmpeg-runtime.sh` **refuse** `--reuse` — so the second
-machine rebuilds the FFmpeg runtime from source too. No compiled object and no
-staged payload is shared. Within a single build `--reuse` is used, and only
+Only the checksum manifest. No compiled object and no staged payload is shared,
+and `PKG_REPRO=1` makes `ci/package/ffmpeg-runtime.sh` **refuse** `--reuse`.
+
+Either side may unpack the FFmpeg runtime from cached archives instead of
+building it. It does so only when both archives carry the digests recorded in
+`ci/package/f0-accepted-digests.txt` and `ci/ffmpeg/**` has not moved since; a
+build from source would have to give those same bytes to be accepted. The proof
+that the sources still give them is `ffmpeg-runtime.yml`, which builds the
+runtime twice from source on every change to `ci/ffmpeg/**` and twice a week.
+
+Within a single build `--reuse` is used, and only
 there: one freshly built runtime feeds the `.deb`, the `.rpm` and the `.tar.gz`
 of that architecture, which is what makes their equivalence a fact rather than a
 coincidence.

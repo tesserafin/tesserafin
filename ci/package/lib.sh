@@ -130,6 +130,18 @@ pkg_f0_baseline_state() {
     fi
 }
 
+# Do <dir>'s two F0 archives for <rid> carry exactly the accepted digests?
+# Prints nothing and returns non-zero for anything else: a missing file, one
+# changed byte, or a baseline that no longer describes ci/ffmpeg.
+pkg_f0_archives_accepted() { # <dir> <rid>
+    local name
+    [[ "$(pkg_f0_baseline_state)" == "current" ]] || return 1
+    for name in "$(pkg_f0_runtime_archive_name "$2")" "${F0_SOURCE_ARCHIVE}"; do
+        [[ -f "$1/${name}" ]] || return 1
+        grep -qxF "$(pkg_sha256 "$1/${name}")  ${name}" "${PKG_F0_BASELINE}" || return 1
+    done
+}
+
 # --- pinned inputs -----------------------------------------------------------
 
 # Reads one `ARG NAME=value` default out of the Dockerfile. The Dockerfile is the
