@@ -29,7 +29,7 @@ using Tesserafin.Model.Providers;
 namespace Tesserafin.Providers.Plugins.Omdb
 {
     public class OmdbItemProvider : IRemoteMetadataProvider<Series, SeriesInfo>,
-        IRemoteMetadataProvider<Movie, MovieInfo>, IRemoteMetadataProvider<Trailer, TrailerInfo>, IHasOrder
+        IRemoteMetadataProvider<Movie, MovieInfo>, IRemoteMetadataProvider<Trailer, TrailerInfo>, IKeyedMetadataProvider, IHasOrder
     {
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IItemNamingService _itemNamingService;
@@ -55,6 +55,8 @@ namespace Tesserafin.Providers.Plugins.Omdb
         }
 
         public string Name => "The Open Movie Database";
+
+        public bool IsConfigured => OmdbApi.IsConfigured;
 
         // After primary option
         public int Order => 2;
@@ -149,6 +151,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
             using var response = await _httpClientFactory.CreateClient(NamedClient.Default).GetAsync(url, cancellationToken).ConfigureAwait(false);
             if (isSearch)
             {
+                await ThrowIfRefusedAsync(response, cancellationToken).ConfigureAwait(false);
                 var searchResultList = await response.Content.ReadFromJsonAsync<SearchResultList>(_jsonOptions, cancellationToken).ConfigureAwait(false);
                 if (searchResultList?.Search is not null)
                 {
@@ -258,6 +261,21 @@ namespace Tesserafin.Providers.Plugins.Omdb
         public Task<HttpResponseMessage> GetImageResponse(string url, CancellationToken cancellationToken)
         {
             return _httpClientFactory.CreateClient(NamedClient.Default).GetAsync(url, cancellationToken);
+        }
+
+        private static async Task ThrowIfRefusedAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+        {
+            if (response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            // OMDb answers 401 for a wrong key and for a spent daily quota. Only the text tells them apart.
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var status = body.Contains("limit reached", StringComparison.OrdinalIgnoreCase)
+                ? HttpStatusCode.TooManyRequests
+                : response.StatusCode;
+            throw new HttpRequestException("OMDb refused the search.", null, status);
         }
 
         private class SearchResult

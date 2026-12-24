@@ -33,6 +33,7 @@ namespace Tesserafin.Api.Controllers;
 public class ItemLookupController : BaseTesserafinApiController
 {
     private readonly IProviderManager _providerManager;
+    private readonly IRemoteSearchManager _remoteSearch;
     private readonly IFileSystem _fileSystem;
     private readonly ILibraryManager _libraryManager;
     private readonly IItemWriteCommands _itemWrites;
@@ -42,18 +43,21 @@ public class ItemLookupController : BaseTesserafinApiController
     /// Initializes a new instance of the <see cref="ItemLookupController"/> class.
     /// </summary>
     /// <param name="providerManager">Instance of the <see cref="IProviderManager"/> interface.</param>
+    /// <param name="remoteSearch">Instance of the <see cref="IRemoteSearchManager"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     /// <param name="itemWrites">The item write commands.</param>
     /// <param name="logger">Instance of the <see cref="ILogger{ItemLookupController}"/> interface.</param>
     public ItemLookupController(
         IProviderManager providerManager,
+        IRemoteSearchManager remoteSearch,
         IFileSystem fileSystem,
         ILibraryManager libraryManager,
         IItemWriteCommands itemWrites,
         ILogger<ItemLookupController> logger)
     {
         _providerManager = providerManager;
+        _remoteSearch = remoteSearch;
         _fileSystem = fileSystem;
         _libraryManager = libraryManager;
         _itemWrites = itemWrites;
@@ -143,12 +147,28 @@ public class ItemLookupController : BaseTesserafinApiController
     /// The task result contains an <see cref="OkResult"/> containing the list of remote search results.
     /// </returns>
     [HttpPost("Items/RemoteSearch/Series")]
+    [Obsolete("Use Items/RemoteSearch/SeriesMatches")]
     public async Task<ActionResult<IEnumerable<RemoteSearchResult>>> GetSeriesRemoteSearchResults([FromBody, Required] RemoteSearchQuery<SeriesInfo> query)
     {
         var results = await _providerManager.GetRemoteSearchResults<Series, SeriesInfo>(query, CancellationToken.None)
             .ConfigureAwait(false);
         return Ok(results);
     }
+
+    /// <summary>
+    /// Search the providers of a series, and report what each of them answered.
+    /// </summary>
+    /// <param name="query">Remote search query.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <response code="200">Series searched. A provider that failed is listed with its state.</response>
+    /// <returns>The matches, and the state of every provider.</returns>
+    [HttpPost("Items/RemoteSearch/SeriesMatches")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RemoteSearchResponse>> SearchSeriesMatches(
+        [FromBody, Required] RemoteSearchQuery<SeriesInfo> query,
+        CancellationToken cancellationToken)
+        => await _remoteSearch.SearchAsync<Series, SeriesInfo>(query, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// Get box set remote search.

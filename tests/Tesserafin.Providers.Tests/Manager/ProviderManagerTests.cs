@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -24,6 +26,7 @@ using Tesserafin.Model.Configuration;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Providers;
 using Tesserafin.Providers.Manager;
+using TMDbLib.Objects.Exceptions;
 using Xunit;
 
 // Allow Moq to see internal class
@@ -427,6 +430,90 @@ namespace Tesserafin.Providers.Tests.Manager
             var actualProviders = providerManager.GetMetadataProviders<MetadataTestItem>(item, new LibraryOptions()).ToArray();
 
             Assert.Equal(expected ? 1 : 0, actualProviders.Length);
+        }
+
+        public static TheoryData<Exception, RemoteSearchSourceState> SearchFailures()
+        {
+            // TMDbLib keeps the constructor of its rate-limit exception to itself.
+            var limited = Activator.CreateInstance(
+                typeof(RequestLimitExceededException),
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                null,
+                [null, null, null],
+                null);
+            return new()
+            {
+                { new UnauthorizedAccessException(), RemoteSearchSourceState.KeyRejected },
+                { (Exception)limited!, RemoteSearchSourceState.RateLimited },
+                { new HttpRequestException(null, null, HttpStatusCode.Unauthorized), RemoteSearchSourceState.KeyRejected },
+                { new HttpRequestException(null, null, HttpStatusCode.TooManyRequests), RemoteSearchSourceState.RateLimited },
+                { new HttpRequestException("unreachable"), RemoteSearchSourceState.Failed }
+            };
+        }
+
+        [Theory]
+        [MemberData(nameof(SearchFailures))]
+        public async Task SearchAsync_KeepsTheMatches_WhenAnotherProviderFails(Exception failure, RemoteSearchSourceState state)
+        {
+            var broken = SearchProvider("Broken");
+            broken.Setup(p => p.GetSearchResults(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+            var working = SearchProvider("Working");
+            working.Setup(p => p.GetSearchResults(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new RemoteSearchResult { Name = "Match" }]);
+
+            var response = await SearchMovies([broken.Object, working.Object], "Broken", "Working");
+
+            Assert.Equal("Match", Assert.Single(response.Results).Name);
+            Assert.Equal([new("Broken", state), new("Working", RemoteSearchSourceState.Answered)], response.Sources);
+        }
+
+        [Fact]
+        public async Task SearchAsync_DoesNotAsk_ADisabledProviderOrOneWithoutKey()
+        {
+            // The mocks are strict: a search on either of them throws.
+            var disabled = SearchProvider("Disabled");
+            var keyless = SearchProvider("Keyless");
+            keyless.As<IKeyedMetadataProvider>().SetupGet(p => p.IsConfigured).Returns(false);
+            var optIn = SearchProvider("Opt-in");
+            optIn.As<ILibraryOptInMetadataProvider>();
+
+            var response = await SearchMovies([disabled.Object, keyless.Object, optIn.Object], "Keyless");
+
+            Assert.Empty(response.Results);
+            Assert.Equal(
+                [
+                    new("Keyless", RemoteSearchSourceState.NotConfigured),
+                    new("Disabled", RemoteSearchSourceState.Disabled),
+                    new("Opt-in", RemoteSearchSourceState.Disabled)
+                ],
+                response.Sources);
+        }
+
+        private static Mock<IRemoteMetadataProvider<Movie, MovieInfo>> SearchProvider(string name)
+        {
+            var provider = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Strict);
+            provider.SetupGet(p => p.Name).Returns(name);
+            return provider;
+        }
+
+        private static async Task<RemoteSearchResponse> SearchMovies(IMetadataProvider[] providers, params string[] enabled)
+        {
+            var flags = new Mock<IBaseItemManager>(MockBehavior.Strict);
+            flags.Setup(f => f.IsMetadataFetcherEnabled(It.IsAny<BaseItem>(), It.IsAny<TypeOptions>(), It.IsAny<string>()))
+                .Returns((BaseItem _, TypeOptions _, string name) => enabled.Contains(name));
+            var root = new AggregateFolder { Id = Guid.NewGuid() };
+            var movie = new Movie { Id = Guid.NewGuid(), ParentId = root.Id, Path = "/media/film.mkv" };
+            var lookup = new Mock<IItemLookupService>(MockBehavior.Strict);
+            lookup.Setup(l => l.GetItemById(root.Id)).Returns(root);
+            lookup.Setup(l => l.GetItemById(movie.Id)).Returns(movie);
+            using var manager = GetProviderManager(
+                baseItemManager: flags.Object,
+                itemLookup: lookup.Object,
+                libraryOptions: new LibraryOptions { TypeOptions = [new TypeOptions { Type = nameof(Movie), MetadataFetchers = enabled }] });
+            AddParts(manager, metadataProviders: providers);
+            return await ((IRemoteSearchManager)manager).SearchAsync<Movie, MovieInfo>(
+                new RemoteSearchQuery<MovieInfo> { ItemId = movie.Id, SearchInfo = new MovieInfo() },
+                TestContext.Current.CancellationToken);
         }
 
         [Fact]

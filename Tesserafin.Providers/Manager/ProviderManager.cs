@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,6 +28,7 @@ using Tesserafin.Model.Entities;
 using Tesserafin.Model.Extensions;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Providers;
+using TMDbLib.Objects.Exceptions;
 using Book = Tesserafin.Controller.Entities.Book;
 using Episode = Tesserafin.Controller.Entities.TV.Episode;
 using Movie = Tesserafin.Controller.Entities.Movies.Movie;
@@ -39,7 +41,7 @@ namespace Tesserafin.Providers.Manager
     /// <summary>
     /// Class ProviderManager.
     /// </summary>
-    public class ProviderManager : IProviderManager, IDisposable
+    public class ProviderManager : IProviderManager, IRemoteSearchManager, IDisposable
     {
         private readonly IFolderValidationServices _validation;
         private readonly IItemWriteCommands _writes;
@@ -765,7 +767,13 @@ namespace Tesserafin.Providers.Manager
             => _configurationManager.GetMetadataOptionsForType(item.GetType().Name) ?? new MetadataOptions();
 
         /// <inheritdoc/>
-        public Task<IEnumerable<RemoteSearchResult>> GetRemoteSearchResults<TItemType, TLookupType>(RemoteSearchQuery<TLookupType> searchInfo, CancellationToken cancellationToken)
+        public async Task<IEnumerable<RemoteSearchResult>> GetRemoteSearchResults<TItemType, TLookupType>(RemoteSearchQuery<TLookupType> searchInfo, CancellationToken cancellationToken)
+            where TItemType : BaseItem, new()
+            where TLookupType : ItemLookupInfo
+            => (await SearchAsync<TItemType, TLookupType>(searchInfo, cancellationToken).ConfigureAwait(false)).Results;
+
+        /// <inheritdoc/>
+        public Task<RemoteSearchResponse> SearchAsync<TItemType, TLookupType>(RemoteSearchQuery<TLookupType> searchInfo, CancellationToken cancellationToken)
             where TItemType : BaseItem, new()
             where TLookupType : ItemLookupInfo
         {
@@ -776,10 +784,10 @@ namespace Tesserafin.Providers.Manager
                 referenceItem = _itemLookup.GetItemById(searchInfo.ItemId);
             }
 
-            return GetRemoteSearchResults<TItemType, TLookupType>(searchInfo, referenceItem, cancellationToken);
+            return SearchAsync<TItemType, TLookupType>(searchInfo, referenceItem, cancellationToken);
         }
 
-        private async Task<IEnumerable<RemoteSearchResult>> GetRemoteSearchResults<TItemType, TLookupType>(RemoteSearchQuery<TLookupType> searchInfo, BaseItem? referenceItem, CancellationToken cancellationToken)
+        private async Task<RemoteSearchResponse> SearchAsync<TItemType, TLookupType>(RemoteSearchQuery<TLookupType> searchInfo, BaseItem? referenceItem, CancellationToken cancellationToken)
             where TItemType : BaseItem, new()
             where TLookupType : ItemLookupInfo
         {
@@ -806,13 +814,8 @@ namespace Tesserafin.Providers.Manager
 
             var options = GetMetadataOptions(referenceItem);
             var libraryPath = GetLibraryPathForItem(referenceItem);
-            var providers = GetMetadataProvidersInternal<TItemType>(referenceItem, libraryOptions, options, searchInfo.IncludeDisabledProviders, false, libraryPath)
-                .OfType<IRemoteSearchProvider<TLookupType>>();
-
-            if (!string.IsNullOrEmpty(searchInfo.SearchProviderName))
-            {
-                providers = providers.Where(i => string.Equals(i.Name, searchInfo.SearchProviderName, StringComparison.OrdinalIgnoreCase));
-            }
+            var enabled = GetSearchProviders(searchInfo.IncludeDisabledProviders, false);
+            var disabled = GetSearchProviders(true, true).Except(enabled).ToArray();
 
             if (string.IsNullOrWhiteSpace(searchInfo.SearchInfo.MetadataLanguage))
             {
@@ -825,9 +828,16 @@ namespace Tesserafin.Providers.Manager
             }
 
             var resultList = new List<RemoteSearchResult>();
+            var sources = new List<RemoteSearchSource>();
 
-            foreach (var provider in providers)
+            foreach (var provider in enabled)
             {
+                if (provider is IKeyedMetadataProvider { IsConfigured: false })
+                {
+                    sources.Add(new RemoteSearchSource(provider.Name, RemoteSearchSourceState.NotConfigured));
+                    continue;
+                }
+
                 try
                 {
                     var results = await provider.GetSearchResults(searchInfo.SearchInfo, cancellationToken).ConfigureAwait(false);
@@ -855,17 +865,43 @@ namespace Tesserafin.Providers.Manager
                             }
                         }
                     }
+
+                    sources.Add(new RemoteSearchSource(provider.Name, RemoteSearchSourceState.Answered));
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
 #pragma warning disable CA1031 // do not catch general exception types
                 catch (Exception ex)
 #pragma warning restore CA1031 // do not catch general exception types
                 {
                     _logger.LogError(ex, "Provider {ProviderName} failed to retrieve search results", provider.Name);
+                    sources.Add(new RemoteSearchSource(provider.Name, GetFailureState(ex)));
                 }
             }
 
-            return resultList;
+            sources.AddRange(disabled.Select(i => new RemoteSearchSource(i.Name, RemoteSearchSourceState.Disabled)));
+            return new RemoteSearchResponse(resultList, sources);
+
+            IRemoteSearchProvider<TLookupType>[] GetSearchProviders(bool includeDisabled, bool includeOptIn)
+                => GetMetadataProvidersInternal<TItemType>(referenceItem, libraryOptions, options, includeDisabled, includeOptIn, libraryPath)
+                    .OfType<IRemoteSearchProvider<TLookupType>>()
+                    .Where(i => string.IsNullOrEmpty(searchInfo.SearchProviderName)
+                        || string.Equals(i.Name, searchInfo.SearchProviderName, StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
         }
+
+        private static RemoteSearchSourceState GetFailureState(Exception exception)
+            => exception switch
+            {
+                // TMDbLib reports a refused key with this type.
+                UnauthorizedAccessException => RemoteSearchSourceState.KeyRejected,
+                RequestLimitExceededException => RemoteSearchSourceState.RateLimited,
+                HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => RemoteSearchSourceState.KeyRejected,
+                HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => RemoteSearchSourceState.RateLimited,
+                _ => RemoteSearchSourceState.Failed
+            };
 
         private IEnumerable<IExternalId> GetExternalIds(IHasProviderIds item)
         {

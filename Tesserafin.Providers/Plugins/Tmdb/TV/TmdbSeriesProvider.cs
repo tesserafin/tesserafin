@@ -23,7 +23,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb.TV
     /// <summary>
     /// TV series provider powered by TheMovieDb.
     /// </summary>
-    public class TmdbSeriesProvider : IRemoteMetadataProvider<Series, SeriesInfo>, IHasOrder
+    public class TmdbSeriesProvider : IRemoteMetadataProvider<Series, SeriesInfo>, IKeyedMetadataProvider, IHasOrder
     {
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IItemNamingService _itemNamingService;
@@ -47,6 +47,9 @@ namespace Tesserafin.Providers.Plugins.Tmdb.TV
 
         /// <inheritdoc />
         public string Name => TmdbUtils.ProviderName;
+
+        /// <inheritdoc />
+        public bool IsConfigured => _tmdbClientManager.IsConfigured;
 
         /// <inheritdoc />
         public int Order => 1;

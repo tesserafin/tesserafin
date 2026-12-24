@@ -657,6 +657,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<ILyricManager, LyricManager>();
 
             serviceCollection.AddSingleton<IProviderManager, ProviderManager>();
+            serviceCollection.AddSingleton(provider => (IRemoteSearchManager)provider.GetRequiredService<IProviderManager>());
 
             // TODO: Refactor to eliminate the circular dependency here so that Lazy<T> isn't required
             serviceCollection.AddTransient(provider => new Lazy<ILiveTvManager>(provider.GetRequiredService<ILiveTvManager>));

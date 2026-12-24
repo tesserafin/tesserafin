@@ -12407,6 +12407,27 @@
         ],
         "type": "object"
       },
+      "RemoteSearchResponse": {
+        "additionalProperties": false,
+        "description": "The matches of a remote search, and what each provider answered.",
+        "properties": {
+          "Results": {
+            "description": "The matches of the providers that answered.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteSearchResult"
+            },
+            "type": "array"
+          },
+          "Sources": {
+            "description": "Every provider for this type of item, in search order.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteSearchSource"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "RemoteSearchResult": {
         "additionalProperties": false,
         "properties": {
@@ -12476,6 +12497,45 @@
           }
         },
         "type": "object"
+      },
+      "RemoteSearchSource": {
+        "additionalProperties": false,
+        "description": "A provider that a remote search could use.",
+        "properties": {
+          "Name": {
+            "description": "The provider name.",
+            "type": "string"
+          },
+          "State": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemoteSearchSourceState"
+              }
+            ],
+            "description": "What happened when it was asked.",
+            "enum": [
+              "Answered",
+              "Disabled",
+              "NotConfigured",
+              "KeyRejected",
+              "RateLimited",
+              "Failed"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "RemoteSearchSourceState": {
+        "description": "What happened when a remote search asked one provider.",
+        "enum": [
+          "Answered",
+          "Disabled",
+          "NotConfigured",
+          "KeyRejected",
+          "RateLimited",
+          "Failed"
+        ],
+        "type": "string"
       },
       "RemoteSubtitleInfo": {
         "additionalProperties": false,
@@ -29912,6 +29972,7 @@
     },
     "/Items/RemoteSearch/Series": {
       "post": {
+        "deprecated": true,
         "operationId": "GetSeriesRemoteSearchResults",
         "requestBody": {
           "content": {
@@ -30015,6 +30076,108 @@
           }
         ],
         "summary": "Get series remote search.",
+        "tags": [
+          "ItemLookup"
+        ]
+      }
+    },
+    "/Items/RemoteSearch/SeriesMatches": {
+      "post": {
+        "operationId": "SearchSeriesMatches",
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeriesInfoRemoteSearchQuery"
+                  }
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeriesInfoRemoteSearchQuery"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeriesInfoRemoteSearchQuery"
+                  }
+                ]
+              }
+            }
+          },
+          "description": "Remote search query.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSearchResponse"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSearchResponse"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSearchResponse"
+                }
+              }
+            },
+            "description": "Series searched. A provider that failed is listed with its state."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation",
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Search the providers of a series, and report what each of them answered.",
         "tags": [
           "ItemLookup"
         ]

@@ -121,6 +121,7 @@ namespace Tesserafin.Server.Tests.LogForging
 
             var controller = new ItemLookupController(
                 providers.Object,
+                Mock.Of<IRemoteSearchManager>(),
                 Mock.Of<IFileSystem>(),
                 library.Object,
                 Mock.Of<IItemWriteCommands>(),
