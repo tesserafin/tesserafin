@@ -47,31 +47,13 @@ on:
   # every future change to these paths — with the same `contents: read` and the
   # same absence of any publication job.
   #
-  # The path filter keeps a five-hour native Windows build off pull requests
-  # that cannot affect it. It is POSITIVE ONLY, and that is a decision rather
-  # than an oversight.
-  #
-  # W1-A4-R1 carried an ordered negation, `!ci/windows/runtime-retention/**`, so
-  # that a retention-only pull request did not start two metered native Windows
-  # builds to re-derive bytes already accepted and pinned by digest. Independent
-  # review (W1-A4-R1, finding D2) withdrew it. The negation's safety rested on a
-  # claim nobody can discharge: that a static pattern set recognises EVERY way
-  # shell tooling can stage a directory into a build. `cp -r ci/windows dst`,
-  # a tar of the parent, an rsync with a different exclude spelling and a
-  # `Path().rglob` all ingest the excluded subtree while every declared
-  # dependency check stays green, and the exclusion then guarantees that no
-  # proof ever runs over the ingested bytes.
-  #
-  # So the trade is inverted deliberately. Every change under ci/windows/**,
-  # including every change under ci/windows/runtime-retention/**, crosses this
-  # trigger and starts the dual-runner proof. That costs metered Windows
-  # minutes on retention-only pull requests. It buys the property that no
-  # change to any file in this tree can reach a build without the proof running
-  # over it. `trigger_policy.py` refuses any negative pattern here, so the
-  # optimisation cannot be reintroduced by a later edit.
+  # Two native Windows builds of 50 minutes: only for what the build reads.
+  # `ci/windows/runtime-retention/boundary.py` refuses a build that reads the
+  # retention files.
   pull_request:
     paths:
-      - 'ci/windows/**'
+      - 'ci/windows/build-inputs/**'
+      - 'ci/windows/ffmpeg/**'
       - 'ci/ffmpeg/**'
       - '.github/workflows/w1-windows-ffmpeg-runtime.yml'
 

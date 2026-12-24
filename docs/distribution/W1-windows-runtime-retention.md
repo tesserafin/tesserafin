@@ -6,6 +6,11 @@ difference is not cosmetic: the build inputs are infrastructure, while the
 runtime is a conveyed GPL-3.0-or-later binary. Every additional obligation in
 this document follows from that one fact.
 
+Since 2026-12-24 nothing pins the list of gates any more: the roster manifest,
+`verify-retention-gate-pinned.py`, `gate-roster-controls.py` and
+`trigger_policy.py` are gone, and the dual-runner build runs only when a file it
+reads changes. The sections below describe the state at their own commits.
+
 ## 1. Why this exists
 
 W1-A3 built a native win-x64 FFmpeg runtime, proved two runner allocations

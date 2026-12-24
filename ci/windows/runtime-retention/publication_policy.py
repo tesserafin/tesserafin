@@ -941,9 +941,7 @@ def check_summary_identity(
 # `yaml.safe_load` MAY resolve a duplicate mapping key last-wins and silently —
 # measured on PyYAML 6.0.1, `jobs: {publish: {a: 1}, publish: {a: 2}}` yields the
 # second value — so a rogue FIRST job or run scalar is invisible to a check that
-# reads a SafeLoader tree. It is NOT invisible to every parser: this repository's
-# own `StrictLoader`, in ci/windows/verify-retention-gate-pinned.py, raises
-# `ConstructorError` on the same document. What GitHub's own parser does with a
+# reads a SafeLoader tree. What GitHub's own parser does with a
 # duplicate key was never established by any review in this series and remains
 # unverified here.
 #
@@ -951,8 +949,7 @@ def check_summary_identity(
 # `GITHUB_STEP_SUMMARY`" is false of the reviewed file itself — the readback
 # step legitimately tees the stored-manifest comparison into the summary — and
 # a name-based rule is answered by the indirection this very review used. A
-# canonical re-dump of the parsed tree is a SECOND parser, which is what the
-# W1-A4-R3 doctrine in verify-retention-gate-pinned.py refuses, and PyYAML's
+# canonical re-dump of the parsed tree is a SECOND parser, and PyYAML's
 # emitted style is not stable enough to pin across versions.
 #
 # So the whole file is pinned, as raw bytes, by SHA-256. Nothing is parsed,
@@ -1056,21 +1053,6 @@ def check_all(root: Path) -> list[Finding]:
     separate from `evaluate` is what lets the publication workflow keep its
     legitimate `packages: write` findings without any check weakening another.
 
-    Both are reported by THIS callable, which is the identity the canonical
-    roster manifest pins and which `ci/windows/verify-retention-gate-pinned.py`
-    calls against a witness violation for each property it declares. W1-A5-V1-R2
-    finding B2 was that removing the one-line call site below left every control
-    still red, because the controls called the implementation directly; B3 was
-    that co-removing the call, the implementation and the controls left the
-    roster passing 14/14.
-
-    W1-A5-V1-R5 corrects what was claimed of that repair. Neither attack is
-    reachable from INSIDE this subtree alone: both are refused by the external
-    verifier, which calls this callable against a witness violation. The
-    verifier is itself an in-tree, presently unpinned trust root, so a
-    coordinated edit that also rewrites it can still remove the check. What is
-    established is the behaviour of the REVIEWED verifier bytes, not resistance
-    to an author authorised to rewrite the verifier.
     """
     return (evaluate(root, boundary.RETENTION_WORKFLOW)
             + check_summary_identity(root)

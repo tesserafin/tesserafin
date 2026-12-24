@@ -17,16 +17,14 @@ its last step builds outside the container.
 
 In order:
 
-1. check that the Windows runtime retention gates are still the pinned ones
-   (`ci/windows/verify-retention-gate-pinned.py`);
-2. build the `tesserafin-ci` image from `Dockerfile.ci`;
-3. delete every `bin/` and `obj/` in the checkout;
-4. in the container, restore and build `Tesserafin.sln`, then run its tests;
-5. give the files the container wrote back to your user;
-6. check that the grader of the Live TV hostile controls can still fail
+1. build the `tesserafin-ci` image from `Dockerfile.ci`;
+2. delete every `bin/` and `obj/` in the checkout;
+3. in the container, restore and build `Tesserafin.sln`, then run its tests;
+4. give the files the container wrote back to your user;
+5. check that the grader of the Live TV hostile controls can still fail
    (`ci/hostile-controls/prove-undeclared-reporting.py` and `prove-schema-lockdown.py`).
 
-Steps 1 and 6 run nowhere else: no hosted workflow covers them.
+Step 5 runs nowhere else: no hosted workflow covers it.
 
 The repository is mounted, not copied, so uncommitted changes are tested too. NuGet packages are kept
 in the `tesserafin-nuget` Docker volume, which makes later runs faster.

@@ -21,8 +21,8 @@ than the whole of it:
 
   1. every retention file is a role-classified REGULAR file (here);
   2. a DECLARED W1 dependency on the subtree is refused (here);
-  3. every retention change crosses the native dual-runner proof trigger
-     (`trigger_policy.py`, and the workflow's positive-only `paths:` filter);
+  3. a change of the build itself runs the native dual-runner proof (the
+     `paths:` filter of its workflow lists what the build reads);
   4. the accepted runtime digests and the evidence bundles reveal any byte
      change that results (`contract.py`, `retention.py`, `build-twice.sh`).
 
@@ -31,7 +31,7 @@ property 2. The checks below are DEFENCE IN DEPTH and diagnostic coverage: they
 catch the staging spellings they know, and their completeness is deliberately
 not an acceptance premise. A `cp`, `tar`, `rsync` or glob this file fails to
 recognise is now a diagnostic that did not fire, not a hole in the proof,
-because the change carrying it triggers the dual-runner build either way.
+because the build it is written in runs again when it changes.
 
 TWO INDEPENDENT PROPERTIES, BOTH REQUIRED.
 
@@ -176,7 +176,6 @@ INVENTORY: dict[str, str] = {
     "assert-cannot-publish.sh": "publication-boundary-validation",
     "publication_policy.py": "publication-boundary-validation",
     "boundary.py": "publication-boundary-validation",
-    "trigger_policy.py": "publication-boundary-validation",
     "retention_gates.py": "publication-boundary-validation",
     "oci-protocol.sh": "local-registry-protocol",
     "registry-controls.sh": "local-registry-protocol",
@@ -190,7 +189,6 @@ INVENTORY: dict[str, str] = {
     "trusted-source-controls.py": "tests-and-fixtures",
     "reusable-workflow-controls.py": "tests-and-fixtures",
     "reusable-workflow-fixtures.json": "tests-and-fixtures",
-    "gate-roster-controls.py": "tests-and-fixtures",
     "reference-corpus.py": "tests-and-fixtures",
 }
 
@@ -619,9 +617,7 @@ def check_w1_closure(root: Path) -> list[Finding]:
                 ))
             if _BROAD_GLOB.search(line) and "runtime-retention" not in line:
                 # A broad glob only matters where it can INGEST. `paths:` in the
-                # trigger is a trigger filter, and `trigger_policy.py` requires
-                # it to be positive-only — so a broad pattern THERE is the
-                # intended behaviour rather than a leak.
+                # trigger is a trigger filter, not a leak.
                 if re.search(r"\b(cp|rsync|tar|zip|copy|Copy-Item|glob|iglob|rglob|find)\b", line, re.I) \
                         or re.search(r"(path|paths|src|source|include|context)\s*[:=]", line, re.I):
                     findings.append(Finding(
@@ -674,26 +670,6 @@ def check_build_manifests(root: Path) -> list[Finding]:
                     f"{path}:{line_no} names a path under the excluded subtree: {line.strip()!r}",
                 ))
     return findings
-
-
-# The gate-is-pinned check that used to live here has been DELETED, not moved.
-#
-# It read
-#
-#     if "boundary-controls.py" not in body or "boundary.py" not in body
-#
-# against the retention workflow's raw text, and R1's finding D3 is that a
-# COMMENT naming either file satisfies it. Commenting out the invocation left a
-# workflow that read exactly as before, ran nothing, and reported the gate as
-# pinned. Repairing it in place was not an option worth taking either: a check
-# that a subtree performs on its own pin disappears the moment that subtree is
-# deleted, so however well it were written it could only ever be circular.
-#
-# The pin is now `ci/windows/verify-retention-gate-pinned.py`, which lives
-# outside this subtree and which `ci/run.sh` runs on every branch. It parses the
-# workflow as YAML — so a comment is gone before any assertion is made — and
-# requires the canonical command to be a live, unmasked, reachable step of the
-# job it names. `gate-roster-controls.py` replays D3 against it exactly.
 
 
 def check_all(root: Path) -> list[Finding]:

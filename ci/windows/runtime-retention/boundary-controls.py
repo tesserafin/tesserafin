@@ -241,10 +241,6 @@ CONTROLS: list[tuple] = [
     ("H-misclassified-file",
      "a file wearing a permitted but wrong role is refused",
      "boundary.role-shape-mismatch", control_h),
-    # There is no G control any more. Its assertion — that the gate is actually
-    # invoked — moved OUT of this subtree, because a subtree proving its own pin
-    # is circular. `gate-roster-controls.py` replays it against
-    # ci/windows/verify-retention-gate-pinned.py, which ci/run.sh runs.
     ("I-tracked-file-replaced-by-symlink",
      "the exact D4 mutation: reference-corpus.json linked to ci/windows/ffmpeg/pe.py",
      "boundary.not-a-regular-file", control_i,

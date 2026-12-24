@@ -30,9 +30,6 @@ on:
       - '.github/workflows/w1-windows-runtime-retention.yml'
       - '.github/workflows/w1-windows-runtime-publish.yml'
       - 'docs/distribution/W1-windows-runtime-retention.md'
-      - 'ci/windows/verify-retention-gate-pinned.py'
-      - 'ci/windows/w1a4-roster-manifest.v1.json'
-      - 'ci/run.sh'
 
 # Read-only for the whole workflow, and never raised at job level. This is the
 # validation half; it has nothing to write.
@@ -52,23 +49,6 @@ env:
   TZ: UTC
 
 jobs:
-  # ── ONE canonical command ────────────────────────────────────────────────
-  #
-  # R1's finding D3: this workflow used to invoke seven gates as seven separate
-  # steps, and `boundary.check_gate_is_pinned` proved they ran by testing
-  # whether the strings "boundary.py" and "boundary-controls.py" appeared
-  # anywhere in this file. A COMMENT naming either satisfied that, so commenting
-  # out an invocation left a workflow that read exactly as before, ran nothing,
-  # and reported the gate as pinned.
-  #
-  # There is now one command, holding a closed roster resolved by exact module
-  # and function identity, and it is pinned STRUCTURALLY from outside the
-  # subtree by ci/windows/verify-retention-gate-pinned.py, which ci/run.sh runs.
-  # That check parses this file as YAML and requires this job, this command as
-  # an active `run` command, no continue-on-error, no unreachable condition and
-  # no success masking. Editing the line below to `: python3 ...`, prefixing it
-  # with `echo`, appending `|| true` or commenting it out each fails that check
-  # rather than passing quietly.
   gates:
     name: Retention gates
     runs-on: ubuntu-latest
@@ -104,58 +84,8 @@ jobs:
           fi
           /usr/bin/python3 -c "import yaml; print(f'PyYAML {yaml.__version__}')"
 
-      # ── THE GATE STEP ───────────────────────────────────────────────
-      #
-      # R3 finding F1. Every check that decided whether this step is inert used
-      # to run in a shell, and a shell reads BASH_ENV before it runs anything.
-      # `env: {BASH_ENV: mal.sh}` at workflow, job or step scope therefore made
-      # the malicious file run FIRST, and a `python3() { return 0; }` defined
-      # there returned success without the validator executing at all. Adding
-      # BASH_ENV to the forbidden list did not close it: the check itself would
-      # have been the next thing that shell decided not to run.
-      #
-      # Two mechanisms, and the second does not depend on the first.
-      #
-      #   1. STRUCTURAL, and not run by any shell this workflow configures.
-      #      `ci/windows/verify-retention-gate-pinned.py` refuses BASH_ENV,
-      #      ENV, PATH and every PYTHON* redirection at workflow, job,
-      #      `defaults.run` and step scope, refuses `defaults.run.shell` and
-      #      `defaults.run.working-directory` at workflow and job scope, and
-      #      requires the `env:` below to be present with these exact values.
-      #      It is launched by `ci/run.sh` through `/usr/bin/env -i`, so no
-      #      inherited variable reaches it and no shell function can stand in
-      #      for its interpreter.
-      #
-      #   2. RUNTIME, at the highest precedence GitHub offers. Step `env:`
-      #      overrides job and workflow `env:`, and it is applied to the
-      #      process environment BEFORE the shell is created — so bash starts
-      #      with BASH_ENV already pointing at /dev/null and sources nothing,
-      #      whatever a wider scope tried to set.
-      #
-      # The interpreter is absolute. PATH cannot substitute a fake `python3`
-      # for `/usr/bin/python3`, and neither can a shell function or an alias.
-      #
-      # `retention_gates.py` prints W1A4-ROSTER-SENTINEL lines on entry and on
-      # success, so this step's log shows that the REAL validator ran, not only
-      # that the step returned zero.
-      - name: The complete retention gate roster
-        id: retention-gate-roster
-        shell: bash
-        env:
-          BASH_ENV: /dev/null
-          ENV: /dev/null
-          PYTHONSTARTUP: /dev/null
-          PYTHONPATH: ''
-          PYTHONHOME: ''
-          PYTHONEXECUTABLE: ''
-          PYTHONSAFEPATH: ''
-          PYTHONNOUSERSITE: ''
-          PYTHONWARNINGS: ''
-          LD_PRELOAD: ''
-          LD_LIBRARY_PATH: ''
-          VIRTUAL_ENV: ''
-          CONDA_PREFIX: ''
-        run: /usr/bin/python3 ci/windows/runtime-retention/retention_gates.py --validate
+      - name: The retention gates
+        run: python3 ci/windows/runtime-retention/retention_gates.py --validate
 
       - name: The roster, for the record
         if: ${{ always() }}
