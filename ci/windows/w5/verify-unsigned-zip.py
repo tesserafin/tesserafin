@@ -104,6 +104,19 @@ def member_digests(archive):
     return result
 
 
+def differing_members(zip_a, zip_b):
+    """What to look at first when the two archives disagree."""
+    try:
+        with zipfile.ZipFile(zip_a) as a, zipfile.ZipFile(zip_b) as b:
+            left, right = member_digests(a), member_digests(b)
+    except (zipfile.BadZipFile, ValueError) as error:
+        return "the members cannot be compared (%s)" % error
+    names = sorted(n for n in set(left) | set(right) if left.get(n) != right.get(n))
+    if not names:
+        return "every member agrees, only the container differs"
+    return "%d member(s) differ: %s" % (len(names), ", ".join(names[:20]))
+
+
 def web_tree_digest(archive, epoch):
     prefix = PACKAGE + "/web/"
     with tempfile.TemporaryDirectory(prefix="w5a1-web-") as root:
@@ -242,7 +255,7 @@ def verify(zip_a, zip_b, runtime_archive, head, epoch, pins=PINS):
     print("zip-a sha256 %s (%d bytes, recomputed)" % (digest_a, os.path.getsize(zip_a)))
     print("zip-b sha256 %s (%d bytes, recomputed)" % (digest_b, os.path.getsize(zip_b)))
     if digest_a != digest_b:
-        fail("HASH-MISMATCH", "zip-a %s != zip-b %s" % (digest_a, digest_b))
+        fail("HASH-MISMATCH", "zip-a %s != zip-b %s; %s" % (digest_a, digest_b, differing_members(zip_a, zip_b)))
         with zipfile.ZipFile(zip_a) as a, zipfile.ZipFile(zip_b) as b:
             ma, mb = member_digests(a), member_digests(b)
         for name in sorted(set(ma) | set(mb)):

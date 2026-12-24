@@ -95,6 +95,21 @@ jobs:
       - name: Run the W5-A1 hostile controls
         run: python3 ci/windows/w5/unsigned-zip-controls.py
 
+      # The scripts that fetch, pack and register, driven with inputs they must refuse. The
+      # runner's own PowerShell runs them, so no Windows machine is needed.
+      - name: Run the tests of the packaging scripts
+        shell: bash
+        run: |
+          pids=()
+          for suite in zip web-payload service-script; do
+            python3 "ci/windows/w2/${suite}-controls.py" > "${RUNNER_TEMP}/${suite}.log" 2>&1 &
+            pids+=("$!")
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "${pid}" || status=1; done
+          cat "${RUNNER_TEMP}"/*.log
+          exit "${status}"
+
   # SOURCE_DATE_EPOCH is derived ONCE, here, and handed identically to both
   # assemble jobs -- the W2-A2 rule. The verify job re-derives it from git and
   # requires the provenance inside the archive to name it.

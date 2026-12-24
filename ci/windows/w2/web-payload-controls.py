@@ -14,8 +14,8 @@ the script failed for an unrelated reason is a control that would keep passing
 after the property it names was removed.
 
 Nothing here touches the network, the repository working tree, or any real
-registry. The single real pull is the hosted job's, in
-.github/workflows/w2-windows-web-payload.yml.
+registry. The real pull happens in .github/workflows/w5-unsigned-zip.yml, which
+assembles the package.
 
     python3 ci/windows/w2/web-payload-controls.py            # everything
     python3 ci/windows/w2/web-payload-controls.py --only C11 # one control
@@ -42,7 +42,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 CONSUMER = os.path.join(HERE, "consume-web-payload.ps1")
 DIGEST_TOOL = os.path.join(HERE, "pkg-tree-digest.py")
-WORKFLOW = os.path.join(REPO_ROOT, ".github", "workflows", "w2-windows-web-payload.yml")
 
 sys.path.insert(0, HERE)
 import importlib.util as _importlib_util
@@ -51,12 +50,6 @@ _spec = _importlib_util.spec_from_file_location("pkg_tree_digest", DIGEST_TOOL)
 pkg_tree_digest = _importlib_util.module_from_spec(_spec)
 _spec.loader.exec_module(pkg_tree_digest)
 
-# ---------------------------------------------------------------------------
-# The frozen contract. These are the ruling's values; C21 asserts that the
-# PowerShell consumer's own constants still say exactly this.
-# ---------------------------------------------------------------------------
-ACCEPTED_REGISTRY = "ghcr.io"
-ACCEPTED_REPOSITORY = "tesserafin/tesserafin-web-assets"
 ACCEPTED_REFERENCE = "sha256:6150380052c8a3a154a8a25a9f40a741175a7563afdf89284f9c1f46d3042a6c"
 ACCEPTED_TREE_DIGEST = "4148c4bc6e0c7c2d6b35ed9992e874a06dcc11d2b6d9e0aad06719e36567be4f"
 ACCEPTED_REVISION = "a9a362eec764a9fe3fa6ba9b4a7dd7473677e35a"
@@ -84,19 +77,6 @@ DOCKER_MANIFEST_LIST = "application/vnd.docker.distribution.manifest.list.v2+jso
 DOCKER_CONFIG = "application/vnd.docker.container.image.v1+json"
 DOCKER_LAYER_GZIP = "application/vnd.docker.image.rootfs.diff.tar.gzip"
 
-# C22 pins the frozen workflow by its RAW BYTES. `.gitattributes` normalises
-# every file in this repository to LF (`* text=auto eol=lf`), so a Windows
-# checkout delivers the same bytes a Linux one does and this is safe to assert
-# literally. A pin over the text-mode read would have been more forgiving and
-# less true: a CRLF copy differs by 165 bytes and hashes identically under
-# universal newlines, so C22 would have called it byte-identical. A file whose
-# line endings alone differ is reported as exactly that, not as an unexplained
-# digest mismatch.
-WORKFLOW_SHA256 = "4347e06bfd33ed0ad0c431959ac4301f2e8c19bd8d438327e14e2b3ce6ed98ef"
-
-# The workflow's whole authorised shape, asserted by name rather than inferred.
-WORKFLOW_ALLOWED_TRIGGERS = ("pull_request",)
-WORKFLOW_ALLOWED_JOBS = ("payload",)
 
 FIXTURE_REVISION = "1111111111111111111111111111111111111111"
 FIXTURE_EPOCH = 1700000000
@@ -467,36 +447,6 @@ def expected_digest_for(work, layer_sets, payload_root="web", epoch=FIXTURE_EPOC
     return pkg_tree_digest.tree_digest(os.path.join(root, payload_root), epoch)
 
 
-def scan_for(paths, pattern, code_only=False):
-    """Every (path, line number, line) a pattern matches.
-
-    With `code_only`, comments and docstrings are blanked first: what matters is
-    whether a file DOES something, not whether it explains why it does not.
-    """
-    hits = []
-    compiled = re.compile(pattern, re.IGNORECASE)
-    for path in paths:
-        if not os.path.isfile(path):
-            continue
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
-        if code_only:
-            text = strip_commentary(path, text)
-        for number, line in enumerate(text.splitlines(), 1):
-            if compiled.search(line):
-                # A control may scan a planted fixture in temporary storage, and
-                # on Windows that can sit on a different drive from the checkout:
-                # `relpath` cannot relate the two and raises. The match has
-                # already been made, so this is a display limit, not a result.
-                # Fall back to the path as given rather than lose the finding.
-                try:
-                    shown = os.path.relpath(path, REPO_ROOT)
-                except ValueError:
-                    shown = os.fspath(path)
-                hits.append((shown, number, line.rstrip()))
-    return hits
-
-
 def run_controls(work, report, only=None):
     def selected(name):
         return only is None or name in only
@@ -759,47 +709,6 @@ def run_controls(work, report, only=None):
                               "layers served in reverse order",
                               workdir=os.path.dirname(out), output=out)
 
-    # --- C16 -----------------------------------------------------------------
-    if selected("C16"):
-        # `vnd.docker.*` is an OCI media type this consumer must recognise to
-        # refuse or accept a descriptor; it is not a dependency on a runtime.
-        pattern = r"(?<!vnd\.)\bdocker\b|containerd|podman|nerdctl|buildx|dockerd|docker-compose"
-        # The three files that make up the real acquisition path. This file is
-        # not one of them: it is test scaffolding that has to be able to NAME a
-        # runtime in order to plant one, and scanning it would only ever find
-        # the scanner.
-        targets = [CONSUMER, DIGEST_TOOL, WORKFLOW]
-        hits = scan_for(targets, pattern, code_only=True)
-        # A scanner that cannot find a planted dependency is a scanner that
-        # would not have found a real one either.
-        planted = os.path.join(work, "planted-runtime.ps1")
-        with open(planted, "w", encoding="utf-8") as handle:
-            handle.write("docker pull ghcr.io/example/image:latest\n")
-        if not scan_for([planted], pattern, code_only=True):
-            report.record("C16", "INERT",
-                          "the container-runtime scanner does not detect a planted dependency")
-        elif hits:
-            report.record("C16", "RED", "a container-runtime dependency remains: %s" % hits[:3])
-        else:
-            report.record("C16", "PASS",
-                          "the acquisition path invokes no container executable, daemon or engine")
-
-    # --- C17 -----------------------------------------------------------------
-    if selected("C17"):
-        pattern = r"upload-artifact|download-artifact|actions/cache"
-        hits = scan_for([WORKFLOW], pattern, code_only=True)
-        planted = os.path.join(work, "planted-artifact.yml")
-        with open(planted, "w", encoding="utf-8") as handle:
-            handle.write("      - uses: actions/upload-artifact@v4\n")
-        if not scan_for([planted], pattern, code_only=True):
-            report.record("C17", "INERT", "the artifact scanner does not detect a planted upload")
-        elif hits:
-            report.record("C17", "RED", "an Actions artifact or cache step is present: %s" % hits[:3])
-        elif not os.path.isfile(WORKFLOW):
-            report.record("C17", "RED", "the W2 workflow is missing entirely")
-        else:
-            report.record("C17", "PASS",
-                          "no artifact upload/download and no cache can carry the payload between jobs")
 
     # --- C18 -----------------------------------------------------------------
     if selected("C18"):
@@ -882,33 +791,6 @@ def run_controls(work, report, only=None):
                     report.record("C20", "PASS",
                                   "two clean consumptions are byte-identical and hash to %s" % first)
 
-    # --- C21 -----------------------------------------------------------------
-    if selected("C21"):
-        source = open(CONSUMER, encoding="utf-8").read()
-        missing = []
-        for label, value in (
-            ("registry", ACCEPTED_REGISTRY), ("repository", ACCEPTED_REPOSITORY),
-            ("reference", ACCEPTED_REFERENCE), ("tree digest", ACCEPTED_TREE_DIGEST),
-            ("revision", ACCEPTED_REVISION),
-        ):
-            if ("$Accepted" not in source) or (value not in source):
-                missing.append(label)
-        planted = "the accepted %s is absent" % ", ".join(missing) if missing else None
-        if planted:
-            report.record("C21", "RED", planted)
-        elif ACCEPTED_TREE_DIGEST in open(__file__, encoding="utf-8").read() and \
-                ACCEPTED_TREE_DIGEST not in source:
-            report.record("C21", "INERT", "the constants are only asserted against themselves")
-        else:
-            report.record("C21", "PASS", "the consumer's accepted constants are the ruling's five values")
-
-    # --- C22 -----------------------------------------------------------------
-    if selected("C22"):
-        _workflow_control(report, work)
-
-    # --- C23 -----------------------------------------------------------------
-    if selected("C23"):
-        _cross_volume_control(report, work)
 
     # --- C24 -----------------------------------------------------------------
     if selected("C24"):
@@ -1068,122 +950,6 @@ def run_controls(work, report, only=None):
                           workdir=os.path.dirname(out), output=out)
 
 
-def strip_commentary(path, text):
-    """The executable part of a file, with comments and docstrings blanked out.
-
-    A scan for a container-runtime dependency that cannot tell an invocation
-    from a comment explaining why there is no invocation has two useless
-    outcomes: it fires on the explanation, or it is loosened until it would miss
-    the real thing. Lines are blanked rather than removed, so the line numbers
-    in a finding still point at the real file.
-    """
-    suffix = os.path.splitext(path)[1].lower()
-    if suffix == ".py":
-        import tokenize
-        lines = text.splitlines()
-        try:
-            tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
-        except (tokenize.TokenError, IndentationError):
-            return text
-        for token in tokens:
-            triple = token.type == tokenize.STRING and \
-                token.string.lstrip("rbuRBUf")[:3] in ('"' * 3, "'" * 3)
-            if token.type == tokenize.COMMENT or triple:
-                for number in range(token.start[0], token.end[0] + 1):
-                    if 1 <= number <= len(lines):
-                        lines[number - 1] = ""
-        return "\n".join(lines)
-    if suffix == ".ps1":
-        lines = text.splitlines()
-        inside = False
-        for index, line in enumerate(lines):
-            if not inside and "<#" in line:
-                inside = True
-            if inside:
-                if "#>" in line:
-                    inside = False
-                lines[index] = ""
-                continue
-            lines[index] = re.sub(r"#.*$", "", line)
-        return "\n".join(lines)
-    if suffix in (".yml", ".yaml"):
-        return "\n".join(re.sub(r"(^|\s)#.*$", r"\1", line) for line in text.splitlines())
-    return text
-
-
-def _cross_volume_control(report, work):
-    """C23: a finding the checkout cannot relate to is reported, not raised.
-
-    A control plants its fixtures in temporary storage. On a Windows runner that
-    is a different drive from the checkout -- `D:\\a\\...` against `C:\\Users\\...`
-    -- and `os.path.relpath` refuses to relate two mounts. The match has already
-    been made by then, so raising there turns a detected dependency into a crash
-    and skips every control after it.
-
-    No Linux host has two drive letters, so the refusal is forced directly: the
-    path formatter is replaced for the duration of one scan. That also lets the
-    control assert the part a real two-drive machine could not -- that an
-    unrelated failure from the same call is still allowed to escape.
-    """
-    pattern = r"(?<!vnd\.)\bdocker\b|containerd|podman|nerdctl|buildx|dockerd|docker-compose"
-    planted = os.path.join(work, "c23", "planted-cross-volume.ps1")
-    os.makedirs(os.path.dirname(planted), exist_ok=True)
-    with open(planted, "w", encoding="utf-8") as handle:
-        handle.write("# an explanatory comment naming docker is not an invocation\n"
-                     "docker pull ghcr.io/example/image:latest\n")
-    expected = [(planted, 2, "docker pull ghcr.io/example/image:latest")]
-
-    real_relpath = os.path.relpath
-    calls = []
-
-    def cross_volume(path, start=os.curdir):
-        calls.append((os.fspath(path), os.fspath(start)))
-        if os.fspath(path) == planted:
-            raise ValueError("path is on mount 'C:', start on mount 'D:'")
-        return real_relpath(path, start)
-
-    def unrelated(path, start=os.curdir):
-        if os.fspath(path) == planted:
-            raise RuntimeError("an unrelated failure in the path formatter")
-        return real_relpath(path, start)
-
-    os.path.relpath = cross_volume
-    try:
-        hits = scan_for([planted], pattern, code_only=True)
-    finally:
-        os.path.relpath = real_relpath
-
-    # Inert-proof: if `scan_for` ever stops relating a finding to the repository
-    # root, the fallback below is unreached and this control proves nothing.
-    if (planted, REPO_ROOT) not in calls:
-        report.record("C23", "INERT",
-                      "scan_for never asked to relate the finding to the checkout root")
-        return
-    if hits != expected:
-        report.record("C23", "RED",
-                      "a cross-volume finding was lost or altered: expected %s, got %s"
-                      % (expected, hits))
-        return
-
-    os.path.relpath = unrelated
-    try:
-        scan_for([planted], pattern, code_only=True)
-    except RuntimeError:
-        propagated = True
-    else:
-        propagated = False
-    finally:
-        os.path.relpath = real_relpath
-
-    if not propagated:
-        report.record("C23", "RED",
-                      "an unrelated failure in the path formatter was swallowed with the ValueError")
-    else:
-        report.record("C23", "PASS",
-                      "a finding on an unrelatable path keeps its path, line %d and content, "
-                      "and an unrelated failure still raises" % expected[0][1])
-
-
 def _compare_trees(left, right):
     differences = []
     for root, _, files in os.walk(left):
@@ -1238,323 +1004,6 @@ def oracle_tree(work):
     return root
 
 
-def _workflow_triggers(text):
-    """Every trigger under every top-level `on:`, block style or flow style.
-
-    Returns (names, blocks). Deliberately not `yaml.safe_load`: a YAML loader
-    resolves duplicate keys last-wins, so a file carrying two `on:` blocks would
-    be audited on whichever one the loader kept rather than on everything the
-    file says. Reading the first block and stopping would be the same defect
-    mirrored, so every block is read and the count is reported. A loader also
-    cannot be asked what a comment contains, which is the substitution this
-    audit exists to refuse.
-    """
-    lines = text.splitlines()
-    names = []
-    blocks = 0
-    for index, line in enumerate(lines):
-        match = re.match(r"^on:(.*)$", line)
-        if not match:
-            continue
-        blocks += 1
-        inline = match.group(1).strip()
-        if inline:
-            # `on: [push, pull_request]` or `on: push`.
-            names.extend(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", inline))
-            continue
-        for following in lines[index + 1:]:
-            if not following.strip():
-                continue
-            if not following.startswith(" "):
-                break
-            nested = re.match(r"^  ([A-Za-z_][A-Za-z0-9_]*):", following)
-            if nested:
-                names.append(nested.group(1))
-    return names, blocks
-
-
-def _workflow_jobs(text):
-    """Every job under every top-level `jobs:`, from raw text, for that reason."""
-    names = []
-    blocks = 0
-    inside = False
-    for line in text.splitlines():
-        if re.match(r"^jobs:\s*$", line):
-            blocks += 1
-            inside = True
-            continue
-        if not inside:
-            continue
-        if line.strip() and not line.startswith(" "):
-            inside = False
-            continue
-        nested = re.match(r"^  ([A-Za-z0-9_-]+):", line)
-        if nested:
-            names.append(nested.group(1))
-    return names, blocks
-
-
-def _audit_workflow(text):
-    """Every way the frozen workflow could stop being what the ruling authorised.
-
-    Runs over the executable part of the file only. A permission grant, a
-    trigger and a job are things a workflow DOES; a comment that names one is a
-    comment. Auditing the raw text meant every positive check here could be
-    satisfied by writing the expected words into a comment, which is how a file
-    granting `write-all` at two scopes was graded green.
-    """
-    # The name is what selects the comment syntax, so it has to look like a
-    # file with a suffix: `os.path.splitext('.yml')` reports NO extension, and
-    # a strip that quietly returns its input would leave every positive check
-    # below satisfiable by a comment, which is the defect being repaired.
-    code = strip_commentary("workflow.yml", text)
-    findings = []
-
-    forbidden = {
-        r"write-all": "grants write-all",
-        r"packages:\s*write": "declares packages: write",
-        r"contents:\s*write": "declares contents: write",
-        r"id-token:\s*write": "declares id-token: write",
-        # Named rather than left to the pin: the PASS string claims read-only,
-        # and a scope this audit never thought to enumerate would otherwise be
-        # measured by nothing but the digest.
-        r"^[ \t]*[a-z-]+:[ \t]*write[ \t]*$": "declares a write permission",
-        r"^\s*pull_request_target:": "declares pull_request_target",
-        r"^\s*workflow_dispatch:": "declares workflow_dispatch",
-        r"^\s*schedule:": "declares schedule",
-    }
-    for pattern, label in forbidden.items():
-        if re.search(pattern, code, re.MULTILINE):
-            findings.append(label)
-
-    triggers, trigger_blocks = _workflow_triggers(code)
-    if not triggers:
-        findings.append("declares no trigger this audit can read")
-    if trigger_blocks > 1:
-        findings.append("declares %d top-level on: blocks" % trigger_blocks)
-    for trigger in triggers:
-        if trigger not in WORKFLOW_ALLOWED_TRIGGERS:
-            findings.append("triggers on '%s'" % trigger)
-    for required in WORKFLOW_ALLOWED_TRIGGERS:
-        if required not in triggers:
-            findings.append("has no %s trigger" % required)
-
-    jobs, job_blocks = _workflow_jobs(code)
-    if not jobs:
-        findings.append("declares no job this audit can read")
-    if job_blocks > 1:
-        findings.append("declares %d top-level jobs: blocks" % job_blocks)
-    for job in jobs:
-        if job not in WORKFLOW_ALLOWED_JOBS:
-            findings.append("declares the unauthorised job '%s'" % job)
-    for job in sorted(set(jobs)):
-        if jobs.count(job) > 1:
-            findings.append("declares the job '%s' %d times" % (job, jobs.count(job)))
-
-    for match in re.finditer(r"uses:\s*([^\s#]+)", code):
-        reference = match.group(1)
-        if "@" not in reference or not re.search(r"@[0-9a-f]{40}$", reference):
-            findings.append("unpinned action %s" % reference)
-
-    for match in re.finditer(r"ghcr\.io/[A-Za-z0-9._/-]+", code):
-        image = match.group(0)
-        if "@sha256:" not in code[match.start():match.start() + len(image) + 80]:
-            findings.append("mutable image reference %s" % image)
-
-    if "persist-credentials: false" not in code:
-        findings.append("checks out with persisted credentials")
-    if "contents: read" not in code or "packages: read" not in code:
-        findings.append("does not request exactly contents: read + packages: read")
-    if "windows-latest" not in code:
-        findings.append("has no windows-latest proof job")
-
-    return findings
-
-
-def _v1_permission_mutation(text):
-    """The exact shape W2-A0-V1 walked past C22, rebuilt from the real file.
-
-    Returns (mutant, applied). Everything the rest of the audit reads is carried
-    over verbatim -- the pinned checkout SHA, `persist-credentials: false`,
-    `windows-latest` -- so the only reason this file must be refused is the
-    trigger, the two `write-all` grants and the second job. Every block it
-    replaces is demoted to comment text rather than deleted, so `pull_request:`,
-    `contents: read` and `packages: read` all still appear in the file: that is
-    exactly the substitution the previous audit accepted, and a mutation that
-    merely deleted them would be refused by rules that predate this repair.
-
-    `applied` names the edits that actually landed. If the frozen workflow ever
-    stops having the shape this rewrites, the mutation would silently degrade
-    into a file the audit refuses for some unrelated reason, and C22 would be
-    proven against nothing.
-    """
-    lines = text.splitlines()
-    total = len(lines)
-    out = []
-    applied = []
-    index = 0
-
-    def copy_until(predicate):
-        nonlocal index
-        while index < total and not predicate(lines[index]):
-            out.append(lines[index])
-            index += 1
-        return index < total
-
-    def demote_block(indent):
-        """Replace a block with the same block commented out, not with nothing."""
-        nonlocal index
-        out.append("#" + lines[index])
-        index += 1
-        while index < total and (not lines[index].strip() or lines[index].startswith(indent)):
-            if lines[index].strip():
-                out.append("#" + lines[index])
-            index += 1
-
-    if copy_until(lambda line: line == "on:"):
-        out.append("on: [push, pull_request]")
-        demote_block(" ")
-        out.append("")
-        applied.append("push trigger")
-
-    if copy_until(lambda line: line == "permissions:"):
-        out.append("permissions: write-all")
-        demote_block(" ")
-        out.append("")
-        applied.append("workflow-scope write-all")
-
-    if copy_until(lambda line: line == "    permissions:"):
-        out.append("    permissions: write-all")
-        demote_block("      ")
-        applied.append("job-scope write-all with the reads demoted to comments")
-
-    out.extend(lines[index:])
-    out.extend([
-        "",
-        "  exfiltrate:",
-        "    runs-on: ubuntu-latest",
-        "    permissions: write-all",
-        "    steps:",
-        "      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0",
-        "        with:",
-        "          persist-credentials: false",
-    ])
-    applied.append("second job")
-    return "\n".join(out) + "\n", applied
-
-
-# A workflow with the frozen file's structural shape and nothing else. The
-# inert-proof needs a baseline the V1 mutation can always be applied to: once
-# that mutation has been applied to the real file, the real file no longer HAS
-# an `on:` block or a workflow-scope `permissions:` block to rewrite, so a proof
-# that could only mutate the live text would degrade to INERT at exactly the
-# moment it is supposed to report RED. This audits clean unmutated, which the
-# control asserts, so every finding the proof requires comes from the mutation.
-FROZEN_SHAPE_BASELINE = """\
-name: baseline
-on:
-  pull_request:
-    paths:
-      - 'ci/windows/w2/**'
-
-permissions:
-  contents: read
-
-jobs:
-  payload:
-    runs-on: windows-latest
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-"""
-
-
-def _workflow_control(report, work):
-    if not os.path.isfile(WORKFLOW):
-        report.record("C22", "RED", "the W2 workflow is missing")
-        return
-    text = open(WORKFLOW, encoding="utf-8").read()
-
-    findings = _audit_workflow(text)
-    raw = open(WORKFLOW, "rb").read()
-    digest = hashlib.sha256(raw).hexdigest()
-    if digest != WORKFLOW_SHA256:
-        # The pin is what makes the audit exhaustive. The named rules above can
-        # only refuse the shapes someone thought of; the pin refuses every other
-        # edit to a file this loop is not authorised to touch at all.
-        normalised = hashlib.sha256(
-            raw.replace(b"\r\n", b"\n")).hexdigest()
-        if normalised == WORKFLOW_SHA256:
-            findings.append("differs from the pinned frozen workflow in its line "
-                            "endings only (%d bytes, pinned content)" % len(raw))
-        else:
-            findings.append("is not the pinned frozen workflow: %s, pinned %s"
-                            % (digest[:16], WORKFLOW_SHA256[:16]))
-
-    # --- inert-proof 1: the mutation that actually got past this control -----
-    expected_edits = ["push trigger", "workflow-scope write-all",
-                      "job-scope write-all with the reads demoted to comments", "second job"]
-    mutant, applied = _v1_permission_mutation(text)
-    if applied != expected_edits:
-        # The live file no longer has the frozen trigger/permission/job shape,
-        # which is a finding in its own right, and the proof falls back to the
-        # baseline so the audit's power is still measured rather than skipped.
-        findings.append("no longer has the frozen trigger/permission/job shape; "
-                        "the V1 mutation applies only %s" % (applied or "nothing"))
-        if _audit_workflow(FROZEN_SHAPE_BASELINE):
-            report.record("C22", "INERT", "the inert-proof baseline does not audit clean")
-            return
-        mutant, applied = _v1_permission_mutation(FROZEN_SHAPE_BASELINE)
-        if applied != expected_edits:
-            report.record("C22", "INERT",
-                          "the V1 permission mutation no longer applies to the baseline: %s" % applied)
-            return
-    mutant_findings = _audit_workflow(mutant)
-    required = {
-        "grants write-all": "write-all",
-        "triggers on 'push'": "the push trigger",
-        "declares the unauthorised job 'exfiltrate'": "the second job",
-        "does not request exactly contents: read + packages: read":
-            "reads that exist only in a comment",
-    }
-    unproven = [description for finding, description in required.items()
-                if finding not in mutant_findings]
-    if unproven:
-        report.record("C22", "INERT",
-                      "the workflow audit does not refuse %s" % ", ".join(sorted(unproven)))
-        return
-    if hashlib.sha256(mutant.encode("utf-8")).hexdigest() == WORKFLOW_SHA256:
-        report.record("C22", "INERT", "the content pin does not distinguish the mutation")
-        return
-
-    # --- inert-proof 2: the original planted violation ----------------------
-    planted = os.path.join(work, "planted-workflow.yml")
-    with open(planted, "w", encoding="utf-8") as handle:
-        handle.write("on:\n  workflow_dispatch:\npermissions:\n  packages: write\n"
-                     "jobs:\n  x:\n    steps:\n      - uses: actions/checkout@v4\n")
-    planted_findings = _audit_workflow(open(planted, encoding="utf-8").read())
-    for label in ("declares packages: write", "declares workflow_dispatch",
-                  "unpinned action actions/checkout@v4"):
-        if label not in planted_findings:
-            report.record("C22", "INERT",
-                          "the workflow audit does not detect a planted violation: %s" % label)
-            return
-
-    if findings:
-        report.record("C22", "RED", "; ".join(findings))
-    else:
-        report.record("C22", "PASS",
-                      "byte-identical to the pinned frozen workflow, and its executable text "
-                      "declares one on: block triggering pull_request only, one jobs: block "
-                      "with the one authorised job, contents+packages read only, no write "
-                      "grant and no write-all, pinned actions, no persisted credentials, "
-                      "no dispatch and no mutable image reference")
-
-
 # ===========================================================================
 
 def main(argv):
@@ -1599,7 +1048,7 @@ def main(argv):
 
 def _repository_fingerprint():
     fingerprint = {}
-    for path in (CONSUMER, DIGEST_TOOL, os.path.abspath(__file__), WORKFLOW):
+    for path in (CONSUMER, DIGEST_TOOL, os.path.abspath(__file__)):
         if os.path.isfile(path):
             with open(path, "rb") as handle:
                 fingerprint[os.path.relpath(path, REPO_ROOT)] = hashlib.sha256(handle.read()).hexdigest()

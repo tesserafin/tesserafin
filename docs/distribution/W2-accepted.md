@@ -13,6 +13,12 @@ prove. Every claim here is already made, and already reviewed, in the slice
 document and pull request the table names. Nothing new is claimed, and no
 earlier document is amended.
 
+Since 2026-12-24 `w5-unsigned-zip.yml` is the only workflow that assembles the
+ZIP. It replaces the workflows of A0, A1, A2 and A4: it builds on two machines,
+compares the archives and checks the Web and FFmpeg trees against their pins.
+The tests of the packaging scripts run in the same workflow, on Linux. The slice
+documents below describe the state at their own commit.
+
 ---
 
 ## 1. The eight slices, with SHAs
