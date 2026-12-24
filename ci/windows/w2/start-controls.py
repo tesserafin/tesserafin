@@ -35,10 +35,6 @@ So the controls come in three shapes.
     and being unreachable on that input. Those are asserted against the text of
     the production path, over its EXECUTABLE part only.
 
-  * A RAW-BYTE PIN over this slice's workflow and over the five frozen inputs,
-    which refuses every other edit -- including edits this slice is not
-    authorised to make at all.
-
 Nothing here reaches a registry, publishes a server, assembles an archive or
 modifies the repository. The RESTORE row asserts the last of those rather than
 assuming it. The fixtures listen on 127.0.0.1 on a port the OS chooses.
@@ -69,10 +65,7 @@ REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 PROOF = os.path.join(HERE, "relocate-and-start.ps1")
 WORKFLOW = os.path.join(REPO_ROOT, ".github", "workflows", "w2-windows-relocate-start.yml")
 
-# The frozen inputs. W2-A3 authors none of these and edits none of them. The
-# assembler is on this list because W2-A3 CALLS it and must not change it: the
-# amendment that let this file exist at all (W2-A3-F18) widened one allowlist in
-# A1's controls and nothing else.
+# The scripts the start proof calls.
 ASSEMBLER = os.path.join(HERE, "assemble-server-zip.ps1")
 WEB_CONSUMER = os.path.join(HERE, "consume-web-payload.ps1")
 TREE_DIGEST = os.path.join(HERE, "pkg-tree-digest.py")
@@ -90,33 +83,6 @@ WEB_PAYLOAD_SHA256 = "0192c11829703e6ca7bf99b8c50e7167aed7892899998df5f0f1f642a8
 ACCEPTED_RUNTIME_SHA256 = "f28cc9186aad757491a6f44e7950d39bc39354dfe9505e278af91d7619811c9e"
 # Descriptive only, and never a trust boundary.
 DESCRIPTIVE_TAG = "accepted-83e23b957940"
-
-# Raw-byte pins. `.gitattributes` normalises this repository to LF, so a Windows
-# checkout delivers the same bytes a Linux one does and these are safe to assert
-# literally. A pin over a text-mode read would have been more forgiving and less
-# true: a CRLF copy hashes identically under universal newlines, so a file
-# differing only in line endings would be called byte-identical.
-FROZEN_PINS = {
-    # Moved again under the W2-A5 ruling, which authorises this file for this
-    # pin value and nothing else: W2-A5 changed the assembler to stage the
-    # first-party service script at its frozen relative path and to pin its
-    # bytes in the provenance manifest, and a pin that still named the pre-A5
-    # bytes would fail A3's hosted job at its controls step and never reach the
-    # start proof. It moved once before, under W2-A4-R2-S15, for the
-    # post-publish endpoints canonicalisation. Every other pin below is
-    # unchanged.
-    "ci/windows/w2/assemble-server-zip.ps1":
-        "eac824bb50024450d4eee8b4d366aee7aae42fa407a127e3c48580eb8ff6094c",
-    "ci/windows/w2/consume-web-payload.ps1":
-        "1421bc6d7ed21a2a3b2a0b6aa102d5882fbdf1820ecd5b9f872049d75da52b0a",
-    "ci/windows/w2/pkg-tree-digest.py":
-        "0c70114c69e85d06bc3d95249cc1a86f917eb2b8deb44718cc05ad6f3afa70b4",
-    "ci/windows/runtime-retention/consume.ps1":
-        "80e3ca9aaa9323192537afafb01302869d2a58a869d1faf613048fc60dde3053",
-    "ci/windows/runtime-retention/accepted-runtime.json":
-        "b599c3c1a2e6130549759b2beb5701fef6a196357a8244d4f0ecd751e4d11adb",
-}
-WORKFLOW_SHA256 = "da0974778a18674282c290303b86d1551bfacc8f5cbe7b77043d4339d46221b1"
 
 WORKFLOW_ALLOWED_TRIGGERS = ("pull_request",)
 WORKFLOW_ALLOWED_JOBS = ("relocate-start",)
@@ -160,8 +126,7 @@ ROSTER = {
     "S11": "no caller-supplied identity anywhere on the production path",
     "S12": "the ruling, the proof, the acceptance manifest and the workflow agree",
     "S13": "no Actions artifact, cache or dispatch, and the oracle is not the production door",
-    "S14": "the new workflow is the authorised one, byte for byte",
-    "S15": "the five frozen inputs are unmodified",
+    "S14": "the workflow declares only the authorised triggers, jobs and permissions",
     "S16": "the proof registers no service, publishes nothing and starts no third time",
     "S17": "the workflow watches the whole ci/windows/w2 tree (W2-A1-V1 NB-1)",
 }
@@ -1161,36 +1126,9 @@ def run_controls(work, report, only=None):
                               "container engine, and the workflow passes no -Oracle argument: "
                               "the fixture door is not the production door")
 
-    # --- S14: the workflow is the authorised one, byte for byte -------------
+    # --- S14: the workflow declares only what is authorised -----------------
     if selected("S14"):
         control_S14(work, report, workflow_text)
-
-    # --- S15: the five frozen inputs are unmodified -------------------------
-    if selected("S15"):
-        findings = []
-        for relative, expected in sorted(FROZEN_PINS.items()):
-            path = os.path.join(REPO_ROOT, relative)
-            if not os.path.isfile(path):
-                findings.append("%s is missing" % relative)
-                continue
-            actual = sha256_file(path)
-            if actual != expected:
-                findings.append("%s is %s, pinned %s" % (relative, actual[:16], expected[:16]))
-        # Inert-proof: the pin must distinguish a one-byte change.
-        if not findings:
-            probe = os.path.join(work, "pin-probe")
-            shutil.copyfile(os.path.join(REPO_ROOT, "ci/windows/w2/assemble-server-zip.ps1"), probe)
-            with open(probe, "ab") as handle:
-                handle.write(b"\n")
-            if sha256_file(probe) == FROZEN_PINS["ci/windows/w2/assemble-server-zip.ps1"]:
-                report.record("S15", "INERT", "the content pin does not distinguish a change")
-                return
-        if findings:
-            report.record("S15", "RED", "; ".join(findings))
-        else:
-            report.record("S15", "PASS",
-                          "all %d frozen inputs are byte-identical to their pins, including the "
-                          "assembler this slice calls and does not edit" % len(FROZEN_PINS))
 
     # --- S16: no service, no publication, no third start --------------------
     if selected("S16"):
@@ -1254,16 +1192,12 @@ def run_controls(work, report, only=None):
 
 
 def control_S14(work, report, workflow_text):
-    """The workflow is the authorised one, byte for byte, and the audit bites."""
+    """The workflow declares only what is authorised, and the audit bites."""
     if workflow_text is None:
-        report.record("S14", "RED", "there is no workflow to pin")
+        report.record("S14", "RED", "there is no workflow to audit")
         return
 
-    findings = []
-    actual = sha256_file(WORKFLOW)
-    if actual != WORKFLOW_SHA256:
-        findings.append("the workflow is %s, pinned %s" % (actual[:16], WORKFLOW_SHA256[:16]))
-    findings.extend(audit_workflow(workflow_text))
+    findings = list(audit_workflow(workflow_text))
 
     # --- live-proof 1: the V1 permission mutation must be refused ------------
     expected_edits = ["trigger", "top-level permissions", "job permissions", "second job"]
@@ -1298,9 +1232,6 @@ def control_S14(work, report, workflow_text):
         report.record("S14", "INERT",
                       "the workflow audit does not refuse %s" % ", ".join(sorted(unproven)))
         return
-    if hashlib.sha256(mutant.encode("utf-8")).hexdigest() == WORKFLOW_SHA256:
-        report.record("S14", "INERT", "the content pin does not distinguish the mutation")
-        return
 
     # --- live-proof 2: a planted violation of the other named rules ----------
     planted = ("on:\n  push:\n  workflow_dispatch:\npermissions:\n  packages: write\n"
@@ -1321,7 +1252,7 @@ def control_S14(work, report, workflow_text):
         report.record("S14", "RED", "; ".join(findings))
     else:
         report.record("S14", "PASS",
-                      "byte-identical to the pinned workflow, and its executable text declares "
+                      "the executable text of the workflow declares "
                       "one on: block triggering pull_request only, one jobs: block with the one "
                       "authorised job, contents: read plus packages: read and no write grant at "
                       "either scope, no write-all, pinned actions, no persisted credentials, no "

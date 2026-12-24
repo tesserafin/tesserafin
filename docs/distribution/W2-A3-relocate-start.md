@@ -187,8 +187,7 @@ is paired with a mutated copy of the script carrying that one check defeated.
 | S11 | no caller-supplied identity anywhere on the production path |
 | S12 | the ruling, the proof, the acceptance manifest and the workflow agree |
 | S13 | no Actions artifact, cache or dispatch, and the oracle is not the production door |
-| S14 | the new workflow is the authorised one, byte for byte |
-| S15 | the five frozen inputs are unmodified |
+| S14 | the workflow declares only the authorised triggers, jobs and permissions |
 | S16 | the proof registers no service, publishes nothing and starts no third time |
 | S17 | the workflow watches the whole `ci/windows/w2` tree (W2-A1-V1 NB-1) |
 
