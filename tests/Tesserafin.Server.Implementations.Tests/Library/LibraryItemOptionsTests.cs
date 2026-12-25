@@ -4,6 +4,7 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
@@ -32,7 +33,7 @@ public sealed class LibraryItemOptionsTests
         var files = new Mock<IFileSystem>();
         files.Setup(f => f.AreEqual(It.IsAny<string>(), It.IsAny<string>())).Returns((string a, string b) => string.Equals(a, b, StringComparison.Ordinal));
         files.Setup(f => f.ContainsSubPath(It.IsAny<string>(), It.IsAny<string>())).Returns((string a, string b) => b.StartsWith(a + "/", StringComparison.Ordinal));
-        var options = new LibraryItemOptions(Mock.Of<ICollectionFolderResolver>(), lookup.Object, roots.Object, manager.Object, files.Object, Mock.Of<ILibraryOptionsStore>());
+        var options = new LibraryItemOptions(Mock.Of<ICollectionFolderResolver>(), lookup.Object, roots.Object, manager.Object, files.Object, Mock.Of<ILibraryOptionsStore>(), Mock.Of<IItemRepository>());
         configuration.ContentTypes = [new NameValuePair { Name = "/library/feature", Value = "movies" }];
         Assert.Equal(CollectionType.movies, options.GetContentType(item));
         configuration.ContentTypes = [new NameValuePair { Name = "/library", Value = "musicvideos" }];

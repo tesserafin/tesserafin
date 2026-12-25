@@ -84,7 +84,7 @@ public sealed class StandaloneVisibilityTests
         var resolver = new Tesserafin.Server.Core.Library.CollectionFolderResolver(lookup, rootProvider);
         fixture.Register<ICollectionFolderResolver>(() => resolver);
         fixture.Register(() => store.Object);
-        var libraryOptions = new Tesserafin.Server.Core.Library.LibraryItemOptions(resolver, lookup, rootProvider, configuration.Object, Mock.Of<Tesserafin.Model.IO.IFileSystem>(), store.Object);
+        var libraryOptions = new Tesserafin.Server.Core.Library.LibraryItemOptions(resolver, lookup, rootProvider, configuration.Object, Mock.Of<Tesserafin.Model.IO.IFileSystem>(), store.Object, repository.Object);
 
         Tesserafin.Server.Implementations.Tests.Library.LibraryWriteFixture.Register(fixture);
 

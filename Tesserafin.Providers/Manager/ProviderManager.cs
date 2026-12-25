@@ -430,7 +430,10 @@ namespace Tesserafin.Providers.Manager
                 return false;
             }
 
-            return _baseItemManager.IsImageFetcherEnabled(item, libraryTypeOptions, provider.Name);
+            var isEnabled = _baseItemManager.IsImageFetcherEnabled(item, libraryTypeOptions, provider.Name);
+            return provider is not IRemoteImageProvider
+                ? isEnabled
+                : IsOnlineSourceEnabled(item, libraryTypeOptions, type => type.ImageFetchers.Contains(provider.Name, StringComparer.OrdinalIgnoreCase), isEnabled);
         }
 
         /// <inheritdoc />
@@ -587,15 +590,20 @@ namespace Tesserafin.Providers.Manager
                 return true;
             }
 
-            // Artists without a folder structure that are derived from metadata have no real path in the library,
-            // so GetLibraryOptions returns null. Allow all providers through rather than blocking them.
-            if (item is MusicArtist && libraryTypeOptions is null)
-            {
-                return true;
-            }
-
-            return _baseItemManager.IsMetadataFetcherEnabled(item, libraryTypeOptions, provider.Name);
+            return IsOnlineSourceEnabled(
+                item,
+                libraryTypeOptions,
+                type => type.MetadataFetchers.Contains(provider.Name, StringComparer.OrdinalIgnoreCase),
+                _baseItemManager.IsMetadataFetcherEnabled(item, libraryTypeOptions, provider.Name));
         }
+
+        /// <summary>
+        /// The name of an artist or a person is sent to a source only if a library that holds their media uses it.
+        /// </summary>
+        private bool IsOnlineSourceEnabled(BaseItem item, TypeOptions? libraryTypeOptions, Func<TypeOptions, bool> usesSource, bool isEnabled)
+            => libraryTypeOptions is null && (item is MusicArtist or Person)
+                ? _itemOptions.AnyLibraryOfItsMedia(item, usesSource, isEnabled)
+                : isEnabled;
 
         private static int GetConfiguredOrder(string[] order, string providerName)
         {

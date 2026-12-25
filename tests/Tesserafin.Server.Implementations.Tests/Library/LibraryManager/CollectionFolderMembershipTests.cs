@@ -65,7 +65,7 @@ public sealed class CollectionFolderMembershipTests
         var store = new Tesserafin.Server.Core.Library.LibraryOptionsStore(_xml.Object, Mock.Of<Tesserafin.Controller.IServerApplicationPaths>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.LibraryOptionsStore>.Instance);
         fixture.Register<ILibraryOptionsStore>(() => store);
 
-        var libraryOptions = new Tesserafin.Server.Core.Library.LibraryItemOptions(_resolver, lookup, rootProvider, configuration.Object, Mock.Of<Tesserafin.Model.IO.IFileSystem>(), store);
+        var libraryOptions = new Tesserafin.Server.Core.Library.LibraryItemOptions(_resolver, lookup, rootProvider, configuration.Object, Mock.Of<Tesserafin.Model.IO.IFileSystem>(), store, repository.Object);
         var reads = new Mock<IItemReadServices>();
         reads.Setup(r => r.GetItemById(It.IsAny<Guid>())).Returns(lookup.GetItemById);
         reads.Setup(r => r.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(libraryOptions.GetLibraryOptions);

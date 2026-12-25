@@ -40,7 +40,7 @@ internal static class LibraryWriteFixture
             fixture.Create<IItemSortService>(),
             fixture.Create<IUserRootFolderProvider>(),
             fixture.Create<IStandaloneVisibilityService>()));
-        var options = new LibraryItemOptions(fixture.Create<ICollectionFolderResolver>(), fixture.Create<IItemLookupService>(), fixture.Create<IUserRootFolderProvider>(), configuration, fixture.Create<IFileSystem>(), store);
+        var options = new LibraryItemOptions(fixture.Create<ICollectionFolderResolver>(), fixture.Create<IItemLookupService>(), fixture.Create<IUserRootFolderProvider>(), configuration, fixture.Create<IFileSystem>(), store, fixture.Create<IItemRepository>());
         fixture.Inject<ILibraryItemOptions>(options);
         var resolution = new ItemResolutionService(configuration, fixture.Create<IFileSystem>(), options, fixture.Create<IItemLookupService>(), fixture.Create<NamingOptions>(), NullLogger<ItemResolutionService>.Instance, NullLoggerFactory.Instance, fixture.Create<IDirectoryService>(), fixture.Create<DotIgnoreIgnoreRule>(), fixture.Create<IItemReadServices>());
         fixture.Inject<IItemResolutionService>(resolution);
