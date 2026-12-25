@@ -40,6 +40,8 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
     /// <inheritdoc/>
     public IDbContextFactory<TesserafinDbContext>? DbContextFactory { get; set; }
 
+    private string DatabasePath => Path.Combine(_applicationPaths.DataPath, "tesserafin.db");
+
     /// <inheritdoc/>
     public void Initialise(DbContextOptionsBuilder options, DatabaseConfigurationOptions databaseConfiguration)
     {
@@ -63,7 +65,7 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
 
         var sqliteConnectionBuilder = new SqliteConnectionStringBuilder
         {
-            DataSource = GetOption(customOptions, "path", e => e, () => Path.Combine(_applicationPaths.DataPath, "tesserafin.db")),
+            DataSource = GetOption(customOptions, "path", e => e, () => DatabasePath),
             Cache = GetOption(customOptions, "cache", Enum.Parse<SqliteCacheMode>, () => SqliteCacheMode.Default),
             Pooling = GetOption(customOptions, "pooling", e => e.Equals(bool.TrueString, StringComparison.OrdinalIgnoreCase), () => true),
             DefaultTimeout = GetOption(customOptions, "command-timeout", int.Parse, () => 60)
@@ -149,39 +151,30 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
     /// <inheritdoc />
     public Task<string> MigrationBackupFast(CancellationToken cancellationToken)
     {
-        var key = DateTime.UtcNow.ToString("yyyyMMddhhmmss", CultureInfo.InvariantCulture);
-        var path = Path.Combine(_applicationPaths.DataPath, "tesserafin.db");
-        var backupFile = Path.Combine(_applicationPaths.DataPath, BackupFolderName);
-        Directory.CreateDirectory(backupFile);
-
-        backupFile = Path.Combine(backupFile, $"{key}_tesserafin.db");
-        File.Copy(path, backupFile);
+        var key = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+        Directory.CreateDirectory(Path.Combine(_applicationPaths.DataPath, BackupFolderName));
+        Copy(DatabasePath, GetBackupPath(key));
         return Task.FromResult(key);
     }
 
     /// <inheritdoc />
     public Task RestoreBackupFast(string key, CancellationToken cancellationToken)
     {
-        // ensure there are absolutely no dangling Sqlite connections.
-        SqliteConnection.ClearAllPools();
-        var path = Path.Combine(_applicationPaths.DataPath, "tesserafin.db");
-        var backupFile = Path.Combine(_applicationPaths.DataPath, BackupFolderName, $"{key}_tesserafin.db");
-
+        var backupFile = GetBackupPath(key);
         if (!File.Exists(backupFile))
         {
             _logger.LogCritical("Tried to restore a backup that does not exist: {Key}", key);
             return Task.CompletedTask;
         }
 
-        File.Copy(backupFile, path, true);
+        Copy(backupFile, DatabasePath);
         return Task.CompletedTask;
     }
 
     /// <inheritdoc />
     public Task DeleteBackup(string key)
     {
-        var backupFile = Path.Combine(_applicationPaths.DataPath, BackupFolderName, $"{key}_tesserafin.db");
-
+        var backupFile = GetBackupPath(key);
         if (!File.Exists(backupFile))
         {
             _logger.LogCritical("Tried to delete a backup that does not exist: {Key}", key);
@@ -212,4 +205,22 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
 
         await dbContext.Database.ExecuteSqlRawAsync(deleteAllQuery).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Copies a database over another one with SQLite's own copy. A copy of the file would miss the last
+    /// changes, which wait in the write-ahead log beside it.
+    /// </summary>
+    /// <param name="from">The database to copy.</param>
+    /// <param name="to">The database that is replaced or created.</param>
+    private static void Copy(string from, string to)
+    {
+        using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = from, Pooling = false }.ToString());
+        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = to, Pooling = false }.ToString());
+        source.Open();
+        destination.Open();
+        source.BackupDatabase(destination);
+    }
+
+    private string GetBackupPath(string key)
+        => Path.Combine(_applicationPaths.DataPath, BackupFolderName, $"{key}_tesserafin.db");
 }
