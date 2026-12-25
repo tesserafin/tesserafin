@@ -556,9 +556,8 @@ namespace Tesserafin.Server.Implementations.Migrations
                     b.HasIndex("Type", "ChannelId", "StartDate")
                         .HasFilter("\"ChannelId\" IS NOT NULL");
 
-                    b.HasIndex("Type", "TopParentId", "PresentationUniqueKey");
-
-                    b.HasIndex("Type", "TopParentId", "SortName");
+                    b.HasIndex("Type", "TopParentId", "SortName")
+                        .HasFilter("\"PrimaryVersionId\" IS NULL AND (\"OwnerId\" IS NULL OR \"ExtraType\" IS NOT NULL)");
 
                     b.HasIndex("Type", "TopParentId", "StartDate")
                         .HasFilter("\"StartDate\" IS NOT NULL");
@@ -1118,6 +1117,8 @@ namespace Tesserafin.Server.Implementations.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
 
                     b.ToTable("MediaSegments");
 

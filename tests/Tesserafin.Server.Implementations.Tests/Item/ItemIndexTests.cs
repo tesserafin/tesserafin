@@ -78,6 +78,39 @@ public sealed class ItemIndexTests : IDisposable
         Assert.Contains(_plans.Reads, read => read.Contains("(ProviderId=? AND ProviderValue=?)", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void PageOfALibrary_IsReadInTheOrderOfTheTitles()
+    {
+        var library = Guid.NewGuid();
+        foreach (var title in new[] { "c", "a", "d", "b" })
+        {
+            var film = Film();
+            film.TopParentId = library;
+            film.Name = film.SortName = title;
+            Add(film);
+            var version = Film();
+            version.TopParentId = library;
+            version.Name = version.SortName = title;
+            version.PrimaryVersionId = film.Id;
+            version.PresentationUniqueKey = film.PresentationUniqueKey;
+            Add(version);
+        }
+
+        var page = _repository.GetItems(new InternalItemsQuery(new User("user", "auth", "reset"))
+        {
+            IncludeItemTypes = [BaseItemKind.Movie],
+            TopParentIds = [library],
+            OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)],
+            StartIndex = 1,
+            Limit = 2
+        });
+
+        Assert.Equal(["b", "c"], page.Items.Select(film => film.Name));
+        Assert.Equal(4, page.TotalRecordCount);
+        var read = Assert.Single(_plans.Reads, read => read.Contains("LIMIT", StringComparison.Ordinal) && read.Contains(" b USING ", StringComparison.Ordinal));
+        Assert.StartsWith("SEARCH b USING INDEX IX_BaseItems_Type_TopParentId_SortName (Type=? AND TopParentId=?)", read, StringComparison.Ordinal);
+    }
+
     private static BaseItemEntity Program(Guid channel, DateTime start)
         => new() { Id = Guid.NewGuid(), Type = "Tesserafin.Controller.LiveTv.LiveTvProgram", ChannelId = channel, StartDate = start, EndDate = start.AddHours(1) };
 

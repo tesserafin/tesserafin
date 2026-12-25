@@ -10,6 +10,9 @@ namespace Tesserafin.Database.Implementations.ModelConfiguration;
 /// </summary>
 public class BaseItemConfiguration : IEntityTypeConfiguration<BaseItemEntity>
 {
+    // SQLite uses a partial index only for a query that has the same condition, written in the same way.
+    private const string Listed = "\"PrimaryVersionId\" IS NULL AND (\"OwnerId\" IS NULL OR \"ExtraType\" IS NOT NULL)";
+
     /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<BaseItemEntity> builder)
     {
@@ -41,13 +44,10 @@ public class BaseItemConfiguration : IEntityTypeConfiguration<BaseItemEntity>
         builder.HasIndex(e => new { e.OwnerId, e.ExtraType }).HasFilter("\"OwnerId\" IS NOT NULL");
         // the other versions of a film
         builder.HasIndex(e => e.PrimaryVersionId).HasFilter("\"PrimaryVersionId\" IS NOT NULL");
-        // the titles of a library, by name
-        builder.HasIndex(e => new { e.Type, e.TopParentId, e.SortName });
-        // the titles of a library, one for each group of versions
-        builder.HasIndex(e => new { e.Type, e.TopParentId, e.PresentationUniqueKey });
-        // the number of titles of a library
-        builder.HasIndex(e => new { e.TopParentId, e.Type, e.IsVirtualItem })
-            .HasFilter("\"PrimaryVersionId\" IS NULL AND (\"OwnerId\" IS NULL OR \"ExtraType\" IS NOT NULL)");
+        // a page of the titles of a library, by name, and their number: the lists leave out the other versions of a title
+        builder.HasIndex(e => new { e.Type, e.TopParentId, e.SortName }).HasFilter(Listed);
+        // what a library holds, whatever its kind: the latest media. Also its missing episodes
+        builder.HasIndex(e => new { e.TopParentId, e.Type, e.IsVirtualItem }).HasFilter(Listed);
         // the episodes of a series, in order
         builder.HasIndex(e => new { e.Type, e.SeriesPresentationUniqueKey, e.ParentIndexNumber, e.IndexNumber });
         // the page of a person, a genre or a studio
