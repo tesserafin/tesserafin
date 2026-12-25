@@ -529,8 +529,6 @@ namespace Tesserafin.Controller.Entities
 
         public bool SkipDeserialization { get; set; }
 
-        public bool IncludeExtras { get; set; }
-
         public IReadOnlyList<string> AudioLanguages { get; set; }
 
         public IReadOnlyList<string> SubtitleLanguages { get; set; }

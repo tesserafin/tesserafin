@@ -136,7 +136,7 @@ public partial class AudioNormalizationTask : IScheduledTask
 
                 if (Stopwatch.GetElapsedTime(startDbSaveInterval) > _dbSaveInterval)
                 {
-                    if (toSaveDbItems.Count > 1)
+                    if (toSaveDbItems.Count > 0)
                     {
                         _persistenceService.SaveItems(toSaveDbItems, cancellationToken);
                         toSaveDbItems.Clear();
@@ -156,7 +156,7 @@ public partial class AudioNormalizationTask : IScheduledTask
             // Update progress to start at the track gain percent calculation
             percent += nextPercent;
 
-            if (toSaveDbItems.Count > 1)
+            if (toSaveDbItems.Count > 0)
             {
                 _persistenceService.SaveItems(toSaveDbItems, cancellationToken);
                 toSaveDbItems.Clear();
@@ -181,7 +181,7 @@ public partial class AudioNormalizationTask : IScheduledTask
 
                 if (Stopwatch.GetElapsedTime(startDbSaveInterval) > _dbSaveInterval)
                 {
-                    if (toSaveDbItems.Count > 1)
+                    if (toSaveDbItems.Count > 0)
                     {
                         _persistenceService.SaveItems(toSaveDbItems, cancellationToken);
                         toSaveDbItems.Clear();
@@ -198,7 +198,7 @@ public partial class AudioNormalizationTask : IScheduledTask
                 progress.Report(100 * (percent + (trackPercent * nextPercent)));
             }
 
-            if (toSaveDbItems.Count > 1)
+            if (toSaveDbItems.Count > 0)
             {
                 _persistenceService.SaveItems(toSaveDbItems, cancellationToken);
             }

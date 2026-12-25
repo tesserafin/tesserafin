@@ -236,9 +236,15 @@ public sealed partial class BaseItemRepository
     /// <inheritdoc />
     public IQueryable<BaseItemEntity> ApplyNavigations(IQueryable<BaseItemEntity> dbQuery, InternalItemsQuery filter)
     {
-        if (filter.TrailerTypes.Length > 0 || filter.IncludeItemTypes.Contains(BaseItemKind.Trailer))
+        // A trailer without its types, or a folder without its links, could not be saved again.
+        if (filter.TrailerTypes.Length > 0 || filter.IncludeItemTypes.Length == 0 || filter.IncludeItemTypes.Contains(BaseItemKind.Trailer))
         {
             dbQuery = dbQuery.Include(e => e.TrailerTypes);
+        }
+
+        if (filter.IncludeItemTypes.Length == 0 || filter.IncludeItemTypes.Any(IsFolder))
+        {
+            dbQuery = dbQuery.Include(e => e.LinkedChildEntities);
         }
 
         if (filter.DtoOptions.ContainsField(ItemFields.ProviderIds))
@@ -261,30 +267,11 @@ public sealed partial class BaseItemRepository
             dbQuery = dbQuery.Include(e => e.Images);
         }
 
-        // Include LinkedChildEntities for container types and videos that use them
-        // (BoxSet, Playlist, CollectionFolder for manual linking; Video, Movie for alternate versions).
-        // When IncludeItemTypes is empty (any type may be returned), always include them to ensure
-        // LinkedChildren are loaded before items are saved back, preventing accidental deletion.
-        var linkedChildTypes = new[]
-        {
-            BaseItemKind.BoxSet,
-            BaseItemKind.Playlist,
-            BaseItemKind.CollectionFolder,
-            BaseItemKind.Video,
-            BaseItemKind.Movie
-        };
-        if (filter.IncludeItemTypes.Length == 0 || filter.IncludeItemTypes.Any(linkedChildTypes.Contains))
-        {
-            dbQuery = dbQuery.Include(e => e.LinkedChildEntities);
-        }
-
-        if (filter.IncludeExtras)
-        {
-            dbQuery = dbQuery.Include(e => e.Extras);
-        }
-
         return dbQuery;
     }
+
+    private bool IsFolder(BaseItemKind kind)
+        => _itemTypeLookup.BaseItemKindNames.TryGetValue(kind, out var name) && typeof(Folder).IsAssignableFrom(BaseItemMapper.GetType(name));
 
     /// <inheritdoc />
     /// <remarks>

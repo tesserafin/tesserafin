@@ -14,6 +14,7 @@ using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
+using Tesserafin.Data.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Server.Core.Data;
@@ -117,6 +118,27 @@ public sealed class ItemRoundTripTests : IDisposable
         Assert.Single(whole.ImageInfos);
         _writes.SaveItems([whole], TestContext.Current.CancellationToken);
     }
+
+    // Tasks read the items of a kind, or of a library, then save what they change.
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void ItemReadByKind_IsSaved(BaseItemKind kind)
+    {
+        var item = (BaseItem)Activator.CreateInstance(TypeOf(kind))!;
+        item.Id = Guid.NewGuid();
+        item.Name = "Item";
+        _writes.SaveItems([item], TestContext.Current.CancellationToken);
+
+        foreach (var query in new[] { new InternalItemsQuery { IncludeItemTypes = [kind] }, new InternalItemsQuery { ItemIds = [item.Id] } })
+        {
+            var read = Assert.Single(_reads.GetItemList(query));
+            _writes.SaveItems([read], TestContext.Current.CancellationToken);
+        }
+    }
+
+    public static TheoryData<BaseItemKind> Kinds() => new(new ItemTypeLookup().BaseItemKindNames.Keys.Where(kind => !TypeOf(kind).IsAbstract));
+
+    private static Type TypeOf(BaseItemKind kind) => BaseItemMapper.GetType(new ItemTypeLookup().BaseItemKindNames[kind])!;
 
     private string[] Save(BaseItem item)
     {
