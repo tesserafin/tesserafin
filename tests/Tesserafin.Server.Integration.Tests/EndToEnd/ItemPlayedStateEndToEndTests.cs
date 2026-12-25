@@ -126,6 +126,8 @@ public sealed class ItemPlayedStateEndToEndTests : IClassFixture<HlsIsolationApp
             Assert.Equal(2, list.TotalRecordCount);
             Assert.Contains(list.Items, item => item.Id.Equals(_film));
             Assert.Contains(list.Items, item => item.Id.Equals(_series));
+            Assert.All(list.Items, item => Assert.True(item.UserData.IsInWatchlist));
+            Assert.True(list.Items.Single(item => item.Id.Equals(_film)).UserData.IsResumeDismissed);
 
             var otherList = await viewer.GetFromJsonAsync<QueryResult<BaseItemDto>>(Watchlist, JsonDefaults.Options, cancellationToken);
             Assert.NotNull(otherList);

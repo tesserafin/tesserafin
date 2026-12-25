@@ -548,7 +548,7 @@ public sealed class ItemPersistenceConservationTests : IDisposable
         factory.Setup(value => value.CreateDbContext()).Returns(CreateContext);
         var configuration = new Mock<IServerConfigurationManager>();
         configuration.Setup(value => value.Configuration).Returns(new ServerConfiguration());
-        var manager = new UserDataManager(configuration.Object, factory.Object, Mock.Of<IItemCountService>(), new Lazy<IItemRepository>(Mock.Of<IItemRepository>));
+        var manager = new UserDataManager(configuration.Object, factory.Object, Mock.Of<IItemCountService>());
         User user;
         using (var context = CreateContext())
         {

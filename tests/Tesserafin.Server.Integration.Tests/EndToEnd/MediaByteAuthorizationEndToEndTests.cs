@@ -15,7 +15,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
@@ -419,10 +418,15 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
             Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
         }
 
-        var video = Assert.IsAssignableFrom<Video>(_factory.Services.GetRequiredService<IItemLookupService>().GetItemById(_own));
-        var manifest = await trickplay.GetTrickplayManifest(video);
-        Assert.Equal(_own, Assert.Single(manifest[_own.ToString("N", CultureInfo.InvariantCulture)]).Value.ItemId);
-        Assert.Equal(_item, Assert.Single(manifest[_item.ToString("N", CultureInfo.InvariantCulture)]).Value.ItemId);
+        // The item names the images of its versions, but not those of a version that the user may not see.
+        async Task<Guid[]> VersionsWithImagesAsync(HttpClient client)
+        {
+            using var item = JsonDocument.Parse(await client.GetStringAsync(FormattableString.Invariant($"Items/{_own}"), token));
+            return [.. item.RootElement.GetProperty("Trickplay").EnumerateObject().Select(version => Guid.Parse(version.Name)).Order()];
+        }
+
+        Assert.Equal(new[] { _own, _item }.Order(), await VersionsWithImagesAsync(_allowed));
+        Assert.Equal([_own], await VersionsWithImagesAsync(_withheld));
 
         string[] templates =
         [

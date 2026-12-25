@@ -129,9 +129,7 @@ public class PersonsController : BaseTesserafinApiController
         return new QueryResult<BaseItemDto>(
             peopleItems.StartIndex,
             peopleItems.TotalRecordCount,
-            peopleItems.Items
-                .Select(person => _dtoService.GetItemByNameDto(person, dtoOptions, null, user))
-                .ToArray());
+            _dtoService.GetBaseItemDtos(peopleItems.Items, dtoOptions, user, skipVisibilityCheck: true));
     }
 
     /// <summary>

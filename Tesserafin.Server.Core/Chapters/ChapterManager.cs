@@ -261,10 +261,10 @@ public class ChapterManager : IChapterManager
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<ChapterInfo> GetChapters(Guid baseItemId)
-    {
-        return _chapterRepository.GetChapters(baseItemId);
-    }
+    public IReadOnlyList<ChapterInfo> GetChapters(Guid baseItemId) => [.. GetChapters([baseItemId])[baseItemId]];
+
+    /// <inheritdoc />
+    public ILookup<Guid, ChapterInfo> GetChapters(IReadOnlyCollection<Guid> itemIds) => _chapterRepository.GetChapters(itemIds);
 
     /// <inheritdoc />
     public async Task DeleteChapterDataAsync(Guid itemId, CancellationToken cancellationToken)

@@ -182,6 +182,14 @@ namespace Tesserafin.Server.Core.Library
         }
 
         /// <inheritdoc />
+        public IReadOnlyDictionary<Guid, BaseItem> GetItemsById(IReadOnlyCollection<Guid> ids)
+            => _itemLookupService.GetItemsById(ids);
+
+        /// <inheritdoc />
+        public IReadOnlyDictionary<Guid, IReadOnlyList<Video>> GetVersions(IReadOnlyCollection<Video> videos)
+            => _itemLookupService.GetVersions(videos);
+
+        /// <inheritdoc />
         public T? GetItemById<T>(Guid id, Guid userId)
             where T : BaseItem
         {

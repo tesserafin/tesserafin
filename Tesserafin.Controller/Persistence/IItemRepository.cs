@@ -2,10 +2,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Querying;
@@ -28,6 +28,20 @@ public interface IItemRepository
     /// <param name="id">The id.</param>
     /// <returns>BaseItem.</returns>
     BaseItem RetrieveItem(Guid id);
+
+    /// <summary>
+    /// Retrieves several items in one read.
+    /// </summary>
+    /// <param name="ids">The ids.</param>
+    /// <returns>The items that exist, in no given order.</returns>
+    IReadOnlyList<BaseItem> RetrieveItems(IReadOnlyCollection<Guid> ids);
+
+    /// <summary>
+    /// Gets the other versions of several videos in one read.
+    /// </summary>
+    /// <param name="primaryIds">The ids of the main versions.</param>
+    /// <returns>The ids of the other versions, by main version.</returns>
+    ILookup<Guid, Guid> GetVersionIds(IReadOnlyCollection<Guid> primaryIds);
 
     /// <summary>
     /// Gets the items.
@@ -137,13 +151,4 @@ public interface IItemRepository
     /// <param name="filter">The query filter.</param>
     /// <returns>Aggregated filter values.</returns>
     QueryFiltersLegacy GetQueryFiltersLegacy(InternalItemsQuery filter);
-
-    /// <summary>
-    /// Gets whether all children of the requested item have been played.
-    /// </summary>
-    /// <param name="user">The user to check against.</param>
-    /// <param name="id">The top item id to check.</param>
-    /// <param name="recursive">Whether the check should be done recursively.</param>
-    /// <returns>A value indicating whether all children have been played.</returns>
-    bool GetIsPlayed(User user, Guid id, bool recursive);
 }

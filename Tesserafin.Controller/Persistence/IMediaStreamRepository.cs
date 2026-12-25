@@ -20,6 +20,14 @@ public interface IMediaStreamRepository
     IReadOnlyList<MediaStream> GetMediaStreams(MediaStreamQuery filter);
 
     /// <summary>
+    /// Finds which items have a stream of a type, in one read.
+    /// </summary>
+    /// <param name="itemIds">The item ids.</param>
+    /// <param name="type">The type of the stream.</param>
+    /// <returns>The ids of the items that have one.</returns>
+    IReadOnlySet<Guid> GetItemsWithStream(IReadOnlyCollection<Guid> itemIds, MediaStreamType type);
+
+    /// <summary>
     /// Gets all language codes of the provided stream type.
     /// </summary>
     /// <param name="mediaStreamType">The type of the media stream.</param>

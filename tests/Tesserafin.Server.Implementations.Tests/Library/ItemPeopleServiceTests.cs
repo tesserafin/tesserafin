@@ -9,7 +9,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.IO;
-using Tesserafin.Model.Querying;
 using Tesserafin.Server.Core.Library;
 using Xunit;
 
@@ -42,8 +41,8 @@ public class ItemPeopleServiceTests
         var person = new PersonInfo { Name = "Actor", Type = PersonKind.Actor };
 
         peopleRepository
-            .Setup(x => x.GetPeople(It.Is<InternalPeopleQuery>(q => q.ItemId.Equals(item.Id))))
-            .Returns(new QueryResult<PersonInfo>(0, 1, new[] { person }));
+            .Setup(x => x.GetPeopleByItems(new[] { item.Id }))
+            .Returns(new Dictionary<Guid, IReadOnlyList<PersonInfo>> { [item.Id] = [person] });
 
         var result = service.GetPeople(item);
 

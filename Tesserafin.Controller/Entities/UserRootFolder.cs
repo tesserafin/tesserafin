@@ -132,11 +132,6 @@ namespace Tesserafin.Controller.Entities
             return UserViewBuilder.SortAndPage(result, null, query, itemSortService);
         }
 
-        public override int GetChildCount(User user, IStandaloneVisibilityService scope, IItemListingServices listing)
-        {
-            return GetChildren(user, true, new InternalItemsQuery(user) { Visibility = scope, Listing = listing }).Count;
-        }
-
         protected override IEnumerable<BaseItem> GetEligibleChildrenForRecursiveChildren(User user, InternalItemsQuery query)
         {
             var list = base.GetEligibleChildrenForRecursiveChildren(user, query).ToList();

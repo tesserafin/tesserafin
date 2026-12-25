@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Controller.Entities;
@@ -41,6 +42,13 @@ public interface IChapterManager
     /// <param name="baseItemId">The BaseItems id.</param>
     /// <returns>A readonly list of chapter instances.</returns>
     IReadOnlyList<ChapterInfo> GetChapters(Guid baseItemId);
+
+    /// <summary>
+    /// Gets the chapters of some items, in one read.
+    /// </summary>
+    /// <param name="itemIds">The item ids.</param>
+    /// <returns>The chapters of each item, in the order of their start.</returns>
+    ILookup<Guid, ChapterInfo> GetChapters(IReadOnlyCollection<Guid> itemIds);
 
     /// <summary>
     /// Refreshes the chapter images.

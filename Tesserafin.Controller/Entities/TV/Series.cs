@@ -143,26 +143,6 @@ namespace Tesserafin.Controller.Entities.TV
             return series.GetPresentationUniqueKey();
         }
 
-        public override int GetChildCount(User user, IStandaloneVisibilityService scope, IItemListingServices listing)
-        {
-            var seriesKey = GetUniqueSeriesKey(this);
-
-            var result = listing.Queries.GetCount(new InternalItemsQuery(user)
-            {
-                AncestorWithPresentationUniqueKey = null,
-                SeriesPresentationUniqueKey = seriesKey,
-                IncludeItemTypes = new[] { BaseItemKind.Season },
-                IsVirtualItem = false,
-                Limit = 0,
-                DtoOptions = new DtoOptions(false)
-                {
-                    EnableImages = false
-                }
-            });
-
-            return result;
-        }
-
         /// <summary>
         /// Gets the user data key.
         /// </summary>

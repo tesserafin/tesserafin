@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Model.Entities;
@@ -27,11 +28,11 @@ public interface IChapterRepository
     void SaveChapters(Guid itemId, IReadOnlyList<ChapterInfo> chapters);
 
     /// <summary>
-    /// Gets all chapters associated with the baseItem.
+    /// Gets the chapters of some items, in one read.
     /// </summary>
-    /// <param name="baseItemId">The BaseItems id.</param>
-    /// <returns>A readonly list of chapter instances.</returns>
-    IReadOnlyList<ChapterInfo> GetChapters(Guid baseItemId);
+    /// <param name="itemIds">The item ids.</param>
+    /// <returns>The chapters of each item, in the order of their start.</returns>
+    ILookup<Guid, ChapterInfo> GetChapters(IReadOnlyCollection<Guid> itemIds);
 
     /// <summary>
     /// Gets a single chapter of a BaseItem on a specific index.

@@ -385,27 +385,27 @@ public sealed partial class BaseItemRepository
             throw new ArgumentException("Guid can't be empty", nameof(id));
         }
 
-        using var context = _dbProvider.CreateDbContext();
-        return ReadItems(context, [id], new InternalItemsQuery { DtoOptions = new DtoOptions(true) }).TryGetValue(id, out var item)
-            ? DeserializeBaseItem(item)
-            : null;
+        return RetrieveItems([id]).FirstOrDefault();
     }
 
     /// <inheritdoc />
-    public bool GetIsPlayed(User user, Guid id, bool recursive)
+    public IReadOnlyList<BaseItemDto> RetrieveItems(IReadOnlyCollection<Guid> ids)
     {
-        using var dbContext = _dbProvider.CreateDbContext();
+        using var context = _dbProvider.CreateDbContext();
+        return [.. ReadItems(context, ids, new InternalItemsQuery { DtoOptions = new DtoOptions(true) }).Values
+            .Select(item => DeserializeBaseItem(item))
+            .OfType<BaseItemDto>()];
+    }
 
-        if (recursive)
-        {
-            var descendantIds = DescendantQueryHelper.GetAllDescendantIds(dbContext, id);
-
-            return dbContext.BaseItems
-                    .Where(e => descendantIds.Contains(e.Id) && !e.IsFolder && !e.IsVirtualItem)
-                    .All(f => f.UserData!.Any(e => e.UserId == user.Id && e.Played));
-        }
-
-        return dbContext.BaseItems.Where(e => e.ParentId == id).All(f => f.UserData!.Any(e => e.UserId == user.Id && e.Played));
+    /// <inheritdoc />
+    public ILookup<Guid, Guid> GetVersionIds(IReadOnlyCollection<Guid> primaryIds)
+    {
+        using var context = _dbProvider.CreateDbContext();
+        return context.BaseItems
+            .Where(e => e.PrimaryVersionId != null)
+            .WhereOneOrMany([.. primaryIds], e => e.PrimaryVersionId!.Value)
+            .Select(e => new { PrimaryId = e.PrimaryVersionId!.Value, e.Id })
+            .ToLookup(version => version.PrimaryId, version => version.Id);
     }
 
     /// <inheritdoc />

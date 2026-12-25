@@ -37,50 +37,20 @@ public interface IItemCountService
     ItemCounts GetItemCountsForNameItem(BaseItemKind kind, Guid id, BaseItemKind[] relatedItemKinds, InternalItemsQuery accessFilter);
 
     /// <summary>
-    /// Gets the count of played items that are descendants of the specified ancestor.
+    /// Counts the media in folders that a user may see, and those that the user played: at any depth, and also those
+    /// that a playlist or a collection links to.
     /// </summary>
-    /// <param name="filter">The query filter containing user access settings.</param>
-    /// <param name="ancestorId">The ancestor item id.</param>
-    /// <returns>The count of played descendant items.</returns>
-    int GetPlayedCount(InternalItemsQuery filter, Guid ancestorId);
+    /// <param name="folderIds">The ids of the folders.</param>
+    /// <param name="user">The user.</param>
+    /// <returns>The counts by folder id. Folders without media are left out.</returns>
+    IReadOnlyDictionary<Guid, (int Played, int Total)> GetPlayedAndTotalCounts(IReadOnlyCollection<Guid> folderIds, User user);
 
     /// <summary>
-    /// Gets the total count of items that are descendants of the specified ancestor.
+    /// Counts the children of folders that a user may see: the items that a playlist or a collection links to, or
+    /// the items that are in the folder.
     /// </summary>
-    /// <param name="filter">The query filter containing user access settings.</param>
-    /// <param name="ancestorId">The ancestor item id.</param>
-    /// <returns>The total count of descendant items.</returns>
-    int GetTotalCount(InternalItemsQuery filter, Guid ancestorId);
-
-    /// <summary>
-    /// Gets both the played count and total count of descendant items.
-    /// </summary>
-    /// <param name="filter">The query filter containing user access settings.</param>
-    /// <param name="ancestorId">The ancestor item id.</param>
-    /// <returns>A tuple containing (Played count, Total count).</returns>
-    (int Played, int Total) GetPlayedAndTotalCount(InternalItemsQuery filter, Guid ancestorId);
-
-    /// <summary>
-    /// Gets both the played count and total count from linked children.
-    /// </summary>
-    /// <param name="filter">The query filter containing user access settings.</param>
-    /// <param name="parentId">The parent item id.</param>
-    /// <returns>A tuple containing (Played count, Total count).</returns>
-    (int Played, int Total) GetPlayedAndTotalCountFromLinkedChildren(InternalItemsQuery filter, Guid parentId);
-
-    /// <summary>
-    /// Batch-fetches played and total counts for multiple folder items.
-    /// </summary>
-    /// <param name="folderIds">The list of folder item IDs to get counts for.</param>
-    /// <param name="user">The user for access filtering and played status.</param>
-    /// <returns>Dictionary mapping folder ID to (Played count, Total count).</returns>
-    Dictionary<Guid, (int Played, int Total)> GetPlayedAndTotalCountBatch(IReadOnlyList<Guid> folderIds, User user);
-
-    /// <summary>
-    /// Batch-fetches child counts for multiple parent folders.
-    /// </summary>
-    /// <param name="parentIds">The list of parent folder IDs.</param>
-    /// <param name="userId">The user ID for access filtering.</param>
-    /// <returns>Dictionary mapping parent ID to child count.</returns>
-    Dictionary<Guid, int> GetChildCountBatch(IReadOnlyList<Guid> parentIds, Guid? userId);
+    /// <param name="parentIds">The ids of the folders.</param>
+    /// <param name="user">The user.</param>
+    /// <returns>The number of children by folder id. Folders without children are left out.</returns>
+    IReadOnlyDictionary<Guid, int> GetChildCounts(IReadOnlyCollection<Guid> parentIds, User user);
 }

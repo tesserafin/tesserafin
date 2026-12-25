@@ -732,25 +732,14 @@ public partial class TrickplayManager : ITrickplayManager
     }
 
     /// <inheritdoc />
-    public async Task<Dictionary<string, Dictionary<int, TrickplayInfo>>> GetTrickplayManifest(Video video)
+    public ILookup<Guid, TrickplayInfo> GetTrickplayInfos(IReadOnlyCollection<Guid> itemIds)
     {
-        var trickplayManifest = new Dictionary<string, Dictionary<int, TrickplayInfo>>();
-        foreach (var mediaSource in _mediaSourceManager.GetStaticMediaSources(video, enablePathSubstitution: false))
-        {
-            if (mediaSource.IsRemote || !Guid.TryParse(mediaSource.Id, out var mediaSourceId))
-            {
-                continue;
-            }
-
-            var trickplayResolutions = await GetTrickplayResolutions(mediaSourceId).ConfigureAwait(false);
-
-            if (trickplayResolutions.Count > 0)
-            {
-                trickplayManifest[mediaSource.Id] = trickplayResolutions;
-            }
-        }
-
-        return trickplayManifest;
+        using var context = _dbProvider.CreateDbContext();
+        return context.TrickplayInfos
+            .AsNoTracking()
+            .WhereOneOrMany([.. itemIds], info => info.ItemId)
+            .AsEnumerable()
+            .ToLookup(info => info.ItemId);
     }
 
     /// <inheritdoc />

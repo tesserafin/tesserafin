@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Common;
@@ -56,9 +57,9 @@ public class DtoServiceTests
             new Mock<IChapterManager>().Object,
             new Mock<IItemCountService>().Object,
             Mock.Of<IStandaloneVisibilityService>(),
-            Mock.Of<IItemListingServices>(),
             Mock.Of<IItemExtrasService>(),
-            Mock.Of<IItemDeletionPolicy>());
+            Mock.Of<IItemDeletionPolicy>(),
+            Mock.Of<IItemLookupService>(lookup => lookup.GetItemsById(It.IsAny<IReadOnlyCollection<Guid>>()) == new Dictionary<Guid, BaseItem>()));
     }
 
     [Fact]

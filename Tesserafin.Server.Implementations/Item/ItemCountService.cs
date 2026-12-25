@@ -255,173 +255,119 @@ public class ItemCountService : IItemCountService
     }
 
     /// <inheritdoc/>
-    public int GetPlayedCount(InternalItemsQuery filter, Guid ancestorId)
+    public IReadOnlyDictionary<Guid, (int Played, int Total)> GetPlayedAndTotalCounts(IReadOnlyCollection<Guid> folderIds, User user)
     {
-        ArgumentNullException.ThrowIfNull(filter.User);
-        using var dbContext = _dbProvider.CreateDbContext();
-
-        var baseQuery = _queryHelpers.BuildAccessFilteredDescendantsQuery(dbContext, filter, ancestorId);
-        return baseQuery.Count(b => b.UserData!.Any(u => u.UserId == filter.User.Id && u.Played));
-    }
-
-    /// <inheritdoc/>
-    public int GetTotalCount(InternalItemsQuery filter, Guid ancestorId)
-    {
-        using var dbContext = _dbProvider.CreateDbContext();
-
-        var baseQuery = _queryHelpers.BuildAccessFilteredDescendantsQuery(dbContext, filter, ancestorId);
-        return baseQuery.Count();
-    }
-
-    /// <inheritdoc/>
-    public (int Played, int Total) GetPlayedAndTotalCount(InternalItemsQuery filter, Guid ancestorId)
-    {
-        ArgumentNullException.ThrowIfNull(filter);
-        ArgumentNullException.ThrowIfNull(filter.User);
-        using var dbContext = _dbProvider.CreateDbContext();
-
-        var baseQuery = _queryHelpers.BuildAccessFilteredDescendantsQuery(dbContext, filter, ancestorId);
-        return GetPlayedAndTotalCountFromQuery(baseQuery, filter.User.Id);
-    }
-
-    /// <inheritdoc/>
-    public (int Played, int Total) GetPlayedAndTotalCountFromLinkedChildren(InternalItemsQuery filter, Guid parentId)
-    {
-        ArgumentNullException.ThrowIfNull(filter);
-        ArgumentNullException.ThrowIfNull(filter.User);
-        using var dbContext = _dbProvider.CreateDbContext();
-
-        var allDescendantIds = DescendantQueryHelper.GetAllDescendantIds(dbContext, parentId);
-        var baseQuery = dbContext.BaseItems
-            .Where(b => allDescendantIds.Contains(b.Id) && !b.IsFolder && !b.IsVirtualItem);
-        baseQuery = _queryHelpers.ApplyAccessFiltering(dbContext, baseQuery, filter);
-
-        return GetPlayedAndTotalCountFromQuery(baseQuery, filter.User.Id);
-    }
-
-    /// <inheritdoc/>
-    public Dictionary<Guid, int> GetChildCountBatch(IReadOnlyList<Guid> parentIds, Guid? userId)
-    {
-        ArgumentNullException.ThrowIfNull(parentIds);
-
-        if (parentIds.Count == 0)
-        {
-            return new Dictionary<Guid, int>();
-        }
-
-        using var dbContext = _dbProvider.CreateDbContext();
-
-        var parentIdsArray = parentIds.ToArray();
-
-        var hierarchicalCounts = dbContext.BaseItems
-            .Where(b => b.ParentId.HasValue && parentIdsArray.Contains(b.ParentId.Value))
-            .GroupBy(b => b.ParentId!.Value)
-            .Select(g => new { ParentId = g.Key, Count = g.Count() })
-            .ToDictionary(x => x.ParentId, x => x.Count);
-
-        var linkedCounts = dbContext.LinkedChildren
-            .Where(lc => parentIdsArray.Contains(lc.ParentId))
-            .GroupBy(lc => lc.ParentId)
-            .Select(g => new { ParentId = g.Key, Count = g.Count() })
-            .ToDictionary(x => x.ParentId, x => x.Count);
-
-        var result = new Dictionary<Guid, int>();
-        foreach (var parentId in parentIds)
-        {
-            var hierarchicalCount = hierarchicalCounts.GetValueOrDefault(parentId, 0);
-            var linkedCount = linkedCounts.GetValueOrDefault(parentId, 0);
-
-            result[parentId] = linkedCount > 0 ? linkedCount : hierarchicalCount;
-        }
-
-        return result;
-    }
-
-    /// <inheritdoc/>
-    public Dictionary<Guid, (int Played, int Total)> GetPlayedAndTotalCountBatch(IReadOnlyList<Guid> folderIds, User user)
-    {
-        ArgumentNullException.ThrowIfNull(folderIds);
         ArgumentNullException.ThrowIfNull(user);
-
         if (folderIds.Count == 0)
         {
             return new Dictionary<Guid, (int Played, int Total)>();
         }
 
         using var dbContext = _dbProvider.CreateDbContext();
-        var folderIdsArray = folderIds.ToArray();
-        var filter = new InternalItemsQuery(user);
-        var userId = user.Id;
+        var folders = folderIds.ToArray();
+        var media = _queryHelpers.ApplyAccessFiltering(dbContext, dbContext.BaseItems.Where(item => !item.IsFolder && !item.IsVirtualItem), new InternalItemsQuery(user));
 
-        var leafItems = dbContext.BaseItems
-            .Where(b => !b.IsFolder && !b.IsVirtualItem);
-        leafItems = _queryHelpers.ApplyAccessFiltering(dbContext, leafItems, filter);
+        var counts = GetMediaOf(dbContext, folders, media, user.Id)
+            .GroupBy(item => item.FolderId)
+            .Select(folder => new { folder.Key, Total = folder.Count(), Played = folder.Count(item => item.Played) })
+            .ToDictionary(folder => folder.Key, folder => (folder.Played, folder.Total));
 
-        var playedLeafItems = leafItems
-            .Select(b => new { b.Id, Played = b.UserData!.Any(ud => ud.UserId == userId && ud.Played) });
+        foreach (var (folder, collections) in GetNestedCollections(dbContext, folders))
+        {
+            var items = GetMediaOf(dbContext, collections, media, user.Id).Select(item => new { item.Id, item.Played }).Distinct();
+            counts[folder] = (items.Count(item => item.Played), items.Count());
+        }
 
-        var ancestorLeaves = dbContext.AncestorIds
-            .WhereOneOrMany(folderIdsArray, a => a.ParentItemId)
-            .Join(
-                playedLeafItems,
-                a => a.ItemId,
-                b => b.Id,
-                (a, b) => new { FolderId = a.ParentItemId, b.Id, b.Played });
-
-        var linkedLeaves = dbContext.LinkedChildren
-            .WhereOneOrMany(folderIdsArray, lc => lc.ParentId)
-            .Join(
-                playedLeafItems,
-                lc => lc.ChildId,
-                b => b.Id,
-                (lc, b) => new { FolderId = lc.ParentId, b.Id, b.Played });
-
-        var linkedFolderLeaves = dbContext.LinkedChildren
-            .WhereOneOrMany(folderIdsArray, lc => lc.ParentId)
-            .Join(
-                dbContext.BaseItems.Where(b => b.IsFolder),
-                lc => lc.ChildId,
-                b => b.Id,
-                (lc, b) => new { lc.ParentId, FolderChildId = b.Id })
-            .Join(
-                dbContext.AncestorIds,
-                x => x.FolderChildId,
-                a => a.ParentItemId,
-                (x, a) => new { x.ParentId, DescendantId = a.ItemId })
-            .Join(
-                playedLeafItems,
-                x => x.DescendantId,
-                b => b.Id,
-                (x, b) => new { FolderId = x.ParentId, b.Id, b.Played });
-
-        var results = ancestorLeaves
-            .Union(linkedLeaves)
-            .Union(linkedFolderLeaves)
-            .GroupBy(x => x.FolderId)
-            .Select(g => new
-            {
-                FolderId = g.Key,
-                Total = g.Select(x => x.Id).Distinct().Count(),
-                Played = g.Where(x => x.Played).Select(x => x.Id).Distinct().Count()
-            })
-            .ToDictionary(x => x.FolderId, x => (x.Played, x.Total));
-
-        return results;
+        return counts;
     }
 
-    private static (int Played, int Total) GetPlayedAndTotalCountFromQuery(IQueryable<BaseItemEntity> query, Guid userId)
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<Guid, int> GetChildCounts(IReadOnlyCollection<Guid> parentIds, User user)
     {
-        var result = query
-            .Select(b => b.UserData!.Any(u => u.UserId == userId && u.Played))
-            .GroupBy(_ => 1)
-            .OrderBy(g => g.Key)
-            .Select(g => new
-            {
-                Total = g.Count(),
-                Played = g.Count(isPlayed => isPlayed)
-            })
-            .FirstOrDefault();
+        ArgumentNullException.ThrowIfNull(user);
+        using var dbContext = _dbProvider.CreateDbContext();
+        var ids = parentIds.ToArray();
+        var children = _queryHelpers.ApplyAccessFiltering(dbContext, dbContext.BaseItems.Where(child => !child.IsVirtualItem), new InternalItemsQuery(user));
 
-        return result is null ? (0, 0) : (result.Played, result.Total);
+        var counts = children
+            .Where(child => child.ParentId != null)
+            .WhereOneOrMany(ids, child => child.ParentId!.Value)
+            .GroupBy(child => child.ParentId!.Value)
+            .Select(folder => new { folder.Key, Count = folder.Count() })
+            .ToDictionary(folder => folder.Key, folder => folder.Count);
+
+        var links = dbContext.LinkedChildren
+            .WhereOneOrMany(ids, link => link.ParentId)
+            .Join(children, link => link.ChildId, child => child.Id, (link, child) => link.ParentId)
+            .GroupBy(folder => folder)
+            .Select(folder => new { folder.Key, Count = folder.Count() });
+        foreach (var folder in links)
+        {
+            counts[folder.Key] = folder.Count;
+        }
+
+        return counts;
+    }
+
+    // The media in the folders at any depth, those that the folders link to, and those in the folders they link to.
+    private static IQueryable<FolderMedia> GetMediaOf(TesserafinDbContext context, Guid[] folders, IQueryable<BaseItemEntity> media, Guid userId)
+    {
+        var items = media.Select(item => new { item.Id, Played = item.UserData!.Any(data => data.UserId == userId && data.Played) });
+        var links = context.LinkedChildren.WhereOneOrMany(folders, link => link.ParentId);
+
+        return context.AncestorIds
+            .WhereOneOrMany(folders, ancestor => ancestor.ParentItemId)
+            .Join(items, ancestor => ancestor.ItemId, item => item.Id, (ancestor, item) => new FolderMedia { FolderId = ancestor.ParentItemId, Id = item.Id, Played = item.Played })
+            .Union(links
+                .Join(items, link => link.ChildId, item => item.Id, (link, item) => new FolderMedia { FolderId = link.ParentId, Id = item.Id, Played = item.Played }))
+            .Union(links
+                .Where(link => link.Child!.IsFolder)
+                .Join(context.AncestorIds, link => link.ChildId, ancestor => ancestor.ParentItemId, (link, ancestor) => new { link.ParentId, ancestor.ItemId })
+                .Join(items, link => link.ItemId, item => item.Id, (link, item) => new FolderMedia { FolderId = link.ParentId, Id = item.Id, Played = item.Played }));
+    }
+
+    // A collection may contain collections, at any depth: they are listed with the folder that they are in.
+    private static List<(Guid Folder, Guid[] Collections)> GetNestedCollections(TesserafinDbContext context, Guid[] folders)
+    {
+        var links = new List<KeyValuePair<Guid, Guid>>();
+        var known = folders.ToHashSet();
+        for (var parents = folders; parents.Length > 0;)
+        {
+            var found = context.LinkedChildren
+                .WhereOneOrMany(parents, link => link.ParentId)
+                .Where(link => link.Child!.IsFolder && context.LinkedChildren.Any(next => next.ParentId == link.ChildId))
+                .Select(link => new { link.ParentId, link.ChildId })
+                .ToArray();
+            links.AddRange(found.Select(link => KeyValuePair.Create(link.ParentId, link.ChildId)));
+            parents = [.. found.Select(link => link.ChildId).Where(known.Add)];
+        }
+
+        var children = links.ToLookup(link => link.Key, link => link.Value);
+        var nested = new List<(Guid Folder, Guid[] Collections)>();
+        foreach (var folder in folders.Where(children.Contains))
+        {
+            var collections = new HashSet<Guid> { folder };
+            var pending = new Stack<Guid>(collections);
+            while (pending.TryPop(out var collection))
+            {
+                foreach (var child in children[collection].Where(collections.Add))
+                {
+                    pending.Push(child);
+                }
+            }
+
+            nested.Add((folder, [.. collections]));
+        }
+
+        return nested;
+    }
+
+    private sealed class FolderMedia
+    {
+        public Guid FolderId { get; init; }
+
+        public Guid Id { get; init; }
+
+        public bool Played { get; init; }
     }
 }

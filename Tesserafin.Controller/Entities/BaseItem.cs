@@ -15,7 +15,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller.Channels;
-using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaSegments;
@@ -2103,14 +2102,7 @@ namespace Tesserafin.Controller.Entities
             return Name;
         }
 
-        public virtual void FillUserDataDtoValues(
-            UserItemDataDto dto,
-            UserItemData userData,
-            BaseItemDto itemDto,
-            User user,
-            DtoOptions fields,
-            IItemCountService itemCountService,
-            (int Played, int Total)? precomputedCounts = null)
+        public virtual void FillUserDataDtoValues(UserItemDataDto dto, UserItemData userData, (int Played, int Total) counts)
         {
             if (RunTimeTicks.HasValue)
             {

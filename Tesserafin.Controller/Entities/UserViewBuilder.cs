@@ -492,7 +492,7 @@ namespace Tesserafin.Controller.Entities
 
                 if (folderIds.Count > 0)
                 {
-                    var counts = listing.Counts.GetPlayedAndTotalCountBatch(folderIds, user);
+                    var counts = listing.Counts.GetPlayedAndTotalCounts(folderIds, user);
                     var isPlayedValue = query.IsPlayed.Value;
 
                     return itemList.Where(i =>

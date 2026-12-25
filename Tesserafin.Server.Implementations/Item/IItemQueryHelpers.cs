@@ -62,18 +62,6 @@ public interface IItemQueryHelpers
         TesserafinDbContext context);
 
     /// <summary>
-    /// Builds a query for descendants of an ancestor with user access filtering applied.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="filter">The query filter.</param>
-    /// <param name="ancestorId">The ancestor item ID.</param>
-    /// <returns>The filtered descendant queryable.</returns>
-    IQueryable<BaseItemEntity> BuildAccessFilteredDescendantsQuery(
-        TesserafinDbContext context,
-        InternalItemsQuery filter,
-        Guid ancestorId);
-
-    /// <summary>
     /// Builds an <see cref="IQueryable{Guid}"/> of folder IDs whose descendants are all played
     /// for the given user. Composable into outer queries to avoid an extra DB roundtrip.
     /// </summary>

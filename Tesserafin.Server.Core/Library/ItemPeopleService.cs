@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
@@ -31,60 +32,55 @@ public class ItemPeopleService : IItemPeopleService
         _logger = logger;
     }
 
-    public Person? GetPerson(string name)
+    public Person? GetPerson(string name) => _lookup.GetItemById<Person>(GetId(name));
+
+    public IReadOnlyDictionary<string, Person> GetPersons(IEnumerable<string> names)
     {
-        var path = Person.GetPath(name, _files, _configuration.ApplicationPaths.PeoplePath);
-        var id = ItemIdentity.Create(_configuration, path, typeof(Person), _configuration.Configuration.EnableNormalizedItemByNameIds);
-        return _lookup.GetItemById<Person>(id);
+        var ids = new Dictionary<string, Guid>();
+        foreach (var name in names)
+        {
+            try
+            {
+                ids.TryAdd(name, GetId(name));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error retrieving person {Name}", name);
+            }
+        }
+
+        var items = _lookup.GetItemsById(ids.Values);
+        var persons = new Dictionary<string, Person>(ids.Count);
+        foreach (var (name, id) in ids)
+        {
+            if (items.GetValueOrDefault(id) is Person person)
+            {
+                persons.Add(name, person);
+            }
+        }
+
+        return persons;
     }
 
     public QueryResult<BaseItem> GetPeopleItems(InternalPeopleQuery query)
     {
         var result = _peopleRepository.GetPeople(query);
-        var items = new List<BaseItem>();
-        foreach (var credit in result.Items)
-        {
-            Person? person;
-            try
-            {
-                person = GetPerson(credit.Name);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error retrieving person {Name}", credit.Name);
-                continue;
-            }
-
-            if (person is not null && (query.User is null || person.IsVisible(query.User, false, _visibility)))
-            {
-                items.Add(person);
-            }
-        }
-
-        return new QueryResult<BaseItem>(result.StartIndex, result.TotalRecordCount, items.AsReadOnly());
+        var persons = GetPersons(result.Items.Select(credit => credit.Name));
+        return new QueryResult<BaseItem>(
+            result.StartIndex,
+            result.TotalRecordCount,
+            [.. result.Items
+                .Select(credit => persons.GetValueOrDefault(credit.Name))
+                .OfType<Person>()
+                .Where(person => query.User is null || person.IsVisible(query.User, false, _visibility))]);
     }
 
-    public IReadOnlyList<PersonInfo> GetPeople(InternalPeopleQuery query)
+    public IReadOnlyList<PersonInfo> GetPeople(BaseItem item) => GetPeople([item]).GetValueOrDefault(item.Id, []);
+
+    public IReadOnlyDictionary<Guid, IReadOnlyList<PersonInfo>> GetPeople(IEnumerable<BaseItem> items)
     {
-        return _peopleRepository.GetPeople(query).Items;
-    }
-
-    public IReadOnlyList<PersonInfo> GetPeople(BaseItem item)
-    {
-        if (item.SupportsPeople)
-        {
-            var people = GetPeople(new InternalPeopleQuery
-            {
-                ItemId = item.Id
-            });
-
-            if (people.Count > 0)
-            {
-                return people;
-            }
-        }
-
-        return [];
+        var ids = items.Where(item => item.SupportsPeople).Select(item => item.Id).ToArray();
+        return ids.Length == 0 ? new Dictionary<Guid, IReadOnlyList<PersonInfo>>() : _peopleRepository.GetPeopleByItems(ids);
     }
 
     public IReadOnlyList<string> GetPeopleNames()
@@ -96,4 +92,11 @@ public class ItemPeopleService : IItemPeopleService
     {
         return _peopleRepository.GetPeopleNamesByItems(itemIds, personTypes);
     }
+
+    private Guid GetId(string name)
+        => ItemIdentity.Create(
+            _configuration,
+            Person.GetPath(name, _files, _configuration.ApplicationPaths.PeoplePath),
+            typeof(Person),
+            _configuration.Configuration.EnableNormalizedItemByNameIds);
 }

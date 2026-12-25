@@ -130,6 +130,10 @@ namespace Tesserafin.Server.Core.Library
             return list;
         }
 
+        /// <inheritdoc />
+        public IReadOnlySet<Guid> GetItemsWithStream(IReadOnlyCollection<Guid> itemIds, MediaStreamType type)
+            => _mediaStreamRepository.GetItemsWithStream(itemIds, type);
+
         private static bool StreamSupportsExternalStream(MediaStream stream)
         {
             if (stream.IsExternal)

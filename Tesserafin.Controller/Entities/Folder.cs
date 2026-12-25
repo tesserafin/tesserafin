@@ -532,40 +532,6 @@ namespace Tesserafin.Controller.Entities
             return RequireReadServices().GetChildren(this);
         }
 
-        public virtual int GetChildCount(User user, IStandaloneVisibilityService scope, IItemListingServices listing)
-        {
-            if (LinkedChildren.Length > 0)
-            {
-                if (this is not ICollectionFolder)
-                {
-                    return GetChildren(user, true, new InternalItemsQuery(user) { Visibility = scope, Listing = listing }).Count;
-                }
-            }
-
-            // The listing services are the caller's (IItemListingServices), not statics.
-#pragma warning disable CS0618
-            var result = GetItems(
-                new InternalItemsQuery(user)
-                {
-                    Recursive = false,
-                    Limit = 0,
-                    Parent = this,
-                    Visibility = scope,
-                    Listing = listing,
-                    DtoOptions = new DtoOptions(false)
-                    {
-                        EnableImages = false
-                    }
-                },
-                listing.Channels,
-                listing.Collections,
-                listing.UserViews,
-                listing.TVSeries);
-#pragma warning restore CS0618
-
-            return result.TotalRecordCount;
-        }
-
         public QueryResult<BaseItem> QueryRecursive(InternalItemsQuery query)
         {
             if (!query.ForceDirect)
@@ -1489,65 +1455,18 @@ namespace Tesserafin.Controller.Entities
                 ? writes.RefreshShortcutLinksAsync(this, fileSystemChildren, cancellationToken)
                 : Task.FromResult(false);
 
-        public override void FillUserDataDtoValues(
-            UserItemDataDto dto,
-            UserItemData userData,
-            BaseItemDto itemDto,
-            User user,
-            DtoOptions fields,
-            IItemCountService itemCountService,
-            (int Played, int Total)? precomputedCounts = null)
+        public override void FillUserDataDtoValues(UserItemDataDto dto, UserItemData userData, (int Played, int Total) counts)
         {
-            if (!SupportsUserDataFromChildren)
+            if (!SupportsUserDataFromChildren || !SupportsPlayedStatus)
             {
                 return;
             }
 
-            if (SupportsPlayedStatus || (itemDto is not null && fields.ContainsField(ItemFields.RecursiveItemCount)))
+            dto.UnplayedItemCount = counts.Total - counts.Played;
+            dto.Played = counts.Played >= counts.Total;
+            if (counts.Total > 0)
             {
-                int playedCount;
-                int totalCount;
-
-                if (precomputedCounts.HasValue)
-                {
-                    // Use batch-fetched counts (avoids N+1 queries)
-                    (playedCount, totalCount) = precomputedCounts.Value;
-                }
-                else
-                {
-                    // Fall back to per-item query when no batch data is available
-                    var query = new InternalItemsQuery(user);
-
-                    if (LinkedChildren.Length > 0)
-                    {
-                        (playedCount, totalCount) = itemCountService.GetPlayedAndTotalCountFromLinkedChildren(query, Id);
-                    }
-                    else
-                    {
-                        (playedCount, totalCount) = itemCountService.GetPlayedAndTotalCount(query, Id);
-                    }
-                }
-
-                if (itemDto is not null && fields.ContainsField(ItemFields.RecursiveItemCount))
-                {
-                    itemDto.RecursiveItemCount = totalCount;
-                }
-
-                if (SupportsPlayedStatus)
-                {
-                    var unplayedCount = totalCount - playedCount;
-                    dto.UnplayedItemCount = unplayedCount;
-
-                    if (totalCount > 0)
-                    {
-                        dto.PlayedPercentage = playedCount / (double)totalCount * 100;
-                        dto.Played = playedCount >= totalCount;
-                    }
-                    else
-                    {
-                        dto.Played = true;
-                    }
-                }
+                dto.PlayedPercentage = counts.Played / (double)counts.Total * 100;
             }
         }
 

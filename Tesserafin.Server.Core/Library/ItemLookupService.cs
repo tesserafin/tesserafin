@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BitFaster.Caching.Lru;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
@@ -80,6 +81,60 @@ namespace Tesserafin.Server.Core.Library
             }
 
             return null;
+        }
+
+        /// <inheritdoc />
+        public IReadOnlyDictionary<Guid, BaseItem> GetItemsById(IReadOnlyCollection<Guid> ids)
+        {
+            var found = new Dictionary<Guid, BaseItem>(ids.Count);
+            var missing = new HashSet<Guid>();
+            foreach (var id in ids)
+            {
+                if (_cache.TryGet(id, out var cached))
+                {
+                    found[id] = cached;
+                }
+                else
+                {
+                    missing.Add(id);
+                }
+            }
+
+            if (missing.Count > 0)
+            {
+                foreach (var item in _itemRepository.RetrieveItems(missing))
+                {
+                    Register(item);
+                    found[item.Id] = item;
+                }
+            }
+
+            return found;
+        }
+
+        /// <inheritdoc />
+        public IReadOnlyDictionary<Guid, IReadOnlyList<Video>> GetVersions(IReadOnlyCollection<Video> videos)
+        {
+            // Most videos have a single version: a page of them reads nothing.
+            Guid[] primaryIds = [.. videos.Where(video => video.HasOtherVersions).Select(PrimaryId).Distinct()];
+            var versionIds = primaryIds.Length == 0 ? null : _itemRepository.GetVersionIds(primaryIds);
+            var items = GetItemsById(versionIds is null ? [] : [.. primaryIds, .. versionIds.SelectMany(ids => ids)]);
+
+            var versions = new Dictionary<Guid, IReadOnlyList<Video>>(videos.Count);
+            foreach (var video in videos)
+            {
+                versions[video.Id] = versionIds is null || !video.HasOtherVersions
+                    ? [video]
+                    : [video, .. versionIds[PrimaryId(video)]
+                        .Prepend(PrimaryId(video))
+                        .Where(id => !id.Equals(video.Id))
+                        .Select(id => items.GetValueOrDefault(id))
+                        .OfType<Video>()];
+            }
+
+            return versions;
+
+            static Guid PrimaryId(Video video) => video.PrimaryVersionId ?? video.Id;
         }
 
         /// <inheritdoc />

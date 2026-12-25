@@ -69,7 +69,10 @@ namespace Tesserafin.Controller.Entities.Audio
             => GetRecursiveCatalogueChildren(repository, lookup, links, static item => item is Audio);
 
         public MusicArtist GetMusicArtist()
-            => FindMusicArtist(GetParents(), name => ReadServices?.FindArtists([name]));
+            => GetMusicArtist(name => ReadServices?.FindArtists([name]));
+
+        public MusicArtist GetMusicArtist(Func<string, IReadOnlyDictionary<string, MusicArtist[]>> findArtists)
+            => FindMusicArtist(GetParents(), findArtists);
 
         protected override IEnumerable<BaseItem> GetEligibleChildrenForRecursiveChildren(User user, InternalItemsQuery query)
         {

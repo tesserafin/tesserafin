@@ -2,6 +2,8 @@
 
 using System;
 using System.Text.Json.Serialization;
+using Tesserafin.Controller.Library;
+using Tesserafin.Model.Dto;
 
 namespace Tesserafin.Controller.Entities
 {
@@ -126,6 +128,35 @@ namespace Tesserafin.Controller.Entities
                     Rating = null;
                 }
             }
+        }
+
+        /// <summary>
+        /// Converts this data to what the API answers.
+        /// </summary>
+        /// <param name="item">The item that this data is about.</param>
+        /// <param name="counts">For a folder, how many of its media the user played, and how many there are.</param>
+        /// <param name="resume">For an item with several versions, the data of the version that was played last.</param>
+        /// <returns>The data.</returns>
+        public UserItemDataDto ToDto(BaseItem item, (int Played, int Total) counts, VersionResumeData? resume)
+        {
+            var dto = new UserItemDataDto
+            {
+                IsFavorite = IsFavorite,
+                IsInWatchlist = IsInWatchlist,
+                IsResumeDismissed = ResumeDismissedAt is { } dismissed && (LastPlayedDate is null || LastPlayedDate <= dismissed),
+                Likes = Likes,
+                PlaybackPositionTicks = PlaybackPositionTicks,
+                PlayCount = PlayCount,
+                Rating = Rating,
+                Played = Played,
+                LastPlayedDate = LastPlayedDate,
+                ItemId = item.Id,
+                Key = Key
+            };
+
+            item.FillUserDataDtoValues(dto, this, counts);
+            resume?.ApplyTo(dto);
+            return dto;
         }
     }
 }

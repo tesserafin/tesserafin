@@ -193,12 +193,10 @@ public static class RequestHelpers
         bool includeItemTypes,
         User? user)
     {
-        var dtos = result.Items.Select(i =>
+        var dtos = dtoService.GetBaseItemDtos([.. result.Items.Select(i => i.Item)], dtoOptions, user, skipVisibilityCheck: true);
+        if (includeItemTypes)
         {
-            var (baseItem, counts) = i;
-            var dto = dtoService.GetItemByNameDto(baseItem, dtoOptions, null, user);
-
-            if (includeItemTypes)
+            foreach (var (dto, (_, counts)) in dtos.Zip(result.Items))
             {
                 dto.ChildCount = counts.ItemCount;
                 dto.ProgramCount = counts.ProgramCount;
@@ -210,13 +208,8 @@ public static class RequestHelpers
                 dto.SongCount = counts.SongCount;
                 dto.ArtistCount = counts.ArtistCount;
             }
+        }
 
-            return dto;
-        });
-
-        return new QueryResult<BaseItemDto>(
-            result.StartIndex,
-            result.TotalRecordCount,
-            dtos.ToArray());
+        return new QueryResult<BaseItemDto>(result.StartIndex, result.TotalRecordCount, dtos);
     }
 }

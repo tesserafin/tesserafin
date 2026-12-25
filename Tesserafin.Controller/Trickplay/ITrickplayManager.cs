@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Controller.Entities;
@@ -67,11 +68,11 @@ public interface ITrickplayManager
     Task DeleteTrickplayDataAsync(Guid itemId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Gets all trickplay infos for the media sources of a video.
+    /// Gets the trickplay images of some items, in one read.
     /// </summary>
-    /// <param name="video">The video.</param>
-    /// <returns>A map of media source id to a map of tile width to trickplay info.</returns>
-    Task<Dictionary<string, Dictionary<int, TrickplayInfo>>> GetTrickplayManifest(Video video);
+    /// <param name="itemIds">The item ids.</param>
+    /// <returns>The images of each item, one for each width.</returns>
+    ILookup<Guid, TrickplayInfo> GetTrickplayInfos(IReadOnlyCollection<Guid> itemIds);
 
     /// <summary>
     /// Gets the path to a trickplay tile image.

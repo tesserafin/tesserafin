@@ -7,76 +7,10 @@ using Tesserafin.Database.Implementations.MatchCriteria;
 namespace Tesserafin.Database.Implementations;
 
 /// <summary>
-/// Provides methods for querying item hierarchies using iterative traversal.
-/// Uses AncestorIds and LinkedChildren tables for parent-child traversal.
+/// Finds folders from what they contain: through the ancestors of an item, and through the links of playlists and collections.
 /// </summary>
 public static class DescendantQueryHelper
 {
-    /// <summary>
-    /// Gets a queryable of all descendant IDs for a parent item.
-    /// Traverses AncestorIds and LinkedChildren to find all descendants.
-    /// </summary>
-    /// <param name="context">Database context.</param>
-    /// <param name="parentId">Parent item ID.</param>
-    /// <returns>Queryable of descendant item IDs.</returns>
-    public static IQueryable<Guid> GetAllDescendantIds(TesserafinDbContext context, Guid parentId)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        var descendants = TraverseHierarchyDown(context, [parentId]);
-
-        descendants.Remove(parentId);
-
-        return descendants.AsQueryable();
-    }
-
-    /// <summary>
-    /// Gets a queryable of all owned descendant IDs for a parent item.
-    /// Traverses only the AncestorIds projection, not LinkedChildren (associations).
-    /// Deletion preparation must follow persisted ParentId and OwnerId relationships instead:
-    /// this projection can omit cascaded items or contain stale references to unrelated media.
-    /// </summary>
-    /// <param name="context">Database context.</param>
-    /// <param name="parentId">Parent item ID.</param>
-    /// <returns>Queryable of owned descendant item IDs.</returns>
-    public static IQueryable<Guid> GetOwnedDescendantIds(TesserafinDbContext context, Guid parentId)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        var descendants = TraverseHierarchyDownOwned(context, [parentId]);
-
-        descendants.Remove(parentId);
-
-        return descendants.AsQueryable();
-    }
-
-    /// <summary>
-    /// Gets all owned descendant IDs for multiple parent items in a single traversal.
-    /// More efficient than calling <see cref="GetOwnedDescendantIds"/> per parent because
-    /// it performs one traversal for all seeds instead of N separate traversals.
-    /// </summary>
-    /// <param name="context">Database context.</param>
-    /// <param name="parentIds">Parent item IDs.</param>
-    /// <returns>Set of all owned descendant item IDs (excluding the parent IDs themselves).</returns>
-    public static HashSet<Guid> GetOwnedDescendantIdsBatch(TesserafinDbContext context, IReadOnlyList<Guid> parentIds)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(parentIds);
-
-        if (parentIds.Count == 0)
-        {
-            return [];
-        }
-
-        var seedSet = new HashSet<Guid>(parentIds);
-        var descendants = TraverseHierarchyDownOwned(context, seedSet);
-
-        // Remove the seed IDs — callers want only descendants
-        descendants.ExceptWith(seedSet);
-
-        return descendants;
-    }
-
     /// <summary>
     /// Gets a queryable of all folder IDs that have any descendant matching the specified criteria.
     /// Can be used in LINQ .Contains() expressions.
@@ -123,95 +57,6 @@ public static class DescendantQueryHelper
         }
 
         return query.Select(ms => ms.ItemId).Distinct().ToHashSet();
-    }
-
-    /// <summary>
-    /// Traverses DOWN the hierarchy from parent folders to find all descendants.
-    /// </summary>
-    private static HashSet<Guid> TraverseHierarchyDown(TesserafinDbContext context, ICollection<Guid> startIds)
-    {
-        var visited = new HashSet<Guid>(startIds);
-        var folderStack = new HashSet<Guid>(startIds);
-
-        while (folderStack.Count != 0)
-        {
-            var currentFolders = folderStack.ToArray();
-            folderStack.Clear();
-
-            var directChildren = context.AncestorIds
-                .WhereOneOrMany(currentFolders, e => e.ParentItemId)
-                .Select(e => e.ItemId)
-                .ToArray();
-
-            var linkedChildren = context.LinkedChildren
-                .WhereOneOrMany(currentFolders, e => e.ParentId)
-                .Select(e => e.ChildId)
-                .ToArray();
-
-            var allChildren = directChildren.Concat(linkedChildren).Distinct().ToArray();
-
-            if (allChildren.Length == 0)
-            {
-                break;
-            }
-
-            var childFolders = context.BaseItems
-                .WhereOneOrMany(allChildren, e => e.Id)
-                .Where(e => e.IsFolder)
-                .Select(e => e.Id)
-                .ToHashSet();
-
-            foreach (var childId in allChildren)
-            {
-                if (visited.Add(childId) && childFolders.Contains(childId))
-                {
-                    folderStack.Add(childId);
-                }
-            }
-        }
-
-        return visited;
-    }
-
-    /// <summary>
-    /// Traverses DOWN the hierarchy using only AncestorIds (ownership), not LinkedChildren.
-    /// </summary>
-    private static HashSet<Guid> TraverseHierarchyDownOwned(TesserafinDbContext context, ICollection<Guid> startIds)
-    {
-        var visited = new HashSet<Guid>(startIds);
-        var folderStack = new HashSet<Guid>(startIds);
-
-        while (folderStack.Count != 0)
-        {
-            var currentFolders = folderStack.ToArray();
-            folderStack.Clear();
-
-            var directChildren = context.AncestorIds
-                .WhereOneOrMany(currentFolders, e => e.ParentItemId)
-                .Select(e => e.ItemId)
-                .ToArray();
-
-            if (directChildren.Length == 0)
-            {
-                break;
-            }
-
-            var childFolders = context.BaseItems
-                .WhereOneOrMany(directChildren, e => e.Id)
-                .Where(e => e.IsFolder)
-                .Select(e => e.Id)
-                .ToHashSet();
-
-            foreach (var childId in directChildren)
-            {
-                if (visited.Add(childId) && childFolders.Contains(childId))
-                {
-                    folderStack.Add(childId);
-                }
-            }
-        }
-
-        return visited;
     }
 
     /// <summary>

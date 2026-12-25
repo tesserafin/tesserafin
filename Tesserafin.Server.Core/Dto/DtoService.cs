@@ -112,7 +112,6 @@ namespace Tesserafin.Server.Core.Dto
             }
         }.ToFrozenDictionary();
 
-        private readonly IItemListingServices _listing;
         private readonly IItemExtrasService _extras;
 
         private readonly IStandaloneVisibilityService _visibility;
@@ -136,6 +135,7 @@ namespace Tesserafin.Server.Core.Dto
         private readonly IChapterManager _chapterManager;
         private readonly IItemCountService _itemCountService;
         private readonly IItemDeletionPolicy _deletionPolicy;
+        private readonly IItemLookupService _lookup;
 
         public DtoService(
             ILogger<DtoService> logger,
@@ -154,12 +154,12 @@ namespace Tesserafin.Server.Core.Dto
             IChapterManager chapterManager,
             IItemCountService itemCountService,
             IStandaloneVisibilityService visibility,
-            IItemListingServices listing,
             IItemExtrasService extras,
-            IItemDeletionPolicy deletionPolicy)
+            IItemDeletionPolicy deletionPolicy,
+            IItemLookupService lookup)
         {
+            _lookup = lookup;
             _deletionPolicy = deletionPolicy;
-            _listing = listing;
             _extras = extras;
             _visibility = visibility;
             _logger = logger;
@@ -190,99 +190,15 @@ namespace Tesserafin.Server.Core.Dto
             bool skipVisibilityCheck = false)
         {
             var accessibleItems = skipVisibilityCheck || user is null ? items : items.Where(x => x.IsVisible(user, false, _visibility)).ToList();
+            var reads = ReadPage(accessibleItems, options, user);
             var returnItems = new BaseItemDto[accessibleItems.Count];
             List<(BaseItem, BaseItemDto)>? programTuples = null;
             List<(BaseItemDto, LiveTvChannel)>? channelTuples = null;
 
-            // Batch-fetch user data for all items
-            Dictionary<Guid, UserItemData>? userDataBatch = null;
-            IReadOnlyDictionary<Guid, VersionResumeData>? resumeDataBatch = null;
-            if (user is not null && options.EnableUserData)
-            {
-                userDataBatch = _userDataRepository.GetUserDataBatch(accessibleItems, user);
-
-                // For items with alternate versions, the most recently played version drives resume.
-                resumeDataBatch = _userDataRepository.GetResumeUserDataBatch(accessibleItems, user);
-            }
-
-            // Pre-compute collection folders once to avoid N+1 queries in CanDelete
-            List<Folder>? allCollectionFolders = null;
-            if (user is not null && options.ContainsField(ItemFields.CanDelete))
-            {
-                allCollectionFolders = _libraryManager.GetUserRootFolder().Children.OfType<Folder>().ToList();
-            }
-
-            // Batch-fetch child counts for all folders to avoid N+1 queries
-            Dictionary<Guid, int>? childCountBatch = null;
-            if (options.ContainsField(ItemFields.ChildCount))
-            {
-                var folderIds = accessibleItems.OfType<Folder>().Select(f => f.Id).ToList();
-                if (folderIds.Count > 0)
-                {
-                    childCountBatch = _itemCountService.GetChildCountBatch(folderIds, user?.Id);
-                }
-            }
-
-            // Batch-fetch played/total counts for all folders to avoid N+1 queries
-            Dictionary<Guid, (int Played, int Total)>? playedCountBatch = null;
-            if (user is not null && options.EnableUserData)
-            {
-                var folderIds = accessibleItems.OfType<Folder>()
-                    .Where(f => f.SupportsUserDataFromChildren && (f.SupportsPlayedStatus || options.ContainsField(ItemFields.RecursiveItemCount)))
-                    .Select(f => f.Id).ToList();
-                if (folderIds.Count > 0)
-                {
-                    playedCountBatch = _itemCountService.GetPlayedAndTotalCountBatch(folderIds, user);
-                }
-            }
-
-            // Batch-fetch MusicArtist lookups across all items to avoid N+1 queries.
-            IReadOnlyDictionary<string, MusicArtist[]>? artistsBatch = null;
-            var artistNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var item in accessibleItems)
-            {
-                if (item is IHasArtist hasArtist)
-                {
-                    foreach (var name in hasArtist.Artists)
-                    {
-                        if (!string.IsNullOrWhiteSpace(name))
-                        {
-                            artistNames.Add(name);
-                        }
-                    }
-                }
-
-                if (item is IHasAlbumArtist hasAlbumArtist)
-                {
-                    foreach (var name in hasAlbumArtist.AlbumArtists)
-                    {
-                        if (!string.IsNullOrWhiteSpace(name))
-                        {
-                            artistNames.Add(name);
-                        }
-                    }
-                }
-            }
-
-            if (artistNames.Count > 0)
-            {
-                artistsBatch = _libraryManager.GetArtists(artistNames.ToArray());
-            }
-
             for (int index = 0; index < accessibleItems.Count; index++)
             {
                 var item = accessibleItems[index];
-                var dto = GetBaseItemDtoInternal(
-                    item,
-                    options,
-                    user,
-                    owner,
-                    userDataBatch?.GetValueOrDefault(item.Id),
-                    allCollectionFolders,
-                    childCountBatch,
-                    playedCountBatch,
-                    artistsBatch,
-                    resumeDataBatch?.GetValueOrDefault(item.Id));
+                var dto = CreateDto(item, options, user, owner, reads);
 
                 if (item is LiveTvChannel tvChannel)
                 {
@@ -314,37 +230,114 @@ namespace Tesserafin.Server.Core.Dto
             return returnItems;
         }
 
+        /// <inheritdoc />
         public BaseItemDto GetBaseItemDto(BaseItem item, DtoOptions options, User? user = null, BaseItem? owner = null)
+            => GetBaseItemDtos([item], options, user, owner, true)[0];
+
+        // One statement for each kind of data, whatever the number of items: nothing below may read the database for a
+        // single item.
+        private PageReads ReadPage(IReadOnlyList<BaseItem> items, DtoOptions options, User? user)
         {
-            var dto = GetBaseItemDtoInternal(item, options, user, owner, null);
-            if (item is LiveTvChannel tvChannel)
+            var reads = new PageReads();
+
+            // An item shows images and names of its parents, that are found through the cache of the lookup.
+            var parents = _lookup.GetItemsById(GetParentIds(items)).Values;
+            _lookup.GetItemsById(GetParentIds(parents));
+
+            var enableUserData = user is not null && options.EnableUserData;
+            if (enableUserData || options.ContainsField(ItemFields.MediaSourceCount) || options.ContainsField(ItemFields.Trickplay))
             {
-                LivetvManager.AddChannelInfo(new[] { (dto, tvChannel) }, options, user);
-            }
-            else if (item is LiveTvProgram)
-            {
-                LivetvManager.AddInfoToProgramDto(new[] { (item, dto) }, options.Fields, user).GetAwaiter().GetResult();
+                // The versions that the user may not see are not named, and do not count.
+                reads.Versions = _lookup.GetVersions([.. items.OfType<Video>()]).ToDictionary(
+                    group => group.Key,
+                    group => user is null || group.Value.Count == 1
+                        ? group.Value
+                        : [group.Value[0], .. group.Value.Skip(1).Where(version => version.IsVisibleStandalone(user, _visibility))]);
             }
 
-            if (options.ContainsField(ItemFields.ItemCounts))
+            if (user is not null)
             {
-                SetItemByNameInfo(dto, user);
+                if (enableUserData)
+                {
+                    reads.UserData = _userDataRepository.GetUserDataBatch(items, user);
+
+                    // For items with alternate versions, the most recently played version drives resume.
+                    reads.ResumeData = _userDataRepository.GetResumeUserDataBatch(reads.Versions.Values, user);
+                }
+
+                var folders = items.OfType<Folder>().ToArray();
+                var countChildren = options.ContainsField(ItemFields.ChildCount);
+                Guid[] counted = [.. folders
+                    .Where(folder => folder.SupportsUserDataFromChildren
+                        && ((options.EnableUserData && folder.SupportsPlayedStatus)
+                            || options.ContainsField(ItemFields.RecursiveItemCount)
+                            || (countChildren && HasMediaAsChildren(folder))))
+                    .Select(folder => folder.Id)];
+                if (counted.Length > 0)
+                {
+                    reads.PlayedCounts = _itemCountService.GetPlayedAndTotalCounts(counted, user);
+                }
+
+                Guid[] parentsOfOthers = [.. folders.Where(folder => countChildren && !HasMediaAsChildren(folder)).Select(folder => folder.Id)];
+                if (parentsOfOthers.Length > 0)
+                {
+                    reads.ChildCounts = _itemCountService.GetChildCounts(parentsOfOthers, user);
+                }
+
+                if (options.ContainsField(ItemFields.CanDelete))
+                {
+                    reads.CollectionFolders = [.. _libraryManager.GetUserRootFolder().Children.OfType<Folder>()];
+                }
             }
 
-            return dto;
+            string[] artistNames = [.. items
+                .Concat(parents)
+                .SelectMany(item => ((item as IHasArtist)?.Artists ?? []).Concat((item as IHasAlbumArtist)?.AlbumArtists ?? []))
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct()];
+            if (artistNames.Length > 0)
+            {
+                reads.Artists = _libraryManager.GetArtists(artistNames);
+            }
+
+            if (options.ContainsField(ItemFields.People))
+            {
+                reads.Credits = _itemPeopleService.GetPeople(items);
+                if (reads.Credits.Count > 0)
+                {
+                    reads.Persons = _itemPeopleService.GetPersons(reads.Credits.Values.SelectMany(credits => credits).Select(credit => credit.Name));
+                }
+            }
+
+            if (options.ContainsField(ItemFields.Chapters))
+            {
+                reads.Chapters = _chapterManager.GetChapters([.. items.Select(item => item.Id).Distinct()]);
+            }
+
+            if (options.ContainsField(ItemFields.Trickplay) && reads.Versions.Count > 0)
+            {
+                reads.TrickplayInfos = _trickplayManager.GetTrickplayInfos([.. reads.Versions.Values.SelectMany(versions => versions).Select(version => version.Id).Distinct()]);
+            }
+
+            Guid[] songs = [.. items.OfType<Audio>().Select(song => song.Id).Distinct()];
+            if (songs.Length > 0)
+            {
+                reads.SongsWithLyrics = _mediaSourceManager.GetItemsWithStream(songs, MediaStreamType.Lyric);
+            }
+
+            return reads;
         }
 
-        private BaseItemDto GetBaseItemDtoInternal(
-            BaseItem item,
-            DtoOptions options,
-            User? user = null,
-            BaseItem? owner = null,
-            UserItemData? userData = null,
-            List<Folder>? allCollectionFolders = null,
-            Dictionary<Guid, int>? childCountBatch = null,
-            Dictionary<Guid, (int Played, int Total)>? playedCountBatch = null,
-            IReadOnlyDictionary<string, MusicArtist[]>? artistsBatch = null,
-            VersionResumeData? resumeData = null)
+        private static Guid[] GetParentIds(IEnumerable<BaseItem> items)
+            => [.. items
+                .SelectMany(item => new[] { item.ParentId, item.DisplayParentId, item.OwnerId, (item as IHasSeries)?.SeriesId ?? Guid.Empty })
+                .Where(id => !id.IsEmpty())
+                .Distinct()];
+
+        // All the media of these folders are their children, also those in the folder of a disc or of the series.
+        private static bool HasMediaAsChildren(BaseItem item) => item is MusicAlbum or Season or Playlist;
+
+        private BaseItemDto CreateDto(BaseItem item, DtoOptions options, User? user, BaseItem? owner, PageReads reads)
         {
             var dto = new BaseItemDto
             {
@@ -358,7 +351,7 @@ namespace Tesserafin.Server.Core.Dto
 
             if (options.ContainsField(ItemFields.People))
             {
-                AttachPeople(dto, item, user);
+                AttachPeople(dto, reads.Credits.GetValueOrDefault(item.Id, []), reads.Persons, user);
             }
 
             if (options.ContainsField(ItemFields.PrimaryImageAspectRatio))
@@ -381,15 +374,7 @@ namespace Tesserafin.Server.Core.Dto
 
             if (user is not null)
             {
-                AttachUserSpecificInfo(
-                    dto,
-                    item,
-                    user,
-                    options,
-                    userData,
-                    childCountBatch,
-                    playedCountBatch,
-                    resumeData);
+                AttachUserSpecificInfo(dto, item, user, options, reads);
             }
 
             if (item is IHasMediaSources
@@ -405,13 +390,13 @@ namespace Tesserafin.Server.Core.Dto
                 AttachStudios(dto, item);
             }
 
-            AttachBasicFields(dto, item, owner, options, artistsBatch, user);
+            AttachBasicFields(dto, item, owner, options, reads);
 
             if (options.ContainsField(ItemFields.CanDelete))
             {
                 dto.CanDelete = user is null
                     ? _deletionPolicy.CanDelete(item)
-                    : _deletionPolicy.CanDelete(item, user, allCollectionFolders);
+                    : _deletionPolicy.CanDelete(item, user, reads.CollectionFolders);
             }
 
             if (options.ContainsField(ItemFields.CanDownload))
@@ -442,9 +427,9 @@ namespace Tesserafin.Server.Core.Dto
                 LivetvManager.AddInfoToRecordingDto(item, dto, activeRecording, user);
             }
 
-            if (item is Audio audio)
+            if (item is Audio)
             {
-                dto.HasLyrics = audio.GetMediaStreams(_mediaSourceManager).Any(s => s.Type == MediaStreamType.Lyric);
+                dto.HasLyrics = reads.SongsWithLyrics.Contains(item.Id);
             }
 
             return dto;
@@ -491,23 +476,6 @@ namespace Tesserafin.Server.Core.Dto
             }
         }
 
-        /// <inheritdoc />
-        /// TODO refactor this to use the new SetItemByNameInfo.
-        /// Some callers already have the counts extracted so no reason to retrieve them again.
-        public BaseItemDto GetItemByNameDto(BaseItem item, DtoOptions options, List<BaseItem>? taggedItems, User? user = null)
-        {
-            var dto = GetBaseItemDtoInternal(item, options, user);
-
-            if (options.ContainsField(ItemFields.ItemCounts)
-                && taggedItems is not null
-                && taggedItems.Count != 0)
-            {
-                SetItemByNameInfo(item, dto, taggedItems);
-            }
-
-            return dto;
-        }
-
         private void SetItemByNameInfo(BaseItemDto dto, User? user)
         {
             if (!_relatedItemKinds.TryGetValue(dto.Type, out var relatedItemKinds))
@@ -529,91 +497,28 @@ namespace Tesserafin.Server.Core.Dto
             dto.ChildCount = counts.TotalItemCount();
         }
 
-        private static void SetItemByNameInfo(BaseItem item, BaseItemDto dto, IReadOnlyList<BaseItem> taggedItems)
-        {
-            if (item is MusicArtist)
-            {
-                dto.AlbumCount = taggedItems.Count(i => i is MusicAlbum);
-                dto.MusicVideoCount = taggedItems.Count(i => i is MusicVideo);
-                dto.SongCount = taggedItems.Count(i => i is Audio);
-            }
-            else if (item is MusicGenre)
-            {
-                dto.ArtistCount = taggedItems.Count(i => i is MusicArtist);
-                dto.AlbumCount = taggedItems.Count(i => i is MusicAlbum);
-                dto.MusicVideoCount = taggedItems.Count(i => i is MusicVideo);
-                dto.SongCount = taggedItems.Count(i => i is Audio);
-            }
-            else
-            {
-                // This populates them all and covers Genre, Person, Studio, Year
-
-                dto.ArtistCount = taggedItems.Count(i => i is MusicArtist);
-                dto.AlbumCount = taggedItems.Count(i => i is MusicAlbum);
-                dto.EpisodeCount = taggedItems.Count(i => i is Episode);
-                dto.MovieCount = taggedItems.Count(i => i is Movie);
-                dto.TrailerCount = taggedItems.Count(i => i is Trailer);
-                dto.MusicVideoCount = taggedItems.Count(i => i is MusicVideo);
-                dto.SeriesCount = taggedItems.Count(i => i is Series);
-                dto.ProgramCount = taggedItems.Count(i => i is LiveTvProgram);
-                dto.SongCount = taggedItems.Count(i => i is Audio);
-            }
-
-            dto.ChildCount = taggedItems.Count;
-        }
-
         /// <summary>
         /// Attaches the user specific info.
         /// </summary>
-        private void AttachUserSpecificInfo(
-            BaseItemDto dto,
-            BaseItem item,
-            User user,
-            DtoOptions options,
-            UserItemData? userData = null,
-            Dictionary<Guid, int>? childCountBatch = null,
-            Dictionary<Guid, (int Played, int Total)>? playedCountBatch = null,
-            VersionResumeData? resumeData = null)
+        private void AttachUserSpecificInfo(BaseItemDto dto, BaseItem item, User user, DtoOptions options, PageReads reads)
         {
-            if (item.IsFolder)
+            var counts = reads.PlayedCounts.GetValueOrDefault(item.Id);
+            if (options.EnableUserData)
             {
-                var folder = (Folder)item;
+                dto.UserData = reads.UserData[item.Id].ToDto(item, counts, reads.ResumeData.GetValueOrDefault(item.Id));
+            }
 
-                if (options.EnableUserData)
+            if (item is Folder folder)
+            {
+                if (folder.SupportsUserDataFromChildren && options.ContainsField(ItemFields.RecursiveItemCount))
                 {
-                    if (userData is not null)
-                    {
-                        // Use pre-fetched user data
-                        dto.UserData = GetUserItemDataDto(userData, item.Id);
-                        (int Played, int Total)? precomputed = playedCountBatch is not null
-                            && playedCountBatch.TryGetValue(item.Id, out var counts) ? counts : null;
-                        item.FillUserDataDtoValues(dto.UserData, userData, dto, user, options, _itemCountService, precomputed);
-                    }
-                    else
-                    {
-                        // Fall back to individual fetch
-                        dto.UserData = _userDataRepository.GetUserDataDto(item, dto, user, options);
-                    }
+                    dto.RecursiveItemCount = counts.Total;
                 }
 
-                if (!dto.ChildCount.HasValue && item.SourceType == SourceType.Library)
+                // The items of a library or of a view are not its children: it has no count.
+                if (options.ContainsField(ItemFields.ChildCount) && item.SourceType == SourceType.Library && item is not (ICollectionFolder or UserView))
                 {
-                    // For these types we can try to optimize and assume these values will be equal
-                    if (item is MusicAlbum || item is Season || item is Playlist)
-                    {
-                        dto.ChildCount = dto.RecursiveItemCount;
-                        var folderChildCount = folder.LinkedChildren.Length;
-                        // The default is an empty array, so we can't reliably use the count when it's empty
-                        if (folderChildCount > 0)
-                        {
-                            dto.ChildCount ??= folderChildCount;
-                        }
-                    }
-
-                    if (options.ContainsField(ItemFields.ChildCount))
-                    {
-                        dto.ChildCount ??= GetChildCount(folder, user, childCountBatch, _visibility, _listing);
-                    }
+                    dto.ChildCount = HasMediaAsChildren(item) ? counts.Total : reads.ChildCounts.GetValueOrDefault(item.Id);
                 }
 
                 if (options.ContainsField(ItemFields.CumulativeRunTimeTicks))
@@ -626,68 +531,11 @@ namespace Tesserafin.Server.Core.Dto
                     dto.DateLastMediaAdded = folder.DateLastMediaAdded;
                 }
             }
-            else
-            {
-                if (options.EnableUserData)
-                {
-                    if (userData is not null)
-                    {
-                        // Use pre-fetched user data
-                        dto.UserData = GetUserItemDataDto(userData, item.Id);
-                        item.FillUserDataDtoValues(dto.UserData, userData, dto, user, options, _itemCountService);
-
-                        // For items with alternate versions, the most recently played version drives resume.
-                        resumeData?.ApplyTo(dto.UserData);
-                    }
-                    else
-                    {
-                        // Fall back to individual fetch
-                        dto.UserData = _userDataRepository.GetUserDataDto(item, user);
-                    }
-                }
-            }
 
             if (options.ContainsField(ItemFields.PlayAccess))
             {
                 dto.PlayAccess = item.GetPlayAccess(user);
             }
-        }
-
-        private static UserItemDataDto GetUserItemDataDto(UserItemData data, Guid itemId)
-        {
-            ArgumentNullException.ThrowIfNull(data);
-
-            return new UserItemDataDto
-            {
-                IsFavorite = data.IsFavorite,
-                Likes = data.Likes,
-                PlaybackPositionTicks = data.PlaybackPositionTicks,
-                PlayCount = data.PlayCount,
-                Rating = data.Rating,
-                Played = data.Played,
-                LastPlayedDate = data.LastPlayedDate,
-                ItemId = itemId,
-                Key = data.Key
-            };
-        }
-
-        private static int GetChildCount(Folder folder, User user, Dictionary<Guid, int>? childCountBatch, IStandaloneVisibilityService visibility, IItemListingServices listing)
-        {
-            // Right now this is too slow to calculate for top level folders on a per-user basis
-            // Just return something so that apps that are expecting a value won't think the folders are empty
-            if (folder is ICollectionFolder || folder is UserView)
-            {
-                return Random.Shared.Next(1, 10);
-            }
-
-            // Use pre-fetched batch data if available
-            if (childCountBatch is not null && childCountBatch.TryGetValue(folder.Id, out var count))
-            {
-                return count;
-            }
-
-            // Fall back to individual query for special cases (Series, Season, etc.)
-            return folder.GetChildCount(user, visibility, listing);
         }
 
         private static void SetBookProperties(BaseItemDto dto, Book item)
@@ -761,18 +609,12 @@ namespace Tesserafin.Server.Core.Dto
             }
         }
 
-        /// <summary>
-        /// Attaches People DTO's to a DTOBaseItem.
-        /// </summary>
-        /// <param name="dto">The dto.</param>
-        /// <param name="item">The item.</param>
-        /// <param name="user">The requesting user.</param>
-        private void AttachPeople(BaseItemDto dto, BaseItem item, User? user = null)
+        private void AttachPeople(BaseItemDto dto, IReadOnlyList<PersonInfo> credits, IReadOnlyDictionary<string, Person> persons, User? user)
         {
             // Ordering by person type to ensure actors and artists are at the front.
             // This is taking advantage of the fact that they both begin with A
             // This should be improved in the future
-            var people = _itemPeopleService.GetPeople(item).OrderBy(i => i.SortOrder ?? int.MaxValue)
+            var people = credits.OrderBy(i => i.SortOrder ?? int.MaxValue)
                 .ThenBy(i =>
                 {
                     if (i.IsType(PersonKind.Actor))
@@ -811,23 +653,6 @@ namespace Tesserafin.Server.Core.Dto
 
             var list = new List<BaseItemPerson>();
 
-            Dictionary<string, Person> dictionary = people.Select(p => p.Name)
-                .Distinct(StringComparer.OrdinalIgnoreCase).Select(c =>
-                {
-                    try
-                    {
-                        return _itemPeopleService.GetPerson(c);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error getting person {Name}", c);
-                        return null;
-                    }
-                }).Where(i => i is not null)
-                .Where(i => user is null || i!.IsVisible(user, false, _visibility))
-                .DistinctBy(x => x!.Name, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(i => i!.Name, StringComparer.OrdinalIgnoreCase)!; // null values got filtered out
-
             for (var i = 0; i < people.Count; i++)
             {
                 var person = people[i];
@@ -839,7 +664,7 @@ namespace Tesserafin.Server.Core.Dto
                     Type = person.Type
                 };
 
-                if (dictionary.TryGetValue(person.Name, out Person? entity))
+                if (persons.TryGetValue(person.Name, out var entity) && (user is null || entity.IsVisible(user, false, _visibility)))
                 {
                     baseItemPerson.PrimaryImageTag = GetTagAndFillBlurhash(dto, entity, ImageType.Primary);
                     baseItemPerson.Id = entity.Id;
@@ -980,9 +805,8 @@ namespace Tesserafin.Server.Core.Dto
         /// <param name="item">The item.</param>
         /// <param name="owner">The owner.</param>
         /// <param name="options">The options.</param>
-        /// <param name="artistsBatch">Optional pre-fetched artist lookup shared across a batch of items.</param>
-        /// <param name="user">The user, for per-user values such as the accessible media source count.</param>
-        private void AttachBasicFields(BaseItemDto dto, BaseItem item, BaseItem? owner, DtoOptions options, IReadOnlyDictionary<string, MusicArtist[]>? artistsBatch = null, User? user = null)
+        /// <param name="reads">What was read for the page.</param>
+        private void AttachBasicFields(BaseItemDto dto, BaseItem item, BaseItem? owner, DtoOptions options, PageReads reads)
         {
             if (options.ContainsField(ItemFields.DateCreated))
             {
@@ -1113,7 +937,7 @@ namespace Tesserafin.Server.Core.Dto
                 dto.ParentId = item.DisplayParentId;
             }
 
-            AddInheritedImages(dto, item, options, owner);
+            AddInheritedImages(dto, item, options, owner, reads);
 
             if (options.ContainsField(ItemFields.Path))
             {
@@ -1205,14 +1029,10 @@ namespace Tesserafin.Server.Core.Dto
             {
                 dto.Artists = hasArtist.Artists;
 
-                // Include artists that are not in the database yet, e.g., just added via metadata editor
-                var artistsLookup = artistsBatch
-                    ?? _libraryManager.GetArtists([.. hasArtist.Artists.Where(e => !string.IsNullOrWhiteSpace(e))]);
-
                 dto.ArtistItems = hasArtist.Artists
                     .Where(name => !string.IsNullOrWhiteSpace(name))
                     .Distinct()
-                    .Select(name => artistsLookup.TryGetValue(name, out var artists) && artists.Length > 0
+                    .Select(name => reads.Artists.TryGetValue(name, out var artists) && artists.Length > 0
                         ? new NameGuidPair { Name = name, Id = artists[0].Id }
                         : null)
                     .Where(item => item is not null)
@@ -1223,13 +1043,10 @@ namespace Tesserafin.Server.Core.Dto
             {
                 dto.AlbumArtist = hasAlbumArtist.AlbumArtists.FirstOrDefault();
 
-                var albumArtistsLookup = artistsBatch
-                    ?? _libraryManager.GetArtists([.. hasAlbumArtist.AlbumArtists.Where(e => !string.IsNullOrWhiteSpace(e))]);
-
                 dto.AlbumArtists = hasAlbumArtist.AlbumArtists
                     .Where(name => !string.IsNullOrWhiteSpace(name))
                     .Distinct()
-                    .Select(name => albumArtistsLookup.TryGetValue(name, out var albumArtists) && albumArtists.Length > 0
+                    .Select(name => reads.Artists.TryGetValue(name, out var albumArtists) && albumArtists.Length > 0
                         ? new NameGuidPair { Name = name, Id = albumArtists[0].Id }
                         : null)
                     .Where(item => item is not null)
@@ -1253,28 +1070,18 @@ namespace Tesserafin.Server.Core.Dto
                     dto.PartCount = video.AdditionalParts.Length + 1;
                 }
 
-                if (options.ContainsField(ItemFields.MediaSourceCount))
+                if (options.ContainsField(ItemFields.MediaSourceCount) && reads.Versions[video.Id].Count > 1)
                 {
-                    // Match the per-user filtering of the media sources: versions the user cannot
-                    // access are not selectable, so they must not count towards the badge either.
-                    var mediaSourceCount = user is null
-                        || (!video.PrimaryVersionId.HasValue && video.LinkedAlternateVersions.Length == 0 && !video.HasLocalAlternateVersions)
-                            ? video.MediaSourceCount
-                            : video.GetAllVersions().Count(v => v.Id.Equals(video.Id) || v.IsVisibleStandalone(user, _visibility));
-                    if (mediaSourceCount != 1)
-                    {
-                        dto.MediaSourceCount = mediaSourceCount;
-                    }
+                    dto.MediaSourceCount = reads.Versions[video.Id].Count;
                 }
 
                 if (options.ContainsField(ItemFields.Trickplay))
                 {
-                    var trickplay = _trickplayManager.GetTrickplayManifest(video).GetAwaiter().GetResult();
-                    dto.Trickplay = trickplay.ToDictionary(
-                        mediaStream => mediaStream.Key,
-                        mediaStream => mediaStream.Value.ToDictionary(
-                            width => width.Key,
-                            width => new TrickplayInfoDto(width.Value)));
+                    dto.Trickplay = reads.Versions[video.Id]
+                        .Where(version => reads.TrickplayInfos.Contains(version.Id))
+                        .ToDictionary(
+                            version => version.Id.ToString("N", CultureInfo.InvariantCulture),
+                            version => reads.TrickplayInfos[version.Id].ToDictionary(info => info.Width, info => new TrickplayInfoDto(info)));
                 }
 
                 dto.ExtraType = video.ExtraType;
@@ -1282,7 +1089,7 @@ namespace Tesserafin.Server.Core.Dto
 
             if (options.ContainsField(ItemFields.Chapters))
             {
-                dto.Chapters = _chapterManager.GetChapters(item.Id).ToList();
+                dto.Chapters = [.. reads.Chapters[item.Id]];
             }
 
             if (options.ContainsField(ItemFields.MediaStreams))
@@ -1505,11 +1312,11 @@ namespace Tesserafin.Server.Core.Dto
             }
         }
 
-        private BaseItem? GetImageDisplayParent(BaseItem currentItem, BaseItem originalItem)
+        private BaseItem? GetImageDisplayParent(BaseItem currentItem, BaseItem originalItem, PageReads reads)
         {
             if (currentItem is MusicAlbum musicAlbum)
             {
-                var artist = musicAlbum.GetMusicArtist();
+                var artist = musicAlbum.GetMusicArtist(_ => reads.Artists);
                 if (artist is not null)
                 {
                     return artist;
@@ -1526,7 +1333,7 @@ namespace Tesserafin.Server.Core.Dto
             return parent;
         }
 
-        private void AddInheritedImages(BaseItemDto dto, BaseItem item, DtoOptions options, BaseItem? owner)
+        private void AddInheritedImages(BaseItemDto dto, BaseItem item, DtoOptions options, BaseItem? owner, PageReads reads)
         {
             if (item is UserView { ViewType: CollectionType.playlists } playlistsView
                 && options.GetImageLimit(ImageType.Primary) > 0
@@ -1571,7 +1378,7 @@ namespace Tesserafin.Server.Core.Dto
                 || (!(imageTags is not null && imageTags.ContainsKey(ImageType.Thumb)) && thumbLimit > 0)
                 || parent is Series)
             {
-                parent ??= isFirst ? GetImageDisplayParent(item, item) ?? owner : parent;
+                parent ??= isFirst ? GetImageDisplayParent(item, item, reads) ?? owner : parent;
                 if (parent is null)
                 {
                     break;
@@ -1630,7 +1437,7 @@ namespace Tesserafin.Server.Core.Dto
                     break;
                 }
 
-                parent = GetImageDisplayParent(parent, item);
+                parent = GetImageDisplayParent(parent, item, reads);
             }
         }
 
@@ -1686,6 +1493,39 @@ namespace Tesserafin.Server.Core.Dto
             }
 
             return item.GetDefaultPrimaryImageAspectRatio();
+        }
+
+        /// <summary>
+        /// What the responses of a page need besides the items, read at once for all of them.
+        /// </summary>
+        private sealed class PageReads
+        {
+            private static readonly ILookup<Guid, ChapterInfo> _noChapters = Array.Empty<ChapterInfo>().ToLookup(_ => Guid.Empty);
+            private static readonly ILookup<Guid, TrickplayInfo> _noTrickplay = Array.Empty<TrickplayInfo>().ToLookup(info => info.ItemId);
+
+            public IReadOnlyDictionary<Guid, UserItemData> UserData { get; set; } = new Dictionary<Guid, UserItemData>();
+
+            public IReadOnlyDictionary<Guid, VersionResumeData> ResumeData { get; set; } = new Dictionary<Guid, VersionResumeData>();
+
+            public IReadOnlyDictionary<Guid, (int Played, int Total)> PlayedCounts { get; set; } = new Dictionary<Guid, (int Played, int Total)>();
+
+            public IReadOnlyDictionary<Guid, int> ChildCounts { get; set; } = new Dictionary<Guid, int>();
+
+            public List<Folder>? CollectionFolders { get; set; }
+
+            public IReadOnlyDictionary<string, MusicArtist[]> Artists { get; set; } = new Dictionary<string, MusicArtist[]>();
+
+            public IReadOnlyDictionary<Guid, IReadOnlyList<PersonInfo>> Credits { get; set; } = new Dictionary<Guid, IReadOnlyList<PersonInfo>>();
+
+            public IReadOnlyDictionary<string, Person> Persons { get; set; } = new Dictionary<string, Person>();
+
+            public ILookup<Guid, ChapterInfo> Chapters { get; set; } = _noChapters;
+
+            public IReadOnlyDictionary<Guid, IReadOnlyList<Video>> Versions { get; set; } = new Dictionary<Guid, IReadOnlyList<Video>>();
+
+            public ILookup<Guid, TrickplayInfo> TrickplayInfos { get; set; } = _noTrickplay;
+
+            public IReadOnlySet<Guid> SongsWithLyrics { get; set; } = new HashSet<Guid>();
         }
     }
 }

@@ -157,6 +157,12 @@ namespace Tesserafin.Controller.Entities
             }
         }
 
+        /// <summary>
+        /// Gets a value indicating whether this is one of the versions of a video.
+        /// </summary>
+        [JsonIgnore]
+        public bool HasOtherVersions => PrimaryVersionId.HasValue || LocalAlternateVersions.Length > 0 || LinkedAlternateVersions.Length > 0;
+
         [JsonIgnore]
         public bool IsStacked => AdditionalParts.Length > 0;
 

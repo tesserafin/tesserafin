@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Data.Entities;
 using Tesserafin.Model.Dto;
@@ -72,23 +71,13 @@ namespace Tesserafin.Controller.Library
         VersionResumeData? GetResumeUserData(User user, BaseItem item);
 
         /// <summary>
-        /// Gets the resume-driving user data for multiple items in a single batch operation.
+        /// Gets the resume-driving user data for multiple videos in a single batch operation.
         /// See <see cref="GetResumeUserData(User, BaseItem)"/>.
         /// </summary>
-        /// <param name="items">The items to get resume data for.</param>
+        /// <param name="versions">The versions of each video, starting with the video itself.</param>
         /// <param name="user">The user.</param>
-        /// <returns>A dictionary mapping item ids to their resume version's data; items without one are omitted.</returns>
-        IReadOnlyDictionary<Guid, VersionResumeData> GetResumeUserDataBatch(IReadOnlyList<BaseItem> items, User user);
-
-        /// <summary>
-        /// Gets the user data dto.
-        /// </summary>
-        /// <param name="item">Item to use.</param>
-        /// <param name="itemDto">Item dto to use.</param>
-        /// <param name="user">User to use.</param>
-        /// <param name="options">Dto options to use.</param>
-        /// <returns>User data dto.</returns>
-        UserItemDataDto? GetUserDataDto(BaseItem item, BaseItemDto? itemDto, User user, DtoOptions options);
+        /// <returns>A dictionary mapping the ids of the videos to their resume version's data; videos without one are omitted.</returns>
+        IReadOnlyDictionary<Guid, VersionResumeData> GetResumeUserDataBatch(IEnumerable<IReadOnlyList<Video>> versions, User user);
 
         /// <summary>
         /// Updates playstate for an item and returns true or false indicating if it was played to completion.

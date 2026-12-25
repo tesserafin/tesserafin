@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Moq;
 using Tesserafin.Common;
 using Tesserafin.Controller.Channels;
@@ -141,8 +142,8 @@ public class DtoServiceImageInheritanceTests
             chapterManager.Object,
             itemCountService.Object,
             Mock.Of<IStandaloneVisibilityService>(),
-            Mock.Of<IItemListingServices>(),
             Mock.Of<IItemExtrasService>(),
-            Mock.Of<IItemDeletionPolicy>());
+            Mock.Of<IItemDeletionPolicy>(),
+            Mock.Of<IItemLookupService>(lookup => lookup.GetItemsById(It.IsAny<IReadOnlyCollection<Guid>>()) == new Dictionary<Guid, BaseItem>()));
     }
 }

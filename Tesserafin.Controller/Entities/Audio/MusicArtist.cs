@@ -12,7 +12,6 @@ using Tesserafin.Common.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Entities;
@@ -77,11 +76,6 @@ namespace Tesserafin.Controller.Entities.Audio
             }
 
             return true;
-        }
-
-        public override int GetChildCount(User user, IStandaloneVisibilityService scope, IItemListingServices listing)
-        {
-            return IsAccessedByName ? 0 : base.GetChildCount(user, scope, listing);
         }
 
         public override bool IsSaveLocalMetadataEnabled()

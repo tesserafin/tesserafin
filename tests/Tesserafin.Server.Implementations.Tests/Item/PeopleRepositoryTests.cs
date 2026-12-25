@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Controller.Entities;
@@ -152,7 +153,7 @@ public sealed class PeopleRepositoryTests : IDisposable
 
     private string[] Names(InternalPeopleQuery query) => _people.GetPeople(query).Items.Select(person => person.Name).ToArray();
 
-    private string[] Credits() => _people.GetPeople(new InternalPeopleQuery { ItemId = _film }).Items.Select(person => $"{person.Name} {person.Role}").ToArray();
+    private string[] Credits() => [.. _people.GetPeopleByItems([_film]).GetValueOrDefault(_film, []).Select(person => $"{person.Name} {person.Role}")];
 
     private static PersonInfo Actor(string name, string? role = null) => new() { Name = name, Role = role, Type = PersonKind.Actor };
 }

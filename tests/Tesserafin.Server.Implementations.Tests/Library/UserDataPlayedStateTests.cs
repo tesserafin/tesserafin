@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -21,24 +22,32 @@ namespace Tesserafin.Server.Implementations.Tests.Library;
 public sealed class UserDataPlayedStateTests
 {
     private readonly User _user = new("u", "auth", "reset") { Id = Guid.NewGuid() };
-    private readonly Mock<IItemRepository> _repository = new(MockBehavior.Strict);
+    private readonly Mock<IItemCountService> _counts = new(MockBehavior.Strict);
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Folder_IsPlayedWhenTheRepositorySaysEveryDescendantIs_IgnoringItsOwnUserData(bool played)
+    [InlineData(0, 0, true)]
+    [InlineData(2, 2, true)]
+    [InlineData(1, 2, false)]
+    public void Folder_IsPlayedWhenAllItsMediaAre_IgnoringItsOwnUserData(int played, int total, bool expected)
     {
         var folder = new Folder { Id = Guid.NewGuid() };
-        _repository.Setup(r => r.GetIsPlayed(_user, folder.Id, true)).Returns(played);
+        var counts = new Dictionary<Guid, (int Played, int Total)>();
+        if (total > 0)
+        {
+            counts[folder.Id] = (played, total);
+        }
 
-        Assert.Equal(played, CreateManager().IsPlayed(_user, folder, Data(played: !played)));
-        _repository.Verify(r => r.GetIsPlayed(_user, folder.Id, true), Times.Once);
+        _counts.Setup(c => c.GetPlayedAndTotalCounts(new[] { folder.Id }, _user)).Returns(counts);
+
+        Assert.Equal(expected, CreateManager().IsPlayed(_user, folder, Data(played: !expected)));
+        var dto = CreateManager().GetUserDataDto(folder, _user)!;
+        Assert.Equal((expected, total - played), (dto.Played, dto.UnplayedItemCount));
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Leaf_IsPlayedFromItsUserData_WithoutTheRepository(bool played)
+    public void Leaf_IsPlayedFromItsUserData_WithoutACount(bool played)
         => Assert.Equal(played, CreateManager().IsPlayed(_user, new Movie { Id = Guid.NewGuid() }, Data(played: played)));
 
     [Fact]
@@ -194,7 +203,6 @@ public sealed class UserDataPlayedStateTests
         return new UserDataManager(
             configuration.Object,
             Mock.Of<IDbContextFactory<TesserafinDbContext>>(),
-            Mock.Of<IItemCountService>(),
-            new Lazy<IItemRepository>(() => _repository.Object));
+            _counts.Object);
     }
 }

@@ -39,6 +39,14 @@ namespace Tesserafin.Controller.Library
         IReadOnlyList<MediaStream> GetMediaStreams(MediaStreamQuery query);
 
         /// <summary>
+        /// Finds which items have a stream of a type, in one read.
+        /// </summary>
+        /// <param name="itemIds">The item ids.</param>
+        /// <param name="type">The type of the stream.</param>
+        /// <returns>The ids of the items that have one.</returns>
+        IReadOnlySet<Guid> GetItemsWithStream(IReadOnlyCollection<Guid> itemIds, MediaStreamType type);
+
+        /// <summary>
         /// Gets the media attachments.
         /// </summary>
         /// <param name="itemId">The item identifier.</param>

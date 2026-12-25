@@ -279,7 +279,7 @@ public class MediaSegmentManager : IMediaSegmentManager
         }
 
         // Use the current chapter snapshot, so refreshing the media also replaces its intro boundaries.
-        var chapters = _chapters.GetChapters(episode.Id);
+        var chapters = _chapters.GetChapters([episode.Id])[episode.Id].ToList();
         int introIndex = -1;
         for (int i = 0; i < chapters.Count; i++)
         {

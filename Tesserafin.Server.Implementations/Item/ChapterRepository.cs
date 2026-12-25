@@ -51,10 +51,12 @@ public class ChapterRepository : IChapterRepository
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<ChapterInfo> GetChapters(Guid baseItemId)
+    public ILookup<Guid, ChapterInfo> GetChapters(IReadOnlyCollection<Guid> itemIds)
     {
         using var context = _dbProvider.CreateDbContext();
-        return context.Chapters.AsNoTracking().Where(e => e.ItemId.Equals(baseItemId))
+        return context.Chapters
+            .AsNoTracking()
+            .WhereOneOrMany([.. itemIds], e => e.ItemId)
             .OrderBy(e => e.StartPositionTicks)
             .Select(e => new
             {
@@ -62,8 +64,7 @@ public class ChapterRepository : IChapterRepository
                 baseItemPath = e.Item.Path
             })
             .AsEnumerable()
-            .Select(e => Map(e.chapter, e.baseItemPath!))
-            .ToArray();
+            .ToLookup(e => e.chapter.ItemId, e => Map(e.chapter, e.baseItemPath!));
     }
 
     /// <inheritdoc />

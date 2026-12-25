@@ -92,12 +92,6 @@ namespace Tesserafin.Controller.Entities
         }
 
         /// <inheritdoc />
-        public override int GetChildCount(User user, IStandaloneVisibilityService scope, IItemListingServices listing)
-        {
-            return GetChildren(user, true, new InternalItemsQuery(user) { Visibility = scope, Listing = listing }).Count;
-        }
-
-        /// <inheritdoc />
         protected override QueryResult<BaseItem> GetItemsInternal(InternalItemsQuery query, IChannelManager channelManager, ICollectionManager collectionManager, IUserViewManager userViewManager, ITVSeriesManager tvSeriesManager)
         {
             var parent = this as Folder;

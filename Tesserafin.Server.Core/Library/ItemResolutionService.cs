@@ -173,6 +173,10 @@ internal sealed class ItemResolutionService(
 
     public BaseItem? GetItemById(Guid id) => lookup.GetItemById(id);
 
+    public IReadOnlyDictionary<Guid, BaseItem> GetItemsById(IReadOnlyCollection<Guid> ids) => lookup.GetItemsById(ids);
+
+    public IReadOnlyDictionary<Guid, IReadOnlyList<Video>> GetVersions(IReadOnlyCollection<Video> videos) => lookup.GetVersions(videos);
+
     public T? GetItemById<T>(Guid id)
         where T : BaseItem
         => lookup.GetItemById<T>(id);

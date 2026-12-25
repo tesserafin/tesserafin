@@ -167,15 +167,10 @@ public class YearsController : BaseTesserafinApiController
             }
         }
 
-        var tuples = ibnItems.Select(i => new Tuple<BaseItem, List<BaseItem>>(i, new List<BaseItem>()));
-
-        var dtos = tuples.Select(i => _dtoService.GetItemByNameDto(i.Item1, dtoOptions, i.Item2, user));
-
-        var result = new QueryResult<BaseItemDto>(
+        return new QueryResult<BaseItemDto>(
             startIndex,
             totalCount == -1 ? ibnItemsArray.Count : totalCount,
-            dtos.Where(i => i is not null).ToArray());
-        return result;
+            _dtoService.GetBaseItemDtos([.. ibnItems], dtoOptions, user, skipVisibilityCheck: true));
     }
 
     /// <summary>

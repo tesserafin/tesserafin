@@ -44,15 +44,5 @@ namespace Tesserafin.Controller.Dto
             User? user = null,
             BaseItem? owner = null,
             bool skipVisibilityCheck = false);
-
-        /// <summary>
-        /// Gets the item by name dto.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="options">The dto options.</param>
-        /// <param name="taggedItems">The list of tagged items.</param>
-        /// <param name="user">The user.</param>
-        /// <returns>The item dto.</returns>
-        BaseItemDto GetItemByNameDto(BaseItem item, DtoOptions options, List<BaseItem>? taggedItems, User? user = null);
     }
 }

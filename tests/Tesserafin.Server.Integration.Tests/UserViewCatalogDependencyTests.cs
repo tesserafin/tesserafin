@@ -250,7 +250,6 @@ namespace Tesserafin.Server.Integration.Tests
             // an item has loaded. Keep those reads deferred so loading can attach the context.
             Assert.Equal(
                 [
-                    "IUserViewCatalog -> IItemSortService -> IUserDataManager =>(deferred) Lazy[IItemRepository]",
                     "IUserViewCatalog -> ILiveTvPresenceProvider =>(deferred) Lazy[IReadOnlyList[ILiveTvService]]",
                     "IUserViewCatalog -> IUserRootFolderProvider -> IItemReadServices =>(deferred) Lazy[ICollectionFolderResolver]",
                     "IUserViewCatalog -> IUserRootFolderProvider -> IItemReadServices =>(deferred) Lazy[IItemListingReads]",

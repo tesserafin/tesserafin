@@ -149,6 +149,8 @@ public sealed class PeopleReadValidationTests
             Files.Setup(f => f.GetValidFilename(It.IsAny<string>())).Returns((string name) => name);
             var lookup = new Mock<IItemLookupService>();
             lookup.Setup(l => l.GetItemById<Person>(It.IsAny<Guid>())).Returns((Guid id) => _items.GetValueOrDefault(id));
+            lookup.Setup(l => l.GetItemsById(It.IsAny<IReadOnlyCollection<Guid>>()))
+                .Returns((IReadOnlyCollection<Guid> ids) => ids.Where(_items.ContainsKey).ToDictionary(id => id, id => (BaseItem)_items[id]));
             Visibility.Setup(v => v.GetParents(It.IsAny<BaseItem>())).Returns(Array.Empty<BaseItem>());
             Service = new ItemPeopleService(People.Object, lookup.Object, Configuration.Object, Files.Object, Visibility.Object, NullLogger<ItemPeopleService>.Instance);
         }

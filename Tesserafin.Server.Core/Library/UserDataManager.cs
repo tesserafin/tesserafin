@@ -8,7 +8,6 @@ using System.Threading;
 using BitFaster.Caching.Lru;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Controller.Configuration;
-using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
@@ -29,7 +28,6 @@ namespace Tesserafin.Server.Core.Library
         private readonly IServerConfigurationManager _config;
         private readonly IDbContextFactory<TesserafinDbContext> _repository;
         private readonly IItemCountService _itemCountService;
-        private readonly Lazy<IItemRepository> _items;
         private readonly FastConcurrentLru<string, UserItemData> _cache;
 
         /// <summary>
@@ -38,14 +36,11 @@ namespace Tesserafin.Server.Core.Library
         /// <param name="config">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
         /// <param name="repository">Instance of the <see cref="IDbContextFactory{TesserafinDbContext}"/> interface.</param>
         /// <param name="itemCountService">Instance of the <see cref="IItemCountService"/> interface.</param>
-        /// <param name="items">The item repository, for the played state of a folder.</param>
         public UserDataManager(
             IServerConfigurationManager config,
             IDbContextFactory<TesserafinDbContext> repository,
-            IItemCountService itemCountService,
-            Lazy<IItemRepository> items)
+            IItemCountService itemCountService)
         {
-            _items = items;
             _config = config;
             _repository = repository;
             _itemCountService = itemCountService;
@@ -306,55 +301,38 @@ namespace Tesserafin.Server.Core.Library
         /// <inheritdoc />
         public VersionResumeData? GetResumeUserData(User user, BaseItem item)
         {
-            return GetResumeUserDataBatch([item], user).GetValueOrDefault(item.Id);
+            return item is Video { PrimaryVersionId: null } video
+                ? GetResumeUserDataBatch([video.GetAllVersions()], user).GetValueOrDefault(item.Id)
+                : null;
         }
 
         /// <inheritdoc />
-        public IReadOnlyDictionary<Guid, VersionResumeData> GetResumeUserDataBatch(IReadOnlyList<BaseItem> items, User user)
+        public IReadOnlyDictionary<Guid, VersionResumeData> GetResumeUserDataBatch(IEnumerable<IReadOnlyList<Video>> versions, User user)
         {
             ArgumentNullException.ThrowIfNull(user);
 
             var result = new Dictionary<Guid, VersionResumeData>();
 
-            List<(Guid PrimaryId, IReadOnlyList<Video> Versions)>? versionGroups = null;
-            List<BaseItem>? allVersions = null;
-
-            foreach (var item in items)
-            {
-                // A directly queried version (PrimaryVersionId set) keeps its own data.
-                if (item is not Video { PrimaryVersionId: null } video)
-                {
-                    continue;
-                }
-
-                var versions = video.GetAllVersions();
-                if (versions.Count < 2)
-                {
-                    continue;
-                }
-
-                (versionGroups ??= []).Add((video.Id, versions));
-                (allVersions ??= []).AddRange(versions);
-            }
-
-            if (versionGroups is null)
+            // A directly queried version (PrimaryVersionId set) keeps its own data.
+            var groups = versions.Where(group => group is [{ PrimaryVersionId: null }, _, ..]).ToArray();
+            if (groups.Length == 0)
             {
                 return result;
             }
 
-            var userDataByVersion = GetUserDataBatch(allVersions!.DistinctBy(i => i.Id).ToList(), user);
+            var userDataByVersion = GetUserDataBatch([.. groups.SelectMany(group => group).DistinctBy(version => version.Id)], user);
 
-            foreach (var (primaryId, versions) in versionGroups)
+            foreach (var group in groups)
             {
                 // Consider both in-progress and completed versions so a finished alternate still marks the primary as played.
                 var resumeVersion = VersionPlaybackSelector.SelectMostRecentlyPlayed(
-                    versions,
+                    group,
                     version => userDataByVersion.GetValueOrDefault(version.Id),
                     data => data.PlaybackPositionTicks > 0 || data.Played);
 
                 if (resumeVersion is not null)
                 {
-                    result[primaryId] = new VersionResumeData(resumeVersion.Id, userDataByVersion[resumeVersion.Id]);
+                    result[group[0].Id] = new VersionResumeData(resumeVersion.Id, userDataByVersion[resumeVersion.Id]);
                 }
             }
 
@@ -387,7 +365,8 @@ namespace Tesserafin.Server.Core.Library
 
             if (item is Folder)
             {
-                return _items.Value.GetIsPlayed(user, item.Id, true);
+                var (played, total) = _itemCountService.GetPlayedAndTotalCounts([item.Id], user).GetValueOrDefault(item.Id);
+                return played >= total;
             }
 
             userData ??= GetUserData(user, item);
@@ -406,53 +385,11 @@ namespace Tesserafin.Server.Core.Library
 
         /// <inheritdoc />
         public UserItemDataDto? GetUserDataDto(BaseItem item, User user)
-            => GetUserDataDto(item, null, user, new DtoOptions());
-
-        /// <inheritdoc />
-        public UserItemDataDto? GetUserDataDto(BaseItem item, BaseItemDto? itemDto, User user, DtoOptions options)
         {
-            var userData = GetUserData(user, item);
-            if (userData is null)
-            {
-                return null;
-            }
-
-            var dto = GetUserItemDataDto(userData, item.Id);
-
-            item.FillUserDataDtoValues(dto, userData, itemDto, user, options, _itemCountService);
-
-            // For an item with alternate versions, surface the most recently played version's resume point.
-            GetResumeUserData(user, item)?.ApplyTo(dto);
-
-            return dto;
-        }
-
-        /// <summary>
-        /// Converts a UserItemData to a DTOUserItemData.
-        /// </summary>
-        /// <param name="data">The data.</param>
-        /// <param name="itemId">The reference key to an Item.</param>
-        /// <returns>DtoUserItemData.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="data"/> is <c>null</c>.</exception>
-        private UserItemDataDto GetUserItemDataDto(UserItemData data, Guid itemId)
-        {
-            ArgumentNullException.ThrowIfNull(data);
-
-            return new UserItemDataDto
-            {
-                IsFavorite = data.IsFavorite,
-                IsInWatchlist = data.IsInWatchlist,
-                IsResumeDismissed = data.ResumeDismissedAt is { } dismissed
-                    && (data.LastPlayedDate is null || data.LastPlayedDate <= dismissed),
-                Likes = data.Likes,
-                PlaybackPositionTicks = data.PlaybackPositionTicks,
-                PlayCount = data.PlayCount,
-                Rating = data.Rating,
-                Played = data.Played,
-                LastPlayedDate = data.LastPlayedDate,
-                ItemId = itemId,
-                Key = data.Key
-            };
+            var counts = item is Folder { SupportsUserDataFromChildren: true, SupportsPlayedStatus: true }
+                ? _itemCountService.GetPlayedAndTotalCounts([item.Id], user).GetValueOrDefault(item.Id)
+                : default;
+            return GetUserData(user, item)?.ToDto(item, counts, GetResumeUserData(user, item));
         }
 
         /// <inheritdoc />

@@ -55,6 +55,17 @@ public class MediaStreamRepository : IMediaStreamRepository
     }
 
     /// <inheritdoc />
+    public IReadOnlySet<Guid> GetItemsWithStream(IReadOnlyCollection<Guid> itemIds, MediaStreamType type)
+    {
+        using var context = _dbProvider.CreateDbContext();
+        return context.MediaStreamInfos
+            .Where(e => e.StreamType == (MediaStreamTypeEntity)type)
+            .WhereOneOrMany([.. itemIds], e => e.ItemId)
+            .Select(e => e.ItemId)
+            .ToHashSet();
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<string> GetMediaStreamLanguages(MediaStreamType mediaStreamType)
     {
         using var context = _dbProvider.CreateDbContext();

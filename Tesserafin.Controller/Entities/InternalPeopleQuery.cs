@@ -28,8 +28,6 @@ namespace Tesserafin.Controller.Entities
         /// </summary>
         public int Limit { get; set; }
 
-        public Guid ItemId { get; set; }
-
         public Guid? ParentId { get; set; }
 
         public IReadOnlyList<string> PersonTypes { get; }

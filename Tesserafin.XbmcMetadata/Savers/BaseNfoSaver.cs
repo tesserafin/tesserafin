@@ -934,6 +934,7 @@ namespace Tesserafin.XbmcMetadata.Savers
 
         private void AddActors(IReadOnlyList<PersonInfo> people, XmlWriter writer, ILibraryManager libraryManager, IItemPeopleService itemPeopleService, bool saveImagePath)
         {
+            var persons = saveImagePath ? itemPeopleService.GetPersons(people.Select(person => person.Name)) : null;
             foreach (var person in people
                 .OrderBy(person => person.SortOrder ?? 0)
                 .ThenBy(person => person.Name?.Trim()))
@@ -967,17 +968,9 @@ namespace Tesserafin.XbmcMetadata.Savers
                         person.SortOrder.Value.ToString(CultureInfo.InvariantCulture));
                 }
 
-                if (saveImagePath)
+                if (persons?.GetValueOrDefault(person.Name)?.GetImageInfo(ImageType.Primary, 0) is { } image)
                 {
-                    var personEntity = itemPeopleService.GetPerson(person.Name);
-                    var image = personEntity?.GetImageInfo(ImageType.Primary, 0);
-
-                    if (image is not null)
-                    {
-                        writer.WriteElementString(
-                            "thumb",
-                            GetImagePathToSave(image, libraryManager));
-                    }
+                    writer.WriteElementString("thumb", GetImagePathToSave(image, libraryManager));
                 }
 
                 writer.WriteEndElement();

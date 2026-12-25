@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Tesserafin.Controller.Entities;
 
 namespace Tesserafin.Controller.Library
@@ -37,5 +38,19 @@ namespace Tesserafin.Controller.Library
         /// <returns>The item.</returns>
         T? GetItemById<T>(Guid id)
             where T : BaseItem;
+
+        /// <summary>
+        /// Gets several items. Those that are not in the cache are read at once.
+        /// </summary>
+        /// <param name="ids">The item ids.</param>
+        /// <returns>The items that exist, by id.</returns>
+        IReadOnlyDictionary<Guid, BaseItem> GetItemsById(IReadOnlyCollection<Guid> ids);
+
+        /// <summary>
+        /// Gets all the versions of several videos, whichever of its versions each of them is.
+        /// </summary>
+        /// <param name="videos">The videos.</param>
+        /// <returns>The versions by id of the video, each list starting with the video itself.</returns>
+        IReadOnlyDictionary<Guid, IReadOnlyList<Video>> GetVersions(IReadOnlyCollection<Video> videos);
     }
 }

@@ -32,26 +32,39 @@ public class PeopleRepository(IDbContextFactory<TesserafinDbContext> dbProvider,
     public QueryResult<PersonInfo> GetPeople(InternalPeopleQuery filter)
     {
         using var context = _dbProvider.CreateDbContext();
-        var people = TranslateQuery(context.Peoples.AsNoTracking(), context, filter);
-
-        if (!filter.ItemId.IsEmpty())
-        {
-            var credits = people
-                .Join(
-                    context.PeopleBaseItemMap.Where(credit => credit.ItemId == filter.ItemId),
-                    person => person.Id,
-                    credit => credit.PeopleId,
-                    (person, credit) => new { person, credit })
-                .OrderBy(e => e.credit.ListOrder);
-            return GetPage(credits, filter, e => Map(e.person, e.credit));
-        }
 
         // A person has one row for each type (e.g. as Actor and GuestStar), and is listed once.
-        var listed = people.GroupBy(e => e.CleanName).Select(g => g.Min(e => e.Id));
-        return GetPage(
-            context.Peoples.AsNoTracking().Where(p => listed.Contains(p.Id)).OrderBy(e => e.CleanName),
-            filter,
-            person => Map(person, null));
+        var listed = TranslateQuery(context.Peoples.AsNoTracking(), context, filter).GroupBy(e => e.CleanName).Select(g => g.Min(e => e.Id));
+        var people = context.Peoples.AsNoTracking().Where(p => listed.Contains(p.Id)).OrderBy(e => e.CleanName);
+
+        var start = Math.Max(filter.StartIndex ?? 0, 0);
+        var page = start > 0 ? people.Skip(start) : people;
+        if (filter.Limit > 0)
+        {
+            page = page.Take(filter.Limit);
+        }
+
+        var items = page.AsEnumerable().Select(person => Map(person, null)).ToArray();
+        return new QueryResult<PersonInfo>
+        {
+            StartIndex = start,
+            TotalRecordCount = start > 0 || filter.Limit > 0 ? people.Count() : items.Length,
+            Items = items,
+        };
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<PersonInfo>> GetPeopleByItems(IReadOnlyCollection<Guid> itemIds)
+    {
+        using var context = _dbProvider.CreateDbContext();
+        return context.PeopleBaseItemMap
+            .AsNoTracking()
+            .WhereOneOrMany([.. itemIds], credit => credit.ItemId)
+            .OrderBy(credit => credit.ListOrder)
+            .Select(credit => new { Credit = credit, Person = credit.People })
+            .AsEnumerable()
+            .GroupBy(e => e.Credit.ItemId)
+            .ToDictionary(credits => credits.Key, credits => (IReadOnlyList<PersonInfo>)[.. credits.Select(e => Map(e.Person, e.Credit))]);
     }
 
     /// <inheritdoc/>
@@ -148,24 +161,6 @@ public class PeopleRepository(IDbContextFactory<TesserafinDbContext> dbProvider,
         }
 
         return result;
-    }
-
-    private static QueryResult<PersonInfo> GetPage<T>(IQueryable<T> rows, InternalPeopleQuery filter, Func<T, PersonInfo> map)
-    {
-        var start = Math.Max(filter.StartIndex ?? 0, 0);
-        var page = start > 0 ? rows.Skip(start) : rows;
-        if (filter.Limit > 0)
-        {
-            page = page.Take(filter.Limit);
-        }
-
-        var items = page.AsEnumerable().Select(map).ToArray();
-        return new QueryResult<PersonInfo>
-        {
-            StartIndex = start,
-            TotalRecordCount = start > 0 || filter.Limit > 0 ? rows.Count() : items.Length,
-            Items = items,
-        };
     }
 
     private static PersonInfo Map(People person, PeopleBaseItemMap? credit)

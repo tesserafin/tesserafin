@@ -20,6 +20,13 @@ public interface IPeopleRepository
     QueryResult<PersonInfo> GetPeople(InternalPeopleQuery filter);
 
     /// <summary>
+    /// Gets the people that are credited in some items, in one read.
+    /// </summary>
+    /// <param name="itemIds">The ids of the items.</param>
+    /// <returns>The people of each item, in the order of its credits. Items without credits are left out.</returns>
+    IReadOnlyDictionary<Guid, IReadOnlyList<PersonInfo>> GetPeopleByItems(IReadOnlyCollection<Guid> itemIds);
+
+    /// <summary>
     /// Updates the people.
     /// </summary>
     /// <param name="itemId">The item identifier.</param>

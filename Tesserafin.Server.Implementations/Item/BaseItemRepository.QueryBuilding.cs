@@ -381,26 +381,6 @@ public sealed partial class BaseItemRepository
     }
 
     /// <summary>
-    /// Builds a query for descendants of an ancestor with user access filtering applied.
-    /// Uses recursive CTE to traverse both hierarchical (AncestorIds) and linked (LinkedChildren) relationships.
-    /// </summary>
-    /// <inheritdoc />
-    public IQueryable<BaseItemEntity> BuildAccessFilteredDescendantsQuery(
-        TesserafinDbContext context,
-        InternalItemsQuery filter,
-        Guid ancestorId)
-    {
-        // Use recursive CTE to get all descendants (hierarchical and linked)
-        var allDescendantIds = DescendantQueryHelper.GetAllDescendantIds(context, ancestorId);
-
-        var baseQuery = context.BaseItems
-            .AsNoTracking()
-            .Where(b => allDescendantIds.Contains(b.Id) && !b.IsFolder && !b.IsVirtualItem);
-
-        return ApplyAccessFiltering(context, baseQuery, filter);
-    }
-
-    /// <summary>
     /// Applies user access filtering to a query.
     /// Includes TopParentIds, parental rating, and tag filtering.
     /// </summary>
