@@ -49,6 +49,7 @@ public sealed class MigratedSqliteDatabase : IDisposable
 
         using var context = CreateDbContext();
         context.Database.Migrate(lastMigration);
+        Provider.WriteStatistics(context);
     }
 
     /// <summary>

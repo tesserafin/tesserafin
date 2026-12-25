@@ -9,7 +9,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
-using Tesserafin.Database.Implementations;
 using Tesserafin.Model.Tasks;
 using Tesserafin.Server.Core.ScheduledTasks.Tasks;
 
@@ -22,7 +21,6 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
     private readonly Lazy<ILibraryMonitor> _monitor;
     private readonly ITaskManager _tasks;
     private readonly IServerConfigurationManager _configuration;
-    private readonly ITesserafinDatabaseProvider _database;
     private readonly ILogger<LibraryScanCoordinator> _logger;
     private readonly AsyncNonKeyedLocker _slot = new(1);
     private readonly object _lifetimeGate = new();
@@ -35,13 +33,12 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
     private int _active;
     private bool _stopping;
 
-    public LibraryScanCoordinator(ILibraryScanTraversal traversal, Lazy<ILibraryMonitor> monitor, ITaskManager tasks, IServerConfigurationManager configuration, ITesserafinDatabaseProvider database, ILogger<LibraryScanCoordinator> logger)
+    public LibraryScanCoordinator(ILibraryScanTraversal traversal, Lazy<ILibraryMonitor> monitor, ITaskManager tasks, IServerConfigurationManager configuration, ILogger<LibraryScanCoordinator> logger)
     {
         _traversal = traversal;
         _monitor = monitor;
         _tasks = tasks;
         _configuration = configuration;
-        _database = database;
         _logger = logger;
         _wizardCompleted = configuration.Configuration.IsStartupWizardCompleted;
         configuration.ConfigurationUpdated += ConfigurationUpdated;
@@ -71,7 +68,6 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
                 await _traversal.RefreshTopFoldersAsync(token, false).ConfigureAwait(false);
                 await _traversal.RefreshAllAsync(new InlineProgress(pct => progress.Report(pct * 0.96)), token).ConfigureAwait(false);
                 progress.Report(96);
-                await UpdateStatisticsAsync(token).ConfigureAwait(false);
                 await RunPostScanTasksAsync(new InlineProgress(pct => progress.Report(96 + (pct * 0.04))), token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 progress.Report(100);
@@ -216,19 +212,6 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
             {
                 ExceptionDispatchInfo.Capture(failure).Throw();
             }
-        }
-    }
-
-    // The scan has changed the size of the tables, and the tasks that follow read them whole.
-    private async Task UpdateStatisticsAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _database.UpdateStatisticsAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogError(ex, "Error updating the database statistics after a scan");
         }
     }
 

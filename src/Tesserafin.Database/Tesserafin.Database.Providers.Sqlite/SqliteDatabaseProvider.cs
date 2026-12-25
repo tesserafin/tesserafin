@@ -108,24 +108,21 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
     }
 
     /// <inheritdoc/>
-    public async Task UpdateStatisticsAsync(CancellationToken cancellationToken)
+    public void WriteStatistics(TesserafinDbContext context)
     {
-        var context = await DbContextFactory!.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await using (context.ConfigureAwait(false))
+        using (var transaction = context.Database.BeginTransaction())
         {
-            // 0x10012: a sample of every table that has changed, not only of the ones that this connection has read.
-            await context.Database.ExecuteSqlRawAsync("PRAGMA optimize=0x10012", cancellationToken).ConfigureAwait(false);
-
-            // An open connection keeps the statistics it started with.
-            SqliteConnection.ClearPool((SqliteConnection)context.Database.GetDbConnection());
+            context.Database.ExecuteSqlRaw(PlannerStatistics.Sql);
+            transaction.Commit();
         }
+
+        // An open connection keeps the statistics it started with.
+        SqliteConnection.ClearPool((SqliteConnection)context.Database.GetDbConnection());
     }
 
     /// <inheritdoc/>
     public async Task RunScheduledOptimisation(CancellationToken cancellationToken)
     {
-        await UpdateStatisticsAsync(cancellationToken).ConfigureAwait(false);
-
         var context = await DbContextFactory!.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
@@ -149,16 +146,7 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
     }
 
     /// <inheritdoc/>
-    public async Task RunShutdownTask(CancellationToken cancellationToken)
-    {
-        if (DbContextFactory is null)
-        {
-            return;
-        }
-
-        await UpdateStatisticsAsync(cancellationToken).ConfigureAwait(false);
-        SqliteConnection.ClearAllPools();
-    }
+    public void CloseConnections() => SqliteConnection.ClearAllPools();
 
     /// <inheritdoc/>
     public void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

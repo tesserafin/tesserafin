@@ -62,14 +62,19 @@ public sealed class DatabaseMigratorTests : IDisposable
     }
 
     [Fact]
-    public async Task CurrentDatabase_IsLeftAlone()
+    public async Task CurrentDatabase_OnlyGetsTheStatisticsOfThisServer()
     {
+        const string Statistics = "SELECT group_concat(idx || ' ' || stat) FROM sqlite_stat1";
         await MigrateAsync();
-        var before = Schema();
+        var schema = Schema();
+        var statistics = Scalar(Statistics);
+        Execute("ANALYZE");
+        Assert.NotEqual(statistics, Scalar(Statistics));
 
         await MigrateAsync();
 
-        Assert.Equal(before, Schema());
+        Assert.Equal(schema, Schema());
+        Assert.Equal(statistics, Scalar(Statistics));
         Assert.Empty(Backups);
     }
 

@@ -37,12 +37,11 @@ public interface ITesserafinDatabaseProvider
     void ConfigureConventions(ModelConfigurationBuilder configurationBuilder);
 
     /// <summary>
-    /// Updates what the query planner knows about the tables that have grown or shrunk a lot. Without it, some
-    /// queries take minutes in a large library.
+    /// Tells the query planner what the tables of a library look like. Without it, some queries take minutes in a
+    /// large library.
     /// </summary>
-    /// <param name="cancellationToken">The token to abort the operation.</param>
-    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-    Task UpdateStatisticsAsync(CancellationToken cancellationToken);
+    /// <param name="context">A context of the database, whose schema is the one of this server.</param>
+    void WriteStatistics(TesserafinDbContext context);
 
     /// <summary>
     /// If supported this should run any periodic maintaince tasks.
@@ -52,11 +51,9 @@ public interface ITesserafinDatabaseProvider
     Task RunScheduledOptimisation(CancellationToken cancellationToken);
 
     /// <summary>
-    /// If supported this should perform any actions that are required on stopping the reefin server.
+    /// Closes the connections that wait to be used again, when the server stops.
     /// </summary>
-    /// <param name="cancellationToken">The token that will be used to abort the operation.</param>
-    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-    Task RunShutdownTask(CancellationToken cancellationToken);
+    void CloseConnections();
 
     /// <summary>
     /// Runs a full Database backup that can later be restored to.

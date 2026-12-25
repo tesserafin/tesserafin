@@ -436,11 +436,7 @@ namespace Tesserafin.Server
                 // Don't throw additional exception if startup failed.
                 if (appHost.ServiceProvider is not null)
                 {
-                    _logger.LogInformation("Running query planner optimizations in the database... This might take a while");
-
-                    var databaseProvider = appHost.ServiceProvider.GetRequiredService<ITesserafinDatabaseProvider>();
-                    using var shutdownSource = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-                    await databaseProvider.RunShutdownTask(shutdownSource.Token).ConfigureAwait(false);
+                    appHost.ServiceProvider.GetRequiredService<ITesserafinDatabaseProvider>().CloseConnections();
                 }
 
                 _appHost = null;

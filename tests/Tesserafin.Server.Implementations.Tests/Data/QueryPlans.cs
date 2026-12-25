@@ -16,8 +16,7 @@ namespace Tesserafin.Server.Implementations.Tests.Data;
 /// library; one that reads it again for each row of another table takes minutes.
 /// </summary>
 /// <remarks>
-/// The databases of the tests have no statistics, as those of a new server: a statement must not need them
-/// to run well.
+/// The databases of the tests have the statistics of every server, so these are the plans of a large library.
 /// </remarks>
 public sealed partial class QueryPlans : DbCommandInterceptor
 {

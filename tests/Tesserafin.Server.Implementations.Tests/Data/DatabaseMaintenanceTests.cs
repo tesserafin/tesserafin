@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Database.Implementations;
 using Xunit;
@@ -14,27 +15,43 @@ public sealed class DatabaseMaintenanceTests : IDisposable
     public void Dispose() => _database.Dispose();
 
     [Fact]
-    public async Task Statistics_AreUsedByTheConnectionsOfThePool()
+    public void Statistics_DescribeEveryIndexOfTheirTables()
     {
-        AddActivity(500);
-        Assert.All(PlansOfAFilterThatKeepsEverything(), plan => Assert.StartsWith("SEARCH", plan, StringComparison.Ordinal));
+        using var context = _database.CreateDbContext();
+        var indexes = context.Database.SqlQuery<string>(
+            $"""
+            SELECT t.name || ' ' || CASE WHEN t.wr AND i.origin = 'pk' THEN t.name ELSE i.name END || ', columns: ' || (SELECT COUNT(*) FROM pragma_index_info(i.name)) AS Value
+            FROM pragma_table_list AS t, pragma_index_list(t.name) AS i
+            WHERE t.name IN (SELECT tbl FROM sqlite_stat1)
+            ORDER BY 1
+            """).ToArray();
 
-        await _database.Provider.UpdateStatisticsAsync(TestContext.Current.CancellationToken);
+        // The number of rows, then a number for each column of the index.
+        var statistics = context.Database.SqlQuery<string>(
+            $"SELECT tbl || ' ' || idx || ', columns: ' || (length(stat) - length(replace(stat, ' ', ''))) AS Value FROM sqlite_stat1 ORDER BY 1").ToArray();
 
-        Assert.All(PlansOfAFilterThatKeepsEverything(), plan => Assert.StartsWith("SCAN", plan, StringComparison.Ordinal));
+        Assert.Equal(indexes, statistics);
+        Assert.Contains(statistics, line => line.StartsWith("BaseItems ", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task Statistics_FollowATableThatGrows_WhoeverReadsIt()
+    public void Statistics_ReplaceTheMeasuredOnes_ForEveryConnectionOfThePool()
     {
-        AddActivity(100);
-        await _database.Provider.UpdateStatisticsAsync(TestContext.Current.CancellationToken);
-        var before = Statistics();
-        AddActivity(4000);
+        AddActivity(500);
+        using (var context = _database.CreateDbContext())
+        {
+            context.Database.ExecuteSqlRaw("ANALYZE");
+            SqliteConnection.ClearPool((SqliteConnection)context.Database.GetDbConnection());
+        }
 
-        await _database.Provider.UpdateStatisticsAsync(TestContext.Current.CancellationToken);
+        Assert.All(PlansOfAFilterThatKeepsEverything(), plan => Assert.StartsWith("SCAN", plan, StringComparison.Ordinal));
 
-        Assert.NotEqual(before, Statistics());
+        using (var context = _database.CreateDbContext())
+        {
+            _database.Provider.WriteStatistics(context);
+        }
+
+        Assert.All(PlansOfAFilterThatKeepsEverything(), plan => Assert.StartsWith("SEARCH", plan, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -73,7 +90,7 @@ public sealed class DatabaseMaintenanceTests : IDisposable
         context.Database.ExecuteSql($"DELETE FROM ActivityLogs WHERE Id IN (SELECT Id FROM ActivityLogs ORDER BY Id LIMIT {count})");
     }
 
-    // On two connections at once: the update itself uses only one of the pool.
+    // On two connections at once: the one that writes the statistics is only one of the pool.
     private string[] PlansOfAFilterThatKeepsEverything()
     {
         using var context = _database.CreateDbContext();
@@ -89,12 +106,6 @@ public sealed class DatabaseMaintenanceTests : IDisposable
         using var reader = command.ExecuteReader();
         Assert.True(reader.Read());
         return reader.GetString(3);
-    }
-
-    private string Statistics()
-    {
-        using var context = _database.CreateDbContext();
-        return context.Database.SqlQuery<string>($"SELECT stat AS Value FROM sqlite_stat1 WHERE tbl = 'ActivityLogs'").Single();
     }
 
     private (long Size, long Free) Pages()

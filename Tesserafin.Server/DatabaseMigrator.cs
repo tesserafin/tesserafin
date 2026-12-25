@@ -42,51 +42,50 @@ internal sealed class DatabaseMigrator(
 
             var pending = known.Except(applied).ToArray();
             log.LogInformation("{Pending} database migrations to apply", pending.Length);
-            if (pending.Length == 0)
+            if (pending.Length > 0)
             {
-                return;
+                await ApplyAsync(context, pending, applied.Length == 0, log).ConfigureAwait(false);
             }
 
-            // A server killed during a migration leaves its lock behind, and Entity Framework would wait for
-            // it forever. Nobody else migrates this database: a data directory belongs to one server.
-            if (await context.Database.CanConnectAsync().ConfigureAwait(false))
+            database.WriteStatistics(context);
+        }
+    }
+
+    private async Task ApplyAsync(TesserafinDbContext context, string[] pending, bool isNew, IStartupLogger<DatabaseMigrator> log)
+    {
+        // A server killed during a migration leaves its lock behind, and Entity Framework would wait for
+        // it forever. Nobody else migrates this database: a data directory belongs to one server.
+        if (await context.Database.CanConnectAsync().ConfigureAwait(false))
+        {
+            await context.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS \"__EFMigrationsLock\"").ConfigureAwait(false);
+        }
+
+        var backup = isNew ? null : await database.MigrationBackupFast(CancellationToken.None).ConfigureAwait(false);
+        var migrator = context.GetService<IMigrator>();
+        for (var i = 0; i < pending.Length; i++)
+        {
+            SetupServer.ReportActivity(StartupActivity.Migration(i + 1, pending.Length));
+            try
             {
-                await context.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS \"__EFMigrationsLock\"").ConfigureAwait(false);
+                await migrator.MigrateAsync(pending[i]).ConfigureAwait(false);
+                log.LogInformation("Migration {Name} was successfully applied", pending[i]);
             }
-
-            var backup = applied.Length > 0
-                ? await database.MigrationBackupFast(CancellationToken.None).ConfigureAwait(false)
-                : null;
-
-            var migrator = context.GetService<IMigrator>();
-            for (var i = 0; i < pending.Length; i++)
+            catch (Exception ex)
             {
-                SetupServer.ReportActivity(StartupActivity.Migration(i + 1, pending.Length));
-                try
+                log.LogCritical(ex, "Migration {Name} failed", pending[i]);
+                if (backup is not null)
                 {
-                    await migrator.MigrateAsync(pending[i]).ConfigureAwait(false);
-                    log.LogInformation("Migration {Name} was successfully applied", pending[i]);
+                    await database.RestoreBackupFast(backup, CancellationToken.None).ConfigureAwait(false);
+                    log.LogInformation("The database is back to its state before the migrations");
                 }
-                catch (Exception ex)
-                {
-                    log.LogCritical(ex, "Migration {Name} failed", pending[i]);
-                    if (backup is not null)
-                    {
-                        await database.RestoreBackupFast(backup, CancellationToken.None).ConfigureAwait(false);
-                        log.LogInformation("The database is back to its state before the migrations");
-                    }
 
-                    throw;
-                }
+                throw;
             }
+        }
 
-            if (backup is not null)
-            {
-                await database.DeleteBackup(backup).ConfigureAwait(false);
-            }
-
-            // A table that a migration has rebuilt starts without them.
-            await database.UpdateStatisticsAsync(CancellationToken.None).ConfigureAwait(false);
+        if (backup is not null)
+        {
+            await database.DeleteBackup(backup).ConfigureAwait(false);
         }
     }
 
