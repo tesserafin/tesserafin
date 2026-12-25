@@ -536,59 +536,34 @@ namespace Tesserafin.Server.Implementations.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
-
-                    b.HasIndex("OwnerId");
-
                     b.HasIndex("ParentId");
 
                     b.HasIndex("Path");
 
-                    b.HasIndex("PresentationUniqueKey");
-
                     b.HasIndex("PrimaryVersionId")
                         .HasFilter("\"PrimaryVersionId\" IS NOT NULL");
 
-                    b.HasIndex("SeasonId");
-
                     b.HasIndex("SeriesId");
 
-                    b.HasIndex("SeriesName");
-
-                    b.HasIndex("ExtraType", "OwnerId");
-
-                    b.HasIndex("TopParentId", "Id");
+                    b.HasIndex("OwnerId", "ExtraType")
+                        .HasFilter("\"OwnerId\" IS NOT NULL");
 
                     b.HasIndex("Type", "CleanName");
 
                     b.HasIndex("TopParentId", "Type", "IsVirtualItem")
                         .HasFilter("\"PrimaryVersionId\" IS NULL AND (\"OwnerId\" IS NULL OR \"ExtraType\" IS NOT NULL)");
 
-                    b.HasIndex("Type", "TopParentId", "Id");
+                    b.HasIndex("Type", "ChannelId", "StartDate")
+                        .HasFilter("\"ChannelId\" IS NOT NULL");
 
                     b.HasIndex("Type", "TopParentId", "PresentationUniqueKey");
 
                     b.HasIndex("Type", "TopParentId", "SortName");
 
-                    b.HasIndex("Type", "TopParentId", "StartDate");
-
-                    b.HasIndex("MediaType", "TopParentId", "IsVirtualItem", "PresentationUniqueKey");
-
-                    b.HasIndex("TopParentId", "IsFolder", "IsVirtualItem", "DateCreated");
-
-                    b.HasIndex("TopParentId", "MediaType", "IsVirtualItem", "DateCreated");
-
-                    b.HasIndex("TopParentId", "Type", "IsVirtualItem", "DateCreated");
-
-                    b.HasIndex("Type", "SeriesPresentationUniqueKey", "IsFolder", "IsVirtualItem");
+                    b.HasIndex("Type", "TopParentId", "StartDate")
+                        .HasFilter("\"StartDate\" IS NOT NULL");
 
                     b.HasIndex("Type", "SeriesPresentationUniqueKey", "ParentIndexNumber", "IndexNumber");
-
-                    b.HasIndex("Type", "SeriesPresentationUniqueKey", "PresentationUniqueKey", "SortName");
-
-                    b.HasIndex("IsFolder", "TopParentId", "IsVirtualItem", "PresentationUniqueKey", "DateCreated");
-
-                    b.HasIndex("Type", "TopParentId", "IsVirtualItem", "PresentationUniqueKey", "DateCreated");
 
                     b.ToTable("BaseItems");
 
@@ -675,7 +650,7 @@ namespace Tesserafin.Server.Implementations.Migrations
 
                     b.HasKey("ItemId", "ProviderId");
 
-                    b.HasIndex("ProviderId", "ItemId", "ProviderValue");
+                    b.HasIndex("ProviderId", "ProviderValue");
 
                     b.ToTable("BaseItemProviders");
 
@@ -1113,11 +1088,7 @@ namespace Tesserafin.Server.Implementations.Migrations
 
                     b.HasKey("ParentId", "ChildId");
 
-                    b.HasIndex("ChildId", "ChildType");
-
-                    b.HasIndex("ParentId", "ChildType");
-
-                    b.HasIndex("ParentId", "SortOrder");
+                    b.HasIndex("ChildId");
 
                     b.ToTable("LinkedChildren", (string)null);
 
@@ -1837,17 +1808,10 @@ namespace Tesserafin.Server.Implementations.Migrations
 
                     b.HasKey("ItemId", "UserId", "CustomDataKey");
 
-                    b.HasIndex("ItemId", "UserId", "IsFavorite");
-
-                    b.HasIndex("ItemId", "UserId", "LastPlayedDate");
-
-                    b.HasIndex("ItemId", "UserId", "PlaybackPositionTicks");
-
-                    b.HasIndex("ItemId", "UserId", "Played");
+                    b.HasIndex("UserId")
+                        .HasFilter("\"PlaybackPositionTicks\" > 0");
 
                     b.HasIndex("UserId", "IsFavorite", "ItemId");
-
-                    b.HasIndex("UserId", "ItemId", "LastPlayedDate");
 
                     b.HasIndex("UserId", "Played", "ItemId");
 

@@ -33,51 +33,28 @@ public class BaseItemConfiguration : IEntityTypeConfiguration<BaseItemEntity>
         builder.HasMany(e => e.TrailerTypes);
         builder.HasMany(e => e.Images);
 
+        // Each index is written again at each save of an item. Add one only for a query that is slow without it.
         builder.HasIndex(e => e.Path);
         builder.HasIndex(e => e.ParentId);
-        builder.HasIndex(e => e.OwnerId);
+        builder.HasIndex(e => e.SeriesId);
+        // the extras of an item
+        builder.HasIndex(e => new { e.OwnerId, e.ExtraType }).HasFilter("\"OwnerId\" IS NOT NULL");
         // the other versions of a film
         builder.HasIndex(e => e.PrimaryVersionId).HasFilter("\"PrimaryVersionId\" IS NOT NULL");
-        builder.HasIndex(e => e.Name);
-        builder.HasIndex(e => new { e.ExtraType, e.OwnerId });
-        builder.HasIndex(e => e.PresentationUniqueKey);
-        // covering index
-        builder.HasIndex(e => new { e.TopParentId, e.Id });
-        // series
-        builder.HasIndex(e => new { e.Type, e.SeriesPresentationUniqueKey, e.PresentationUniqueKey, e.SortName });
-        // series counts
-        // seriesdateplayed sort order
-        builder.HasIndex(e => new { e.Type, e.SeriesPresentationUniqueKey, e.IsFolder, e.IsVirtualItem });
-        // live tv programs
-        builder.HasIndex(e => new { e.Type, e.TopParentId, e.StartDate });
-        // covering index for getitemvalues
-        builder.HasIndex(e => new { e.Type, e.TopParentId, e.Id });
-        // used by movie suggestions
-        builder.HasIndex(e => new { e.Type, e.TopParentId, e.PresentationUniqueKey });
-        // latest items
-        builder.HasIndex(e => new { e.Type, e.TopParentId, e.IsVirtualItem, e.PresentationUniqueKey, e.DateCreated });
-        builder.HasIndex(e => new { e.IsFolder, e.TopParentId, e.IsVirtualItem, e.PresentationUniqueKey, e.DateCreated });
-        // latest items - optimized for sorting by DateCreated (no PresentationUniqueKey breaking the sort)
-        builder.HasIndex(e => new { e.TopParentId, e.Type, e.IsVirtualItem, e.DateCreated });
-        builder.HasIndex(e => new { e.TopParentId, e.IsFolder, e.IsVirtualItem, e.DateCreated });
-        builder.HasIndex(e => new { e.TopParentId, e.MediaType, e.IsVirtualItem, e.DateCreated });
-        // resume
-        builder.HasIndex(e => new { e.MediaType, e.TopParentId, e.IsVirtualItem, e.PresentationUniqueKey });
-        // sorted library queries (e.g., Series sorted by SortName)
+        // the titles of a library, by name
         builder.HasIndex(e => new { e.Type, e.TopParentId, e.SortName });
-        // NextUp: per-series episode ordering (index seek + range scan on season/episode)
-        builder.HasIndex(e => new { e.Type, e.SeriesPresentationUniqueKey, e.ParentIndexNumber, e.IndexNumber });
-        // ByName queries: WHERE Type = X AND CleanName IN (...)
-        builder.HasIndex(e => new { e.Type, e.CleanName });
-        // Latest TV: GROUP BY SeriesName
-        builder.HasIndex(e => e.SeriesName);
-        // Latest TV: episode count per season, season count per series
-        builder.HasIndex(e => e.SeasonId);
-        builder.HasIndex(e => e.SeriesId);
-
-        // Items/Counts: SELECT Type, COUNT(*) GROUP BY Type filtered by TopParentId.
+        // the titles of a library, one for each group of versions
+        builder.HasIndex(e => new { e.Type, e.TopParentId, e.PresentationUniqueKey });
+        // the number of titles of a library
         builder.HasIndex(e => new { e.TopParentId, e.Type, e.IsVirtualItem })
             .HasFilter("\"PrimaryVersionId\" IS NULL AND (\"OwnerId\" IS NULL OR \"ExtraType\" IS NOT NULL)");
+        // the episodes of a series, in order
+        builder.HasIndex(e => new { e.Type, e.SeriesPresentationUniqueKey, e.ParentIndexNumber, e.IndexNumber });
+        // the page of a person, a genre or a studio
+        builder.HasIndex(e => new { e.Type, e.CleanName });
+        // the TV guide: one channel, and what is on now
+        builder.HasIndex(e => new { e.Type, e.ChannelId, e.StartDate }).HasFilter("\"ChannelId\" IS NOT NULL");
+        builder.HasIndex(e => new { e.Type, e.TopParentId, e.StartDate }).HasFilter("\"StartDate\" IS NOT NULL");
 
         builder.HasData(new BaseItemEntity()
         {

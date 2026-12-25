@@ -1001,30 +1001,14 @@ public sealed partial class BaseItemRepository
                     .Contains(e.Id));
         }
 
-        if (filter.ExcludeProviderIds is not null && filter.ExcludeProviderIds.Count > 0)
+        if (filter.HasAnyProviderIds is { Count: > 0 })
         {
-            baseQuery = baseQuery.WhereExcludeProviderIds(filter.ExcludeProviderIds);
-        }
-
-        if (filter.HasAnyProviderId is not null && filter.HasAnyProviderId.Count > 0)
-        {
-            baseQuery = baseQuery.WhereHasAnyProviderId(filter.HasAnyProviderId);
-        }
-
-        if (filter.HasAnyProviderIds is not null && filter.HasAnyProviderIds.Count > 0)
-        {
-            baseQuery = baseQuery.WhereHasAnyProviderIds(filter.HasAnyProviderIds);
-        }
-
-        if (filter.HasAnyProviderIds is not null && filter.HasAnyProviderIds.Count > 0)
-        {
-            var includeAny = filter.HasAnyProviderIds
-                .SelectMany(kvp => kvp.Value.Select(v => $"{kvp.Key}:{v}"))
-                .ToArray();
-            if (includeAny.Length > 0)
-            {
-                baseQuery = baseQuery.Where(e => e.Provider!.Select(f => f.ProviderId + ":" + f.ProviderValue)!.Any(f => includeAny.Contains(f)));
-            }
+            var knownIds = filter.HasAnyProviderIds
+                .Select(provider => context.BaseItemProviders
+                    .Where(e => e.ProviderId == provider.Key && provider.Value.Contains(e.ProviderValue))
+                    .Select(e => e.ItemId))
+                .Aggregate((ids, others) => ids.Concat(others));
+            baseQuery = baseQuery.Where(e => knownIds.Contains(e.Id));
         }
 
         if (filter.HasImdbId.HasValue)

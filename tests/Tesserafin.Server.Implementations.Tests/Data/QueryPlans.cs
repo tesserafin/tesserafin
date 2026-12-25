@@ -24,7 +24,7 @@ public sealed partial class QueryPlans : DbCommandInterceptor
     // An index search on these columns alone finds everything that a user or a library has.
     private static readonly HashSet<string> _broadColumns = ["UserId", "Type", "TopParentId", "IsFolder", "IsVirtualItem", "MediaType", "ExtraType", "Played", "IsFavorite"];
 
-    private readonly ConcurrentDictionary<string, (string Read, bool IsScan, bool IsRepeated)[]> _statements = new();
+    private readonly ConcurrentDictionary<string, (string Read, bool IsRepeated)[]> _statements = new();
 
     /// <summary>
     /// Gets the number of different statements that were checked.
@@ -32,15 +32,20 @@ public sealed partial class QueryPlans : DbCommandInterceptor
     public int Checked => _statements.Count;
 
     /// <summary>
+    /// Gets how each table is read, each with its statement.
+    /// </summary>
+    public IEnumerable<string> Reads => Find(_ => true);
+
+    /// <summary>
     /// Gets the reads of a whole table, each with its statement.
     /// </summary>
-    public IEnumerable<string> Scans => Find(read => read.IsScan);
+    public IEnumerable<string> Scans => Find(read => IsScan(read.Read));
 
     /// <summary>
     /// Gets the reads of a whole table, or of everything a user or a library has, that are repeated for each
     /// row, each with its statement.
     /// </summary>
-    public IEnumerable<string> RepeatedReads => Find(read => read.IsRepeated);
+    public IEnumerable<string> RepeatedReads => Find(read => read.IsRepeated && (IsScan(read.Read) || IsBroadSearch(read.Read)));
 
     public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
     {
@@ -66,7 +71,7 @@ public sealed partial class QueryPlans : DbCommandInterceptor
         return new(result);
     }
 
-    private IEnumerable<string> Find(Func<(string Read, bool IsScan, bool IsRepeated), bool> filter)
+    private IEnumerable<string> Find(Func<(string Read, bool IsRepeated), bool> filter)
         => _statements.SelectMany(statement => statement.Value.Where(filter), (statement, read) => $"{read.Read}: {statement.Key}");
 
     private void Check(DbCommand command)
@@ -77,10 +82,10 @@ public sealed partial class QueryPlans : DbCommandInterceptor
             return;
         }
 
-        _statements.GetOrAdd(command.CommandText, _ => LargeReadsOf(command));
+        _statements.GetOrAdd(command.CommandText, _ => ReadsOf(command));
     }
 
-    private static (string Read, bool IsScan, bool IsRepeated)[] LargeReadsOf(DbCommand command)
+    private static (string Read, bool IsRepeated)[] ReadsOf(DbCommand command)
     {
         using var explain = command.Connection!.CreateCommand();
         explain.Transaction = command.Transaction;
@@ -104,10 +109,11 @@ public sealed partial class QueryPlans : DbCommandInterceptor
         var tables = Alias().Matches(command.CommandText).Select(match => match.Groups[1].Value).ToHashSet();
         return steps
             .Where(step => Loop().IsMatch(step.Detail) && tables.Contains(step.Detail.Split(' ')[1]))
-            .Select(step => (step.Detail, IsScan: step.Detail.StartsWith("SCAN ", StringComparison.Ordinal), IsRepeated: IsInnerLoop(steps, step) || IsRunForEachRow(steps, step.Parent)))
-            .Where(read => read.IsScan || (read.IsRepeated && IsBroadSearch(read.Detail)))
+            .Select(step => (step.Detail, IsInnerLoop(steps, step) || IsRunForEachRow(steps, step.Parent)))
             .ToArray();
     }
+
+    private static bool IsScan(string detail) => detail.StartsWith("SCAN ", StringComparison.Ordinal);
 
     private static bool IsBroadSearch(string detail)
     {

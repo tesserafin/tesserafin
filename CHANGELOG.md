@@ -46,6 +46,8 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
 - A new server could need more than a minute to sort a large library by play date. It now studies its
   database after each scan. The database file is rewritten when a quarter of it is free, and no longer
   every six hours, which kept all other changes waiting.
+- The database takes about a third less space, and a first scan writes half as much to the disk. The TV
+  guide of a channel opens about forty times faster with a large guide.
 - The page of an artist counted a song twice when that artist was also the artist of the album. The filters
   and the studios of a large library open about ten times faster.
 - People whose name has an accent, such as André Dussollier, are found by the search and listed at their

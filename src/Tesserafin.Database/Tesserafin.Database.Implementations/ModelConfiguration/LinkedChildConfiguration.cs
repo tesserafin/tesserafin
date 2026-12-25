@@ -14,9 +14,7 @@ public class LinkedChildConfiguration : IEntityTypeConfiguration<LinkedChildEnti
     {
         builder.ToTable("LinkedChildren");
         builder.HasKey(e => new { e.ParentId, e.ChildId });
-        builder.HasIndex(e => new { e.ParentId, e.SortOrder });
-        builder.HasIndex(e => new { e.ParentId, e.ChildType });
-        builder.HasIndex(e => new { e.ChildId, e.ChildType });
+        builder.HasIndex(e => e.ChildId);
 
         builder.HasOne(e => e.Parent)
             .WithMany(e => e.LinkedChildEntities)

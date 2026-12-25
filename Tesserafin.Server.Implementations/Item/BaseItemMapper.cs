@@ -227,7 +227,7 @@ public static class BaseItemMapper
             entity.Data = JsonSerializer.Serialize(dto, dtoType, JsonDefaults.Options);
         }
 
-        entity.ParentId = !dto.ParentId.IsEmpty() ? dto.ParentId : null;
+        entity.ParentId = NullIfEmpty(dto.ParentId);
         entity.Path = GetPathToSave(dto.Path, appHost);
         entity.EndDate = dto.EndDate;
         entity.CommunityRating = dto.CommunityRating;
@@ -265,10 +265,10 @@ public static class BaseItemMapper
         entity.Genres = string.Join('|', dto.Genres.Distinct(StringComparer.OrdinalIgnoreCase));
         entity.DateCreated = dto.DateCreated == DateTime.MinValue ? null : dto.DateCreated;
         entity.DateModified = dto.DateModified == DateTime.MinValue ? null : dto.DateModified;
-        entity.ChannelId = dto.ChannelId;
+        entity.ChannelId = NullIfEmpty(dto.ChannelId);
         entity.DateLastRefreshed = dto.DateLastRefreshed == DateTime.MinValue ? null : dto.DateLastRefreshed;
         entity.DateLastSaved = dto.DateLastSaved == DateTime.MinValue ? null : dto.DateLastSaved;
-        entity.OwnerId = dto.OwnerId == Guid.Empty ? null : dto.OwnerId;
+        entity.OwnerId = NullIfEmpty(dto.OwnerId);
         entity.Width = dto.Width;
         entity.Height = dto.Height;
         entity.Provider = dto.ProviderIds.Select(e => new BaseItemProvider()
@@ -323,14 +323,14 @@ public static class BaseItemMapper
         if (dto is IHasSeries hasSeriesName)
         {
             entity.SeriesName = hasSeriesName.SeriesName;
-            entity.SeriesId = hasSeriesName.SeriesId;
+            entity.SeriesId = NullIfEmpty(hasSeriesName.SeriesId);
             entity.SeriesPresentationUniqueKey = hasSeriesName.SeriesPresentationUniqueKey;
         }
 
         if (dto is Episode episode)
         {
             entity.SeasonName = episode.SeasonName;
-            entity.SeasonId = episode.SeasonId;
+            entity.SeasonId = NullIfEmpty(episode.SeasonId);
         }
 
         if (dto is IHasArtist hasArtists)
@@ -489,6 +489,8 @@ public static class BaseItemMapper
         item.ReadServices = readServices;
         return item;
     }
+
+    private static Guid? NullIfEmpty(Guid id) => id.IsEmpty() ? null : id;
 
     private static string? GetPathToSave(string path, IServerApplicationHost appHost)
     {

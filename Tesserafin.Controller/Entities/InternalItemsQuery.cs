@@ -443,8 +443,6 @@ namespace Tesserafin.Controller.Entities
 
         public bool ForceDirect { get; set; }
 
-        public Dictionary<string, string>? ExcludeProviderIds { get; set; }
-
         public bool EnableGroupByMetadataKey { get; set; }
 
         public bool? HasChapterImages { get; set; }
@@ -496,8 +494,6 @@ namespace Tesserafin.Controller.Entities
                 }
             }
         }
-
-        public Dictionary<string, string>? HasAnyProviderId { get; set; }
 
         public Dictionary<string, string[]>? HasAnyProviderIds { get; set; }
 
