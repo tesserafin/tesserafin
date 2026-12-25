@@ -12,7 +12,6 @@ using Tesserafin.Controller.Net.WebSocketMessages;
 using Tesserafin.Extensions;
 using Tesserafin.Model.ApiClient;
 using Tesserafin.Model.Session;
-using Tesserafin.Server.Migrations;
 
 namespace Tesserafin.Server.Filters
 {
@@ -22,7 +21,7 @@ namespace Tesserafin.Server.Filters
     public class AdditionalModelFilter : IDocumentFilter
     {
         // Array of options that should not be visible in the api spec.
-        private static readonly Type[] _ignoredConfigurations = [typeof(MigrationOptions), typeof(Tesserafin.Model.Branding.BrandingOptions)];
+        private static readonly Type[] _ignoredConfigurations = [typeof(Tesserafin.Model.Branding.BrandingOptions)];
         private readonly IServerConfigurationManager _serverConfigurationManager;
 
         /// <summary>

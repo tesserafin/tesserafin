@@ -27,25 +27,18 @@
 # from a backup: if the migration/startup path does not carry the data, the
 # comparison fails.
 #
-# MIGRATION HONESTY: this harness reports the number of pending migrations the
-# runner actually found. Zero pending migrations is a legitimate and reported
-# outcome — it means the harness proved in-place volume upgrade and startup, NOT
-# that a forward schema migration was exercised. Pass --require-migration to turn
-# "zero pending" into a failure once an honest migration boundary exists.
+# The server logs each migration it applies, and this harness counts them. None is
+# a valid outcome when both images have the same schema: the run then proves the
+# start on existing volumes only. Before a release that changes the schema, pass
+# --require-migration to turn "none" into a failure.
 #
 # Usage:
 #   docker/upgrade-roundtrip.sh [options]
-#     --baseline <ref>          image to upgrade FROM (default: the pinned A5 digest)
+#     --baseline <ref>          image to upgrade FROM (default: the 0.3.0 release)
 #     --candidate <ref>         image to upgrade TO   (default: this tree's dev tag)
 #     --port <n>                host port for the instance (default 19196)
 #     --require-migration       fail if the runner found zero pending migrations
 #     --allow-local-candidate   permit a candidate that has no registry digest
-#     --source-revision <sha>   read the expected candidate version from SharedVersion.cs AT this
-#                               commit instead of from this tree. Must equal the candidate's
-#                               org.opencontainers.image.revision. For a HISTORICAL published
-#                               candidate (ci/upgrade/published-forward-migration.sh): the image
-#                               carries the version of the source it was built from, which is not
-#                               necessarily this tree's (pre-launch renumbering, tesserafin#386).
 #                               (development iteration only — never for evidence)
 #     --keep                    DEBUG: leave containers and volumes behind
 set -euo pipefail
@@ -53,16 +46,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTRACT="${REPO_ROOT}/docker/version-contract.sh"
 
-# The A5 image, pinned by its multi-arch manifest digest (docs/container/A5-observability.md).
-#
-# EPOCH NOTE (docs/versioning-policy.md): this default is a PRE-v1 development
-# image from the frozen `tesserafin` archive. It is retained because the recorded
-# A6 evidence was produced against it and that evidence is not rewritten. It is
-# NOT a member of the supported 1.x upgrade graph, so it is not a valid baseline
-# for the #127 forward-migration gate — that gate must be driven with an explicit
-# `--baseline <1.x digest>`. The default is a convenience for re-running the
-# historical rehearsal, nothing more.
-BASELINE_DEFAULT="ghcr.io/tesserafin/tesserafin@sha256:6e3dbaab6eeaef163e81f9cc5ffb03f5a05bb9d8165e3f6487b2bb3003bc7608"
+# Tesserafin 0.3.0, the oldest version a database can come from, pinned by its
+# multi-arch manifest digest.
+BASELINE_DEFAULT="ghcr.io/tesserafin/server@sha256:73e5ecddb998adcf0fdda518d3d8122883a92a7e69bd08051a80ac49e56ae2a8"
 HELPER="busybox:stable@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
 
 BASELINE="${BASELINE_DEFAULT}"
@@ -70,7 +56,6 @@ CANDIDATE=""
 PORT=19196
 REQUIRE_MIGRATION=0
 ALLOW_LOCAL_CANDIDATE=0
-SOURCE_REVISION=""
 KEEP=0
 
 while [[ $# -gt 0 ]]; do
@@ -80,7 +65,6 @@ while [[ $# -gt 0 ]]; do
     --port)      PORT="$2"; shift 2 ;;
     --require-migration)     REQUIRE_MIGRATION=1; shift ;;
     --allow-local-candidate) ALLOW_LOCAL_CANDIDATE=1; shift ;;
-    --source-revision)       SOURCE_REVISION="$2"; shift 2 ;;
     --keep)      KEEP=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
@@ -272,9 +256,7 @@ echo "  candidate version=${CAND_VERSION} revision=${CAND_REVISION}"
 echo "== 1. baseline on fresh named volumes =="
 mkdir -p "${MEDIA}/Upgrade Fixture (2021)"
 for v in "${V_CFG}" "${V_DATA}" "${V_CACHE}"; do docker volume create "$v" >/dev/null; done
-# The BASELINE is a previously published image, which still carries the jellyfin
-# .deb at its old path; the candidate uses /opt/tesserafin-ffmpeg (#342).
-docker run --rm --user 0:0 --entrypoint /usr/lib/jellyfin-ffmpeg/ffmpeg \
+docker run --rm --user 0:0 --entrypoint /opt/tesserafin-ffmpeg/bin/ffmpeg \
   -v "${MEDIA}:/m" "${BASELINE_REF}" \
   -y -f lavfi -i testsrc=duration=30:size=160x120:rate=5 \
   -pix_fmt yuv420p "/m/Upgrade Fixture (2021)/Upgrade Fixture (2021).mp4" >/dev/null 2>&1
@@ -388,64 +370,29 @@ pass "candidate reached /health 200 status=healthy on the upgraded volumes"
 # --- 5. migration evidence ----------------------------------------------------
 echo "== 5. migration evidence =="
 CLOG="$(docker logs "${C_CAND}" 2>&1)"
-grep -q "Initialise Migration service" <<<"${CLOG}" \
-  && pass "the migration runner executed on the upgraded volumes" \
-  || fail "no migration-service log line on the upgraded instance"
+grep -qE '[0-9]+ database migrations to apply' <<<"${CLOG}" \
+  && pass "the server compared its migrations with those of the upgraded volumes" \
+  || fail "no migration line in the log of the upgraded instance"
 
-# "There are N migrations for stage <Stage>." — one line per stage.
-PENDING_LINES="$(grep -oE 'There are [0-9]+ migrations for stage [A-Za-z]+' <<<"${CLOG}" || true)"
-PENDING_TOTAL=0
-STAGE_COUNT=0
-if [[ -n "${PENDING_LINES}" ]]; then
-  while IFS= read -r line; do
-    echo "    ${line}"
-    n="$(grep -oE 'are [0-9]+' <<<"${line}" | grep -oE '[0-9]+')"
-    PENDING_TOTAL=$((PENDING_TOTAL + n))
-    STAGE_COUNT=$((STAGE_COUNT + 1))
-  done <<<"${PENDING_LINES}"
-fi
-echo "  migration stages swept: ${STAGE_COUNT}"
-
-# The per-stage line counts CODE migrations only: TesserafinMigrationService logs
-# pendingCodeMigrations.Length, so an EF Core schema migration (#127's
-# AddContentPacks) never appears in it. Every migration the runner performs,
-# code or EF, logs "Migration <id> was successfully applied"; count those too.
 # The id may be quoted (and JSON-escaped) depending on the console formatter.
 APPLIED_IDS="$(grep -oE 'Migration [^ ]+ was successfully applied' <<<"${CLOG}" \
-  | awk '{print $2}' | tr -d '"\\' | sort -u || true)"
+  | awk '{print $2}' | sed 's/[^0-9A-Za-z_]//g' | sort -u || true)"
 APPLIED_TOTAL=0
 if [[ -n "${APPLIED_IDS}" ]]; then
   APPLIED_TOTAL="$(wc -l <<<"${APPLIED_IDS}")"
   while IFS= read -r id; do echo "    applied: ${id}"; done <<<"${APPLIED_IDS}"
 fi
-echo "  migrations reported as successfully applied: ${APPLIED_TOTAL}"
-[[ "${APPLIED_TOTAL}" -le "${PENDING_TOTAL}" ]] || PENDING_TOTAL="${APPLIED_TOTAL}"
-echo "  pending migrations applied during the upgrade: ${PENDING_TOTAL}"
 
-# Completion evidence for an ALREADY-INITIALISED instance is the runner reporting
-# every stage it swept. "Migration system initialisation completed" is emitted on
-# first-boot seeding only, and "was successfully applied" only when a migration
-# actually ran — demanding either of those here would fail an upgrade that had
-# nothing pending, which is a real and correct outcome, not a fault.
-[[ "${STAGE_COUNT}" -ge 1 ]] \
-  && pass "the migration runner swept every stage and reported each (${STAGE_COUNT} stages)" \
-  || fail "the runner emitted no per-stage report — the migration path did not complete"
-grep -qiE 'Attempt to rollback|Migration .* failed' <<<"${CLOG}" \
-  && fail "the migration runner attempted a rollback" \
-  || pass "no rollback was attempted"
+grep -qE 'Migration [^ ]+ failed' <<<"${CLOG}" \
+  && fail "a migration failed" \
+  || pass "no migration failed"
 
-if [[ "${PENDING_TOTAL}" -gt 0 ]]; then
-  grep -qiE 'Migration .* was successfully applied' <<<"${CLOG}" \
-    && pass "every pending migration reported success" \
-    || fail "${PENDING_TOTAL} migrations were pending but none reported success"
-  pass "a real forward migration ran during this upgrade (${PENDING_TOTAL} applied)"
+if [[ "${APPLIED_TOTAL}" -gt 0 ]]; then
+  pass "the database moved to a newer schema during this upgrade (${APPLIED_TOTAL} migrations)"
 elif [[ "${REQUIRE_MIGRATION}" == "1" ]]; then
-  fail "--require-migration: the runner found ZERO pending migrations, so no forward schema migration was exercised"
+  fail "--require-migration: both images have the same schema, so no migration was tested"
 else
-  note "the migration runner executed with ZERO pending migrations."
-  note "This run proves in-place volume upgrade, startup and data preservation."
-  note "It does NOT prove a forward schema migration. Baseline and candidate"
-  note "carry the same migration set, so there is no honest boundary to cross."
+  note "both images have the same schema: this run proves the start on existing volumes, not a migration."
 fi
 
 # --- 6. semantic after-state --------------------------------------------------
@@ -496,27 +443,10 @@ echo "  candidate /health version : ${HEALTH_VERSION}"
 [[ "${HEALTH_VERSION}" == "${CAND_VERSION}" ]] \
   && pass "candidate /health version == org.opencontainers.image.version (${HEALTH_VERSION})" \
   || fail "candidate /health version '${HEALTH_VERSION}' != OCI label '${CAND_VERSION}'"
-if [[ -z "${SOURCE_REVISION}" ]]; then
-  SRC_VERSION="$("${CONTRACT}" version)"
-  SRC_LABEL="SharedVersion.cs"
-else
-  # Same extraction and SemVer-core rule as docker/version-contract.sh, applied to the
-  # file as committed at the candidate's own source revision. Fail closed on every gap.
-  SRC_LABEL="SharedVersion.cs@${SOURCE_REVISION:0:10}"
-  SRC_VERSION=""
-  if [[ "${SOURCE_REVISION}" != "${CAND_REVISION}" ]]; then
-    fail "--source-revision ${SOURCE_REVISION} is not the candidate's OCI revision ${CAND_REVISION}"
-  elif ! SRC_TEXT="$(git -C "${REPO_ROOT}" show "${SOURCE_REVISION}:SharedVersion.cs" 2>/dev/null)"; then
-    fail "SharedVersion.cs is not readable at ${SOURCE_REVISION} (commit not fetched?)"
-  else
-    SRC_VERSION="$(sed -nE 's/^\[assembly: ?AssemblyVersion\("([^"]*)"\)\].*/\1/p' <<<"${SRC_TEXT}" | head -1)"
-    [[ "${SRC_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] \
-      || fail "${SRC_LABEL} has no MAJOR.MINOR.PATCH AssemblyVersion ('${SRC_VERSION}')"
-  fi
-fi
+SRC_VERSION="$("${CONTRACT}" version)"
 [[ -n "${SRC_VERSION}" && "${CAND_VERSION}" == "${SRC_VERSION}" ]] \
-  && pass "candidate OCI version == ${SRC_LABEL} (${SRC_VERSION})" \
-  || fail "candidate OCI version '${CAND_VERSION}' != ${SRC_LABEL} '${SRC_VERSION}'"
+  && pass "candidate OCI version == SharedVersion.cs (${SRC_VERSION})" \
+  || fail "candidate OCI version '${CAND_VERSION}' != SharedVersion.cs '${SRC_VERSION}'"
 [[ "${CAND_REVISION}" =~ ^[0-9a-f]{40}$ ]] \
   && pass "candidate OCI revision is a full source commit (${CAND_REVISION})" \
   || fail "candidate OCI revision '${CAND_REVISION}' is not a 40-char commit sha"
@@ -529,7 +459,7 @@ echo
 echo "== upgrade round-trip summary =="
 echo "  baseline           : ${BASELINE_REF}"
 echo "  candidate          : ${CANDIDATE_REF}"
-echo "  pending migrations : ${PENDING_TOTAL}"
+echo "  migrations applied : ${APPLIED_TOTAL}"
 echo "  volumes            : upgraded in place (${V_CFG}, ${V_DATA}, ${V_CACHE})"
 echo
 if [[ "${FAILED}" == 0 ]]; then

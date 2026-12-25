@@ -55,16 +55,16 @@ Notes:
 ## Migrations (first boot and upgrade)
 
 Migrations run automatically at startup; there is no separate migration command.
-`TesserafinMigrationService.CheckFirstTimeRunOrMigration` runs during boot
-(`Tesserafin.Server/Migrations/`):
+`DatabaseMigrator` (`Tesserafin.Server`) compares the migrations of the server with those of the database:
 
-- **First boot** (empty `/data`, wizard not completed): the relational database is
-  created and the schema is seeded. Log lines, in order:
-  `Initialise Migration service.` → `Seed migration <key>-<name>.` (per migration) →
-  `Migration system initialisation completed.`
-- **Every subsequent boot / upgrade** (existing `/data`): pending EF Core migrations are
-  applied via `migrator.MigrateAsync(...)`; when none are pending this is a no-op and the
-  server boots normally. A restored instance follows exactly this path.
+- **First boot** (empty `/data`): the database is created. The first migration, `Baseline`, is the schema of
+  0.3.0; the ones that follow bring it up to date.
+- **Every subsequent boot** (existing `/data`): the migrations the database does not have yet are applied, or
+  nothing happens. The database is saved first, and put back if a migration fails.
+- **Refused:** a database older than 0.3.0 (start 0.3.0 once with it), and a database that a newer server
+  already changed. The server stops with a message and leaves the data as it is.
+
+The log says `<n> database migrations to apply`, then `Migration <id> was successfully applied` for each.
 
 This means a version upgrade needs no operator action: pull the new image tag, restart
 the container on the same `/config` + `/data` volumes, and migrations apply on boot.

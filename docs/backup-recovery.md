@@ -85,8 +85,7 @@ these names.
 
 For a failed upgrade, restore the **pre-upgrade** snapshot with its recorded old
 image. Starting an old image on a database already migrated by a newer one is
-not a rollback. A forward upgrade that crosses a real pending migration remains
-[separate acceptance #127](https://github.com/tesserafin/tesserafin/issues/127).
+not a rollback. A forward upgrade is tested by `docker/upgrade-roundtrip.sh`.
 There is no new backport or release in this procedure.
 
 ## Native Linux `.deb` recovery procedure
@@ -345,7 +344,7 @@ be lost. Create implementation issues only after a reproducible defect.
 | --- | --- |
 | Favourites and resume position | Require both the extended API comparison and the Web player checks in the two-host Docker rehearsal. Browser and media coverage is Chromium Direct Play on the synthetic film. |
 | Native Linux and Windows disaster recovery | The amd64 `.deb` [same-host rehearsal](#native-deb-rehearsal-evidence) is green, and the [disk-loss pair](#native-deb-disk-loss-rehearsal) covers a fresh host once its hosted run is green. The x86_64 `.rpm` has a [same-host rehearsal](#native-rpm-rehearsal) once its hosted run is green. Still open: RPM disk-loss and aarch64, portable archive, arm64 and Windows (ZIP/service), each with an artifact-based stopped-service backup/restore preserving persistent directories, credentials, service identity/permissions and media paths. |
-| Newer database schema | Genuine published-image migration with preservation assertions under #127; an unchanged-schema round trip is insufficient. |
+| Newer database schema | `docker/upgrade-roundtrip.sh --require-migration` between two published images; an unchanged-schema round trip is insufficient. |
 | Disk-loss recovery | Off-host copy available, matching artifact and deployment configuration retained, and an isolated recovery with source storage unavailable. The [two-host rehearsal](#disk-loss-recovery-rehearsal) covers the container path once a hosted run is green; the native amd64 `.deb` has its own [disk-loss pair](#native-deb-disk-loss-rehearsal). |
 | Import from another product | Separately selected source/version and identity mapping; not restoring a Tesserafin backup and not assuming Jellyfin compatibility. |
 

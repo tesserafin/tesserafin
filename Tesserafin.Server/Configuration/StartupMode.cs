@@ -1,5 +1,3 @@
-using Tesserafin.Model.Configuration;
-
 namespace Tesserafin.Server.Configuration;
 
 /// <summary>
@@ -13,12 +11,7 @@ public enum StartupMode
     MediaServer = 0,
 
     /// <summary>
-    /// Attempts to Migrate the system only then shuts down.
+    /// Creates or upgrades the database, then shuts down.
     /// </summary>
-    MigrateSystem = 1,
-
-    /// <summary>
-    /// Runs the Database seed function regardless of <see cref="BaseApplicationConfiguration.IsStartupWizardCompleted"/> state.
-    /// </summary>
-    SeedSystem = 2
+    MigrateSystem = 1
 }

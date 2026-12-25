@@ -94,11 +94,10 @@ $ docker image inspect --format '{{index .RepoDigests 0}}' "$TESSERAFIN_IMAGE"
 ### What is supported
 
 * **Use only a published version, and do not skip minor versions.** Skipping them is not
-  tested. The migration of a real database between two published builds is
-  ([#127](https://github.com/tesserafin/tesserafin/issues/127)).
+  tested. The oldest version a database can come from is 0.3.0; the server refuses an older one.
 * **Migrations run automatically on container replacement.** There is no manual
-  migration command, no SQL to run, and no maintenance mode. The server runs its
-  migration routines during startup and only then answers `/health` as healthy.
+  migration command, no SQL to run, and no maintenance mode. The server upgrades its
+  database during startup and only then answers `/health` as healthy.
 * **A backup is required before any upgrade.** Not advisory — this is the only
   supported recovery path.
 * **Database downgrades are unsupported** unless a specific downgrade has been
@@ -147,7 +146,7 @@ volumes with `docker/restore.sh` and start the previous image against those.
 
 | Mount | Contents | Survives an upgrade |
 |---|---|---|
-| `/config` | server configuration XML, user policy, plugin configuration, migration state | yes — and it is what the migration routines rewrite |
+| `/config` | server configuration XML, user policy, plugin configuration | yes |
 | `/data` | the SQLite databases (library, users, activity), metadata, images | yes — this is the volume a bad upgrade would damage |
 | `/cache` | transcode scratch, image cache, other regenerable derivatives | yes, but losing it is harmless |
 | `/media` | your library, mounted read-only | never written by the server |
@@ -159,8 +158,7 @@ part of the backup archive.
 
 ```console
 $ docker/upgrade-roundtrip.sh \
-    --baseline  ghcr.io/tesserafin/tesserafin@sha256:<baseline digest> \
-    --candidate ghcr.io/tesserafin/tesserafin@sha256:<candidate digest>
+    --candidate ghcr.io/tesserafin/server@sha256:<candidate digest>
 ```
 
 It boots the baseline by digest on fresh volumes, onboards it, creates two user
@@ -170,10 +168,9 @@ same three volumes; waits for `/health` healthy; and compares a semantic
 before/after state that includes ids, not just names. It cleans up on success and
 on failure unless `--keep` is passed.
 
-It reports the number of pending migrations the runner found rather than
-asserting one. `--require-migration` turns a zero count into a failure, which is
-the flag to use once an honest migration boundary exists between the baseline and
-the candidate.
+It counts the migrations the candidate applied. `--require-migration` turns "none"
+into a failure: use it before a release that changes the database schema. The
+baseline is 0.3.0 unless you name another one.
 
 ---
 
@@ -237,8 +234,7 @@ Gates were run against that digest on `linux/amd64`: `docker/smoke.sh`,
 `docker/browser-onboarding.sh`, `docker/version-verify.sh --require-digest`, and
 `docker/upgrade-roundtrip.sh` from the A5 image
 `sha256:6e3dbaab6eeaef163e81f9cc5ffb03f5a05bb9d8165e3f6487b2bb3003bc7608`.
-The upgrade run reported **0 pending migrations** — see §6 for why that is the
-honest outcome today.
+The two images had the same schema, so that run applied no migration.
 
 Pull it by digest rather than by tag if you want the guarantee in writing:
 
@@ -351,10 +347,6 @@ terminal playback failure was silent. Its own record, including that failure, is
 [`A7-server-web-release-pair.md`](./A7-server-web-release-pair.md) §6b. It is no
 longer an installation default.
 
-No forward migration is claimed. The upgrade contract in §6 is unchanged: there is
-still no real schema migration proving a `12.x` → `1.x` upgrade, which is why #127
-remains open and A6 remains unchecked in #104.
-
 ### The superseded candidate
 
 ```
@@ -419,13 +411,3 @@ alone with a reason.
 4. Two csproj files published NuGet packages at 10.11.0 from a 12.0.0 tree.
 5. Nothing compared the OCI labels, the `/health` version and the tag of a
    produced image. `docker/version-verify.sh` now does.
-
-**Migration boundary honesty.** The migration system (`TesserafinMigrationService`
-plus the EF Core SQLite migrations) is capable of providing a real upgrade
-boundary — it logs `There are N migrations for stage <Stage>` and applies them at
-startup. It cannot provide one *today*: the last commit to touch either migration
-tree is `7dcf867334` (2026-07-21), and every image published to GHCR was built
-from a later commit. Baseline and candidate therefore share an identical
-migration set, and the runner correctly reports zero pending migrations. A6
-deliberately does not invent a no-op migration to colour the gate green; see the
-blocker referenced from #92.

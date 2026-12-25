@@ -73,8 +73,7 @@ they are replaced on the next save of that scope, and no migration removes them.
 
 Creation is serialized by a lock in the singleton manager, taken on a cache miss
 only. It covers one server process per database, the supported SQLite setup.
-`ItemDisplayPreferences` has a unique index on its scope since the
-`DeduplicateItemDisplayPreferences` migration.
+`ItemDisplayPreferences` has a unique index on its scope.
 
 ## One writer at a time
 
@@ -104,59 +103,6 @@ Inventory of the writes that delete or modify rows before `SaveChanges`:
 | Delete committed alone, then save | `ItemPersistenceService.SaveImagesAsync` | Was not atomic: a failed save left the item without images. Now one transaction |
 | Item deletion and user data reattachment | `ItemPersistenceService.DeleteItem`, `ReattachUserDataAsync` | Atomic (`UserDataAtomicityTests`; policies in `ItemPersistenceConservationTests`) |
 | Separate statements, convergent on retry | `LinkedChildrenService.RerouteLinkedChildren`, `PeopleValidationTask` merge, `MediaSegmentManager`, `TrickplayManager` | Not changed: a failure leaves derived data that the next scan or run regenerates or completes |
-
-## Item display preferences: pre-existing duplicates
-
-Databases written before #369 can hold several `ItemDisplayPreferences` rows for
-one scope `(UserId, ItemId, Client)`. The `DeduplicateItemDisplayPreferences`
-migration applies the maintainer decision on #360, in its transaction:
-
-| Class | Test | Kept active | Other rows |
-|---|---|---|---|
-| Identical | `GlobalScope = 0`, `DistinctSettings = 1` | lowest `Id` | archived in full, removed |
-| Contradictory | `GlobalScope = 0`, `DistinctSettings > 1` | lowest `Id` (the row the server already read) | archived in full, removed |
-| Global, origin unknown | `GlobalScope = 1` | lowest `Id` | archived in full, removed; no attempt to recover their scope |
-
-No field is merged and no "most recent" row is chosen: nothing records when a row
-changed. A lone global row is not a duplicate and is left in place. Then the
-unique index `IX_ItemDisplayPreferences_UserId_ItemId_Client` replaces the index
-on `UserId`. Every statement can run again on a migrated database (a full-system
-restore writes back an earlier migration history), and `Down` puts every
-archived row back with its id. A full-system restore of a backup taken before
-the migration applies the same rule (`ItemDisplayPreferencesScopes`).
-
-`ItemDisplayPreferencesArchive` holds every column of each removed row, its
-original `Id`, `KeptId` (the active row of its scope), `DuplicateClass`
-(0 identical, 1 contradictory, 2 global) and `ArchivedAt` (UTC). It is part of
-full-system backups. To bring an archived row's settings back onto the active
-row of its scope:
-
-```sql
-UPDATE ItemDisplayPreferences
-SET (ViewType, RememberIndexing, IndexBy, RememberSorting, SortBy, SortOrder) =
-    (SELECT ViewType, RememberIndexing, IndexBy, RememberSorting, SortBy, SortOrder
-     FROM ItemDisplayPreferencesArchive WHERE Id = :archivedId)
-WHERE Id = (SELECT KeptId FROM ItemDisplayPreferencesArchive WHERE Id = :archivedId);
-```
-
-Read-only diagnostic of the duplicates (run by
-`ItemDisplayPreferencesDeduplicationMigrationTests` before and after the
-migration; it returns nothing on a migrated database):
-
-```sql
-SELECT UserId, ItemId, Client,
-       COUNT(*) AS Rows,
-       COUNT(DISTINCT SortBy || '|' || SortOrder || '|' || ViewType || '|' || IFNULL(IndexBy, '-')
-           || '|' || RememberSorting || '|' || RememberIndexing) AS DistinctSettings,
-       SUM(SortBy = 'SortName' AND SortOrder = 0 AND ViewType = 0 AND IndexBy IS NULL
-           AND RememberSorting = 0 AND RememberIndexing = 0) AS DefaultRows,
-       ItemId = '00000000-0000-0000-0000-000000000000' AS GlobalScope,
-       MIN(Id) AS ReadRowId
-FROM ItemDisplayPreferences
-GROUP BY UserId, ItemId, Client
-HAVING COUNT(*) > 1
-ORDER BY UserId, ItemId, Client;
-```
 
 ## Next bounded work
 

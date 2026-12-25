@@ -330,8 +330,8 @@ has none of it. A playback session is a resource, and one engine plans it:
 ## 6. Server host and API
 
 - **Entry point:** `Tesserafin.Server/Program.cs` parses the options, sets up
-  Serilog and the application paths, and runs the migrations
-  (`TesserafinMigrationService`). While the real host builds, `SetupServer` answers
+  Serilog and the application paths, builds the host, then creates or upgrades the
+  database (`DatabaseMigrator`). Until the server is ready, `SetupServer` answers
   requests with the startup state.
 - **Composition:** `CoreAppHost` extends `ApplicationHost`
   (`Tesserafin.Server.Core`) on the generic .NET host. The executable registers the

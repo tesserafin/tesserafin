@@ -71,8 +71,7 @@ recorded in [A6](./container/A6-versioning-and-upgrades.md) prove that the
 upgrade harness preserves users, libraries, configuration and playback state
 across two immutable builds. That property is about the harness and the
 persistence layer, and it does not stop being true because the version numbers
-changed. What those runs do **not** establish is a forward-migration boundary
-inside the `1.x` epoch — see §5.
+changed.
 
 ### 1.3 Consequence for plugins
 
@@ -198,31 +197,23 @@ A release whose core major is `0` is a **pre-launch release**. Before `1.0.0`:
 
 ---
 
-## 5. The forward-migration gate (#127)
+## 5. Upgrades
 
-Two promises are deliberately distinct.
+A database can come from **0.3.0 or later**: 0.3.0 is the first published version. The server refuses an
+older one, and one that a newer server already changed.
 
-**Before v1 — prove one real forward migration inside the `1.x` epoch.**
-[#127](https://github.com/tesserafin/tesserafin/issues/127) is satisfied
-only by a run of
+Before a release that changes the database schema, this run must pass:
 
 ```
 docker/upgrade-roundtrip.sh \
-  --baseline  <the v1 baseline digest> \
-  --candidate <a digest built after a real schema migration landed> \
+  --baseline  <the digest of the previous release> \
+  --candidate <the digest of the new one> \
   --require-migration
 ```
 
-that applies **more than zero** pending migrations and preserves every existing
-assertion. A dummy migration, a version-only migration or a configuration no-op
-does not satisfy this gate and must not be added to close it.
+It applies at least one migration to a populated instance and compares its state before and after.
 
-**After v1 — maintain documented compatibility across one supported minor
-upgrade.** Once `1.0.0` is public, the project commits to a documented upgrade
-path across at least one supported minor step within the `1.x` line.
-
-The `12.x` A6 evidence satisfies neither promise, because both are scoped to the
-`1.x` epoch.
+After `1.0.0` the project commits to a documented upgrade path across at least one minor step.
 
 ---
 

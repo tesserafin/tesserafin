@@ -238,12 +238,9 @@ LOGA="$(docker logs "${C_A}" 2>&1)"
 # still writing, gets SIGPIPE (141), and pipefail propagates the 141. It only shows
 # up once the log outgrows the pipe buffer, which JSON-lines logging (#91 / [A5])
 # made it do — the assertions below were passing on luck, not on correctness.
-grep -q "Initialise Migration service" <<<"${LOGA}" \
-  && pass "migration service ran on first boot" \
-  || fail "no migration-service log line on first boot"
-grep -qi "Migration.*completed\|Seed migration\|Seed data" <<<"${LOGA}" \
-  && pass "migrations/seed applied on first boot" \
-  || fail "no migration/seed completion log on first boot"
+grep -q "was successfully applied" <<<"${LOGA}" \
+  && pass "the database was created on first boot" \
+  || fail "no migration was applied on first boot"
 DBFILES="$(docker run --rm -v "${V_DATA}:/data:ro" "${HELPER}" \
   sh -c 'find /data -maxdepth 3 -name "*.db" 2>/dev/null | head')"
 [[ -n "${DBFILES}" ]] && pass "schema DB created on data volume ($(echo "${DBFILES}" | tr '\n' ' '))" \

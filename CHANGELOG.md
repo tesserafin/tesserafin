@@ -24,6 +24,8 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
 
 ### Changed
 
+- A database can come from 0.3.0 or later. The server refuses an older one, and one that a newer server
+  already changed, instead of damaging it. The first start is several seconds shorter.
 - An account that was given a temporary password has to choose its own before doing anything else.
 - One address can try to sign in 20 times a minute, all methods together. Beyond that the server
   answers `429`.

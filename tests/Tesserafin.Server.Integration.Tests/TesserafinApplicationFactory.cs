@@ -15,8 +15,6 @@ using Serilog;
 using Serilog.Extensions.Logging;
 using Tesserafin.Api.Auth;
 using Tesserafin.Common;
-using Tesserafin.Common.Configuration;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Server.Core;
 using Tesserafin.Server.Extensions;
 using Tesserafin.Server.Helpers;
@@ -124,15 +122,8 @@ namespace Tesserafin.Server.Integration.Tests
             var host = builder.Build();
             var appHost = (TestAppHost)host.Services.GetRequiredService<IApplicationHost>();
             appHost.ServiceProvider = host.Services;
-            var applicationPaths = appHost.ServiceProvider.GetRequiredService<IApplicationPaths>();
-            Program.ApplyStartupMigrationAsync((ServerApplicationPaths)applicationPaths, appHost.ServiceProvider.GetRequiredService<IConfiguration>(), new()).GetAwaiter().GetResult();
-            Program.ApplyCoreMigrationsAsync(appHost.ServiceProvider, Migrations.Stages.TesserafinMigrationStageTypes.CoreInitialisation).GetAwaiter().GetResult();
+            Program.MigrateDatabaseAsync(appHost.ServiceProvider).GetAwaiter().GetResult();
             appHost.InitializeServices(Mock.Of<IConfiguration>()).GetAwaiter().GetResult();
-            Program.ApplyCoreMigrationsAsync(appHost.ServiceProvider, Migrations.Stages.TesserafinMigrationStageTypes.AppInitialisation).GetAwaiter().GetResult();
-            // Migrations seed an external catalog. These test hosts use no external plugins;
-            // keep startup's scheduled updater from contacting that catalog. Catalog tests
-            // must configure their own explicit repository fixtures after startup.
-            appHost.ServiceProvider.GetRequiredService<IServerConfigurationManager>().Configuration.PluginRepositories = [];
             host.Start();
 
             appHost.RunStartupTasksAsync().GetAwaiter().GetResult();

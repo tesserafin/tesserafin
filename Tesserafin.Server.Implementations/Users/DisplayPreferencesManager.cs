@@ -65,12 +65,8 @@ public sealed class DisplayPreferencesManager : IDisplayPreferencesManager
     {
         using var dbContext = _dbContextFactory.CreateDbContext();
 
-        // The scope is unique since the DeduplicateItemDisplayPreferences migration, which kept the
-        // oldest row of each scope; ordering by id keeps reading that row.
         ItemDisplayPreferences? Find() => dbContext.ItemDisplayPreferences
-            .Where(pref => pref.UserId.Equals(userId) && pref.ItemId.Equals(itemId) && pref.Client == client)
-            .OrderBy(pref => pref.Id)
-            .FirstOrDefault();
+            .SingleOrDefault(pref => pref.UserId.Equals(userId) && pref.ItemId.Equals(itemId) && pref.Client == client);
 
         var prefs = Find();
         if (prefs is not null)

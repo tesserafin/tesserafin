@@ -23,16 +23,10 @@ using Tesserafin.Common.Net;
 using Tesserafin.Controller;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Server.Core;
-using Tesserafin.Server.Core.Configuration;
-using Tesserafin.Server.Core.Serialization;
 using Tesserafin.Server.Extensions;
 using Tesserafin.Server.Helpers;
-using Tesserafin.Server.Implementations.DatabaseConfiguration;
-using Tesserafin.Server.Implementations.Extensions;
 using Tesserafin.Server.Implementations.StorageHelpers;
 using Tesserafin.Server.Implementations.SystemBackupService;
-using Tesserafin.Server.Migrations;
-using Tesserafin.Server.Migrations.Stages;
 using Tesserafin.Server.ServerSetupApp;
 using Tesserafin.Server.ServiceHost;
 using static Tesserafin.Controller.Extensions.ConfigurationExtensions;
@@ -99,7 +93,6 @@ namespace Tesserafin.Server
         private static long _startTimestamp;
         private static ILogger _logger = NullLogger.Instance;
         private static bool _restartOnShutdown;
-        private static IStartupLogger<TesserafinMigrationService>? _migrationLogger;
         private static string? _restoreFromBackup;
 
         /// <summary>
@@ -253,7 +246,7 @@ namespace Tesserafin.Server
             catch (Exception ex)
             {
                 // StartServer reports its own failures. This one is for what comes before it, such as
-                // a damaged configuration file or a failed startup migration.
+                // a damaged configuration file.
                 _logger.LogCritical(ex, "Error while starting server");
                 return StartupFailureExitCode;
             }
@@ -296,7 +289,6 @@ namespace Tesserafin.Server
             StartupHelpers.PerformStaticInitialization();
 
             SetupServer.ReportActivity(StartupActivity.Initializing);
-            await ApplyStartupMigrationAsync(appPaths, startupConfig, options).ConfigureAwait(false);
 
             int exitCode;
             do
@@ -371,19 +363,13 @@ namespace Tesserafin.Server
                     return exitCode;
                 }
 
-                var reefinMigrationService = ActivatorUtilities.CreateInstance<TesserafinMigrationService>(appHost.ServiceProvider);
                 SetupServer.ReportActivity(StartupActivity.PreparingMigrations);
-                await reefinMigrationService.PrepareSystemForMigration(_logger).ConfigureAwait(false);
-                // "Preparing migrations" carries through the DB read; per-migration progress is reported
-                // as "Running migration X of Y" from inside the step once the pending set is known.
-                await reefinMigrationService.MigrateStepAsync(TesserafinMigrationStageTypes.CoreInitialisation, appHost.ServiceProvider).ConfigureAwait(false);
+                await MigrateDatabaseAsync(appHost.ServiceProvider).ConfigureAwait(false);
 
                 SetupServer.ReportActivity(StartupActivity.InitializingServices);
                 await appHost.InitializeServices(startupConfig).ConfigureAwait(false);
                 _appHost = appHost;
 
-                await reefinMigrationService.MigrateStepAsync(TesserafinMigrationStageTypes.AppInitialisation, appHost.ServiceProvider).ConfigureAwait(false);
-                await reefinMigrationService.CleanupSystemAfterMigration(_logger).ConfigureAwait(false);
                 try
                 {
                     configurationCompleted = true;
@@ -469,51 +455,12 @@ namespace Tesserafin.Server
         }
 
         /// <summary>
-        /// [Internal]Runs the startup Migrations.
+        /// Creates or upgrades the database.
         /// </summary>
-        /// <remarks>
-        /// Not intended to be used other then by reefin and its tests.
-        /// </remarks>
-        /// <param name="appPaths">Application Paths.</param>
-        /// <param name="startupConfig">Startup Config.</param>
-        /// <param name="startupOptions">The applications startup options.</param>
-        /// <returns>A task.</returns>
-        public static async Task ApplyStartupMigrationAsync(ServerApplicationPaths appPaths, IConfiguration startupConfig, StartupOptions startupOptions)
-        {
-            _migrationLogger = StartupLogger.Logger.BeginGroup<TesserafinMigrationService>($"Migration Service");
-            var startupConfigurationManager = new ServerConfigurationManager(appPaths, _loggerFactory, new MyXmlSerializer());
-            startupConfigurationManager.AddParts([new DatabaseConfigurationFactory()]);
-            var migrationStartupServiceProvider = new ServiceCollection()
-                .AddLogging(d => d.AddSerilog())
-                .AddTesserafinDbContext(startupConfigurationManager, startupConfig)
-                .AddSingleton<IApplicationPaths>(appPaths)
-                .AddSingleton<ServerApplicationPaths>(appPaths)
-                .RegisterStartupLogger();
-
-            migrationStartupServiceProvider.AddSingleton(migrationStartupServiceProvider);
-            var startupService = migrationStartupServiceProvider.BuildServiceProvider();
-
-            PrepareDatabaseProvider(startupService);
-
-            var reefinMigrationService = ActivatorUtilities.CreateInstance<TesserafinMigrationService>(startupService);
-            await reefinMigrationService.CheckFirstTimeRunOrMigration(appPaths, startupOptions).ConfigureAwait(false);
-            await reefinMigrationService.MigrateStepAsync(Migrations.Stages.TesserafinMigrationStageTypes.PreInitialisation, startupService).ConfigureAwait(false);
-        }
-
-        /// <summary>
-        /// [Internal]Runs the Tesserafin migrator service with the Core stage.
-        /// </summary>
-        /// <remarks>
-        /// Not intended to be used other then by reefin and its tests.
-        /// </remarks>
-        /// <param name="serviceProvider">The service provider.</param>
-        /// <param name="reefinMigrationStage">The stage to run.</param>
-        /// <returns>A task.</returns>
-        public static async Task ApplyCoreMigrationsAsync(IServiceProvider serviceProvider, Migrations.Stages.TesserafinMigrationStageTypes reefinMigrationStage)
-        {
-            var reefinMigrationService = ActivatorUtilities.CreateInstance<TesserafinMigrationService>(serviceProvider, _migrationLogger!);
-            await reefinMigrationService.MigrateStepAsync(reefinMigrationStage, serviceProvider).ConfigureAwait(false);
-        }
+        /// <param name="services">The services of the host.</param>
+        /// <returns>A task that ends when the database is ready.</returns>
+        public static Task MigrateDatabaseAsync(IServiceProvider services)
+            => ActivatorUtilities.CreateInstance<DatabaseMigrator>(services).MigrateAsync();
 
         /// <summary>
         /// Create the application configuration.
