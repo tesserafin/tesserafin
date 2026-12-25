@@ -273,7 +273,8 @@ public static class BaseItemMapper
         entity.Height = dto.Height;
         entity.Provider = dto.ProviderIds.Select(e => new BaseItemProvider()
         {
-            Item = entity,
+            Item = null!,
+            ItemId = entity.Id,
             ProviderId = e.Key,
             ProviderValue = e.Value
         }).ToList();
@@ -292,10 +293,11 @@ public static class BaseItemMapper
         entity.Studios = dto.Studios is not null ? string.Join('|', dto.Studios.Distinct(StringComparer.OrdinalIgnoreCase)) : null;
         entity.Tags = dto.Tags is not null ? string.Join('|', dto.Tags.Distinct(StringComparer.OrdinalIgnoreCase)) : null;
         entity.LockedFields = dto.LockedFields is not null ? dto.LockedFields
+            .Distinct()
             .Select(e => new BaseItemMetadataField()
             {
                 Id = (int)e,
-                Item = entity,
+                Item = null!,
                 ItemId = entity.Id
             })
             .ToArray() : null;
@@ -353,10 +355,10 @@ public static class BaseItemMapper
 
         if (dto is Trailer trailer)
         {
-            entity.TrailerTypes = trailer.TrailerTypes?.Select(e => new BaseItemTrailerType()
+            entity.TrailerTypes = trailer.TrailerTypes?.Distinct().Select(e => new BaseItemTrailerType()
             {
                 Id = (int)e,
-                Item = entity,
+                Item = null!,
                 ItemId = entity.Id
             }).ToArray() ?? [];
         }

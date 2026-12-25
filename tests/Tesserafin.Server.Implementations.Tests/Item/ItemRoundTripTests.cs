@@ -1,6 +1,11 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Data.Common;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller;
@@ -24,6 +29,7 @@ namespace Tesserafin.Server.Implementations.Tests.Item;
 public sealed class ItemRoundTripTests : IDisposable
 {
     private readonly MigratedSqliteDatabase _database = new();
+    private readonly WrittenTables _written = new();
     private readonly ItemPersistenceService _writes;
     private readonly BaseItemRepository _reads;
 
@@ -35,7 +41,7 @@ public sealed class ItemRoundTripTests : IDisposable
         var configuration = new Mock<IServerConfigurationManager>();
         configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration());
         var services = Mock.Of<IItemReadServices>();
-        _writes = new ItemPersistenceService(_database.Factory(), host.Object, NullLogger<ItemPersistenceService>.Instance, services);
+        _writes = new ItemPersistenceService(_database.Factory(_written), host.Object, NullLogger<ItemPersistenceService>.Instance, services);
         _reads = new BaseItemRepository(_database.Factory(), host.Object, new ItemTypeLookup(), configuration.Object, NullLogger<BaseItemRepository>.Instance, services);
     }
 
@@ -60,6 +66,40 @@ public sealed class ItemRoundTripTests : IDisposable
     }
 
     [Fact]
+    public void SavedAgain_WritesOnlyWhatChanged()
+    {
+        var trailer = new Trailer { Id = Guid.NewGuid(), Name = "Trailer", Overview = "one", ImageInfos = Backdrops(0, 3), LockedFields = [MetadataField.Name, MetadataField.Cast], TrailerTypes = [TrailerType.LocalTrailer] };
+        trailer.SetProviderId(MetadataProvider.Imdb, "tt1");
+        trailer.SetProviderId(MetadataProvider.Tmdb, "1");
+        _writes.SaveItems([trailer], TestContext.Current.CancellationToken);
+
+        Assert.Empty(Save(trailer));
+
+        trailer.Overview = "two";
+        Assert.Equal(["UPDATE BaseItems (Overview)"], Save(trailer));
+
+        trailer.ImageInfos = [trailer.ImageInfos[0], .. Backdrops(7, 1)];
+        trailer.LockedFields = [MetadataField.Cast, MetadataField.Genres];
+        trailer.TrailerTypes = [TrailerType.ComingSoonToTheaters];
+        trailer.SetProviderId(MetadataProvider.Tmdb, "2");
+        trailer.ProviderIds.Remove(nameof(MetadataProvider.Imdb));
+        Assert.Equal(
+            [
+                "DELETE BaseItemImageInfos", "DELETE BaseItemMetadataFields", "DELETE BaseItemProviders", "DELETE BaseItemTrailerTypes",
+                "INSERT BaseItemMetadataFields", "INSERT BaseItemTrailerTypes",
+                "UPDATE BaseItemImageInfos (Path)", "UPDATE BaseItemProviders (ProviderValue)", "UPDATE BaseItems (Data)"
+            ],
+            Save(trailer));
+
+        var read = Assert.IsType<Trailer>(Read(trailer));
+        Assert.Equal("two", read.Overview);
+        Assert.Equal(Paths(trailer), Paths(read));
+        Assert.Equal(trailer.LockedFields, read.LockedFields.Order());
+        Assert.Equal(trailer.TrailerTypes, read.TrailerTypes);
+        Assert.Equal(trailer.ProviderIds, read.ProviderIds);
+    }
+
+    [Fact]
     public void ItemReadWithoutItsParts_IsNotSaved()
     {
         var movie = new Movie { Id = Guid.NewGuid(), Name = "Film", ImageInfos = Backdrops(0, 1), LockedFields = [MetadataField.Name] };
@@ -78,6 +118,13 @@ public sealed class ItemRoundTripTests : IDisposable
         _writes.SaveItems([whole], TestContext.Current.CancellationToken);
     }
 
+    private string[] Save(BaseItem item)
+    {
+        _written.Clear();
+        _writes.SaveItems([item], TestContext.Current.CancellationToken);
+        return _written.Order(StringComparer.Ordinal).ToArray();
+    }
+
     private static ItemImageInfo[] Backdrops(int first, int count)
         => Enumerable.Range(first, count)
             .Select(i => new ItemImageInfo { Path = $"/backdrop{i}.jpg", Type = ImageType.Backdrop, DateModified = DateTime.UnixEpoch })
@@ -86,4 +133,29 @@ public sealed class ItemRoundTripTests : IDisposable
     private static string[] Paths(BaseItem item) => item.ImageInfos.Select(image => image.Path).ToArray();
 
     private BaseItem Read(BaseItem item) => _reads.RetrieveItem(item.Id)!;
+
+    /// <summary>
+    /// The statements that changed the database, with the columns an update sets.
+    /// </summary>
+    private sealed class WrittenTables : DbCommandInterceptor, IEnumerable<string>
+    {
+        private readonly List<string> _statements = [];
+
+        public void Clear() => _statements.Clear();
+
+        public IEnumerator<string> GetEnumerator() => _statements.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+        {
+            foreach (System.Text.RegularExpressions.Match match in Regex.Matches(command.CommandText, "(INSERT|UPDATE|DELETE)(?: INTO| FROM)? \"(\\w+)\"(?: SET (.+))?"))
+            {
+                var columns = string.Join(", ", Regex.Matches(match.Groups[3].Value, "\"(\\w+)\"").Select(column => column.Groups[1].Value));
+                _statements.Add($"{match.Groups[1].Value} {match.Groups[2].Value}{(columns.Length == 0 ? string.Empty : $" ({columns})")}");
+            }
+
+            return result;
+        }
+    }
 }

@@ -380,36 +380,14 @@ public class ItemPersistenceService : IItemPersistenceService
         using var transaction = context.Database.BeginTransaction();
 
         var ids = tuples.Select(f => f.Item.Id).ToArray();
-        var existingItems = context.BaseItems.Where(e => ids.Contains(e.Id)).Select(f => f.Id).ToArray();
-
-        foreach (var item in tuples)
-        {
-            var entity = BaseItemMapper.Map(item.Item, _appHost);
-            entity.TopParentId = item.TopParent?.Id;
-
-            if (!existingItems.Any(e => e == entity.Id))
+        SaveRows(
+            context,
+            tuples.Select(item =>
             {
-                context.BaseItems.Add(entity);
-            }
-            else
-            {
-                context.BaseItemProviders.Where(e => e.ItemId == entity.Id).ExecuteDelete();
-                context.BaseItemImageInfos.Where(e => e.ItemId == entity.Id).ExecuteDelete();
-                context.BaseItemMetadataFields.Where(e => e.ItemId == entity.Id).ExecuteDelete();
-
-                if (entity.Images is { Count: > 0 })
-                {
-                    context.BaseItemImageInfos.AddRange(entity.Images);
-                }
-
-                if (entity.LockedFields is { Count: > 0 })
-                {
-                    context.BaseItemMetadataFields.AddRange(entity.LockedFields);
-                }
-
-                context.BaseItems.Attach(entity).State = EntityState.Modified;
-            }
-        }
+                var row = BaseItemMapper.Map(item.Item, _appHost);
+                row.TopParentId = item.TopParent?.Id;
+                return row;
+            }).ToDictionary(row => row.Id));
 
         var itemValueMaps = tuples
             .Select(e => (e.Item, Values: GetItemValuesToSave(e.Item, e.InheritedTags)))
@@ -776,6 +754,54 @@ public class ItemPersistenceService : IItemPersistenceService
         }
 
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// Adds the rows of the new items, and writes what changed in the others. Writing a whole row again costs
+    /// as much as a new one: SQLite also writes each of its index entries, changed or not.
+    /// </summary>
+    private static void SaveRows(TesserafinDbContext context, Dictionary<Guid, BaseItemEntity> rows)
+    {
+        var storedRows = context.BaseItems
+            .Include(e => e.Provider)
+            .Include(e => e.Images)
+            .Include(e => e.LockedFields)
+            .Include(e => e.TrailerTypes)
+            .AsSplitQuery()
+            .WhereOneOrMany(rows.Keys.ToArray(), e => e.Id)
+            .ToArray();
+
+        foreach (var stored in storedRows)
+        {
+            rows.Remove(stored.Id, out var row);
+            context.Entry(stored).CurrentValues.SetValues(row!);
+            SaveChanges(context, stored.Provider!, row!.Provider, e => e.ProviderId);
+            SaveChanges(context, stored.Images!, row.Images, e => e.Position);
+            SaveChanges(context, stored.LockedFields!, row.LockedFields, e => e.Id);
+            SaveChanges(context, stored.TrailerTypes!, row.TrailerTypes, e => e.Id);
+        }
+
+        context.BaseItems.AddRange(rows.Values);
+    }
+
+    private static void SaveChanges<TRow, TKey>(TesserafinDbContext context, ICollection<TRow> storedRows, ICollection<TRow>? rows, Func<TRow, TKey> key)
+        where TRow : class
+        where TKey : notnull
+    {
+        var left = storedRows.ToDictionary(key);
+        foreach (var row in rows ?? [])
+        {
+            if (left.Remove(key(row), out var stored))
+            {
+                context.Entry(stored).CurrentValues.SetValues(row);
+            }
+            else
+            {
+                context.Add(row);
+            }
+        }
+
+        context.RemoveRange(left.Values);
     }
 
     private static List<(ItemValueType MagicNumber, string Value)> GetItemValuesToSave(BaseItemDto item, List<string> inheritedTags)
