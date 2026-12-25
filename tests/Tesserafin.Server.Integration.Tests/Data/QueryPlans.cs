@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
-namespace Tesserafin.Server.Implementations.Tests.Data;
+namespace Tesserafin.Server.Integration.Tests.Data;
 
 /// <summary>
 /// Reads how SQLite runs each statement. One that reads a whole table is fast in a test and slow in a large
@@ -117,7 +117,8 @@ public sealed partial class QueryPlans : DbCommandInterceptor
     private static bool IsBroadSearch(string detail)
     {
         var columns = SearchedColumn().Matches(detail).Select(match => match.Groups[1].Value).ToArray();
-        return columns.Length > 0 && columns.All(_broadColumns.Contains);
+        return columns.Length > 0 && columns.All(_broadColumns.Contains)
+            && (!columns.Contains("UserId") || detail.Contains(" IX_UserData_", StringComparison.Ordinal)); // a user has few rows in the other tables
     }
 
     // The loops of a join are listed from the outer one to the inner ones, below the same parent.

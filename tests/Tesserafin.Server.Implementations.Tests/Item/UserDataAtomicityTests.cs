@@ -9,8 +9,8 @@ using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Data.Entities;
 using Tesserafin.Model.Entities;
 using Tesserafin.Server.Implementations.Item;
-using Tesserafin.Server.Implementations.Tests.Data;
 using Tesserafin.Server.Implementations.Tests.Library.LibraryManager;
+using Tesserafin.Server.Integration.Tests.Data;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.Item;

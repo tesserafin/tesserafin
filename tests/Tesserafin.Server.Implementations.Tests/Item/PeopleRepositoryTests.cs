@@ -7,7 +7,7 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Server.Core.Data;
 using Tesserafin.Server.Implementations.Item;
-using Tesserafin.Server.Implementations.Tests.Data;
+using Tesserafin.Server.Integration.Tests.Data;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.Item;

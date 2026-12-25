@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -11,7 +10,7 @@ using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.DbConfiguration;
 using Tesserafin.Database.Providers.Sqlite;
 
-namespace Tesserafin.Server.Implementations.Tests.Data;
+namespace Tesserafin.Server.Integration.Tests.Data;
 
 /// <summary>
 /// A SQLite file in a directory of its own, created by the EF Core migrations and configured by the
@@ -122,27 +121,5 @@ public sealed class MigratedSqliteDatabase : IDisposable
     {
         SqliteConnection.ClearAllPools();
         Directory.Delete(_directory, true);
-    }
-
-    /// <summary>
-    /// Fails every save of the contexts it is added to, after any statement the caller ran before it.
-    /// </summary>
-    internal sealed class FailingSaveInterceptor : SaveChangesInterceptor
-    {
-        private int _failures;
-
-        public int Failures => _failures;
-
-        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
-        {
-            Interlocked.Increment(ref _failures);
-            throw new InvalidOperationException("Injected save failure.");
-        }
-
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref _failures);
-            throw new InvalidOperationException("Injected save failure.");
-        }
     }
 }

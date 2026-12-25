@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller;
+using Tesserafin.Database.Implementations;
 using Tesserafin.Server.Core;
 
 namespace Tesserafin.Server.Integration.Tests
@@ -30,6 +32,13 @@ namespace Tesserafin.Server.Integration.Tests
                 options,
                 startup)
         {
+        }
+
+        /// <inheritdoc />
+        protected override void RegisterServices(IServiceCollection serviceCollection)
+        {
+            base.RegisterServices(serviceCollection);
+            serviceCollection.ConfigureDbContext<TesserafinDbContext>(options => options.AddInterceptors(QueryPlanGuard.Plans));
         }
 
         /// <inheritdoc />

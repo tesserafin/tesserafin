@@ -16,6 +16,7 @@ using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Server.Implementations.Item;
 using Tesserafin.Server.Implementations.Tests.Data;
+using Tesserafin.Server.Integration.Tests.Data;
 using Xunit;
 using KeyframeDataDto = Tesserafin.MediaEncoding.Keyframes.KeyframeData;
 
@@ -164,7 +165,7 @@ public sealed class ReplaceSetRepositoryTests : IDisposable
 
         // Each save runs on a thread of its own under a deadline, so that a lock it leaves behind
         // fails the next step instead of hanging the suite.
-        var failing = new MigratedSqliteDatabase.FailingSaveInterceptor();
+        var failing = new FailingSaveInterceptor();
         var error = MigratedSqliteDatabase.RunOnAnotherThread(() => save(_database.Factory(failing), _itemId, next));
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(1, failing.Failures);

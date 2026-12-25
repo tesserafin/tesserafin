@@ -5,6 +5,7 @@ using System.Threading;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
+using Tesserafin.Server.Integration.Tests.Data;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.Data;

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Database.Implementations;
+using Tesserafin.Server.Integration.Tests.Data;
 using Xunit;
 
 namespace Tesserafin.Server.Implementations.Tests.Data;
