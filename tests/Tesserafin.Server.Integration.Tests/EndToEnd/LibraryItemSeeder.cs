@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Entities.Movies;
@@ -138,6 +139,28 @@ public static class LibraryItemSeeder
         mediaStreamRepository.SaveMediaStreams(movie.Id, streams, CancellationToken.None);
 
         return movie.Id;
+    }
+
+    /// <summary>
+    /// Makes a seeded video a version of another one, with what a merge saves.
+    /// </summary>
+    /// <param name="library">The library of the server.</param>
+    /// <param name="writes">The item writes of the server.</param>
+    /// <param name="videoId">The video that gets the version.</param>
+    /// <param name="versionId">The video that becomes a version of it.</param>
+    /// <returns>A task.</returns>
+    public static async Task AddVersionAsync(ILibraryManager library, IItemWriteCommands writes, Guid videoId, Guid versionId)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(writes);
+
+        var version = library.GetItemById<Video>(versionId)!;
+        version.SetPrimaryVersionId(videoId);
+        await writes.UpdateItemAsync(version, null, ItemUpdateType.MetadataEdit, CancellationToken.None);
+
+        var video = library.GetItemById<Video>(videoId)!;
+        video.LinkedAlternateVersions = [new LinkedChild { ItemId = versionId, Type = LinkedChildType.LinkedAlternateVersion }];
+        await writes.UpdateItemAsync(video, null, ItemUpdateType.MetadataEdit, CancellationToken.None);
     }
 
     /// <summary>

@@ -272,9 +272,11 @@ namespace Tesserafin.Server.Implementations.Tests.Library
 
         private static (Video Primary, Video Alt1, Video Alt2) SetupVersionGroup()
         {
-            var primary = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie.mkv" };
-            var alt1 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 1080p.mkv", PrimaryVersionId = primary.Id };
-            var alt2 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 4K.mkv", PrimaryVersionId = primary.Id };
+            var alt1 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 1080p.mkv" };
+            var alt2 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 4K.mkv" };
+            var primary = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie.mkv", LocalAlternateVersions = [alt1.Path, alt2.Path] };
+            alt1.PrimaryVersionId = primary.Id;
+            alt2.PrimaryVersionId = primary.Id;
 
             // BaseItem.GetMediaSources runs against the static service locators.
             var mediaSourceManager = new Mock<IMediaSourceManager>();

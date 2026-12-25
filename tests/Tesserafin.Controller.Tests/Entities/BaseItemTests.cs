@@ -100,7 +100,8 @@ public class BaseItemTests
     {
         var video = new Video()
         {
-            Path = primaryPath
+            Path = primaryPath,
+            LocalAlternateVersions = [altPath]
         };
 
         var videoAlt = new Video()
@@ -202,11 +203,25 @@ public class BaseItemTests
         }
     }
 
+    [Fact]
+    public void VideoWithoutOtherVersions_IsNotSearchedForThem()
+    {
+        var reads = new Mock<IItemReadServices>();
+        var video = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie.mkv", ReadServices = reads.Object };
+
+        Assert.False(video.HasLocalAlternateVersions);
+        Assert.Equal(1, video.MediaSourceCount);
+        Assert.Same(video, Assert.Single(video.GetAllVersions()));
+        reads.Verify(x => x.GetVideoVersionIds(It.IsAny<Video>(), It.IsAny<LinkedChildType>()), Times.Never);
+    }
+
     private static (Video Primary, Video Alt1, Video Alt2, IMediaSourceManager MediaSources) SetupVersionGroup()
     {
-        var primary = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie.mkv" };
-        var alt1 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 1080p.mkv", PrimaryVersionId = primary.Id };
-        var alt2 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 4K.mkv", PrimaryVersionId = primary.Id };
+        var alt1 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 1080p.mkv" };
+        var alt2 = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie - 4K.mkv" };
+        var primary = new Video { Id = Guid.NewGuid(), Path = "/Movies/Movie/Movie.mkv", LocalAlternateVersions = [alt1.Path, alt2.Path] };
+        alt1.PrimaryVersionId = primary.Id;
+        alt2.PrimaryVersionId = primary.Id;
 
         // 2160p primary, 1080p alternates: width is only the ordering tiebreaker, set so it would place
         // the primary first — letting the tests confirm the queried version's own source still wins.

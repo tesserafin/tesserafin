@@ -12,7 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
@@ -515,7 +514,7 @@ public sealed class RemuxFilmEndToEndTests : IClassFixture<SessionsApplicationFa
             secondAudioTrack: true);
         var itemId = SeedVideo(_fixturePath, _streams);
         var versionId = SeedVideo(versionPath, _twoAudioStreams, versionTags);
-        _factory.Services.GetRequiredService<IItemWriteCommands>().UpsertLinkedChild(itemId, versionId, LinkedChildType.LinkedAlternateVersion, TestContext.Current.CancellationToken);
+        await LibraryItemSeeder.AddVersionAsync(_factory.Services.GetRequiredService<ILibraryManager>(), _factory.Services.GetRequiredService<IItemWriteCommands>(), itemId, versionId);
         return (itemId, versionId);
     }
 

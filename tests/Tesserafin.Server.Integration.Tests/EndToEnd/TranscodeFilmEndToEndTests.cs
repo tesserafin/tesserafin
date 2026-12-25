@@ -14,7 +14,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
@@ -390,7 +389,7 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
         var (client, userId) = await SignInAsync("transcode-version");
         var itemId = await SeedVideoAsync("libx264", Ac3);
         var versionId = await SeedVideoAsync("libx264", Ac3, tags: [Tag]);
-        _factory.Services.GetRequiredService<IItemWriteCommands>().UpsertLinkedChild(itemId, versionId, LinkedChildType.LinkedAlternateVersion, TestContext.Current.CancellationToken);
+        await LibraryItemSeeder.AddVersionAsync(_libraryManager, _factory.Services.GetRequiredService<IItemWriteCommands>(), itemId, versionId);
 
         var (capabilities, constraints) = EndToEndCapabilityPresets.BrowserRemuxOverHls();
         var session = await CreateSessionAsync(client, itemId, userId, "transcode-version-ps", capabilities, constraints, versionId.ToString("N"));

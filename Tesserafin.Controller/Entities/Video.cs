@@ -265,11 +265,13 @@ namespace Tesserafin.Controller.Entities
             return 1 + GetLinkedVersions(version).Count() + GetLocalVersionIds(version).Count;
         }
 
+        // The links to the other versions are saved from the two lists of the video: most videos have none, and a page
+        // of videos must not search the database for each of them.
         private IReadOnlyList<Guid> GetLocalVersionIds(Video video)
-            => ReadServices?.GetVideoVersionIds(video, LinkedChildType.LocalAlternateVersion) ?? [];
+            => video.LocalAlternateVersions.Length == 0 ? [] : ReadServices?.GetVideoVersionIds(video, LinkedChildType.LocalAlternateVersion) ?? [];
 
         private IEnumerable<Video> GetLinkedVersions(Video video)
-            => (ReadServices?.GetVideoVersionIds(video, LinkedChildType.LinkedAlternateVersion) ?? [])
+            => (video.LinkedAlternateVersions.Length == 0 ? [] : ReadServices?.GetVideoVersionIds(video, LinkedChildType.LinkedAlternateVersion) ?? [])
                 .Select(id => ReadServices?.GetItemById(id))
                 .OfType<Video>()
                 .OrderBy(version => version.SortName);
