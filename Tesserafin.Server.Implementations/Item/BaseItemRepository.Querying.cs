@@ -501,8 +501,6 @@ public sealed partial class BaseItemRepository
         var baseQuery = PrepareItemQuery(context, filter);
         baseQuery = TranslateQuery(baseQuery, context, filter);
 
-        var matchingItemIds = baseQuery.Select(e => e.Id);
-
         var years = baseQuery
             .Where(e => e.ProductionYear != null && e.ProductionYear > 0)
             .Select(e => e.ProductionYear!.Value)
@@ -517,23 +515,8 @@ public sealed partial class BaseItemRepository
             .OrderBy(r => r)
             .ToArray();
 
-        var tags = context.ItemValuesMap
-            .Where(ivm => ivm.ItemValue.Type == ItemValueType.Tags)
-            .Where(ivm => matchingItemIds.Contains(ivm.ItemId))
-            .Select(ivm => ivm.ItemValue)
-            .GroupBy(iv => iv.CleanValue)
-            .Select(g => g.Min(iv => iv.Value))
-            .OrderBy(t => t)
-            .ToArray();
-
-        var genres = context.ItemValuesMap
-            .Where(ivm => ivm.ItemValue.Type == ItemValueType.Genre)
-            .Where(ivm => matchingItemIds.Contains(ivm.ItemId))
-            .Select(ivm => ivm.ItemValue)
-            .GroupBy(iv => iv.CleanValue)
-            .Select(g => g.Min(iv => iv.Value))
-            .OrderBy(g => g)
-            .ToArray();
+        var tags = NamesOf(ValuesOf(context, [ItemValueType.Tags], baseQuery)).OrderBy(name => name).ToArray();
+        var genres = NamesOf(ValuesOf(context, [ItemValueType.Genre], baseQuery)).OrderBy(name => name).ToArray();
 
         return new QueryFiltersLegacy
         {

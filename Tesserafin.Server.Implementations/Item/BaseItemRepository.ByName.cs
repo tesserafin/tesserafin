@@ -102,24 +102,41 @@ public sealed partial class BaseItemRepository
     {
         using var context = _dbProvider.CreateDbContext();
 
-        var query = context.ItemValuesMap
-            .AsNoTracking()
-            .Where(e => itemValueTypes.Any(w => w == e.ItemValue.Type));
+        IQueryable<BaseItemEntity> items = context.BaseItems;
         if (withItemTypes.Count > 0)
         {
-            query = query.Where(e => withItemTypes.Contains(e.Item.Type));
+            items = items.Where(e => withItemTypes.Contains(e.Type));
         }
 
         if (excludeItemTypes.Count > 0)
         {
-            query = query.Where(e => !excludeItemTypes.Contains(e.Item.Type));
+            items = items.Where(e => !excludeItemTypes.Contains(e.Type));
         }
 
-        return query.Select(e => e.ItemValue)
-            .GroupBy(e => e.CleanValue)
-            .Select(g => g.Min(v => v.Value)!)
-            .ToArray();
+        return NamesOf(ValuesOf(context, itemValueTypes, items)).ToArray();
     }
+
+    /// <summary>
+    /// Gets the values that at least one of the items has.
+    /// </summary>
+    /// <remarks>
+    /// It starts from the values, which are few, and stops at the first item that has each of them. A join would
+    /// read every value of every item.
+    /// </remarks>
+    /// <param name="context">The context.</param>
+    /// <param name="types">The types of the values.</param>
+    /// <param name="items">The items.</param>
+    /// <returns>The values.</returns>
+    private static IQueryable<ItemValue> ValuesOf(Database.Implementations.TesserafinDbContext context, IReadOnlyList<ItemValueType> types, IQueryable<BaseItemEntity> items)
+        => context.ItemValues.Where(value => types.Contains(value.Type) && value.BaseItemsMap!.Any(map => items.Any(item => item.Id == map.ItemId)));
+
+    /// <summary>
+    /// Gets one name for the values that differ only by case, accents or punctuation.
+    /// </summary>
+    /// <param name="values">The values.</param>
+    /// <returns>The names.</returns>
+    private static IQueryable<string> NamesOf(IQueryable<ItemValue> values)
+        => values.GroupBy(value => value.CleanValue).Select(group => group.Min(value => value.Value)!);
 
     private QueryResult<(BaseItemDto Item, ItemCounts? ItemCounts)> GetItemValues(InternalItemsQuery filter, IReadOnlyList<ItemValueType> itemValueTypes, string returnType)
     {
@@ -155,14 +172,7 @@ public sealed partial class BaseItemRepository
         // Keep this as an IQueryable sub-select. Materializing to a list would inline one
         // bound parameter per CleanValue and hit SQLite's variable cap on libraries with
         // high-cardinality value types (e.g. tens of thousands of artists).
-        var matchingCleanValues = context.ItemValuesMap
-            .Where(ivm => itemValueTypes.Contains(ivm.ItemValue.Type))
-            .Join(
-                innerQueryFilter,
-                ivm => ivm.ItemId,
-                g => g.Id,
-                (ivm, g) => ivm.ItemValue.CleanValue)
-            .Distinct();
+        var matchingCleanValues = ValuesOf(context, itemValueTypes, innerQueryFilter).Select(value => value.CleanValue);
 
         var innerQuery = PrepareItemQuery(context, filter)
             .Where(e => e.Type == returnType)
@@ -230,44 +240,26 @@ public sealed partial class BaseItemRepository
         }
 
         result.StartIndex = filter.StartIndex ?? 0;
-        if (filter.IncludeItemTypes.Length > 0)
-        {
-            var countsByCleanName = BuildItemCountsByCleanName(context, filter, itemValueTypes);
-            result.Items =
-            [
-                .. query
-                    .AsEnumerable()
-                    .Where(e => e is not null)
-                    .Select(e =>
-                    {
-                        var item = DeserializeBaseItem(e, filter.SkipDeserialization);
-                        countsByCleanName.TryGetValue(e.CleanName ?? string.Empty, out var itemCount);
-                        return (item, itemCount);
-                    })
-                    .Where(x => x.item is not null)
-                    .Select(x => (x.item!, x.itemCount))
-            ];
-        }
-        else
-        {
-            result.Items =
-            [
-                .. query
-                    .AsEnumerable()
-                    .Where(e => e != null)
-                    .Select(e => DeserializeBaseItem(e, filter.SkipDeserialization))
-                    .Where(item => item != null)
-                    .Select(item => (item!, (ItemCounts?)null))
-            ];
-        }
+        var page = query.ToArray();
+        var counts = filter.IncludeItemTypes.Length > 0
+            ? CountItemsByCleanName(context, filter, itemValueTypes, page.Select(e => e.CleanName ?? string.Empty).ToArray())
+            : [];
+        result.Items =
+        [
+            .. page
+                .Select(e => (Item: DeserializeBaseItem(e, filter.SkipDeserialization), Counts: counts.GetValueOrDefault(e.CleanName ?? string.Empty)))
+                .Where(e => e.Item is not null)
+                .Select(e => (e.Item!, e.Counts))
+        ];
 
         return result;
     }
 
-    private Dictionary<string, ItemCounts> BuildItemCountsByCleanName(
+    private Dictionary<string, ItemCounts> CountItemsByCleanName(
         Database.Implementations.TesserafinDbContext context,
         InternalItemsQuery filter,
-        IReadOnlyList<ItemValueType> itemValueTypes)
+        IReadOnlyList<ItemValueType> itemValueTypes,
+        string[] cleanNames)
     {
         var typeSubQuery = new InternalItemsQuery(filter.User)
         {
@@ -282,8 +274,7 @@ public sealed partial class BaseItemRepository
             IsPlayed = filter.IsPlayed
         };
 
-        var itemCountQuery = TranslateQuery(context.BaseItems.AsNoTracking().Where(e => e.Id != EF.Constant(PlaceholderId)), context, typeSubQuery)
-            .Where(e => e.ItemValues!.Any(f => itemValueTypes!.Contains(f.ItemValue.Type)));
+        var items = TranslateQuery(context.BaseItems.Where(e => e.Id != EF.Constant(PlaceholderId)), context, typeSubQuery);
 
         var seriesTypeName = _itemTypeLookup.BaseItemKindNames[BaseItemKind.Series];
         var movieTypeName = _itemTypeLookup.BaseItemKindNames[BaseItemKind.Movie];
@@ -292,20 +283,19 @@ public sealed partial class BaseItemRepository
         var musicArtistTypeName = _itemTypeLookup.BaseItemKindNames[BaseItemKind.MusicArtist];
         var audioTypeName = _itemTypeLookup.BaseItemKindNames[BaseItemKind.Audio];
         var trailerTypeName = _itemTypeLookup.BaseItemKindNames[BaseItemKind.Trailer];
-        var itemIds = itemCountQuery.Select(e => e.Id);
 
-        // Rewrite query to avoid SelectMany on navigation properties (which requires SQL APPLY, not supported on SQLite)
-        // Instead, start from ItemValueMaps and join with BaseItems
-        return context.ItemValuesMap
-            .Where(ivm => itemValueTypes.Contains(ivm.ItemValue.Type))
-            .Where(ivm => itemIds.Contains(ivm.ItemId))
-            .Join(
-                context.BaseItems,
-                ivm => ivm.ItemId,
-                e => e.Id,
-                (ivm, e) => new { CleanName = ivm.ItemValue.CleanValue, e.Type })
+        // A song has its artist twice when that is also the artist of the album, and counts once.
+        // EF.Parameter: there can be thousands of names when the request has no limit.
+        // DefaultIfEmpty makes a left join, which SQLite starts from the names. It could otherwise go through the
+        // whole library again for each name.
+        return context.ItemValues
+            .Where(value => itemValueTypes.Contains(value.Type) && EF.Parameter(cleanNames).Contains(value.CleanValue))
+            .Join(context.ItemValuesMap, value => value.ItemValueId, map => map.ItemValueId, (value, map) => new { value.CleanValue, map.ItemId })
+            .SelectMany(value => items.Where(item => item.Id == value.ItemId).DefaultIfEmpty(), (value, item) => new { CleanName = value.CleanValue, Type = item == null ? null : item.Type, Id = item == null ? null : (Guid?)item.Id })
+            .Distinct()
             .GroupBy(x => new { x.CleanName, x.Type })
             .Select(g => new { g.Key.CleanName, g.Key.Type, Count = g.Count() })
+            .AsEnumerable()
             .GroupBy(x => x.CleanName)
             .ToDictionary(
                 g => g.Key,
