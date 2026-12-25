@@ -49,6 +49,16 @@ internal sealed partial class ItemWriteCommands
             prepared.Add((staged, refresh));
         }
 
+        // The refresh writes rows that refer to the extra, such as its streams.
+        var stored = lookup.GetItemsById(ids);
+        BaseItem[] added = [.. prepared.Select(extra => extra.Item).Where(item => !stored.ContainsKey(item.Id))];
+        if (added.Length > 0)
+        {
+            CreateItems(added, null, cancellationToken);
+            // Creation publishes its items: the refresh changes copies.
+            prepared = prepared.ConvertAll(extra => added.Contains(extra.Item) ? (extra.Item.CopyForWrite(), extra.Options) : extra);
+        }
+
         await Task.WhenAll(prepared.Select(item => RefreshOwnedMetadataAsync(owner, item.Item, true, metadata, deletions, item.Options, cancellationToken))).ConfigureAwait(false);
         return true;
     }

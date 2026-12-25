@@ -41,6 +41,7 @@ public sealed class OwnedExtrasCommandsTests
         context.Deletions.Verify(d => d.DeleteAsync(removed, It.Is<DeleteOptions>(o => !o.DeleteFileLocation), It.IsAny<CancellationToken>()), Times.Once);
         context.Deletions.Verify(d => d.DeleteAsync(alternate, It.IsAny<DeleteOptions>(), It.IsAny<CancellationToken>()), Times.Never);
         var refresh = Assert.Single(context.Refreshed);
+        Assert.True(refresh.IsStored);
         Assert.NotSame(extra, refresh.Item);
         Assert.Equal(context.Owner.Id, refresh.Item.OwnerId);
         Assert.Equal(Guid.Empty, refresh.Item.ParentId);
@@ -160,9 +161,14 @@ public sealed class OwnedExtrasCommandsTests
             var lookup = new ItemLookupService(Repository.Object, configuration.Object);
             Resolution.Setup(r => r.FindExtras(It.IsAny<BaseItem>(), It.IsAny<IReadOnlyList<FileSystemMetadata>>(), It.IsAny<IDirectoryService>())).Returns(() => Candidates);
             Repository.Setup(r => r.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(() => Owned);
+            Repository.Setup(r => r.RetrieveItems(It.IsAny<IReadOnlyCollection<Guid>>())).Returns((IReadOnlyCollection<Guid> ids) => Owned.Where(item => ids.Contains(item.Id)).ToArray());
+            var stored = new HashSet<Guid>();
+            var persistence = new Mock<IItemPersistenceService>();
+            persistence.Setup(p => p.SaveItems(It.IsAny<IReadOnlyList<BaseItem>>(), It.IsAny<CancellationToken>()))
+                .Callback((IReadOnlyList<BaseItem> items, CancellationToken _) => stored.UnionWith(items.Select(item => item.Id)));
             Provider.Setup(p => p.RefreshItemAsync(It.IsAny<BaseItem>(), It.IsAny<MetadataRefreshOptions>(), It.IsAny<CancellationToken>()))
-                .Callback((BaseItem item, MetadataRefreshOptions options, CancellationToken _) => Refreshed.Add((item, options))).ReturnsAsync(ItemUpdateType.MetadataEdit);
-            Commands = new ItemWriteCommands(new ItemVersionGraphPlanner(Resolution.Object, Mock.Of<ILibraryItemOptions>(), lookup, Mock.Of<ILinkedChildrenService>()), Mock.Of<IItemPersistenceService>(), lookup, lookup, Mock.Of<ILinkedChildrenService>(), Mock.Of<IItemMetadataExporter>(), Mock.Of<IFileSystem>(), Mock.Of<IItemChangePublisher>(), new ActiveRecordings(), Mock.Of<INamedItemCatalog>(), new NamedItemIdentity(configuration.Object, Mock.Of<IFileSystem>()), Resolution.Object, Repository.Object, Mock.Of<ILibraryItemOptions>(), new FolderChildReconciler(lookup, LibraryWriteFixture.CreateDeletionPolicy(), NullLogger<FolderChildReconciler>.Instance), LibraryWriteFixture.CreateCollectionMembershipResolver(), Mock.Of<IItemStore>(), Mock.Of<IUserDataManager>(), NullLogger<ItemWriteCommands>.Instance);
+                .Callback((BaseItem item, MetadataRefreshOptions options, CancellationToken _) => Refreshed.Add((item, options, stored.Contains(item.Id)))).ReturnsAsync(ItemUpdateType.MetadataEdit);
+            Commands = new ItemWriteCommands(new ItemVersionGraphPlanner(Resolution.Object, Mock.Of<ILibraryItemOptions>(), lookup, Mock.Of<ILinkedChildrenService>()), persistence.Object, lookup, lookup, Mock.Of<ILinkedChildrenService>(), Mock.Of<IItemMetadataExporter>(), Mock.Of<IFileSystem>(), Mock.Of<IItemChangePublisher>(), new ActiveRecordings(), Mock.Of<INamedItemCatalog>(), new NamedItemIdentity(configuration.Object, Mock.Of<IFileSystem>()), Resolution.Object, Repository.Object, Mock.Of<ILibraryItemOptions>(), new FolderChildReconciler(lookup, LibraryWriteFixture.CreateDeletionPolicy(), NullLogger<FolderChildReconciler>.Instance), LibraryWriteFixture.CreateCollectionMembershipResolver(), Mock.Of<IItemStore>(), Mock.Of<IUserDataManager>(), NullLogger<ItemWriteCommands>.Instance);
         }
 
         public Movie Owner { get; } = new() { Id = Guid.NewGuid(), Genres = ["genre"], Studios = ["studio"], Overview = "owner overview" };
@@ -171,7 +177,7 @@ public sealed class OwnedExtrasCommandsTests
 
         public BaseItem[] Owned { get; set; } = [];
 
-        public List<(BaseItem Item, MetadataRefreshOptions Options)> Refreshed { get; } = [];
+        public List<(BaseItem Item, MetadataRefreshOptions Options, bool IsStored)> Refreshed { get; } = [];
 
         public Mock<IItemResolutionService> Resolution { get; } = new();
 
