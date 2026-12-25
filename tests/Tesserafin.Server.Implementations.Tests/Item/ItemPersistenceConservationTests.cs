@@ -863,7 +863,7 @@ public sealed class ItemPersistenceConservationTests : IDisposable
         {
             using var command = _connection.CreateCommand();
 #pragma warning disable CA2100 // Table names come only from this fixture's migrated SQLite schema.
-            command.CommandText = $"SELECT * FROM \"{table}\" ORDER BY rowid";
+            command.CommandText = $"SELECT * FROM \"{table}\"";
 #pragma warning restore CA2100
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -874,7 +874,7 @@ public sealed class ItemPersistenceConservationTests : IDisposable
             }
         }
 
-        return rows.ToArray();
+        return rows.Order(StringComparer.Ordinal).ToArray();
     }
 
     private static BaseItemEntity Item(string name, Guid? parentId = null, Guid? ownerId = null, bool isFolder = false, Guid? id = null) => new()

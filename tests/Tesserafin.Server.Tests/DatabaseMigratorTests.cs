@@ -86,6 +86,7 @@ public sealed class DatabaseMigratorTests : IDisposable
 
         Assert.Equal(expected, Schema());
         Assert.Equal("kept", Scalar("SELECT AppName FROM Devices"));
+        Assert.Equal("0 first,1 second", Scalar("SELECT group_concat(Position || ' ' || Path) FROM (SELECT * FROM BaseItemImageInfos ORDER BY Position)"));
         Assert.Empty(Backups);
     }
 
@@ -156,6 +157,7 @@ public sealed class DatabaseMigratorTests : IDisposable
         // 0.3.0 also recorded the steps that led there.
         Execute("INSERT INTO __EFMigrationsHistory VALUES ('20250420050000_DisableTranscodingThrottling', '0.3.0'), ('20261205193111_DropUserSyncPlayAccess', '10.0.9')");
         Execute("PRAGMA foreign_keys = OFF; INSERT INTO Devices (UserId, AccessToken, AppName, AppVersion, DeviceName, DeviceId, IsActive, DateCreated, DateModified, DateLastActivity) VALUES ('u', 't', 'kept', '1', 'n', 'd', 1, '2026', '2026', '2026')");
+        Execute("INSERT INTO BaseItemImageInfos (Id, ItemId, ImageType, Path, Width, Height) SELECT 'b', Id, 2, 'first', 0, 0 FROM BaseItems UNION ALL SELECT 'a', Id, 2, 'second', 0, 0 FROM BaseItems");
     }
 
     private Task MigrateAsync()

@@ -15,7 +15,7 @@ namespace Tesserafin.Server.Implementations.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Tesserafin.Data.Entities.AccessSchedule", b =>
                 {
@@ -609,9 +609,11 @@ namespace Tesserafin.Server.Implementations.Migrations
 
             modelBuilder.Entity("Tesserafin.Data.Entities.BaseItemImageInfo", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<Guid>("ItemId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
 
                     b.Property<byte[]>("Blurhash")
                         .HasColumnType("BLOB");
@@ -625,9 +627,6 @@ namespace Tesserafin.Server.Implementations.Migrations
                     b.Property<int>("ImageType")
                         .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("ItemId")
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("Path")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -635,9 +634,7 @@ namespace Tesserafin.Server.Implementations.Migrations
                     b.Property<int>("Width")
                         .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
-
-                    b.HasIndex("ItemId", "ImageType");
+                    b.HasKey("ItemId", "Position");
 
                     b.ToTable("BaseItemImageInfos");
 

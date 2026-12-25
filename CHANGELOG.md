@@ -41,6 +41,7 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
   Recording timers, task triggers, library options and plugin settings that cannot be read are
   copied to `<file>.damaged` before the defaults take over.
 - NVIDIA transcoding stays on the graphics card when its FFmpeg has no CUDA tone mapping.
+- The images of an item keep their order. Moving a backdrop to the front was lost at the next restart.
 
 ## [0.3.0] - 2026-12-16
 

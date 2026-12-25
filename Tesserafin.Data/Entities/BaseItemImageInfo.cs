@@ -8,9 +8,9 @@ namespace Tesserafin.Data.Entities;
 public class BaseItemImageInfo
 {
     /// <summary>
-    /// Gets or Sets.
+    /// Gets or sets the place of this image among those of the item, from 0.
     /// </summary>
-    public required Guid Id { get; set; }
+    public required int Position { get; set; }
 
     /// <summary>
     /// Gets or Sets the path to the original image.

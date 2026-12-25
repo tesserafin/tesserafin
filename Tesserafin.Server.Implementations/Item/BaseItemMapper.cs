@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -167,7 +168,7 @@ public static class BaseItemMapper
 
         if (entity.Images is not null)
         {
-            dto.ImageInfos = entity.Images.Select(e => MapImageFromEntity(e, appHost)).ToArray();
+            dto.ImageInfos = entity.Images.OrderBy(e => e.Position).Select(e => MapImageFromEntity(e, appHost)).ToArray();
         }
 
         if (dto is IHasStartDate hasStartDate)
@@ -341,7 +342,7 @@ public static class BaseItemMapper
 
         if (dto.ImageInfos is not null)
         {
-            entity.Images = dto.ImageInfos.Select(f => MapImageToEntity(dto.Id, f)).ToArray();
+            entity.Images = MapImagesToEntities(dto.Id, dto.ImageInfos);
         }
 
         if (dto is Trailer trailer)
@@ -394,26 +395,24 @@ public static class BaseItemMapper
     }
 
     /// <summary>
-    /// Maps a domain image info to a database image entity.
+    /// Maps the images of an item to their rows, in the same order.
     /// </summary>
-    /// <param name="baseItemId">The parent item ID.</param>
-    /// <param name="e">The image info to map.</param>
-    /// <returns>The mapped database entity.</returns>
-    public static BaseItemImageInfo MapImageToEntity(Guid baseItemId, ItemImageInfo e)
-    {
-        return new BaseItemImageInfo()
+    /// <param name="itemId">The id of the item.</param>
+    /// <param name="images">The images of the item.</param>
+    /// <returns>The rows.</returns>
+    public static BaseItemImageInfo[] MapImagesToEntities(Guid itemId, IReadOnlyList<ItemImageInfo> images)
+        => images.Select((image, position) => new BaseItemImageInfo
         {
-            ItemId = baseItemId,
-            Id = Guid.NewGuid(),
-            Path = e.Path,
-            Blurhash = e.BlurHash is null ? null : Encoding.UTF8.GetBytes(e.BlurHash),
-            DateModified = e.DateModified,
-            Height = e.Height,
-            Width = e.Width,
-            ImageType = (ImageInfoImageType)e.Type,
+            ItemId = itemId,
+            Position = position,
+            Path = image.Path,
+            Blurhash = image.BlurHash is null ? null : Encoding.UTF8.GetBytes(image.BlurHash),
+            DateModified = image.DateModified,
+            Height = image.Height,
+            Width = image.Width,
+            ImageType = (ImageInfoImageType)image.Type,
             Item = null!
-        };
-    }
+        }).ToArray();
 
     /// <summary>
     /// Gets the type from a type name string.

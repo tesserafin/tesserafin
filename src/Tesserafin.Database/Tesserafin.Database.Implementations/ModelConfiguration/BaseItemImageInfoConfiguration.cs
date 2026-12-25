@@ -12,10 +12,7 @@ public class BaseItemImageInfoConfiguration : IEntityTypeConfiguration<BaseItemI
     /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<BaseItemImageInfo> builder)
     {
-        builder.HasKey(e => e.Id);
+        builder.HasKey(e => new { e.ItemId, e.Position });
         builder.HasOne(e => e.Item).WithMany(e => e.Images).HasForeignKey(e => e.ItemId);
-
-        // Composite index for filtering by item and image type (also covers ItemId-only lookups)
-        builder.HasIndex(e => new { e.ItemId, e.ImageType });
     }
 }

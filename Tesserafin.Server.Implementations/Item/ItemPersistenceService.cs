@@ -97,7 +97,7 @@ public class ItemPersistenceService : IItemPersistenceService
     {
         ArgumentNullException.ThrowIfNull(imageInfos);
 
-        var images = imageInfos.Select(e => BaseItemMapper.MapImageToEntity(itemId, e)).ToArray();
+        var images = BaseItemMapper.MapImagesToEntities(itemId, imageInfos);
 
         var context = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))

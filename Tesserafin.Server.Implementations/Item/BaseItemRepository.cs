@@ -209,16 +209,6 @@ public sealed partial class BaseItemRepository
             || query.IncludeItemTypes.Contains(BaseItemKind.Season);
     }
 
-    private static BaseItemImageInfo Map(Guid baseItemId, ItemImageInfo e)
-    {
-        return BaseItemMapper.MapImageToEntity(baseItemId, e);
-    }
-
-    private static ItemImageInfo Map(BaseItemImageInfo e, IServerApplicationHost? appHost)
-    {
-        return BaseItemMapper.MapImageFromEntity(e, appHost);
-    }
-
     private string? GetPathToSave(string path)
     {
         if (path is null)
