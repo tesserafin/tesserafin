@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using J2N.Collections.Generic.Extensions;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Common;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Collections;
 using Tesserafin.Controller.Dto;
@@ -376,7 +377,7 @@ namespace Tesserafin.Controller.Entities
             if (recursive)
             {
                 var folder = this;
-                var innerProgress = new Progress<double>(innerPercent =>
+                var innerProgress = new InlineProgress(innerPercent =>
                 {
                     var percent = ProgressHelpers.GetProgress(ProgressHelpers.UpdatedChildItems, ProgressHelpers.ScannedSubfolders, innerPercent);
 
@@ -406,7 +407,7 @@ namespace Tesserafin.Controller.Entities
                 var container = this as IMetadataContainer;
 
                 var folder = this;
-                var innerProgress = new Progress<double>(innerPercent =>
+                var innerProgress = new InlineProgress(innerPercent =>
                 {
                     var percent = ProgressHelpers.GetProgress(ProgressHelpers.ScannedSubfolders, ProgressHelpers.RefreshedMetadata, innerPercent);
 

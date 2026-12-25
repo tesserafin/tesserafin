@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AsyncKeyedLock;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Common;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Model.Tasks;
@@ -298,9 +299,4 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
     }
 
     public void Dispose() => StopAsync().GetAwaiter().GetResult();
-
-    private sealed class InlineProgress(Action<double> report) : IProgress<double>
-    {
-        public void Report(double value) => report(value);
-    }
 }

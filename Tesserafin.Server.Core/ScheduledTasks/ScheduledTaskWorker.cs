@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Common;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Data.Events;
@@ -350,8 +351,6 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
 
     private async Task ExecuteInternal(TaskOptions options, CancellationTokenSource cancellation, DateTime startTime)
     {
-        var progress = new Progress<double>();
-        progress.ProgressChanged += OnProgressChanged;
         var status = TaskCompletionStatus.Completed;
         Exception failureException = null;
         try
@@ -364,7 +363,7 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
             }
 
             cancellation.Token.ThrowIfCancellationRequested();
-            await ScheduledTask.ExecuteAsync(progress, cancellation.Token).ConfigureAwait(false);
+            await ScheduledTask.ExecuteAsync(new InlineProgress(OnProgressChanged), cancellation.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -377,7 +376,6 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
             status = TaskCompletionStatus.Failed;
         }
 
-        progress.ProgressChanged -= OnProgressChanged;
         var endTime = DateTime.UtcNow;
         Task callbacks;
         bool reportCompletion;
@@ -410,18 +408,11 @@ public class ScheduledTaskWorker : IScheduledTaskWorker
         }
     }
 
-    /// <summary>
-    /// Progress_s the progress changed.
-    /// </summary>
-    /// <param name="sender">The sender.</param>
-    /// <param name="e">The e.</param>
-    private void OnProgressChanged(object sender, double e)
+    private void OnProgressChanged(double value)
     {
-        e = Math.Min(e, 100);
-
-        CurrentProgress = e;
-
-        TaskProgress?.Invoke(this, new GenericEventArgs<double>(e));
+        value = Math.Min(value, 100);
+        CurrentProgress = value;
+        TaskProgress?.Invoke(this, new GenericEventArgs<double>(value));
     }
 
     /// <summary>

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Common;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.IO;
@@ -51,10 +52,10 @@ public class CleanDatabaseScheduledTask : ILibraryPostScanTask
 
     public async Task Run(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var deadItemsProgress = new Progress<double>(val => progress.Report(val * 0.8));
+        var deadItemsProgress = new InlineProgress(val => progress.Report(val * 0.8));
         await CleanDeadItems(cancellationToken, deadItemsProgress).ConfigureAwait(false);
 
-        var playlistProgress = new Progress<double>(val => progress.Report(80 + (val * 0.2)));
+        var playlistProgress = new InlineProgress(val => progress.Report(80 + (val * 0.2)));
         await CleanOrphanedFilePlaylistsAsync(cancellationToken, playlistProgress).ConfigureAwait(false);
     }
 
@@ -70,7 +71,7 @@ public class CleanDatabaseScheduledTask : ILibraryPostScanTask
 
         _logger.LogDebug("Cleaning {Number} items with dead parents", numItems);
 
-        IProgress<double> subProgress = new Progress<double>((val) => progress.Report(val / 2));
+        var subProgress = new InlineProgress(val => progress.Report(val / 2));
 
         foreach (var itemId in itemIds)
         {
@@ -123,7 +124,7 @@ public class CleanDatabaseScheduledTask : ILibraryPostScanTask
             subProgress.Report(percent * 100);
         }
 
-        subProgress = new Progress<double>((val) => progress.Report((val / 2) + 50));
+        subProgress = new InlineProgress(val => progress.Report((val / 2) + 50));
         var context = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {

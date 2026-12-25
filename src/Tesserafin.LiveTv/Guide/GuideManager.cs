@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Common;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
@@ -144,7 +145,7 @@ public class GuideManager : IGuideManager
 
             try
             {
-                var innerProgress = new Progress<double>(p => progress.Report(p * progressPerService));
+                var innerProgress = new InlineProgress(p => progress.Report(p * progressPerService));
 
                 var idList = await RefreshChannelsInternal(service, innerProgress, cancellationToken).ConfigureAwait(false);
 

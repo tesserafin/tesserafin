@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Tesserafin.Api.Models.LibraryStructureDto;
+using Tesserafin.Common;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
@@ -77,10 +78,5 @@ public sealed class LibraryScanEndToEndTests(TesserafinApplicationFactory factor
         {
             Directory.Delete(source, true);
         }
-    }
-
-    private sealed class InlineProgress(Action<double> report) : IProgress<double>
-    {
-        public void Report(double value) => report(value);
     }
 }

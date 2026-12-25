@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Common;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
@@ -128,11 +129,11 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
 
         // Phase 2: Validate people (33-66%). Runs after orphaned PeopleBaseItemMap entries are
         // cleaned up above, so dead people are removed in a single pass instead of requiring a second run.
-        IProgress<double> validateProgress = new Progress<double>((val) => progress.Report((val / 3) + 33));
+        var validateProgress = new InlineProgress(val => progress.Report((val / 3) + 33));
         await _validator.ValidatePeople(cancellationToken, validateProgress).ConfigureAwait(false);
 
         // Phase 3: Refresh images for people missing them (66-100%)
-        IProgress<double> refreshProgress = new Progress<double>((val) => progress.Report((val / 3) + 66));
+        var refreshProgress = new InlineProgress(val => progress.Report((val / 3) + 66));
         await RefreshPeopleImagesAsync(refreshProgress, cancellationToken).ConfigureAwait(false);
 
         progress.Report(100);
