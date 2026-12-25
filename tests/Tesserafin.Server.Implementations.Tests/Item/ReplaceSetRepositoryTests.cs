@@ -12,7 +12,6 @@ using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Server.Implementations.Item;
@@ -26,33 +25,24 @@ namespace Tesserafin.Server.Implementations.Tests.Item;
 /// The repositories that replace the rows of an item: delete the previous set, then save the new one.
 /// A save that fails after the delete ran must reach the caller and leave the previous set, as a new
 /// connection reads it; the next save of the item must succeed from another thread; another item's
-/// rows are never touched. Runs against a migrated SQLite file once per database locking mode.
+/// rows are never touched. Runs against a migrated SQLite file.
 /// </summary>
-public abstract class ReplaceSetRepositoryTests : IDisposable
+public sealed class ReplaceSetRepositoryTests : IDisposable
 {
     private readonly MigratedSqliteDatabase _database;
     private readonly Guid _itemId;
     private readonly Guid _otherItemId;
 
-    protected ReplaceSetRepositoryTests(IEntityFrameworkCoreLockingBehavior locking)
+    public ReplaceSetRepositoryTests()
     {
-        _database = new MigratedSqliteDatabase(locking);
+        _database = new MigratedSqliteDatabase();
         _itemId = SeedItem();
         _otherItemId = SeedItem();
     }
 
     public void Dispose()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _database.Dispose();
-        }
+        _database.Dispose();
     }
 
     [Fact]
@@ -199,41 +189,6 @@ public abstract class ReplaceSetRepositoryTests : IDisposable
         return id;
     }
 
-#pragma warning disable CA1034 // Nested types should not be visible
-
-    /// <summary>
-    /// The default mode.
-    /// </summary>
-    public sealed class NoLock : ReplaceSetRepositoryTests
-    {
-        public NoLock()
-            : base(new NoLockBehavior(NullLogger<NoLockBehavior>.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// A process-wide reader/writer lock around commands and transactions.
-    /// </summary>
-    public sealed class Pessimistic : ReplaceSetRepositoryTests
-    {
-        public Pessimistic()
-            : base(new PessimisticLockBehavior(NullLogger<PessimisticLockBehavior>.Instance, NullLoggerFactory.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// Retries of commands and transactions that find the database locked.
-    /// </summary>
-    public sealed class Optimistic : ReplaceSetRepositoryTests
-    {
-        public Optimistic()
-            : base(new OptimisticLockBehavior(NullLogger<OptimisticLockBehavior>.Instance))
-        {
-        }
-    }
-
     private sealed class CancelAfterImageDelete(CancellationTokenSource cancellation) : DbCommandInterceptor
     {
         public bool Cancelled { get; private set; }
@@ -249,6 +204,4 @@ public abstract class ReplaceSetRepositoryTests : IDisposable
             return result;
         }
     }
-
-#pragma warning restore CA1034
 }

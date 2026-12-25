@@ -9,7 +9,6 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.LiveTv.Recordings;
 using Tesserafin.Model.Configuration;
@@ -114,6 +113,5 @@ public sealed class SeriesRecordingsQueryTests : IDisposable
         => new(
             _dbOptions,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
 }

@@ -12,7 +12,6 @@ using Tesserafin.Controller.ContentPacks;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Server.Implementations.ContentPacks;
 using Xunit;
@@ -420,7 +419,6 @@ public sealed class ContentPackManagerTests : IDisposable
         return new TesserafinDbContext(
             _dbOptions,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
     }
 }

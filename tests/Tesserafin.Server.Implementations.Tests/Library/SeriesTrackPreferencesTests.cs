@@ -6,7 +6,6 @@ using Moq;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
@@ -34,8 +33,7 @@ public sealed class SeriesTrackPreferencesTests : IDisposable
         factory.Setup(f => f.CreateDbContext()).Returns(() => new TesserafinDbContext(
             options,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance)));
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance)));
         _factory = factory.Object;
         using var db = _factory.CreateDbContext();
         db.Database.Migrate();

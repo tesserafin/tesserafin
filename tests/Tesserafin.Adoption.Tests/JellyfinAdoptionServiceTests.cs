@@ -18,7 +18,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Adoption;
 using Xunit;
@@ -235,8 +234,7 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
         => new(
             _dbOptions,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
 
     private sealed class CapturingLogger : ILogger<JellyfinAdoptionService>
     {

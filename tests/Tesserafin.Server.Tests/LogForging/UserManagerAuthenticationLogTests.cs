@@ -19,7 +19,6 @@ using Tesserafin.Data;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Cryptography;
 using Tesserafin.Server.Implementations.Users;
@@ -238,8 +237,7 @@ namespace Tesserafin.Server.Tests.LogForging
             => new(
                 _dbOptions,
                 NullLogger<TesserafinDbContext>.Instance,
-                new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-                new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+                new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
 
         private async Task SeedAsync(UserManager userManager, string username, Action<User> configure)
         {

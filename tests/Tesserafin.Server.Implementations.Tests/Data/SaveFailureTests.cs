@@ -11,7 +11,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.DbConfiguration;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Xunit;
 
@@ -21,24 +20,21 @@ namespace Tesserafin.Server.Implementations.Tests.Data;
 /// A save that fails inside an explicit transaction, after a statement that already ran, against a
 /// migrated SQLite file configured by the production provider. The shape is the one of the
 /// repositories that replace a set of rows (delete, then save, then commit): the failure must reach
-/// the caller, so that the commit never runs and the deleted rows come back. Runs once per database
-/// locking mode an administrator can select.
+/// the caller, so that the commit never runs and the deleted rows come back.
 /// </summary>
-public abstract class LockingBehaviorSaveFailureTests : IDisposable
+public sealed class SaveFailureTests : IDisposable
 {
     private const string Client = "web";
 
     private readonly string _directory;
     private readonly string _databasePath;
-    private readonly IEntityFrameworkCoreLockingBehavior _locking;
     private readonly DbContextOptions<TesserafinDbContext> _dbOptions;
     private readonly Guid _userId;
     private readonly Guid _itemId = Guid.NewGuid();
 
-    protected LockingBehaviorSaveFailureTests(IEntityFrameworkCoreLockingBehavior locking)
+    public SaveFailureTests()
     {
-        _locking = locking;
-        _directory = Path.Combine(Path.GetTempPath(), "tesserafin-locking-" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(Path.GetTempPath(), "tesserafin-save-failure-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_directory);
         _databasePath = Path.Combine(_directory, "tesserafin.db");
         var builder = new DbContextOptionsBuilder<TesserafinDbContext>();
@@ -47,7 +43,6 @@ public abstract class LockingBehaviorSaveFailureTests : IDisposable
             new DatabaseConfigurationOptions
             {
                 DatabaseType = "Tesserafin-SQLite",
-                LockingBehavior = DatabaseLockingBehaviorTypes.NoLock,
                 CustomProviderOptions = new CustomDatabaseOptions
                 {
                     PluginName = "Tesserafin-SQLite",
@@ -63,7 +58,6 @@ public abstract class LockingBehaviorSaveFailureTests : IDisposable
                     },
                 },
             });
-        locking.Initialise(builder);
         _dbOptions = builder.Options;
 
         using var context = CreateDbContext();
@@ -80,8 +74,8 @@ public abstract class LockingBehaviorSaveFailureTests : IDisposable
 
     public void Dispose()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_directory, true);
     }
 
     [Fact]
@@ -153,8 +147,7 @@ public abstract class LockingBehaviorSaveFailureTests : IDisposable
     {
         // The shape of MediaStreamRepository.SaveMediaStreams and ChapterRepository.SaveChapters: the
         // transaction is only disposed when the save throws, never rolled back explicitly. Disposing it
-        // raises no transaction event: the pessimistic mode must still release its process-wide write
-        // lock, or every other thread waits for it forever.
+        // raises no transaction event, and must still give the turn back.
         var failing = new FailingSaveInterceptor();
         Exception? error;
         using (var context = CreateDbContext(failing))
@@ -201,6 +194,22 @@ public abstract class LockingBehaviorSaveFailureTests : IDisposable
     }
 
     [Fact]
+    public void WriteThatWaitsTooLong_Fails_AndTheNextOneSucceeds()
+    {
+        using (var holder = CreateDbContext())
+        {
+            using var transaction = holder.Database.BeginTransaction();
+            using var context = CreateDbContext();
+            context.CustomItemDisplayPreferences.Add(NewRow(("late", "never")));
+
+            Assert.Throws<TimeoutException>(() => context.SaveChanges());
+        }
+
+        AssertPreviousSetKept();
+        AssertLaterWriteSucceeds();
+    }
+
+    [Fact]
     public void SaveChanges_Success_ReplacesTheSet()
     {
         using (var context = CreateDbContext())
@@ -211,39 +220,7 @@ public abstract class LockingBehaviorSaveFailureTests : IDisposable
         Assert.Equal(new Dictionary<string, string?> { ["new"] = "after" }, ReadSet());
     }
 
-    protected virtual void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(_directory, true);
-        }
-    }
-
-    /// <summary>
-    /// Holds the write lock of the database file from a connection EF Core does not know about.
-    /// </summary>
-    /// <returns>The connection; disposing it releases the lock.</returns>
-    protected SqliteConnection HoldWriteLock()
-    {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _databasePath, Pooling = false }.ToString());
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = "BEGIN IMMEDIATE;";
-        command.ExecuteNonQuery();
-        return connection;
-    }
-
-    protected void ReplaceSetHoldingTheLockFor(TimeSpan duration)
-    {
-        var holder = HoldWriteLock();
-        using var release = new Timer(_ => holder.Dispose(), null, duration, Timeout.InfiniteTimeSpan);
-        using var context = CreateDbContext();
-        context.CustomItemDisplayPreferences.Add(new CustomItemDisplayPreferences(_userId, _itemId, Client, "added", "while-locked"));
-        context.SaveChanges();
-    }
-
-    protected Dictionary<string, string?> ReadSet()
+    private Dictionary<string, string?> ReadSet()
     {
         using var context = CreateDbContext();
         return Scope(context)
@@ -316,11 +293,8 @@ public abstract class LockingBehaviorSaveFailureTests : IDisposable
 
     private void AssertLaterWriteSucceeds()
     {
-        // With a one-second busy timeout, a transaction left open by the failed save would make this
-        // write fail with "database is locked" in every mode but the optimistic one, and make the
-        // optimistic one retry for seconds; it would also leave the process-wide lock of the
-        // pessimistic mode held by the failed writer. That lock is reentrant for the thread that holds
-        // it, so the write runs on another thread.
+        // With a one-second timeout, a turn in the write queue or a transaction left behind by the failed
+        // save makes this write fail.
         Exception? error = null;
         var writer = new Thread(() =>
         {
@@ -352,59 +326,8 @@ public abstract class LockingBehaviorSaveFailureTests : IDisposable
         return new TesserafinDbContext(
             options,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            _locking);
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
     }
-
-    // The three modes are nested deliberately: each one only passes its locking behavior to the base
-    // class, and SA1402 forbids a second type in this file. xUnit needs test classes public, so the
-    // accessibility escape hatch CA1034 offers is closed; suppressed as in PlaybackSessionsControllerTests.
-#pragma warning disable CA1034 // Nested types should not be visible
-
-    /// <summary>
-    /// The default mode.
-    /// </summary>
-    public sealed class NoLock : LockingBehaviorSaveFailureTests
-    {
-        public NoLock()
-            : base(new NoLockBehavior(NullLogger<NoLockBehavior>.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// A process-wide reader/writer lock around commands and transactions.
-    /// </summary>
-    public sealed class Pessimistic : LockingBehaviorSaveFailureTests
-    {
-        public Pessimistic()
-            : base(new PessimisticLockBehavior(NullLogger<PessimisticLockBehavior>.Instance, NullLoggerFactory.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// Retries of commands and transactions that find the database locked.
-    /// </summary>
-    public sealed class Optimistic : LockingBehaviorSaveFailureTests
-    {
-        public Optimistic()
-            : base(new OptimisticLockBehavior(NullLogger<OptimisticLockBehavior>.Instance))
-        {
-        }
-
-        [Fact]
-        public void SaveChanges_DatabaseLockedForLongerThanTheBusyTimeout_IsRetriedAndSucceeds()
-        {
-            // The holder keeps the lock past the one-second busy timeout, so the first attempt fails
-            // with "database is locked" and only a retry can store the row.
-            ReplaceSetHoldingTheLockFor(TimeSpan.FromMilliseconds(1500));
-
-            Assert.Equal("while-locked", ReadSet()["added"]);
-        }
-    }
-
-#pragma warning restore CA1034
 
     /// <summary>
     /// Fails the first save of the context, after any statement the caller ran before it.

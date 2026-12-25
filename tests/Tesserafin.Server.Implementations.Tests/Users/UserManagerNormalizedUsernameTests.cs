@@ -14,7 +14,6 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Events;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Cryptography;
 using Tesserafin.Server.Implementations.Users;
@@ -85,8 +84,7 @@ namespace Tesserafin.Server.Implementations.Tests.Users
             return new TesserafinDbContext(
                 _dbOptions,
                 NullLogger<TesserafinDbContext>.Instance,
-                new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-                new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+                new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
         }
 
         // ----- GetUserByName tests -----

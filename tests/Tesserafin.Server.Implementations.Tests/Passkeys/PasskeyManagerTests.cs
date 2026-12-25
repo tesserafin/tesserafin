@@ -12,7 +12,6 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Server.Core.Passkeys;
@@ -45,8 +44,7 @@ public sealed class PasskeyManagerTests : IDisposable
         TesserafinDbContext Create() => new(
             options,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
         var factory = new Mock<IDbContextFactory<TesserafinDbContext>>();
         factory.Setup(f => f.CreateDbContext()).Returns(Create);
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Create);

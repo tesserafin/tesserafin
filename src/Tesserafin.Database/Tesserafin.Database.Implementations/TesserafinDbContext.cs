@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Entities.Security;
 using Tesserafin.Data.Interfaces;
-using Tesserafin.Database.Implementations.Locking;
 
 namespace Tesserafin.Database.Implementations;
 
@@ -18,8 +17,7 @@ namespace Tesserafin.Database.Implementations;
 /// <param name="options">The database context options.</param>
 /// <param name="logger">Logger.</param>
 /// <param name="reefinDatabaseProvider">The provider for the database engine specific operations.</param>
-/// <param name="entityFrameworkCoreLocking">The locking behavior.</param>
-public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, ILogger<TesserafinDbContext> logger, ITesserafinDatabaseProvider reefinDatabaseProvider, IEntityFrameworkCoreLockingBehavior entityFrameworkCoreLocking) : DbContext(options)
+public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, ILogger<TesserafinDbContext> logger, ITesserafinDatabaseProvider reefinDatabaseProvider) : DbContext(options)
 {
     /// <summary>
     /// Gets the <see cref="DbSet{TEntity}"/> containing the access schedules.
@@ -212,16 +210,11 @@ public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, 
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
-        HandleConcurrencyToken();
+        PrepareSave();
 
         try
         {
-            var result = -1;
-            await entityFrameworkCoreLocking.OnSaveChangesAsync(this, async () =>
-            {
-                result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
-            }).ConfigureAwait(false);
-            return result;
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -238,16 +231,11 @@ public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, 
     /// <inheritdoc/>
     public override int SaveChanges(bool acceptAllChangesOnSuccess) // SaveChanges(bool) is beeing called by SaveChanges() with default to false.
     {
-        HandleConcurrencyToken();
+        PrepareSave();
 
         try
         {
-            var result = -1;
-            entityFrameworkCoreLocking.OnSaveChanges(this, () =>
-            {
-                result = base.SaveChanges(acceptAllChangesOnSuccess);
-            });
-            return result;
+            return base.SaveChanges(acceptAllChangesOnSuccess);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -261,8 +249,11 @@ public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, 
         }
     }
 
-    private void HandleConcurrencyToken()
+    private void PrepareSave()
     {
+        // Every save is a transaction, even of one row: the SQLite provider queues writes by transaction.
+        Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
+
         foreach (var saveEntity in ChangeTracker.Entries()
                      .Where(e => e.State == EntityState.Modified)
                      .Select(entry => entry.Entity)

@@ -16,7 +16,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
@@ -917,6 +916,5 @@ public sealed class ItemPersistenceConservationTests : IDisposable
     private TesserafinDbContext CreateContext() => new(
         _options,
         NullLogger<TesserafinDbContext>.Instance,
-        new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-        new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+        new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
 }

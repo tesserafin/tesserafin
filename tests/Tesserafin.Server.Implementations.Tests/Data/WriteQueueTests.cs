@@ -12,7 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.DbConfiguration;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Xunit;
 
@@ -22,14 +21,13 @@ using Xunit;
 namespace Tesserafin.Server.Implementations.Tests.Data;
 
 /// <summary>
-/// The lifecycle of an explicit transaction under each database locking mode, against a migrated
-/// SQLite file configured by the production provider: every way a transaction can end must release
-/// whatever the mode holds for it, including when the asynchronous flow that started the transaction
-/// resumes on another thread before it ends. Every scenario runs under a deadline, and is followed by
-/// a write from another thread under a deadline, so that a lock left behind fails the test instead of
-/// suspending the suite.
+/// The write queue of the production provider, on a migrated SQLite file: one connection writes at a time,
+/// and every way a transaction can end gives the turn back, including when the asynchronous flow that
+/// started it resumes on another thread. Every scenario runs under a deadline, and is followed by a write
+/// from another thread under a deadline, so that a turn left behind fails the test instead of suspending
+/// the suite.
 /// </summary>
-public abstract class LockingBehaviorLifecycleTests : IDisposable
+public sealed class WriteQueueTests : IDisposable
 {
     private const string Client = "web";
 
@@ -37,15 +35,13 @@ public abstract class LockingBehaviorLifecycleTests : IDisposable
 
     private readonly string _directory;
     private readonly string _databasePath;
-    private readonly IEntityFrameworkCoreLockingBehavior _locking;
     private readonly DbContextOptions<TesserafinDbContext> _dbOptions;
     private readonly Guid _userId;
     private readonly Guid _itemId = Guid.NewGuid();
 
-    protected LockingBehaviorLifecycleTests(IEntityFrameworkCoreLockingBehavior locking)
+    public WriteQueueTests()
     {
-        _locking = locking;
-        _directory = Path.Combine(Path.GetTempPath(), "tesserafin-lock-lifecycle-" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(Path.GetTempPath(), "tesserafin-write-queue-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_directory);
         _databasePath = Path.Combine(_directory, "tesserafin.db");
         var builder = new DbContextOptionsBuilder<TesserafinDbContext>();
@@ -54,7 +50,6 @@ public abstract class LockingBehaviorLifecycleTests : IDisposable
             new DatabaseConfigurationOptions
             {
                 DatabaseType = "Tesserafin-SQLite",
-                LockingBehavior = DatabaseLockingBehaviorTypes.NoLock,
                 CustomProviderOptions = new CustomDatabaseOptions
                 {
                     PluginName = "Tesserafin-SQLite",
@@ -66,17 +61,9 @@ public abstract class LockingBehaviorLifecycleTests : IDisposable
                     },
                 },
             });
-        var seedOptions = new DbContextOptionsBuilder<TesserafinDbContext>(builder.Options).Options;
-        locking.Initialise(builder);
         _dbOptions = builder.Options;
 
-        // Seeded without the mode under test: a lock leaked by an earlier test of the same mode is
-        // process-wide, and must fail that mode's tests under their deadline, not hang this constructor.
-        using var context = new TesserafinDbContext(
-            seedOptions,
-            NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+        using var context = CreateDbContext();
         context.Database.Migrate();
         var user = new User("viewer", "auth", "reset");
         context.Users.Add(user);
@@ -88,8 +75,8 @@ public abstract class LockingBehaviorLifecycleTests : IDisposable
 
     public void Dispose()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_directory, true);
     }
 
     [Fact]
@@ -306,6 +293,18 @@ public abstract class LockingBehaviorLifecycleTests : IDisposable
     }
 
     [Fact]
+    public async Task Reads_DoNotWaitForARunningWrite()
+    {
+        using var writer = CreateDbContext();
+        using var transaction = writer.Database.BeginTransaction();
+        ReplaceSet(writer, "new");
+
+        var seen = await Task.Run(() => ReadSet(_itemId), TestContext.Current.CancellationToken).WaitAsync(_deadline, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["also-kept", "kept"], seen);
+    }
+
+    [Fact]
     public async Task ConcurrentTransactions_FromDistinctThreads_AllCommit()
     {
         const int Writers = 6;
@@ -351,15 +350,6 @@ public abstract class LockingBehaviorLifecycleTests : IDisposable
 
         Assert.True(threads.Switches > 0, "No continuation ran on another thread.");
         AssertWriteFromAnotherThreadSucceeds("later");
-    }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(_directory, true);
-        }
     }
 
     private void Run(Action scenario, bool committed = true)
@@ -502,47 +492,8 @@ public abstract class LockingBehaviorLifecycleTests : IDisposable
         return new TesserafinDbContext(
             _dbOptions,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            _locking);
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
     }
-
-    // Nested as in LockingBehaviorSaveFailureTests: each mode only passes its locking behavior.
-#pragma warning disable CA1034 // Nested types should not be visible
-
-    /// <summary>
-    /// The default mode.
-    /// </summary>
-    public sealed class NoLock : LockingBehaviorLifecycleTests
-    {
-        public NoLock()
-            : base(new NoLockBehavior(NullLogger<NoLockBehavior>.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// A process-wide reader/writer lock around commands and transactions.
-    /// </summary>
-    public sealed class Pessimistic : LockingBehaviorLifecycleTests
-    {
-        public Pessimistic()
-            : base(new PessimisticLockBehavior(NullLogger<PessimisticLockBehavior>.Instance, NullLoggerFactory.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// Retries of commands and transactions that find the database locked.
-    /// </summary>
-    public sealed class Optimistic : LockingBehaviorLifecycleTests
-    {
-        public Optimistic()
-            : base(new OptimisticLockBehavior(NullLogger<OptimisticLockBehavior>.Instance))
-        {
-        }
-    }
-
-#pragma warning restore CA1034
 
     /// <summary>
     /// A write that runs on a thread of its own, joined under the deadline.

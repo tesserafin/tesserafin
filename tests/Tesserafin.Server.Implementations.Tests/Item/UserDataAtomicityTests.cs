@@ -7,7 +7,6 @@ using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Data.Entities;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Model.Entities;
 using Tesserafin.Server.Implementations.Item;
 using Tesserafin.Server.Implementations.Tests.Data;
@@ -18,13 +17,12 @@ namespace Tesserafin.Server.Implementations.Tests.Item;
 
 /// <summary>
 /// The deletion of an item, which detaches its users' histories under the placeholder, and their
-/// reattachment to an imported item, failing after a statement already changed rows: under each
-/// database locking mode, on a migrated SQLite file, from a thread of their own under a deadline. The
-/// policies themselves (arbitration, retention, one history per user) are covered by
-/// <see cref="ItemPersistenceConservationTests"/>; this covers what the locking modes add.
+/// reattachment to an imported item, failing after a statement already changed rows: on a migrated SQLite
+/// file, from a thread of their own under a deadline. The policies themselves (arbitration, retention, one
+/// history per user) are covered by <see cref="ItemPersistenceConservationTests"/>.
 /// </summary>
 [Collection(LibraryManagerStaticStateFixture.Name)]
-public abstract class UserDataLockingModeTests : IDisposable
+public sealed class UserDataAtomicityTests : IDisposable
 {
     private const string ImdbKey = "tt0351351";
     private const string PlaceholderKey = "00000000-0000-0000-0000-000000000001";
@@ -34,9 +32,9 @@ public abstract class UserDataLockingModeTests : IDisposable
     private readonly Guid _userId;
     private readonly Guid _otherUserId;
 
-    protected UserDataLockingModeTests(IEntityFrameworkCoreLockingBehavior locking)
+    public UserDataAtomicityTests()
     {
-        _database = new MigratedSqliteDatabase(locking);
+        _database = new MigratedSqliteDatabase();
         using (var context = _database.CreateDbContext())
         {
             var user = new User("viewer", "auth", "reset");
@@ -54,8 +52,7 @@ public abstract class UserDataLockingModeTests : IDisposable
 
     public void Dispose()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
+        _database.Dispose();
     }
 
     [Fact]
@@ -120,14 +117,6 @@ public abstract class UserDataLockingModeTests : IDisposable
         Assert.Equal(2, Histories().Count(row => row.StartsWith(movie.Id.ToString(), StringComparison.OrdinalIgnoreCase)));
     }
 
-    protected virtual void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _database.Dispose();
-        }
-    }
-
     private Guid SeedItem(string name)
     {
         var id = Guid.NewGuid();
@@ -170,44 +159,4 @@ public abstract class UserDataLockingModeTests : IDisposable
             .Order(StringComparer.Ordinal)
             .ToArray();
     }
-
-#pragma warning disable CA1034 // Nested types should not be visible
-
-    /// <summary>
-    /// The default mode.
-    /// </summary>
-    [Collection(LibraryManagerStaticStateFixture.Name)]
-    public sealed class NoLock : UserDataLockingModeTests
-    {
-        public NoLock()
-            : base(new NoLockBehavior(NullLogger<NoLockBehavior>.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// A process-wide reader/writer lock around commands and transactions.
-    /// </summary>
-    [Collection(LibraryManagerStaticStateFixture.Name)]
-    public sealed class Pessimistic : UserDataLockingModeTests
-    {
-        public Pessimistic()
-            : base(new PessimisticLockBehavior(NullLogger<PessimisticLockBehavior>.Instance, NullLoggerFactory.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// Retries of commands and transactions that find the database locked.
-    /// </summary>
-    [Collection(LibraryManagerStaticStateFixture.Name)]
-    public sealed class Optimistic : UserDataLockingModeTests
-    {
-        public Optimistic()
-            : base(new OptimisticLockBehavior(NullLogger<OptimisticLockBehavior>.Instance))
-        {
-        }
-    }
-
-#pragma warning restore CA1034
 }

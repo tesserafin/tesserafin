@@ -10,7 +10,6 @@ using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.DbConfiguration;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using TesserafinDbProviderFactory = System.Func<System.IServiceProvider, Tesserafin.Database.Implementations.ITesserafinDatabaseProvider>;
 
@@ -96,8 +95,7 @@ public static class ServiceCollectionExtensions
                 // when nothing is setup via new Database configuration, fallback to SQLite with default settings.
                 efCoreConfiguration = new DatabaseConfigurationOptions()
                 {
-                    DatabaseType = "Tesserafin-SQLite",
-                    LockingBehavior = DatabaseLockingBehaviorTypes.NoLock
+                    DatabaseType = "Tesserafin-SQLite"
                 };
                 configurationManager.SaveConfiguration("database", efCoreConfiguration);
             }
@@ -123,25 +121,10 @@ public static class ServiceCollectionExtensions
 
         serviceCollection.AddSingleton<ITesserafinDatabaseProvider>(providerFactory!);
 
-        switch (efCoreConfiguration.LockingBehavior)
-        {
-            case DatabaseLockingBehaviorTypes.NoLock:
-                serviceCollection.AddSingleton<IEntityFrameworkCoreLockingBehavior, NoLockBehavior>();
-                break;
-            case DatabaseLockingBehaviorTypes.Pessimistic:
-                serviceCollection.AddSingleton<IEntityFrameworkCoreLockingBehavior, PessimisticLockBehavior>();
-                break;
-            case DatabaseLockingBehaviorTypes.Optimistic:
-                serviceCollection.AddSingleton<IEntityFrameworkCoreLockingBehavior, OptimisticLockBehavior>();
-                break;
-        }
-
         serviceCollection.AddPooledDbContextFactory<TesserafinDbContext>((serviceProvider, opt) =>
         {
             var provider = serviceProvider.GetRequiredService<ITesserafinDatabaseProvider>();
             provider.Initialise(opt, efCoreConfiguration);
-            var lockingBehavior = serviceProvider.GetRequiredService<IEntityFrameworkCoreLockingBehavior>();
-            lockingBehavior.Initialise(opt);
         });
 
         return serviceCollection;

@@ -39,7 +39,7 @@ preservation of ambiguous legacy global rows.
 
 Contract, enforced by `DisplayPreferencesManagerConcurrencyTests` on a migrated
 SQLite file configured by the production provider (pooled connections, WAL, one
-connection per context), under each database locking mode, and over HTTP by
+connection per context), and over HTTP by
 `DisplayPreferencesControllerTests`:
 
 - Concurrent first reads of one `(UserId, ItemId, Client)` scope create exactly
@@ -58,8 +58,7 @@ connection per context), under each database locking mode, and over HTTP by
   fewer home sections or other custom keys removes the previous ones, and each
   user keeps their own preferences for the same scope.
 
-A failed transactional save is rolled back explicitly. The rollback tests run in
-every locking mode (see the locking modes section below).
+A failed transactional save is rolled back explicitly.
 
 Limits:
 
@@ -77,53 +76,23 @@ only. It covers one server process per database, the supported SQLite setup.
 `ItemDisplayPreferences` has a unique index on its scope since the
 `DeduplicateItemDisplayPreferences` migration.
 
-## Database locking modes: transactions and the write lock
+## One writer at a time
 
-Contract, enforced under `NoLock`, `Optimistic` and `Pessimistic` on a migrated
-SQLite file configured by the production provider:
+SQLite has a single writer. `WriteQueue`, in the SQLite provider, gives the turns: one connection of the
+server writes at a time, in order of arrival, and reads never wait (WAL). Without it, the driver sleeps
+150 ms each time it finds the database busy, and a library scan spends a third of its time asleep.
 
-- A save that fails reaches the caller in every mode, whether SQLite refuses it
-  (a unique key) or anything else does; the transaction that ran a delete before
-  it is rolled back, as a new connection reads it
-  (`LockingBehaviorSaveFailureTests`). `Optimistic` still retries a save that
-  finds the database locked, and only that (`IsRetriedAndSucceeds`).
-- In `Pessimistic`, the process-wide write lock is owned by the EF Core
-  connection of the transaction, never by a thread. It is taken by
-  `BeginTransaction` and released exactly once, by the first of: commit,
-  rollback, a failed commit or rollback, the disposal of the transaction (with or
-  without an exception, synchronous or `DisposeAsync`), and the closing or
-  disposal of the connection. Each acquisition is identified by the id of its
-  transaction: an earlier transaction of the same context that is disposed again
-  after the next one began releases nothing, and the next transaction keeps
-  every other connection out until it ends. Saves and commands of the owning
-  connection run inside the lock; those of every other connection wait for it.
-  (`LockingBehaviorLifecycleTests`).
-- The flow that holds the lock may resume on any thread between
-  `BeginTransactionAsync` and the commit: the tests force a real thread change
-  between every step, and check commit, explicit rollback, disposal after an
-  exception, cancellation before the commit, a connection opened by the caller
-  (released while it stays open), a context reused after its transaction, and
-  concurrent transactions from distinct threads, synchronous and asynchronous.
-- Every scenario runs under a deadline and is followed by a write from another
-  thread under a deadline, so a leaked lock fails the test instead of suspending
-  the suite; the seed of each test does not go through the mode under test.
+A turn lasts one transaction, or one statement outside a transaction. Every `SaveChanges` is a
+transaction, even of one row. The turn ends with the commit, the rollback or the disposal of the
+transaction, whichever comes first, on any thread (`WriteQueueTests`).
 
-Before this change `Pessimistic` used a static, thread-affine
-`ReaderWriterLockSlim`. An asynchronous transaction that resumed on another
-thread either deadlocked (the new thread waited for the lock its own flow held)
-or threw `SynchronizationLockException` at commit, leaving the lock held by a
-thread that no longer exists, so every later database access of the process
-waited forever. `ContentPackManager`, `BackupService`, `KeyframeRepository`,
-`ItemPersistenceService.ReattachUserDataAsync`/`SaveImagesAsync` and
-`CleanDatabaseScheduledTask` run such transactions.
-
-Limits:
-
-- Ownership by connection means a flow that holds a transaction on one context
-  and then writes or reads through a second context waits for itself. No
-  current transaction does that; a congestion line is logged after one second.
-- The lock covers one server process; other processes only meet SQLite's own
-  busy timeout.
+- A save that fails reaches the caller, and the transaction that ran a delete before it is rolled back
+  (`SaveFailureTests`).
+- A write that waits longer than the command timeout (60 seconds) fails with a `TimeoutException`.
+- Work that holds a transaction must not write through a second context: it would wait for itself. No
+  current transaction does.
+- Keep slow work (files, network, FFmpeg) out of transactions: every other write waits for it.
+- The queue covers one server process, the only supported setup.
 
 ## Replace-a-set writes
 
@@ -131,9 +100,9 @@ Inventory of the writes that delete or modify rows before `SaveChanges`:
 
 | Shape | Writes | State |
 | --- | --- | --- |
-| Transaction, delete, save, commit | `MediaStreamRepository.SaveMediaStreams`, `ChapterRepository.SaveChapters`, `MediaAttachmentRepository.SaveMediaAttachments`, `KeyframeRepository.SaveKeyframeDataAsync`, `DisplayPreferencesManager` | Atomic in every mode (`ReplaceSetRepositoryTests`, `DisplayPreferencesManagerConcurrencyTests`) |
-| Delete committed alone, then save | `ItemPersistenceService.SaveImagesAsync` | Was not atomic: a failed save left the item without images in every mode. Now one transaction |
-| Item deletion and user data reattachment | `ItemPersistenceService.DeleteItem`, `ReattachUserDataAsync` | Atomic in every mode (`UserDataLockingModeTests`; policies in `ItemPersistenceConservationTests`) |
+| Transaction, delete, save, commit | `MediaStreamRepository.SaveMediaStreams`, `ChapterRepository.SaveChapters`, `MediaAttachmentRepository.SaveMediaAttachments`, `KeyframeRepository.SaveKeyframeDataAsync`, `DisplayPreferencesManager` | Atomic (`ReplaceSetRepositoryTests`, `DisplayPreferencesManagerConcurrencyTests`) |
+| Delete committed alone, then save | `ItemPersistenceService.SaveImagesAsync` | Was not atomic: a failed save left the item without images. Now one transaction |
+| Item deletion and user data reattachment | `ItemPersistenceService.DeleteItem`, `ReattachUserDataAsync` | Atomic (`UserDataAtomicityTests`; policies in `ItemPersistenceConservationTests`) |
 | Separate statements, convergent on retry | `LinkedChildrenService.RerouteLinkedChildren`, `PeopleValidationTask` merge, `MediaSegmentManager`, `TrickplayManager` | Not changed: a failure leaves derived data that the next scan or run regenerates or completes |
 
 ## Item display preferences: pre-existing duplicates

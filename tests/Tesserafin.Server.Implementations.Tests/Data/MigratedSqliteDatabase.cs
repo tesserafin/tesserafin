@@ -9,24 +9,21 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.DbConfiguration;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 
 namespace Tesserafin.Server.Implementations.Tests.Data;
 
 /// <summary>
 /// A SQLite file in a directory of its own, created by the EF Core migrations and configured by the
-/// production provider (pooled connections, WAL, one connection per context) under a locking mode.
+/// production provider (pooled connections, WAL, one connection per context).
 /// </summary>
 public sealed class MigratedSqliteDatabase : IDisposable
 {
     private readonly string _directory;
-    private readonly IEntityFrameworkCoreLockingBehavior _locking;
     private readonly DbContextOptions<TesserafinDbContext> _dbOptions;
 
-    public MigratedSqliteDatabase(IEntityFrameworkCoreLockingBehavior locking)
+    public MigratedSqliteDatabase()
     {
-        _locking = locking;
         _directory = Path.Combine(Path.GetTempPath(), "tesserafin-db-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_directory);
         var builder = new DbContextOptionsBuilder<TesserafinDbContext>();
@@ -35,7 +32,6 @@ public sealed class MigratedSqliteDatabase : IDisposable
             new DatabaseConfigurationOptions
             {
                 DatabaseType = "Tesserafin-SQLite",
-                LockingBehavior = DatabaseLockingBehaviorTypes.NoLock,
                 CustomProviderOptions = new CustomDatabaseOptions
                 {
                     PluginName = "Tesserafin-SQLite",
@@ -44,17 +40,9 @@ public sealed class MigratedSqliteDatabase : IDisposable
                     Options = { new CustomDatabaseOption { Key = "path", Value = Path.Combine(_directory, "tesserafin.db") } },
                 },
             });
-        var unlocked = builder.Options;
-        locking.Initialise(builder);
         _dbOptions = builder.Options;
 
-        // Migrated without the mode under test, so that a lock an earlier test leaked fails that test's
-        // deadline instead of hanging the construction of the next one.
-        using var context = new TesserafinDbContext(
-            unlocked,
-            NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+        using var context = CreateDbContext();
         context.Database.Migrate();
     }
 
@@ -64,7 +52,7 @@ public sealed class MigratedSqliteDatabase : IDisposable
     public static TimeSpan Deadline { get; } = TimeSpan.FromSeconds(20);
 
     /// <summary>
-    /// Opens a context, on a connection of its own, under the locking mode.
+    /// Opens a context, on a connection of its own.
     /// </summary>
     /// <param name="interceptors">Interceptors added to this context only.</param>
     /// <returns>The context.</returns>
@@ -76,8 +64,7 @@ public sealed class MigratedSqliteDatabase : IDisposable
         return new TesserafinDbContext(
             options,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            _locking);
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
     }
 
     /// <summary>

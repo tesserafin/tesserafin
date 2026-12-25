@@ -14,7 +14,6 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.DbConfiguration;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Server.Implementations.Users;
 using Xunit;
@@ -24,22 +23,20 @@ namespace Tesserafin.Server.Implementations.Tests.Users;
 /// <summary>
 /// Display preference writes against a migrated SQLite file, configured by the production provider
 /// (pooled connections, WAL, one connection per context), so that concurrent requests really
-/// interleave at the database. Runs once per database locking mode an administrator can select.
+/// interleave at the database.
 /// </summary>
-public abstract class DisplayPreferencesManagerConcurrencyTests : IDisposable
+public sealed class DisplayPreferencesManagerConcurrencyTests : IDisposable
 {
     private const int Writers = 8;
     private const int Rounds = 10;
 
     private readonly string _directory;
-    private readonly IEntityFrameworkCoreLockingBehavior _locking;
     private readonly DbContextOptions<TesserafinDbContext> _dbOptions;
     private readonly IDbContextFactory<TesserafinDbContext> _factory;
     private readonly Guid _userId;
 
-    protected DisplayPreferencesManagerConcurrencyTests(IEntityFrameworkCoreLockingBehavior locking)
+    public DisplayPreferencesManagerConcurrencyTests()
     {
-        _locking = locking;
         _directory = Path.Combine(Path.GetTempPath(), "tesserafin-prefs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_directory);
         var builder = new DbContextOptionsBuilder<TesserafinDbContext>();
@@ -48,7 +45,6 @@ public abstract class DisplayPreferencesManagerConcurrencyTests : IDisposable
             new DatabaseConfigurationOptions
             {
                 DatabaseType = "Tesserafin-SQLite",
-                LockingBehavior = DatabaseLockingBehaviorTypes.NoLock,
                 CustomProviderOptions = new CustomDatabaseOptions
                 {
                     PluginName = "Tesserafin-SQLite",
@@ -57,7 +53,6 @@ public abstract class DisplayPreferencesManagerConcurrencyTests : IDisposable
                     Options = { new CustomDatabaseOption { Key = "path", Value = Path.Combine(_directory, "tesserafin.db") } },
                 },
             });
-        locking.Initialise(builder);
         _dbOptions = builder.Options;
 
         using var context = CreateDbContext();
@@ -74,17 +69,8 @@ public abstract class DisplayPreferencesManagerConcurrencyTests : IDisposable
 
     public void Dispose()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(_directory, true);
-        }
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_directory, true);
     }
 
     [Fact]
@@ -411,47 +397,8 @@ public abstract class DisplayPreferencesManagerConcurrencyTests : IDisposable
         return new TesserafinDbContext(
             options,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            _locking);
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
     }
-
-    // Nested as in LockingBehaviorSaveFailureTests: each mode only passes its locking behavior.
-#pragma warning disable CA1034 // Nested types should not be visible
-
-    /// <summary>
-    /// The default mode.
-    /// </summary>
-    public sealed class NoLock : DisplayPreferencesManagerConcurrencyTests
-    {
-        public NoLock()
-            : base(new NoLockBehavior(NullLogger<NoLockBehavior>.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// A process-wide reader/writer lock around commands and transactions.
-    /// </summary>
-    public sealed class Pessimistic : DisplayPreferencesManagerConcurrencyTests
-    {
-        public Pessimistic()
-            : base(new PessimisticLockBehavior(NullLogger<PessimisticLockBehavior>.Instance, NullLoggerFactory.Instance))
-        {
-        }
-    }
-
-    /// <summary>
-    /// Retries of commands and transactions that find the database locked.
-    /// </summary>
-    public sealed class Optimistic : DisplayPreferencesManagerConcurrencyTests
-    {
-        public Optimistic()
-            : base(new OptimisticLockBehavior(NullLogger<OptimisticLockBehavior>.Instance))
-        {
-        }
-    }
-
-#pragma warning restore CA1034
 
     /// <summary>
     /// Fails the first save of the context, after any statement the caller ran before it.

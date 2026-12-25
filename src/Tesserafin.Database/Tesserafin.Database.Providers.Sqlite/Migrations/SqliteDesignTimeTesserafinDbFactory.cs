@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 
 namespace Tesserafin.Database.Providers.Sqlite.Migrations
 {
@@ -20,8 +19,7 @@ namespace Tesserafin.Database.Providers.Sqlite.Migrations
             return new TesserafinDbContext(
                 optionsBuilder.Options,
                 NullLogger<TesserafinDbContext>.Instance,
-                new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-                new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+                new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
         }
     }
 }

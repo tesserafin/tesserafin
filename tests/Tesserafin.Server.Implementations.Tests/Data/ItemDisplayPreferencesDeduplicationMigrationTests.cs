@@ -11,7 +11,6 @@ using Moq;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Server.Implementations.Users;
 using Xunit;
@@ -381,8 +380,7 @@ public sealed class ItemDisplayPreferencesDeduplicationMigrationTests : IDisposa
         return new TesserafinDbContext(
             _dbOptions,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
     }
 
     private sealed record Row(int Id, Guid UserId, Guid ItemId, string Client, ViewType ViewType, bool RememberIndexing, IndexingKind? IndexBy, bool RememberSorting, string SortBy, SortOrder SortOrder)

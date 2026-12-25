@@ -17,7 +17,6 @@ using Tesserafin.Controller.Events;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Database.Implementations.Locking;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Configuration;
@@ -246,8 +245,7 @@ public sealed class ContentPackBrowsingPreferenceTests : IDisposable
         return new TesserafinDbContext(
             _dbOptions,
             NullLogger<TesserafinDbContext>.Instance,
-            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance),
-            new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
+            new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
     }
 
     private sealed class NoopEventManager : IEventManager
