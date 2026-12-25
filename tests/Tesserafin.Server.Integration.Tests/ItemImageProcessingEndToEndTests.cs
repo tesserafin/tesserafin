@@ -20,6 +20,7 @@ using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.IO;
 using Tesserafin.Providers.Manager;
 using Xunit;
 
@@ -72,6 +73,27 @@ public sealed class ItemImageProcessingEndToEndTests(ItemImageProcessingEndToEnd
                 notifications++;
             }
         }
+    }
+
+    [Fact]
+    public async Task FirstRefresh_StoresTheSizeOfTheImageItFinds()
+    {
+        using var client = await ClientAsync();
+        using var source = new Source();
+        await File.WriteAllBytesAsync(source.Path.Replace(".mp4", "-poster.png", StringComparison.Ordinal), ImageHttp.Png, TestContext.Current.CancellationToken);
+        var item = new Movie { Id = Guid.NewGuid(), Name = "new-film", Path = source.Path, IsInMixedFolder = true };
+        factory.Services.GetRequiredService<IItemWriteCommands>().CreateItems([item], null, TestContext.Current.CancellationToken);
+        var options = new MetadataRefreshOptions(new DirectoryService(factory.Services.GetRequiredService<IFileSystem>()))
+        {
+            MetadataRefreshMode = MetadataRefreshMode.None,
+            ImageRefreshMode = MetadataRefreshMode.ValidationOnly
+        };
+
+        await factory.Services.GetRequiredService<IProviderManager>().RefreshSingleItem(item.CopyForWrite(), options, TestContext.Current.CancellationToken);
+
+        var image = await ImageRowAsync(item.Id);
+        Assert.Equal((32, 24), (image.Width, image.Height));
+        Assert.NotEmpty(image.Blurhash!);
     }
 
     [Fact]

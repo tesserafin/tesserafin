@@ -212,15 +212,6 @@ namespace Tesserafin.Providers.Manager
         {
             item.ReadServices ??= _itemReads;
 
-            if (item.ImageInfos.Length > 0)
-            {
-                var images = await _images.PrepareRefreshAsync(item, false, true, cancellationToken).ConfigureAwait(false);
-                await using (images.ConfigureAwait(false))
-                {
-                    await images.CommitAsync(cancellationToken).ConfigureAwait(false);
-                }
-            }
-
             var type = item.GetType();
 
             var service = _metadataServices.FirstOrDefault(current => current.CanRefreshPrimary(type))
@@ -232,7 +223,19 @@ namespace Tesserafin.Providers.Manager
                 return ItemUpdateType.None;
             }
 
-            return await service.RefreshMetadata(item, options, cancellationToken).ConfigureAwait(false);
+            var updateType = await service.RefreshMetadata(item, options, cancellationToken).ConfigureAwait(false);
+
+            // Only now: the refresh is what finds the images of a new item.
+            if (item.ImageInfos.Length > 0)
+            {
+                var images = await _images.PrepareRefreshAsync(item, false, true, cancellationToken).ConfigureAwait(false);
+                await using (images.ConfigureAwait(false))
+                {
+                    await images.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return updateType;
         }
 
         /// <inheritdoc/>
