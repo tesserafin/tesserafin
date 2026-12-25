@@ -1,11 +1,9 @@
 #pragma warning disable RS0030 // Do not use banned APIs
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
-using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Data.Entities;
 
@@ -16,10 +14,6 @@ namespace Tesserafin.Database.Implementations;
 /// </summary>
 public static class TesserafinQueryHelperExtensions
 {
-    private static readonly MethodInfo _containsMethodGenericCache = typeof(Enumerable).GetMethods(BindingFlags.Public | BindingFlags.Static).First(m => m.Name == nameof(Enumerable.Contains) && m.GetParameters().Length == 2);
-    private static readonly MethodInfo _efParameterInstruction = typeof(EF).GetMethod(nameof(EF.Parameter), BindingFlags.Public | BindingFlags.Static)!;
-    private static readonly ConcurrentDictionary<Type, MethodInfo> _containsQueryCache = new();
-
     /// <summary>
     /// Builds an optimised query checking one property against a list of values while maintaining an optimal query.
     /// </summary>
@@ -207,75 +201,19 @@ public static class TesserafinQueryHelperExtensions
     /// <returns>A Query.</returns>
     public static Expression<Func<TEntity, bool>> OneOrManyExpressionBuilder<TEntity, TProperty>(this IList<TProperty> oneOf, Expression<Func<TEntity, TProperty>> property)
     {
-        var parameter = Expression.Parameter(typeof(TEntity), "item");
-        property = ParameterReplacer.Replace<Func<TEntity, TProperty>, Func<TEntity, TProperty>>(property, property.Parameters[0], parameter);
-        if (oneOf.Count == 1)
-        {
-            var value = oneOf[0];
-            if (typeof(TProperty).IsValueType)
-            {
-                return Expression.Lambda<Func<TEntity, bool>>(Expression.Equal(property.Body, Expression.Constant(value)), parameter);
-            }
-            else
-            {
-                return Expression.Lambda<Func<TEntity, bool>>(Expression.ReferenceEqual(property.Body, Expression.Constant(value)), parameter);
-            }
-        }
-
-        var containsMethodInfo = _containsQueryCache.GetOrAdd(typeof(TProperty), static (key) => _containsMethodGenericCache.MakeGenericMethod(key));
-
-        // Threshold picked from microbenchmarks on SQLite: inline IN(const,...) beats a
-        // parameterized array lookup by ~5-10% up to ~32 elements.
-        if (oneOf.Count <= 32)
-        {
-            return Expression.Lambda<Func<TEntity, bool>>(Expression.Call(null, containsMethodInfo, Expression.Constant(oneOf), property.Body), parameter);
-        }
-
-        return Expression.Lambda<Func<TEntity, bool>>(Expression.Call(null, containsMethodInfo, Expression.Call(null, _efParameterInstruction.MakeGenericMethod(oneOf.GetType()), Expression.Constant(oneOf)), property.Body), parameter);
+        // The list has to stay a variable of the query. Written into it as a constant, each new value makes
+        // Entity Framework compile the query again, which takes longer than most queries, and keep the result.
+        Expression<Func<TProperty, bool>> isListed = oneOf.Count <= 32
+            ? value => Enumerable.Contains(oneOf, value)
+            : value => Enumerable.Contains(EF.Parameter(oneOf), value); // one parameter for the whole list
+        return Expression.Lambda<Func<TEntity, bool>>(
+            new ParameterReplacer(isListed.Parameters[0], property.Body).Visit(isListed.Body),
+            property.Parameters);
     }
 
-    internal static class ParameterReplacer
+    private sealed class ParameterReplacer(ParameterExpression parameter, Expression replacement) : ExpressionVisitor
     {
-        // Produces an expression identical to 'expression'
-        // except with 'source' parameter replaced with 'target' expression.
-        internal static Expression<TOutput> Replace<TInput, TOutput>(
-                        Expression<TInput> expression,
-                        ParameterExpression source,
-                        ParameterExpression target)
-        {
-            return new ParameterReplacerVisitor<TOutput>(source, target)
-                        .VisitAndConvert(expression);
-        }
-
-        private sealed class ParameterReplacerVisitor<TOutput> : ExpressionVisitor
-        {
-            private readonly ParameterExpression _source;
-            private readonly ParameterExpression _target;
-
-            public ParameterReplacerVisitor(ParameterExpression source, ParameterExpression target)
-            {
-                _source = source;
-                _target = target;
-            }
-
-            internal Expression<TOutput> VisitAndConvert<T>(Expression<T> root)
-            {
-                return (Expression<TOutput>)VisitLambda(root);
-            }
-
-            protected override Expression VisitLambda<T>(Expression<T> node)
-            {
-                // Leave all parameters alone except the one we want to replace.
-                var parameters = node.Parameters.Select(p => p == _source ? _target : p);
-
-                return Expression.Lambda<TOutput>(Visit(node.Body), parameters);
-            }
-
-            protected override Expression VisitParameter(ParameterExpression node)
-            {
-                // Replace the source with the target, visit other params as usual.
-                return node == _source ? _target : base.VisitParameter(node);
-            }
-        }
+        protected override Expression VisitParameter(ParameterExpression node)
+            => node == parameter ? replacement : node;
     }
 }
