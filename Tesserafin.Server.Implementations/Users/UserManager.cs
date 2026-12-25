@@ -134,7 +134,6 @@ namespace Tesserafin.Server.Implementations.Users
         private static IQueryable<User> UserQuery(TesserafinDbContext dbContext)
         {
             return dbContext.Users
-                            .AsSingleQuery()
                             .Include(user => user.Permissions)
                             .Include(user => user.Preferences)
                             .Include(user => user.AccessSchedules)

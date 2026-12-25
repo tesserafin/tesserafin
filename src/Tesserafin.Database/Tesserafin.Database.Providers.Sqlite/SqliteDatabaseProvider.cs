@@ -79,11 +79,14 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
         options
             .UseSqlite(
                 connectionString,
-                sqLiteOptions => sqLiteOptions.MigrationsAssembly(GetType().Assembly))
+                sqLiteOptions => sqLiteOptions
+                    .MigrationsAssembly(GetType().Assembly)
+                    // Joined in one statement, the collections of a row multiply: a film with 6 images, 5 external ids
+                    // and the play states of 4 users would come back as 120 rows.
+                    .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
             // TODO: Remove when https://github.com/dotnet/efcore/pull/35873 is merged & released
             .ConfigureWarnings(warnings =>
-                warnings.Ignore(RelationalEventId.NonTransactionalMigrationOperationWarning)
-                    .Ignore(RelationalEventId.MultipleCollectionIncludeWarning))
+                warnings.Ignore(RelationalEventId.NonTransactionalMigrationOperationWarning))
             .AddInterceptors(new PragmaConnectionInterceptor(
                 _logger,
                 GetOption<int?>(customOptions, "cacheSize", e => int.Parse(e, CultureInfo.InvariantCulture)),

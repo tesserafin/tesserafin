@@ -4,6 +4,7 @@
 #pragma warning disable CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
@@ -20,22 +21,11 @@ namespace Tesserafin.Server.Implementations.Item;
 
 public sealed partial class BaseItemRepository
 {
-    /// <inheritdoc />
-    public IQueryable<BaseItemEntity> PrepareItemQuery(TesserafinDbContext context, InternalItemsQuery filter)
-    {
-        IQueryable<BaseItemEntity> dbQuery = context.BaseItems.AsNoTracking();
-        dbQuery = dbQuery.AsSingleQuery();
-
-        return dbQuery;
-    }
-
     private IQueryable<BaseItemEntity> ApplyQueryFilter(IQueryable<BaseItemEntity> dbQuery, TesserafinDbContext context, InternalItemsQuery filter)
     {
         dbQuery = TranslateQuery(dbQuery, context, filter);
         dbQuery = ApplyGroupingFilter(context, dbQuery, filter);
-        dbQuery = ApplyQueryPaging(dbQuery, filter);
-        dbQuery = ApplyNavigations(dbQuery, filter);
-        return dbQuery;
+        return ApplyQueryPaging(dbQuery, filter);
     }
 
     private IQueryable<BaseItemEntity> ApplyQueryPaging(IQueryable<BaseItemEntity> dbQuery, InternalItemsQuery filter)
@@ -230,8 +220,15 @@ public sealed partial class BaseItemRepository
     }
 
     /// <inheritdoc />
-    public IQueryable<BaseItemEntity> ApplyNavigations(IQueryable<BaseItemEntity> dbQuery, InternalItemsQuery filter)
+    public Dictionary<Guid, BaseItemEntity> ReadItems(TesserafinDbContext context, IReadOnlyCollection<Guid> ids, InternalItemsQuery filter)
     {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var dbQuery = context.BaseItems.AsNoTracking().WhereOneOrMany([.. ids], e => e.Id);
+
         // A trailer without its types, or a folder without its links, could not be saved again.
         if (filter.TrailerTypes.Length > 0 || filter.IncludeItemTypes.Length == 0 || filter.IncludeItemTypes.Contains(BaseItemKind.Trailer))
         {
@@ -263,7 +260,7 @@ public sealed partial class BaseItemRepository
             dbQuery = dbQuery.Include(e => e.Images);
         }
 
-        return dbQuery;
+        return dbQuery.ToDictionary(e => e.Id);
     }
 
     private bool IsFolder(BaseItemKind kind)

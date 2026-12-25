@@ -174,7 +174,7 @@ public sealed partial class BaseItemRepository
         // high-cardinality value types (e.g. tens of thousands of artists).
         var matchingCleanValues = ValuesOf(context, itemValueTypes, innerQueryFilter).Select(value => value.CleanValue);
 
-        var innerQuery = PrepareItemQuery(context, filter)
+        var innerQuery = context.BaseItems.AsNoTracking()
             .Where(e => e.Type == returnType)
             .Where(e => matchingCleanValues.Contains(e.CleanName!));
 
@@ -223,24 +223,12 @@ public sealed partial class BaseItemRepository
             result.TotalRecordCount = representativeIds.Count();
         }
 
-        var query = ApplyNavigations(
-                context.BaseItems.AsNoTracking().AsSingleQuery().Where(e => representativeIds.Contains(e.Id)),
-                filter);
-
-        query = ApplyOrder(query, filter, context);
-
-        if (filter.StartIndex.HasValue && filter.StartIndex.Value > 0)
-        {
-            query = query.Skip(filter.StartIndex.Value);
-        }
-
-        if (filter.Limit.HasValue)
-        {
-            query = query.Take(filter.Limit.Value);
-        }
+        var query = ApplyOrder(context.BaseItems.AsNoTracking().Where(e => representativeIds.Contains(e.Id)), filter, context);
+        var ids = ApplyQueryPaging(query, filter).Select(e => e.Id).ToArray();
+        var items = ReadItems(context, ids, filter);
 
         result.StartIndex = filter.StartIndex ?? 0;
-        var page = query.ToArray();
+        var page = ids.Where(items.ContainsKey).Select(id => items[id]).ToArray();
         var counts = filter.IncludeItemTypes.Length > 0
             ? CountItemsByCleanName(context, filter, itemValueTypes, page.Select(e => e.CleanName ?? string.Empty).ToArray())
             : [];

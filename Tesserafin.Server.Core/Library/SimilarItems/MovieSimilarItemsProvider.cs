@@ -157,8 +157,7 @@ public sealed class MovieSimilarItemsProvider : ILocalSimilarItemsProvider<Movie
             };
 
             _queryHelpers.PrepareFilterQuery(filter);
-            var baseQuery = _queryHelpers.PrepareItemQuery(context, filter);
-            baseQuery = _queryHelpers.TranslateQuery(baseQuery, context, filter);
+            var baseQuery = _queryHelpers.TranslateQuery(context.BaseItems.AsNoTracking(), context, filter);
 
             var allCandidateIdsList = allCandidateIds.ToList();
             var accessibleItems = await baseQuery
@@ -198,14 +197,7 @@ public sealed class MovieSimilarItemsProvider : ILocalSimilarItemsProvider<Movie
             }
 
             // Phase 4: One entity load for all results
-            var allOrderedIdsList = allOrderedIds.ToList();
-            var entities = await _queryHelpers.ApplyNavigations(
-                    context.BaseItems.AsNoTracking().WhereOneOrMany(allOrderedIdsList, e => e.Id),
-                    filter)
-                .AsSplitQuery()
-                .ToListAsync(cancellationToken).ConfigureAwait(false);
-
-            var entitiesById = entities
+            var entitiesById = _queryHelpers.ReadItems(context, allOrderedIds, filter).Values
                 .Select(e => _queryHelpers.DeserializeBaseItem(e, filter.SkipDeserialization))
                 .Where(dto => dto is not null)
                 .ToDictionary(i => i!.Id);

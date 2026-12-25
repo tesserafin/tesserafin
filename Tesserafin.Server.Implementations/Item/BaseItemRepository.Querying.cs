@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
@@ -45,9 +46,7 @@ public sealed partial class BaseItemRepository
 
         using var context = _dbProvider.CreateDbContext();
 
-        IQueryable<BaseItemEntity> dbQuery = PrepareItemQuery(context, filter);
-
-        dbQuery = TranslateQuery(dbQuery, context, filter);
+        var dbQuery = TranslateQuery(context.BaseItems.AsNoTracking(), context, filter);
         dbQuery = ApplyGroupingFilter(context, dbQuery, filter);
 
         if (filter.EnableTotalRecordCount)
@@ -55,10 +54,7 @@ public sealed partial class BaseItemRepository
             result.TotalRecordCount = dbQuery.Count();
         }
 
-        dbQuery = ApplyQueryPaging(dbQuery, filter);
-        dbQuery = ApplyNavigations(dbQuery, filter);
-
-        result.Items = dbQuery.AsEnumerable().Where(e => e != null).Select(w => DeserializeBaseItem(w, filter.SkipDeserialization)).Where(dto => dto != null).ToArray()!;
+        result.Items = ReadList(context, ApplyQueryPaging(dbQuery, filter), filter);
         result.StartIndex = filter.StartIndex ?? 0;
         return result;
     }
@@ -70,35 +66,24 @@ public sealed partial class BaseItemRepository
         PrepareFilterQuery(filter);
 
         using var context = _dbProvider.CreateDbContext();
-        IQueryable<BaseItemEntity> dbQuery = PrepareItemQuery(context, filter);
-
-        dbQuery = TranslateQuery(dbQuery, context, filter);
-
+        var dbQuery = TranslateQuery(context.BaseItems.AsNoTracking(), context, filter);
         dbQuery = ApplyGroupingFilter(context, dbQuery, filter);
-        dbQuery = ApplyQueryPaging(dbQuery, filter);
 
-        var hasRandomSort = filter.OrderBy.Any(e => e.OrderBy == ItemSortBy.Random);
-        if (hasRandomSort)
-        {
-            var orderedIds = dbQuery.AsNoTracking().Select(e => e.Id).ToList();
-            if (orderedIds.Count == 0)
-            {
-                return Array.Empty<BaseItemDto>();
-            }
+        return ReadList(context, ApplyQueryPaging(dbQuery, filter), filter);
+    }
 
-            var itemsById = ApplyNavigations(context.BaseItems.AsNoTracking().WhereOneOrMany(orderedIds, e => e.Id), filter)
-                .AsSplitQuery()
-                .AsEnumerable()
-                .Select(w => DeserializeBaseItem(w, filter.SkipDeserialization))
-                .Where(dto => dto != null)
-                .ToDictionary(i => i!.Id);
+    // The ids come first: SQLite then sorts a few columns of each candidate instead of whole rows, and the parts
+    // of the items are read without running the filters again.
+    private BaseItemDto[] ReadList(TesserafinDbContext context, IQueryable<BaseItemEntity> list, InternalItemsQuery filter)
+    {
+        var ids = list.Select(e => e.Id).ToArray();
+        var items = ReadItems(context, ids, filter);
 
-            return orderedIds.Where(itemsById.ContainsKey).Select(id => itemsById[id]).ToArray()!;
-        }
-
-        dbQuery = ApplyNavigations(dbQuery, filter);
-
-        return dbQuery.AsEnumerable().Where(e => e != null).Select(w => DeserializeBaseItem(w, filter.SkipDeserialization)).Where(dto => dto != null).ToArray()!;
+        return ids
+            .Where(items.ContainsKey)
+            .Select(id => DeserializeBaseItem(items[id], filter.SkipDeserialization))
+            .OfType<BaseItemDto>()
+            .ToArray();
     }
 
     /// <inheritdoc/>
@@ -116,8 +101,7 @@ public sealed partial class BaseItemRepository
         var limit = filter.Limit;
         using var context = _dbProvider.CreateDbContext();
 
-        var baseQuery = PrepareItemQuery(context, filter);
-        baseQuery = TranslateQuery(baseQuery, context, filter);
+        var baseQuery = TranslateQuery(context.BaseItems.AsNoTracking(), context, filter);
 
         if (collectionType == CollectionType.tvshows)
         {
@@ -126,9 +110,9 @@ public sealed partial class BaseItemRepository
 
         if (collectionType is CollectionType.movies)
         {
-            var latest = baseQuery.OrderByDescending(e => e.DateCreated).ThenByDescending(e => e.Id).Select(e => e.Id);
+            var latest = baseQuery.OrderByDescending(e => e.DateCreated).ThenByDescending(e => e.Id);
 
-            return LoadLatestByIds(context, limit.HasValue ? latest.Take(limit.Value) : latest, filter);
+            return ReadList(context, limit.HasValue ? latest.Take(limit.Value) : latest, filter);
         }
 
         // Albums whose Id is the parent of any track matching the user's filter.
@@ -136,36 +120,13 @@ public sealed partial class BaseItemRepository
             .Join(baseQuery, ai => ai.ItemId, t => t.Id, (ai, _) => ai.ParentItemId);
 
         var musicAlbumTypeName = _itemTypeLookup.BaseItemKindNames[BaseItemKind.MusicAlbum]!;
-        var topAlbumsQuery = context.BaseItems.AsNoTracking()
+        var latestAlbums = context.BaseItems.AsNoTracking()
             .Where(album => album.Type == musicAlbumTypeName)
             .Where(album => albumIdsWithMatchingTrack.Contains(album.Id))
             .OrderByDescending(album => album.DateCreated)
             .ThenByDescending(album => album.Id);
 
-        var albumIdsQuery = filter.Limit.HasValue
-            ? topAlbumsQuery.Take(filter.Limit.Value).Select(a => a.Id)
-            : topAlbumsQuery.Select(a => a.Id);
-
-        return LoadLatestByIds(context, albumIdsQuery, filter);
-    }
-
-    // Keeping idsQuery deferred lets EF emit `WHERE Id IN (<subquery>)`.
-    private IReadOnlyList<BaseItemDto> LoadLatestByIds(
-        TesserafinDbContext context,
-        IQueryable<Guid> idsQuery,
-        InternalItemsQuery filter)
-    {
-        var itemsQuery = ApplyNavigations(
-            context.BaseItems.AsNoTracking().Where(e => idsQuery.Contains(e.Id)),
-            filter);
-
-        return itemsQuery
-            .OrderByDescending(e => e.DateCreated)
-            .ThenByDescending(e => e.Id)
-            .AsEnumerable()
-            .Select(w => DeserializeBaseItem(w, filter.SkipDeserialization))
-            .Where(dto => dto != null)
-            .ToArray()!;
+        return ReadList(context, limit.HasValue ? latestAlbums.Take(limit.Value) : latestAlbums, filter);
     }
 
     /// <summary>
@@ -363,13 +324,7 @@ public sealed partial class BaseItemRepository
         }
 
         // Step 6: Fetch the Season/Series entities we decided to return
-        var entities = entitiesToFetch.Count > 0
-            ? ApplyNavigations(
-                    context.BaseItems.AsNoTracking().Where(e => entitiesToFetch.Contains(e.Id)),
-                    filter)
-                .AsSingleQuery()
-                .ToDictionary(e => e.Id)
-            : [];
+        var entities = ReadItems(context, entitiesToFetch, filter);
 
         // Step 7: Build final results, preferring Season > Series > Episode.
         // All needed entities are already fetched in step 6 with navigation properties.
@@ -431,28 +386,9 @@ public sealed partial class BaseItemRepository
         }
 
         using var context = _dbProvider.CreateDbContext();
-        var dbQuery = PrepareItemQuery(context, new()
-        {
-            DtoOptions = new()
-            {
-                EnableImages = true
-            }
-        });
-        dbQuery = dbQuery.Include(e => e.TrailerTypes)
-            .Include(e => e.Provider)
-            .Include(e => e.LockedFields)
-            .Include(e => e.UserData)
-            .Include(e => e.Images)
-            .Include(e => e.LinkedChildEntities)
-            .AsSingleQuery();
-
-        var item = dbQuery.FirstOrDefault(e => e.Id == id);
-        if (item is null)
-        {
-            return null;
-        }
-
-        return DeserializeBaseItem(item);
+        return ReadItems(context, [id], new InternalItemsQuery { DtoOptions = new DtoOptions(true) }).TryGetValue(id, out var item)
+            ? DeserializeBaseItem(item)
+            : null;
     }
 
     /// <inheritdoc />
@@ -479,8 +415,7 @@ public sealed partial class BaseItemRepository
         PrepareFilterQuery(filter);
 
         using var context = _dbProvider.CreateDbContext();
-        var baseQuery = PrepareItemQuery(context, filter);
-        baseQuery = TranslateQuery(baseQuery, context, filter);
+        var baseQuery = TranslateQuery(context.BaseItems.AsNoTracking(), context, filter);
 
         var years = baseQuery
             .Where(e => e.ProductionYear != null && e.ProductionYear > 0)

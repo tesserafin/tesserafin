@@ -754,7 +754,6 @@ public class ItemPersistenceService : IItemPersistenceService
             .Include(e => e.Images)
             .Include(e => e.LockedFields)
             .Include(e => e.TrailerTypes)
-            .AsSplitQuery()
             .WhereOneOrMany(rows.Keys.ToArray(), e => e.Id)
             .ToArray();
 

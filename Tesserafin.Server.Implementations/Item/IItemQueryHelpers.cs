@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Data.Entities;
@@ -25,14 +26,6 @@ public interface IItemQueryHelpers
         InternalItemsQuery filter);
 
     /// <summary>
-    /// Prepares a base query for items from the context.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="filter">The query filter.</param>
-    /// <returns>The prepared queryable.</returns>
-    IQueryable<BaseItemEntity> PrepareItemQuery(TesserafinDbContext context, InternalItemsQuery filter);
-
-    /// <summary>
     /// Applies user access filtering (library access, parental controls, tags) to a query.
     /// </summary>
     /// <param name="context">The database context.</param>
@@ -45,13 +38,15 @@ public interface IItemQueryHelpers
         InternalItemsQuery filter);
 
     /// <summary>
-    /// Applies navigation property includes to a query based on filter options.
+    /// Reads items with the parts that the options of a query ask for: images, external ids, play states...
     /// </summary>
-    /// <param name="dbQuery">The queryable to apply navigations to.</param>
-    /// <param name="filter">The query filter.</param>
-    /// <returns>The queryable with navigation includes.</returns>
-    IQueryable<BaseItemEntity> ApplyNavigations(
-        IQueryable<BaseItemEntity> dbQuery,
+    /// <param name="context">The database context.</param>
+    /// <param name="ids">The ids of the items.</param>
+    /// <param name="filter">The query.</param>
+    /// <returns>The items that were found, by id.</returns>
+    Dictionary<Guid, BaseItemEntity> ReadItems(
+        TesserafinDbContext context,
+        IReadOnlyCollection<Guid> ids,
         InternalItemsQuery filter);
 
     /// <summary>

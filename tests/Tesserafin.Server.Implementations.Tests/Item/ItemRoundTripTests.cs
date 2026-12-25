@@ -31,6 +31,7 @@ public sealed class ItemRoundTripTests : IDisposable
 {
     private readonly MigratedSqliteDatabase _database = new();
     private readonly WrittenTables _written = new();
+    private readonly QueryPlans _plans = new();
     private readonly ItemPersistenceService _writes;
     private readonly BaseItemRepository _reads;
 
@@ -43,7 +44,7 @@ public sealed class ItemRoundTripTests : IDisposable
         configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration());
         var services = Mock.Of<IItemReadServices>();
         _writes = new ItemPersistenceService(_database.Factory(_written), host.Object, NullLogger<ItemPersistenceService>.Instance, services);
-        _reads = new BaseItemRepository(_database.Factory(), host.Object, new ItemTypeLookup(), configuration.Object, NullLogger<BaseItemRepository>.Instance, services);
+        _reads = new BaseItemRepository(_database.Factory(_plans), host.Object, new ItemTypeLookup(), configuration.Object, NullLogger<BaseItemRepository>.Instance, services);
     }
 
     public void Dispose() => _database.Dispose();
@@ -98,6 +99,21 @@ public sealed class ItemRoundTripTests : IDisposable
         Assert.Equal(trailer.LockedFields, read.LockedFields.Order());
         Assert.Equal(trailer.TrailerTypes, read.TrailerTypes);
         Assert.Equal(trailer.ProviderIds, read.ProviderIds);
+    }
+
+    [Fact]
+    public void PartsOfAList_AreReadApart()
+    {
+        var films = new[] { "a", "b", "c" }.Select(name => new Movie { Id = Guid.NewGuid(), Name = name, ImageInfos = Backdrops(0, 3), ProviderIds = new() { ["Imdb"] = "tt" + name, ["Tmdb"] = name } }).ToArray();
+        _writes.SaveItems(films, TestContext.Current.CancellationToken);
+
+        var list = _reads.GetItemList(new InternalItemsQuery { IncludeItemTypes = [BaseItemKind.Movie], OrderBy = [(ItemSortBy.SortName, SortOrder.Descending)], Limit = 2 });
+
+        Assert.Equal(["c", "b"], list.Select(film => film.Name));
+        Assert.All(list, film => Assert.Equal(["Imdb", "Tmdb"], film.ProviderIds.Keys.Order()));
+        Assert.All(list, film => Assert.Equal(Paths(films[0]), Paths(film)));
+        // In one statement, a film would come back once for each pair of image and external id.
+        Assert.DoesNotContain(_plans.Reads, read => read.Contains("LEFT-JOIN", StringComparison.Ordinal));
     }
 
     [Fact]

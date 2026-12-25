@@ -156,9 +156,7 @@ public class NextUpService : INextUpService
             .Where(id => id != Guid.Empty)
             .Distinct()
             .ToList();
-        var lwQuery = context.BaseItems.AsNoTracking().Where(e => allLastWatchedIds.Contains(e.Id));
-        lwQuery = _queryHelpers.ApplyNavigations(lwQuery, filter);
-        var lastWatchedEpisodes = lwQuery.ToDictionary(e => e.Id);
+        var lastWatchedEpisodes = _queryHelpers.ReadItems(context, allLastWatchedIds, filter);
 
         Dictionary<string, List<BaseItemEntity>> specialsBySeriesKey = new();
         if (includeSpecials)
@@ -170,9 +168,8 @@ public class NextUpService : INextUpService
                 .Where(e => e.ParentIndexNumber == 0)
                 .Where(e => !e.IsVirtualItem);
             specialsQuery = _queryHelpers.ApplyAccessFiltering(context, specialsQuery, filter);
-            specialsQuery = _queryHelpers.ApplyNavigations(specialsQuery, filter).AsSingleQuery();
 
-            foreach (var special in specialsQuery)
+            foreach (var special in _queryHelpers.ReadItems(context, specialsQuery.Select(e => e.Id).ToArray(), filter).Values)
             {
                 var key = special.SeriesPresentationUniqueKey!;
                 if (!specialsBySeriesKey.TryGetValue(key, out var list))
@@ -301,13 +298,7 @@ public class NextUpService : INextUpService
             }
         }
 
-        var nextEpisodes = new Dictionary<Guid, BaseItemEntity>();
-        if (nextEpisodeIds.Count > 0)
-        {
-            var nextQuery = context.BaseItems.AsNoTracking().Where(e => nextEpisodeIds.Contains(e.Id));
-            nextQuery = _queryHelpers.ApplyNavigations(nextQuery, filter).AsSingleQuery();
-            nextEpisodes = nextQuery.ToDictionary(e => e.Id);
-        }
+        var nextEpisodes = _queryHelpers.ReadItems(context, nextEpisodeIds, filter);
 
         var result = new Dictionary<string, NextUpEpisodeBatchResult>();
         foreach (var seriesKey in seriesKeys)
