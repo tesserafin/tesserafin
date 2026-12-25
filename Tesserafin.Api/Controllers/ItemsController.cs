@@ -345,22 +345,16 @@ public class ItemsController : BaseTesserafinApiController
         if (folder is IHasCollectionType hasCollectionType)
         {
             collectionType = hasCollectionType.CollectionType;
-            includeItemTypes = [.. includeItemTypes.Union(CollectionTypeMapping.GetItemKinds(collectionType))];
+            if (includeItemTypes.Length == 0)
+            {
+                includeItemTypes = CollectionTypeMapping.GetItemKinds(collectionType);
+            }
         }
 
         if (collectionType == CollectionType.playlists)
         {
             recursive = true;
             includeItemTypes = [BaseItemKind.Playlist];
-        }
-        else if (folder is ICollectionFolder && includeItemTypes.Length == 0)
-        {
-            includeItemTypes = collectionType switch
-            {
-                CollectionType.boxsets => [BaseItemKind.BoxSet],
-                null => [BaseItemKind.Movie, BaseItemKind.Series],
-                _ => []
-            };
         }
 
         // includeItemTypes on a library lists its contents recursively rather than just its
