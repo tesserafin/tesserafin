@@ -35,12 +35,15 @@ public static class OrderMapper
             (ItemSortBy.Runtime, _) => e => e.RunTimeTicks,
             (ItemSortBy.Random, _) => e => EF.Functions.Random(),
             (ItemSortBy.DatePlayed, not null) => e =>
-                reefinDbContext.UserData
-                    .Where(w => w.UserId == query.User.Id && (w.ItemId == e.Id || w.Item!.PrimaryVersionId == e.Id))
+                reefinDbContext.BaseItems
+                    .Where(version => version.Id == e.Id || version.PrimaryVersionId == e.Id)
+                    .SelectMany(version => version.UserData!)
+                    .Where(w => w.UserId == query.User.Id)
                     .Max(f => f.LastPlayedDate),
             (ItemSortBy.DatePlayed, null) => e =>
-                reefinDbContext.UserData
-                    .Where(w => w.ItemId == e.Id || w.Item!.PrimaryVersionId == e.Id)
+                reefinDbContext.BaseItems
+                    .Where(version => version.Id == e.Id || version.PrimaryVersionId == e.Id)
+                    .SelectMany(version => version.UserData!)
                     .Max(f => f.LastPlayedDate),
             (ItemSortBy.PlayCount, _) => e => e.UserData!.Where(f => f.UserId.Equals(query.User!.Id)).OrderBy(f => f.CustomDataKey).FirstOrDefault()!.PlayCount,
             (ItemSortBy.IsFavoriteOrLiked, _) => e => e.UserData!.Where(f => f.UserId.Equals(query.User!.Id)).OrderBy(f => f.CustomDataKey).Select(f => (bool?)f.IsFavorite).FirstOrDefault() ?? false,

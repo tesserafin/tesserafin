@@ -41,6 +41,8 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
   Recording timers, task triggers, library options and plugin settings that cannot be read are
   copied to `<file>.damaged` before the defaults take over.
 - NVIDIA transcoding stays on the graphics card when its FFmpeg has no CUDA tone mapping.
+- In a large library, "Continue watching", the recommendations and the lists sorted by play date took from
+  several seconds to several minutes. They take less than half a second.
 - Sharing or renaming a playlist no longer erases its external ids and its locked fields.
 - The images of an item keep their order. Moving a backdrop to the front was lost at the next restart.
 

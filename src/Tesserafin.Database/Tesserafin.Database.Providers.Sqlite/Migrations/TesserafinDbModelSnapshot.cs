@@ -546,6 +546,9 @@ namespace Tesserafin.Server.Implementations.Migrations
 
                     b.HasIndex("PresentationUniqueKey");
 
+                    b.HasIndex("PrimaryVersionId")
+                        .HasFilter("\"PrimaryVersionId\" IS NOT NULL");
+
                     b.HasIndex("SeasonId");
 
                     b.HasIndex("SeriesId");

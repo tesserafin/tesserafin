@@ -36,6 +36,8 @@ public class BaseItemConfiguration : IEntityTypeConfiguration<BaseItemEntity>
         builder.HasIndex(e => e.Path);
         builder.HasIndex(e => e.ParentId);
         builder.HasIndex(e => e.OwnerId);
+        // the other versions of a film
+        builder.HasIndex(e => e.PrimaryVersionId).HasFilter("\"PrimaryVersionId\" IS NOT NULL");
         builder.HasIndex(e => e.Name);
         builder.HasIndex(e => new { e.ExtraType, e.OwnerId });
         builder.HasIndex(e => e.PresentationUniqueKey);
