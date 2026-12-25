@@ -1,9 +1,6 @@
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
+using System.Collections.Concurrent;
 using System.Threading;
-using System.Threading.Channels;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,33 +9,20 @@ using Tesserafin.Controller.Configuration;
 namespace Tesserafin.Controller.LibraryTaskScheduler;
 
 /// <summary>
-/// Provides Parallel action interface to process tasks with a set concurrency level.
+/// Runs library work on several items at a time, within one limit for the whole server.
 /// </summary>
-public sealed class LimitedConcurrencyLibraryScheduler : ILimitedConcurrencyLibraryScheduler, IAsyncDisposable
+/// <remarks>
+/// A caller always works through its own items, and free workers join it. So work can start more work, a
+/// series its seasons for example, and still run in parallel: nobody waits for a worker to become free.
+/// </remarks>
+public sealed class LimitedConcurrencyLibraryScheduler : ILimitedConcurrencyLibraryScheduler
 {
-    private const int CleanupGracePeriod = 60;
     private readonly IHostApplicationLifetime _hostApplicationLifetime;
     private readonly ILogger<LimitedConcurrencyLibraryScheduler> _logger;
     private readonly IServerConfigurationManager _serverConfigurationManager;
-    private readonly Dictionary<CancellationTokenSource, Task> _taskRunners = new();
 
-    /// <summary>
-    /// Cancelled by <see cref="DisposeAsync"/> so the idle cleanup wait never holds up the host's shutdown.
-    /// </summary>
-    private readonly CancellationTokenSource _disposing = new();
-
-    private static readonly AsyncLocal<CancellationTokenSource> _deadlockDetector = new();
-
-    /// <summary>
-    /// Gets used to lock all operations on the Tasks queue and creating workers.
-    /// </summary>
-    private readonly Lock _taskLock = new();
-
-    private readonly Channel<TaskQueueItem> _tasks = Channel.CreateUnbounded<TaskQueueItem>();
-
-    private volatile int _workCounter;
-    private Task? _cleanupTask;
-    private bool _disposed;
+    /// <summary>The workers that currently help a caller.</summary>
+    private int _helpers;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LimitedConcurrencyLibraryScheduler"/> class.
@@ -56,288 +40,116 @@ public sealed class LimitedConcurrencyLibraryScheduler : ILimitedConcurrencyLibr
         _serverConfigurationManager = serverConfigurationManager;
     }
 
-    private void ScheduleTaskCleanup()
+    /// <summary>Gets how many items may be processed at a time.</summary>
+    private int Limit
     {
-        lock (_taskLock)
+        get
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            if (_cleanupTask is not null)
-            {
-                _logger.LogDebug("Cleanup task already scheduled.");
-                // cleanup task is already running.
-                return;
-            }
-
-            _cleanupTask = RunCleanupTask();
-        }
-
-        async Task RunCleanupTask()
-        {
-            _logger.LogDebug("Schedule cleanup task in {CleanupGracePerioid} sec.", CleanupGracePeriod);
-            try
-            {
-                await Task.Delay(TimeSpan.FromSeconds(CleanupGracePeriod), _disposing.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                _logger.LogDebug("Abort cleaning up, already disposed.");
-                return;
-            }
-
-            lock (_taskLock)
-            {
-                if (_disposed)
-                {
-                    _logger.LogDebug("Abort cleaning up, already disposed.");
-                    return;
-                }
-
-                if (_tasks.Reader.Count > 0 || _workCounter > 0)
-                {
-                    _logger.LogDebug("Delay cleanup task, operations still running.");
-                    // tasks are still there so its still in use. Reschedule cleanup task.
-                    // we cannot just exit here and rely on the other invoker because there is a considerable timeframe where it could have already ended.
-                    _cleanupTask = RunCleanupTask();
-                    return;
-                }
-            }
-
-            _logger.LogDebug("Cleanup runners.");
-            foreach (var item in _taskRunners.ToArray())
-            {
-                await item.Key.CancelAsync().ConfigureAwait(false);
-                _taskRunners.Remove(item.Key);
-            }
-        }
-    }
-
-    private bool ShouldForceSequentialOperation()
-    {
-        // if the user either set the setting to 1 or it's unset and we have fewer than 4 cores it's better to run sequentially.
-        var fanoutSetting = _serverConfigurationManager.Configuration.LibraryScanFanoutConcurrency;
-        return fanoutSetting == 1 || (fanoutSetting <= 0 && Environment.ProcessorCount <= 3);
-    }
-
-    private int CalculateScanConcurrencyLimit()
-    {
-        // when this is invoked, we already checked ShouldForceSequentialOperation for the sequential check.
-        var fanoutConcurrency = _serverConfigurationManager.Configuration.LibraryScanFanoutConcurrency;
-        if (fanoutConcurrency <= 0)
-        {
-            // in case the user did not set a limit manually, we can assume he has 3 or more cores as already checked by ShouldForceSequentialOperation.
-            return Environment.ProcessorCount - 3;
-        }
-
-        return fanoutConcurrency;
-    }
-
-    private void Worker()
-    {
-        lock (_taskLock)
-        {
-            var operationFanout = Math.Max(0, CalculateScanConcurrencyLimit() - _taskRunners.Count);
-            _logger.LogDebug("Spawn {NumberRunners} new runners.", operationFanout);
-            for (int i = 0; i < operationFanout; i++)
-            {
-                var stopToken = new CancellationTokenSource();
-                var combinedSource = CancellationTokenSource.CreateLinkedTokenSource(stopToken.Token, _hostApplicationLifetime.ApplicationStopping);
-                _taskRunners.Add(
-                    combinedSource,
-                    Task.Factory.StartNew(
-                        ItemWorker,
-                        (combinedSource, stopToken),
-                        combinedSource.Token,
-                        TaskCreationOptions.PreferFairness,
-                        TaskScheduler.Default));
-            }
-        }
-    }
-
-    private async Task ItemWorker(object? obj)
-    {
-        var stopToken = ((CancellationTokenSource TaskStop, CancellationTokenSource GlobalStop))obj!;
-        _deadlockDetector.Value = stopToken.TaskStop;
-        try
-        {
-            while (!stopToken.GlobalStop.Token.IsCancellationRequested)
-            {
-                var item = await _tasks.Reader.ReadAsync(stopToken.GlobalStop.Token).ConfigureAwait(false);
-                try
-                {
-                    var newWorkerLimit = Interlocked.Increment(ref _workCounter) > 0;
-                    Debug.Assert(newWorkerLimit, "_workCounter > 0");
-                    _logger.LogDebug("Process new item '{Data}'.", item.Data);
-                    await ProcessItem(item).ConfigureAwait(false);
-                }
-                finally
-                {
-                    var newWorkerLimit = Interlocked.Decrement(ref _workCounter) >= 0;
-                    Debug.Assert(newWorkerLimit, "_workCounter > 0");
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stopToken.TaskStop.IsCancellationRequested)
-        {
-            // thats how you do it, interupt the waiter thread. There is nothing to do here when it was on purpose.
-        }
-        finally
-        {
-            _logger.LogDebug("Cleanup Runner'.");
-            _deadlockDetector.Value = default!;
-            _taskRunners.Remove(stopToken.TaskStop);
-            stopToken.GlobalStop.Dispose();
-            stopToken.TaskStop.Dispose();
-        }
-    }
-
-    private async Task ProcessItem(TaskQueueItem item)
-    {
-        try
-        {
-            if (item.CancellationToken.IsCancellationRequested)
-            {
-                // if item is cancelled, just skip it
-                return;
-            }
-
-            await item.Worker(item.Data).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error while performing a library operation");
-        }
-        finally
-        {
-            item.Progress.Report(100);
-            item.Done.SetResult();
+            var configured = _serverConfigurationManager.Configuration.LibraryScanFanoutConcurrency;
+            return configured > 0 ? configured : Math.Max(2, Environment.ProcessorCount / 2);
         }
     }
 
     /// <inheritdoc/>
     public async Task Enqueue<T>(T[] data, Func<T, IProgress<double>, Task> worker, IProgress<double> progress, CancellationToken cancellationToken)
     {
-        if (_disposed)
+        var remaining = new ConcurrentQueue<T>(data);
+        var helpers = new ConcurrentQueue<Task>();
+        var total = new TotalProgress(data.Length, progress);
+
+        await WorkAsync().ConfigureAwait(false);
+
+        // A helper can bring in another one until the last item is taken, hence the loop.
+        while (helpers.TryDequeue(out var helper))
         {
-            return;
+            await helper.ConfigureAwait(false);
         }
 
-        if (data.Length == 0 || cancellationToken.IsCancellationRequested)
+        progress.Report(100);
+
+        async Task WorkAsync()
         {
-            progress.Report(100);
-            return;
-        }
-
-        _logger.LogDebug("Enqueue new Workset of {NoItems} items.", data.Length);
-
-        TaskQueueItem[] workItems = null!;
-
-        void UpdateProgress()
-        {
-            progress.Report(workItems.Select(e => e.ProgressValue).Average());
-        }
-
-        workItems = data.Select(item =>
-        {
-            TaskQueueItem queueItem = null!;
-            return queueItem = new TaskQueueItem()
+            while (!cancellationToken.IsCancellationRequested
+                && !_hostApplicationLifetime.ApplicationStopping.IsCancellationRequested
+                && remaining.TryDequeue(out var item))
             {
-                Data = item!,
-                Progress = new Progress<double>(innerPercent =>
-                    {
-                        // round the percent and only update progress if it changed to prevent excessive UpdateProgress calls
-                        var innerPercentRounded = Math.Round(innerPercent);
-                        if (queueItem.ProgressValue != innerPercentRounded)
-                        {
-                            queueItem.ProgressValue = innerPercentRounded;
-                            UpdateProgress();
-                        }
-                    }),
-                Worker = (val) => worker((T)val, queueItem.Progress),
-                CancellationToken = cancellationToken
-            };
-        }).ToArray();
+                if (!remaining.IsEmpty && TryTakeHelper())
+                {
+                    helpers.Enqueue(Task.Run(HelpAsync, CancellationToken.None));
+                }
 
-        if (ShouldForceSequentialOperation() || _deadlockDetector.Value is not null)
+                var itemProgress = new ItemProgress(total);
+                try
+                {
+                    await worker(item, itemProgress).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // The loop ends on its own condition.
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error while performing a library operation");
+                }
+
+                itemProgress.Report(100);
+            }
+        }
+
+        async Task HelpAsync()
         {
-            _logger.LogDebug("Process sequentially.");
             try
             {
-                foreach (var item in workItems)
-                {
-                    await ProcessItem(item).ConfigureAwait(false);
-                }
+                await WorkAsync().ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            finally
             {
-                // operation is cancelled. Do nothing.
+                Interlocked.Decrement(ref _helpers);
             }
-
-            _logger.LogDebug("Process sequentially done.");
-            return;
         }
-
-        for (var i = 0; i < workItems.Length; i++)
-        {
-            var item = workItems[i]!;
-            await _tasks.Writer.WriteAsync(item, CancellationToken.None).ConfigureAwait(false);
-        }
-
-        Worker();
-        _logger.LogDebug("Wait for {NoWorkers} to complete.", workItems.Length);
-        await Task.WhenAll([.. workItems.Select(f => f.Done.Task)]).ConfigureAwait(false);
-        _logger.LogDebug("{NoWorkers} completed.", workItems.Length);
-        ScheduleTaskCleanup();
     }
 
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
+    private bool TryTakeHelper()
     {
-        Task? cleanupTask;
-        lock (_taskLock)
+        // The caller is itself one of the workers the limit counts.
+        if (Interlocked.Increment(ref _helpers) < Limit)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            // Under the lock: no cleanup task can be scheduled or rescheduled after this point,
-            // so the one read here is the last one.
-            _disposed = true;
-            cleanupTask = _cleanupTask;
+            return true;
         }
 
-        await _disposing.CancelAsync().ConfigureAwait(false);
-        _tasks.Writer.Complete();
-        foreach (var item in _taskRunners)
-        {
-            await item.Key.CancelAsync().ConfigureAwait(false);
-        }
-
-        if (cleanupTask is not null)
-        {
-            await cleanupTask.ConfigureAwait(false);
-            cleanupTask.Dispose();
-        }
-
-        _disposing.Dispose();
+        Interlocked.Decrement(ref _helpers);
+        return false;
     }
 
-    private class TaskQueueItem
+    /// <summary>The average progress of all items.</summary>
+    private sealed class TotalProgress(int items, IProgress<double> progress)
     {
-        public required object Data { get; init; }
+        private readonly Lock _lock = new();
+        private double _sum;
 
-        public double ProgressValue { get; set; }
+        public void Add(double percent)
+        {
+            lock (_lock)
+            {
+                _sum += percent;
+                progress.Report(_sum / items);
+            }
+        }
+    }
 
-        public required Func<object, Task> Worker { get; init; }
+    /// <summary>The progress of one item, passed on in whole percents.</summary>
+    private sealed class ItemProgress(TotalProgress total) : IProgress<double>
+    {
+        private double _reported;
 
-        public required IProgress<double> Progress { get; init; }
-
-        public TaskCompletionSource Done { get; } = new();
-
-        public CancellationToken CancellationToken { get; init; }
+        public void Report(double value)
+        {
+            var rounded = Math.Round(value);
+            var previous = Interlocked.Exchange(ref _reported, rounded);
+            if (rounded != previous)
+            {
+                total.Add(rounded - previous);
+            }
+        }
     }
 }

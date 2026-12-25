@@ -1,5 +1,6 @@
 using System;
-using System.Diagnostics;
+using System.Collections.Concurrent;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
@@ -12,71 +13,155 @@ using Xunit;
 
 namespace Tesserafin.Controller.Tests.LibraryTaskScheduler;
 
-public sealed class LimitedConcurrencyLibrarySchedulerTests
+public sealed class LimitedConcurrencyLibrarySchedulerTests : IDisposable
 {
+    private readonly CancellationTokenSource _stopping = new();
+
+    public void Dispose() => _stopping.Dispose();
+
     /// <summary>
-    /// Parallel work schedules an idle cleanup sixty seconds out. Disposal must cancel that wait rather than
-    /// sit it out: the host disposes the scheduler on every shutdown, so an uncancelled wait held each stop
-    /// that followed library work for up to a minute.
+    /// A scan starts from one item, the root, whose libraries hold everything else. Work started by work must
+    /// run in parallel, or a whole library is scanned on one thread.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact(Timeout = 30_000)]
-    public async Task DisposeAsync_AfterParallelWork_DoesNotWaitOutTheIdleCleanup()
+    public async Task NestedWork_RunsInParallel_WithinTheLimit()
     {
-        var scheduler = CreateScheduler();
-        var processed = 0;
+        var scheduler = CreateScheduler(3);
+        var allBusy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = 0;
+        var most = 0;
+        var done = new ConcurrentBag<int>();
+        var cancellationToken = TestContext.Current.CancellationToken;
 
-        await scheduler.Enqueue(
+        async Task WorkOn(int item)
+        {
+            var now = Interlocked.Increment(ref running);
+            InterlockedMax(ref most, now);
+            if (now == 3)
+            {
+                allBusy.TrySetResult();
+            }
+
+            // Only three items at the same time get past this line.
+            await allBusy.Task.WaitAsync(cancellationToken);
+            Interlocked.Decrement(ref running);
+            done.Add(item);
+        }
+
+        await Run(scheduler, [0], _ => Run(scheduler, Enumerable.Range(0, 30).ToArray(), WorkOn, cancellationToken), cancellationToken);
+
+        Assert.Equal(3, most);
+        Assert.Equal(Enumerable.Range(0, 30), done.Order());
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task LimitOfOne_KeepsTheOrder()
+    {
+        var order = new ConcurrentQueue<int>();
+
+        await Run(
+            CreateScheduler(1),
             [1, 2, 3],
-            (_, _) =>
+            async item =>
             {
-                Interlocked.Increment(ref processed);
-                return Task.CompletedTask;
+                await Task.Yield();
+                order.Enqueue(item);
             },
-            new Progress<double>(),
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(3, processed);
-
-        var stopwatch = Stopwatch.StartNew();
-        await scheduler.DisposeAsync();
-
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"DisposeAsync took {stopwatch.Elapsed}.");
+        Assert.Equal([1, 2, 3], order);
     }
 
-    /// <summary>
-    /// Disposal is idempotent, and work offered after it is not run.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact(Timeout = 30_000)]
-    public async Task DisposeAsync_IsIdempotent_AndLaterWorkIsNotRun()
+    public async Task FailedItem_DoesNotStopTheOthers()
     {
-        var scheduler = CreateScheduler();
-        await scheduler.DisposeAsync();
-        await scheduler.DisposeAsync();
+        var done = new ConcurrentBag<int>();
 
-        var processed = false;
-        await scheduler.Enqueue(
-            [1],
-            (_, _) =>
+        await Run(
+            CreateScheduler(2),
+            [1, 2, 3],
+            item =>
             {
-                processed = true;
+                if (item == 2)
+                {
+                    throw new InvalidOperationException("A broken file.");
+                }
+
+                done.Add(item);
                 return Task.CompletedTask;
             },
-            new Progress<double>(),
             TestContext.Current.CancellationToken);
 
-        Assert.False(processed);
+        Assert.Equal([1, 3], done.Order());
     }
 
-    private static LimitedConcurrencyLibraryScheduler CreateScheduler()
+    [Theory(Timeout = 30_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancelledOrStoppingServer_TakesNoFurtherItem(bool serverStops)
     {
-        // A fan-out above one takes the parallel path, the only one that schedules the idle cleanup.
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var started = 0;
+
+        await CreateScheduler(1).Enqueue(
+            [1, 2, 3],
+            async (_, _) =>
+            {
+                started++;
+                await (serverStops ? _stopping : cancelled).CancelAsync();
+                throw new OperationCanceledException();
+            },
+            new Recorder(),
+            cancelled.Token);
+
+        Assert.Equal(1, started);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Progress_IsTheAverageOfTheItems()
+    {
+        var progress = new Recorder();
+
+        await CreateScheduler(1).Enqueue(
+            [1, 2],
+            (_, item) =>
+            {
+                item.Report(50);
+                item.Report(50.2);
+                return Task.CompletedTask;
+            },
+            progress,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal([25, 50, 75, 100, 100], progress.Values);
+    }
+
+    private static Task Run(LimitedConcurrencyLibraryScheduler scheduler, int[] items, Func<int, Task> work, CancellationToken cancellationToken)
+        => scheduler.Enqueue(items, (item, _) => work(item), new Recorder(), cancellationToken);
+
+    private static void InterlockedMax(ref int target, int value)
+    {
+        int seen;
+        while (value > (seen = Volatile.Read(ref target)) && Interlocked.CompareExchange(ref target, value, seen) != seen)
+        {
+        }
+    }
+
+    private LimitedConcurrencyLibraryScheduler CreateScheduler(int limit)
+    {
         var configuration = new Mock<IServerConfigurationManager>();
-        configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration { LibraryScanFanoutConcurrency = 2 });
+        configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration { LibraryScanFanoutConcurrency = limit });
         var lifetime = new Mock<IHostApplicationLifetime>();
-        lifetime.Setup(l => l.ApplicationStopping).Returns(CancellationToken.None);
+        lifetime.Setup(l => l.ApplicationStopping).Returns(_stopping.Token);
 
         return new LimitedConcurrencyLibraryScheduler(lifetime.Object, NullLogger<LimitedConcurrencyLibraryScheduler>.Instance, configuration.Object);
+    }
+
+    private sealed class Recorder : IProgress<double>
+    {
+        public ConcurrentQueue<double> Values { get; } = new();
+
+        public void Report(double value) => Values.Enqueue(value);
     }
 }
