@@ -396,8 +396,8 @@ database probe, and structured JSON logs. Prometheus metrics are opt-in
   checks the composition on a booted host.
 - **Constructor cycles** between services are being removed. The ones that remain
   are visible as `Lazy<T>` registrations in `ApplicationHost`.
-- **Breaking changes are allowed** before 1.0 ([`AGENTS.md`](AGENTS.md)). The ABI
-  job reports them without failing.
+- **Breaking changes are allowed** before 1.0 ([`AGENTS.md`](AGENTS.md)). The ABI and
+  OpenAPI checks report them without failing.
 
 ---
 

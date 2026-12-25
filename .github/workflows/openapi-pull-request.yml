@@ -1,12 +1,9 @@
-# Compares the committed contract (openapi/openapi.json) of the merge base with the pull
-# request's, and fails on a change that breaks existing clients.
+# Reports what a pull request changes in the API contract (openapi/openapi.json), against
+# its merge base. Breaking changes are allowed (AGENTS.md) and do not fail the check; a
+# comparison that did not happen does.
 #
 # Whether that file is what the server really generates is another question, answered by
 # OpenApiContractTests in the Tests workflow.
-#
-# Fail-closed: a missing or malformed contract, a wrong lock file, an engine that crashes or
-# answers nonsense is red too. "OpenAPI - Controls" provokes each of these on every run,
-# against the real contract.
 
 name: OpenAPI Check
 
@@ -38,38 +35,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Full history: the corrective-ledger controls below resolve the two
-      # contract digests the transition names back to the commits that carry
-      # them, by walking the history of openapi/openapi.json. A shallow clone
-      # cannot answer that and would fail the job for the wrong reason.
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          fetch-depth: 0
 
-      # Thirty-odd assertions, roughly forty seconds. They run the real
-      # committed contract through the engine — identical, with an endpoint
-      # removed, with an optional property added — plus every indeterminate
-      # path. This is what makes the verdict of the next job worth reading.
-      - name: Run the compatibility gate controls
+      - name: Check that the report answers, and says when it cannot
         run: ./ci/tests/openapi-compat.test.sh
-
-      # The corrective-transition ledger (#226) can turn a BREAKING verdict into
-      # a pass. A mechanism that can do that has to be observed REFUSING, here,
-      # on the same runner that judges the pull request — otherwise the only
-      # evidence it is narrow is that someone said so. Forty-one assertions:
-      # a sixth finding, a removed finding, every identity field mismatched in
-      # turn, either digest moved, wildcards and pattern keys rejected, a
-      # consumer exiting 126/127 treated as indeterminate rather than as a pass,
-      # and the corrected contract compared with itself passing WITHOUT the
-      # ledger ever being invoked.
-      #
-      # RUN_GATE_CONTROLS=1 additionally runs the end-to-end half through
-      # ci/openapi-compat.sh and the real engine; docker is already required by
-      # the suite above, so this adds no new dependency.
-      - name: Run the corrective-transition ledger controls
-        env:
-          RUN_GATE_CONTROLS: '1'
-        run: ./ci/tests/openapi-corrective-ledger.test.sh
 
   compare:
     name: Semantic Diff
@@ -119,73 +88,14 @@ jobs:
             echo "merge_base=${MERGE_BASE}"
           } >> "$GITHUB_OUTPUT"
 
-      # Read both contract/lock pairs straight out of git. No regeneration, no
-      # canonicalisation, no artifact choreography between jobs — the committed
-      # bytes at each commit are exactly what gets compared.
-      - name: Extract the base and head contracts
+      - name: Compare the contract with the one of the merge base
         env:
           MERGE_BASE: ${{ steps.refs.outputs.merge_base }}
           HEAD_SHA: ${{ steps.refs.outputs.head_sha }}
         run: |
           set -euo pipefail
-          mkdir -p contracts
-
-          for side in base head; do
-            case "$side" in
-              base) rev="$MERGE_BASE" ;;
-              head) rev="$HEAD_SHA" ;;
-            esac
-            for file in openapi.json contract.lock.json; do
-              if ! git show "${rev}:openapi/${file}" > "contracts/${side}-${file}"; then
-                echo "::error::openapi/${file} is missing at ${rev}"
-                exit 1
-              fi
-            done
-          done
-
-          sha256sum contracts/*
-
-      - name: Compare the merge base with the pull-request head
-        run: |
-          ./ci/openapi-compat.sh \
-            --base      contracts/base-openapi.json \
-            --base-lock contracts/base-contract.lock.json \
-            --head      contracts/head-openapi.json \
-            --head-lock contracts/head-contract.lock.json \
-            --report    report/openapi-compat.md \
-            --json      report/openapi-findings.json
-
-      # Published whatever the verdict: a breaking or indeterminate result is
-      # exactly when a reviewer needs the report.
-      - name: Publish the report to the job summary
-        if: ${{ always() }}
-        env:
-          MERGE_BASE: ${{ steps.refs.outputs.merge_base }}
-          HEAD_SHA: ${{ steps.refs.outputs.head_sha }}
-        run: |
-          set -euo pipefail
-          {
-            echo "### Compared commits"
-            echo
-            echo "| Side | Commit |"
-            echo "| --- | --- |"
-            echo "| Merge base | \`${MERGE_BASE:-unresolved}\` |"
-            echo "| Head | \`${HEAD_SHA:-unresolved}\` |"
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -s report/openapi-compat.md ]; then
-            cat report/openapi-compat.md >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No report was produced. Treat this run as indeterminate." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload the report
-        if: ${{ always() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: openapi-compat-${{ github.run_id }}
-          path: |
-            report/
-            contracts/
-          retention-days: 7
-          if-no-files-found: warn
+          git show "${MERGE_BASE}:openapi/openapi.json" > "$RUNNER_TEMP/base.json"
+          git show "${HEAD_SHA}:openapi/openapi.json" > "$RUNNER_TEMP/head.json"
+          ./ci/openapi-compat.sh "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" "$RUNNER_TEMP/report.md"
+          # A job summary holds 1 MiB.
+          head -c 900000 "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"

@@ -64,7 +64,7 @@ All three are required on a pull request.
 | Check | Question |
 | --- | --- |
 | `integration-tests` | Is the committed contract what this server produces? |
-| `Semantic Diff` | Does the contract change in a way that breaks existing clients? |
+| `Semantic Diff` | What does the pull request change in the contract? |
 | `SDK Provenance` | Was the web client's SDK generated from this contract? |
 
 **`integration-tests`** runs `OpenApiContractTests`, which are also part of `./ci/run.sh`. When they
@@ -72,11 +72,10 @@ fail on a difference, the message names both digests and the command to run, and
 written to `artifacts/openapi-drift`.
 
 **`Semantic Diff`** compares the contract of the merge base with the one of the pull request, using
-`ci/openapi-compat.sh`. The engine is oasdiff, pinned by version and digest. The severity policy is
-`ci/openapi-severity-levels.txt`. When the script cannot answer (invalid lock file, wrong digest,
-engine crash or timeout), the check fails. There is no waiver. The only exception is a decision by the
-owner, recorded in `ci/openapi-corrective-transition.json`: it lists every accepted finding, between
-two named digests, and applies once.
+`ci/openapi-compat.sh` (the engine is oasdiff, pinned by version and digest), and writes the list of
+changes to the job summary. Breaking changes are allowed: the server, the SDK and the clients move
+together, and nobody else calls this API. The check fails only when it has no answer: a file that is not
+a contract, or an engine that crashes or says nothing.
 
 **`SDK Provenance`** clones the web commit named in `ci/web-pair.lock.json` and compares the contract
 its SDK was generated from with this one.
@@ -91,9 +90,8 @@ its SDK was generated from with this one.
    `npm run generate:tesserafin-sdk`. Then set `webCommit` in `ci/web-pair.lock.json` to the web commit
    that contains it. `SDK Provenance` stays red until then.
 
-Removing a route takes two pull requests: the first marks it `[Obsolete]`, which makes it `deprecated`
-in the contract, the second deletes it. Removing it directly is a breaking change. Removing a schema
-property is one even when the property is deprecated, and needs the decision described above.
+A route or a property that no client uses is deleted in one pull request, without marking it
+`[Obsolete]` first.
 
 An operation cannot declare two responses with the same status code. When one code has two meanings,
 tell them apart in the response body, otherwise generated clients cannot see the difference.

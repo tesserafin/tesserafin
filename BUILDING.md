@@ -101,7 +101,7 @@ enforcement), so a pull request cannot merge until they are green:
 | `integration-tests (ubuntu-latest)` | `ci-tests.yml` | `Tesserafin.Server.Integration.Tests` (real-server end-to-end suite) |
 | `format-check` | `ci-format.yml` | `dotnet format` is clean |
 | `ABI - Controls/BASE/HEAD/Difference` | `ci-compat.yml` | no unintended public-ABI break |
-| `OpenAPI - Controls`, `Semantic Diff` | `openapi-pull-request.yml` | OpenAPI contract compatibility |
+| `OpenAPI - Controls`, `Semantic Diff` | `openapi-pull-request.yml` | a report of what changes in the API contract |
 | `NuGet - Dependency Audit` | `dependency-audit.yml` | no vulnerable/banned packages |
 | `Current tree`, `Complete history and baseline`, `Controls`, `Sanitized report` | `secret-scan.yml` | no leaked secrets |
 | `SDK Provenance` | `sdk-provenance.yml` | the web client's generated SDK comes from this OpenAPI contract |
