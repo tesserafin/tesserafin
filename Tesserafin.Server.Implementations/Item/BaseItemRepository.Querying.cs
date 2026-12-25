@@ -210,24 +210,18 @@ public sealed partial class BaseItemRepository
         // Episodes added within this window are considered "recently added together"
         const double RecentAdditionWindowHours = 24.0;
 
-        // Step 1: Find the top N series with recently added content, ordered by most recent addition
-        var topSeriesWithDates = baseQuery
-            .Where(e => e.SeriesName != null)
-            .GroupBy(e => e.SeriesName)
-            .Select(g => new { SeriesName = g.Key!, MaxDate = g.Max(e => e.DateCreated) })
+        // Step 1: Find the top N series with recently added content, ordered by most recent addition.
+        // Two series can have the same name, but not the same key.
+        var topSeries = baseQuery
+            .Where(e => e.SeriesPresentationUniqueKey != null)
+            .GroupBy(e => e.SeriesPresentationUniqueKey!)
+            .Select(g => new { g.Key, MaxDate = g.Max(e => e.DateCreated) })
             .OrderByDescending(g => g.MaxDate);
 
-        if (limit.HasValue)
-        {
-            topSeriesWithDates = topSeriesWithDates.Take(limit.Value).OrderByDescending(g => g.MaxDate);
-        }
-
-        // Materialize series names and cutoff to avoid embedding the GroupBy+OrderBy
+        // Materialize series keys and cutoff to avoid embedding the GroupBy+OrderBy
         // expression tree as a subquery inside the episode query.
-        var topSeriesData = topSeriesWithDates
-            .Select(g => new { g.SeriesName, g.MaxDate })
-            .ToList();
-        var topSeriesNames = topSeriesData.Select(g => g.SeriesName).ToList();
+        var topSeriesData = (limit.HasValue ? topSeries.Take(limit.Value) : topSeries).ToList();
+        var topSeriesKeys = topSeriesData.Select(g => g.Key).ToList();
 
         // Compute a global date cutoff: the oldest series' max date minus the window.
         // Episodes before this cutoff cannot be in any series' "recent additions" window,
@@ -237,7 +231,7 @@ public sealed partial class BaseItemRepository
             : null;
 
         // Restrict to episodes of the top series, optionally bounded by the global cutoff.
-        var episodeQuery = baseQuery.Where(e => e.SeriesName != null && topSeriesNames.Contains(e.SeriesName));
+        var episodeQuery = baseQuery.Where(e => e.SeriesPresentationUniqueKey != null && topSeriesKeys.Contains(e.SeriesPresentationUniqueKey));
         if (globalCutoff is not null)
         {
             episodeQuery = episodeQuery.Where(e => e.DateCreated >= globalCutoff);
@@ -247,7 +241,7 @@ public sealed partial class BaseItemRepository
         var allEpisodes = episodeQuery
             .OrderByDescending(e => e.DateCreated)
             .ThenByDescending(e => e.Id)
-            .Select(e => new { e.Id, e.SeriesName, e.DateCreated, e.SeasonId, e.SeriesId })
+            .Select(e => new { e.Id, e.SeriesPresentationUniqueKey, e.DateCreated, e.SeasonId, e.SeriesId })
             .AsEnumerable();
 
         // Collect all season/series IDs we'll need to look up for count information
@@ -263,7 +257,7 @@ public sealed partial class BaseItemRepository
             Guid MostRecentEpisodeId)>();
 
         // Step 3: Analyze each series to identify recent additions within the time window
-        foreach (var group in allEpisodes.GroupBy(e => e.SeriesName))
+        foreach (var group in allEpisodes.GroupBy(e => e.SeriesPresentationUniqueKey))
         {
             var episodes = group.ToList();
             var mostRecentDate = episodes[0].DateCreated ?? DateTime.MinValue;

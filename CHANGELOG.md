@@ -48,6 +48,7 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
   every six hours, which kept all other changes waiting.
 - The database takes about a third less space, and a first scan writes half as much to the disk. The TV
   guide of a channel opens about forty times faster with a large guide.
+- Two shows with the same name, such as a remake, are both listed in the latest shows.
 - The page of an artist counted a song twice when that artist was also the artist of the album. The filters
   and the studios of a large library open about ten times faster.
 - People whose name has an accent, such as André Dussollier, are found by the search and listed at their
