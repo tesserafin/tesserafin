@@ -13,6 +13,7 @@ using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
+using Tesserafin.Data.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
@@ -46,6 +47,29 @@ public sealed class ItemPeopleCommandsTests
         context.Repository.Verify(r => r.UpdatePeople(context.Item.Id, It.Is<IReadOnlyList<PersonInfo>>(p => p.Count == 1)), Times.Once);
         context.Writes.Verify(w => w.CreateItems(It.IsAny<IReadOnlyList<BaseItem>>(), null, TestContext.Current.CancellationToken), Times.Once);
         context.Writes.Verify(w => w.UpdateItemAsync(It.IsAny<BaseItem>(), It.IsAny<BaseItem>(), It.IsAny<ItemUpdateType>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task NewPeople_AreCreatedInOneWrite_AndAPersonWithTwoRolesOnlyOnce()
+    {
+        using var context = new Context();
+        IReadOnlyList<BaseItem> created = [];
+        context.Writes.Setup(w => w.CreateItems(It.IsAny<IReadOnlyList<BaseItem>>(), null, It.IsAny<CancellationToken>()))
+            .Callback((IReadOnlyList<BaseItem> items, BaseItem? _, CancellationToken _) => created = items);
+
+        await context.Commands.UpdateAsync(
+            context.Item,
+            [
+                new PersonInfo { Name = "Alice", Type = PersonKind.Actor },
+                new PersonInfo { Name = "Bob", Type = PersonKind.Actor },
+                new PersonInfo { Name = "Alice", Type = PersonKind.Director, ProviderIds = new() { ["Imdb"] = "nm123" } },
+            ],
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Alice", "Bob"], created.Select(person => person.Name));
+        Assert.Equal("nm123", created[0].GetProviderId("Imdb"));
+        context.Writes.Verify(w => w.CreateItems(It.IsAny<IReadOnlyList<BaseItem>>(), null, It.IsAny<CancellationToken>()), Times.Once);
+        context.Writes.VerifyNoOtherCalls();
     }
 
     [Fact]

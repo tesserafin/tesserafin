@@ -43,51 +43,52 @@ internal sealed class ItemPeopleCommands(
     private Guid GetPersonId(string path)
         => ItemIdentity.Create(configuration, path, typeof(Person), configuration.Configuration.EnableNormalizedItemByNameIds);
 
-    private Person? FindPerson(string name)
-        => lookup.GetItemById(GetPersonId(Person.GetPath(name, files, configuration.ApplicationPaths.PeoplePath))) as Person;
-
     private async Task SavePeopleMetadataAsync(IEnumerable<PersonInfo> people, CancellationToken cancellationToken)
     {
+        // Written in one transaction at the end: an item can bring in dozens of people.
+        var created = new Dictionary<Guid, Person>();
+
         foreach (var person in people)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var itemUpdateType = ItemUpdateType.MetadataDownload;
             var saveEntity = false;
-            var createEntity = false;
-            var personEntity = FindPerson(person.Name);
+            var path = Person.GetPath(person.Name, files, configuration.ApplicationPaths.PeoplePath);
+            var personId = GetPersonId(path);
 
-            if (personEntity is null)
+            if (!created.TryGetValue(personId, out var personEntity))
             {
-                try
+                personEntity = lookup.GetItemById(personId) as Person;
+                if (personEntity is null)
                 {
-                    var path = Person.GetPath(person.Name, files, configuration.ApplicationPaths.PeoplePath);
-                    var info = Directory.CreateDirectory(path);
-                    personEntity = new Person()
+                    try
                     {
-                        Name = person.Name,
-                        Id = GetPersonId(path),
-                        DateCreated = info.CreationTimeUtc,
-                        DateModified = info.LastWriteTimeUtc,
-                        Path = path
-                    };
+                        var info = Directory.CreateDirectory(path);
+                        personEntity = new Person()
+                        {
+                            Name = person.Name,
+                            Id = personId,
+                            DateCreated = info.CreationTimeUtc,
+                            DateModified = info.LastWriteTimeUtc,
+                            Path = path
+                        };
 
-                    personEntity.PresentationUniqueKey = personEntity.CreatePresentationUniqueKey();
-                    saveEntity = true;
-                    createEntity = true;
+                        personEntity.PresentationUniqueKey = personEntity.CreatePresentationUniqueKey();
+                        created.Add(personId, personEntity);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "Failed to create person {Name}", person.Name.ToSingleLogLine());
+                        continue;
+                    }
                 }
-                catch (Exception ex)
+                else
                 {
-                    logger.LogWarning(ex, "Failed to create person {Name}", person.Name.ToSingleLogLine());
-                    continue;
+                    personEntity = (Person)personEntity.CopyForWrite();
+                    personEntity.ProviderIds = new Dictionary<string, string>(personEntity.ProviderIds, personEntity.ProviderIds.Comparer);
+                    personEntity.ImageInfos = personEntity.ImageInfos.ToArray();
                 }
-            }
-
-            if (!createEntity)
-            {
-                personEntity = (Person)personEntity.CopyForWrite();
-                personEntity.ProviderIds = new Dictionary<string, string>(personEntity.ProviderIds, personEntity.ProviderIds.Comparer);
-                personEntity.ImageInfos = personEntity.ImageInfos.ToArray();
             }
 
             foreach (var id in person.ProviderIds)
@@ -113,19 +114,21 @@ internal sealed class ItemPeopleCommands(
                 itemUpdateType = ItemUpdateType.ImageUpdate;
             }
 
-            if (saveEntity)
+            if (saveEntity && !created.ContainsKey(personId))
             {
-                if (createEntity)
-                {
-                    await metadata.SaveAsync(personEntity, itemUpdateType, cancellationToken).ConfigureAwait(false);
-                    personEntity.DateLastSaved = DateTime.UtcNow;
-                    writes.CreateItems([personEntity], null, cancellationToken);
-                }
-                else
-                {
-                    await writes.UpdateItemAsync(personEntity, null, itemUpdateType, cancellationToken).ConfigureAwait(false);
-                }
+                await writes.UpdateItemAsync(personEntity, null, itemUpdateType, cancellationToken).ConfigureAwait(false);
             }
+        }
+
+        foreach (var personEntity in created.Values)
+        {
+            await metadata.SaveAsync(personEntity, personEntity.HasImage(ImageType.Primary) ? ItemUpdateType.ImageUpdate : ItemUpdateType.MetadataDownload, cancellationToken).ConfigureAwait(false);
+            personEntity.DateLastSaved = DateTime.UtcNow;
+        }
+
+        if (created.Count > 0)
+        {
+            writes.CreateItems([.. created.Values], null, cancellationToken);
         }
     }
 }
