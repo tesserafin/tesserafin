@@ -79,22 +79,10 @@ namespace Tesserafin.Server.Core.Playlists
         }
 
         public Playlist GetPlaylistForUser(Guid playlistId, Guid userId)
-        {
-            return GetPlaylists(userId).Where(p => p.Id.Equals(playlistId)).FirstOrDefault();
-        }
-
-        public IEnumerable<Playlist> GetPlaylists(Guid userId)
-        {
-            var user = _userManager.GetUserById(userId);
-            return _libraryManager.GetItemList(new InternalItemsQuery
-            {
-                IncludeItemTypes = [BaseItemKind.Playlist],
-                Recursive = true,
-                DtoOptions = new DtoOptions(false)
-            })
-            .Cast<Playlist>()
-            .Where(p => p.IsVisible(user, false, _visibility));
-        }
+            => _libraryManager.GetItemById(playlistId) is Playlist playlist
+                && playlist.IsVisible(_userManager.GetUserById(userId), false, _visibility)
+                    ? playlist
+                    : null;
 
         public async Task<PlaylistCreationResult> CreatePlaylist(PlaylistCreationRequest request)
         {
@@ -637,7 +625,7 @@ namespace Tesserafin.Server.Core.Playlists
 
         public async Task UpdatePlaylist(PlaylistUpdateRequest request)
         {
-            var playlist = GetPlaylistForUser(request.Id, request.UserId);
+            var playlist = GetPlaylistToChange(request.Id, request.UserId);
 
             if (request.Ids is not null)
             {
@@ -650,7 +638,7 @@ namespace Tesserafin.Server.Core.Playlists
                     EnableImages = true
                 }).ConfigureAwait(false);
 
-                playlist = GetPlaylistForUser(request.Id, request.UserId);
+                playlist = GetPlaylistToChange(request.Id, request.UserId);
             }
 
             if (request.Name is not null)
@@ -674,7 +662,7 @@ namespace Tesserafin.Server.Core.Playlists
         public async Task AddUserToShares(PlaylistUserUpdateRequest request)
         {
             var userId = request.UserId;
-            var playlist = GetPlaylistForUser(request.Id, userId);
+            var playlist = GetPlaylistToChange(request.Id, userId);
             var shares = playlist.Shares.ToList();
             var existingUserShare = shares.FirstOrDefault(s => s.UserId.Equals(userId));
             if (existingUserShare is not null)
@@ -689,12 +677,16 @@ namespace Tesserafin.Server.Core.Playlists
 
         public async Task RemoveUserFromShares(Guid playlistId, Guid userId, PlaylistUserPermissions share)
         {
-            var playlist = GetPlaylistForUser(playlistId, userId);
+            var playlist = GetPlaylistToChange(playlistId, userId);
             var shares = playlist.Shares.ToList();
             shares.Remove(share);
             playlist.Shares = shares;
             await UpdatePlaylistInternal(playlist).ConfigureAwait(false);
         }
+
+        // A copy: the instance in memory serves other requests, and must not hold a change that failed to save.
+        private Playlist GetPlaylistToChange(Guid playlistId, Guid userId)
+            => (Playlist)GetPlaylistForUser(playlistId, userId).CopyForWrite();
 
         private async Task UpdatePlaylistInternal(Playlist playlist)
         {

@@ -198,6 +198,12 @@ public static class BaseItemMapper
             }
         }
 
+        dto.PartsLeftOut = (entity.Provider is null ? ItemParts.ProviderIds : ItemParts.None)
+            | (entity.LockedFields is null ? ItemParts.LockedFields : ItemParts.None)
+            | (entity.TrailerTypes is null && dto is Trailer ? ItemParts.TrailerTypes : ItemParts.None)
+            | (entity.Images is null ? ItemParts.Images : ItemParts.None)
+            | (entity.LinkedChildEntities is null && dto is Folder ? ItemParts.LinkedChildren : ItemParts.None);
+
         return dto;
     }
 

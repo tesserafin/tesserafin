@@ -34,13 +34,6 @@ namespace Tesserafin.Controller.Playlists
         Task UpdatePlaylist(PlaylistUpdateRequest request);
 
         /// <summary>
-        /// Gets all playlists a user has access to.
-        /// </summary>
-        /// <param name="userId">The user identifier.</param>
-        /// <returns>IEnumerable&lt;Playlist&gt;.</returns>
-        IEnumerable<Playlist> GetPlaylists(Guid userId);
-
-        /// <summary>
         /// Adds a share to the playlist.
         /// </summary>
         /// <param name="request">The <see cref="PlaylistUserUpdateRequest"/>.</param>

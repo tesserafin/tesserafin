@@ -420,6 +420,7 @@ internal sealed class ItemImageService(
         private async Task CommitCoreAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            item.RequireAllParts();
             if (!ReferenceEquals(item.ImageInfos, _publishedReference) || !Equal(item.ImageInfos, original))
             {
                 throw new IOException("Images changed while this update was being prepared.");

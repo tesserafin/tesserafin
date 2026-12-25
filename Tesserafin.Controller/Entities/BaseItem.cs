@@ -406,6 +406,12 @@ namespace Tesserafin.Controller.Entities
         [JsonIgnore]
         public DateTime DateLastRefreshed { get; set; }
 
+        /// <summary>
+        /// Gets or sets the parts that the query left out of this copy. They look empty here.
+        /// </summary>
+        [JsonIgnore]
+        public ItemParts PartsLeftOut { get; set; }
+
         [JsonIgnore]
         public bool IsLocked { get; set; }
 
@@ -1912,6 +1918,18 @@ namespace Tesserafin.Controller.Entities
         /// <summary>Copies item state for write preparation without changing the published instance.</summary>
         /// <returns>A shallow copy; mutable child objects remain shared.</returns>
         public BaseItem CopyForWrite() => (BaseItem)MemberwiseClone();
+
+        /// <summary>
+        /// Refuses a copy without all its parts: saving it would erase the ones that were left out.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The query left parts out of this copy.</exception>
+        public void RequireAllParts()
+        {
+            if (PartsLeftOut != ItemParts.None)
+            {
+                throw new InvalidOperationException($"{GetType().Name} {Id} was read without its {PartsLeftOut}, and saving this copy would erase them. Read the item by its id to change it.");
+            }
+        }
 
         /// <summary>
         /// Validates that images within the item are still on the filesystem.

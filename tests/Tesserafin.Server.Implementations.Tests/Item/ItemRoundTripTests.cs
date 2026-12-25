@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
+using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
@@ -56,6 +57,25 @@ public sealed class ItemRoundTripTests : IDisposable
         movie.ImageInfos = [.. movie.ImageInfos, .. Backdrops(12, 1)];
         _writes.SaveItems([movie], TestContext.Current.CancellationToken);
         Assert.Equal(Paths(movie), Paths(Read(movie)));
+    }
+
+    [Fact]
+    public void ItemReadWithoutItsParts_IsNotSaved()
+    {
+        var movie = new Movie { Id = Guid.NewGuid(), Name = "Film", ImageInfos = Backdrops(0, 1), LockedFields = [MetadataField.Name] };
+        movie.SetProviderId(MetadataProvider.Imdb, "tt1");
+        _writes.SaveItems([movie], TestContext.Current.CancellationToken);
+
+        var part = Assert.Single(_reads.GetItemList(new InternalItemsQuery { ItemIds = [movie.Id], DtoOptions = new DtoOptions(false) { EnableImages = false } }));
+        Assert.Equal(ItemParts.ProviderIds | ItemParts.LockedFields | ItemParts.Images, part.PartsLeftOut);
+        Assert.Throws<InvalidOperationException>(() => _writes.SaveItems([part], TestContext.Current.CancellationToken));
+
+        var whole = Read(movie);
+        Assert.Equal(ItemParts.None, whole.PartsLeftOut);
+        Assert.Equal("tt1", whole.GetProviderId(MetadataProvider.Imdb));
+        Assert.Equal([MetadataField.Name], whole.LockedFields);
+        Assert.Single(whole.ImageInfos);
+        _writes.SaveItems([whole], TestContext.Current.CancellationToken);
     }
 
     private static ItemImageInfo[] Backdrops(int first, int count)

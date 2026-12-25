@@ -86,6 +86,7 @@ public class ItemPersistenceService : IItemPersistenceService
 
         foreach (var item in items)
         {
+            item.RequireAllParts();
             item.ReadServices ??= _readServices;
         }
 
