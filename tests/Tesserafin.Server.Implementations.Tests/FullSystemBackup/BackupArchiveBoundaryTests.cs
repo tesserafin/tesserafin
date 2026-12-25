@@ -41,9 +41,8 @@ public sealed class BackupArchiveBoundaryTests : IDisposable
     private const string ManifestJson = """
         {
           "ServerVersion": "1.0.0.0",
-          "BackupEngineVersion": "0.2.0",
+          "BackupEngineVersion": "0.3.0",
           "DateCreated": "2024-01-01T00:00:00+00:00",
-          "DatabaseTables": [],
           "Options": { "Metadata": false, "Trickplay": false, "Subtitles": false, "Database": false }
         }
         """;

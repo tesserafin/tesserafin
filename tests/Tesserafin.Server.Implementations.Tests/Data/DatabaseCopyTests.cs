@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -39,12 +38,12 @@ public sealed class DatabaseCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task RestoredCopy_HoldsWhatWasInTheWriteAheadLog_AndNothingLater()
+    public void RestoredCopy_HoldsWhatWasInTheWriteAheadLog_AndNothingLater()
     {
-        var key = await _provider.MigrationBackupFast(TestContext.Current.CancellationToken);
+        var copy = _provider.SaveCopy();
         Execute("UPDATE Notes SET Text = 'after'; CREATE TABLE Later (Id INTEGER)");
 
-        await _provider.RestoreBackupFast(key, TestContext.Current.CancellationToken);
+        _provider.RestoreCopy(copy);
 
         Assert.Equal("before", Execute("SELECT Text FROM Notes"));
         Assert.Equal(1L, Execute("SELECT count(*) FROM sqlite_master"));
@@ -52,13 +51,21 @@ public sealed class DatabaseCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task DeletedCopy_LeavesNoFile()
+    public void DamagedCopy_LeavesTheDatabaseAsItIs()
     {
-        var key = await _provider.MigrationBackupFast(TestContext.Current.CancellationToken);
+        Execute("CREATE INDEX NotesByText ON Notes (Text)");
+        var copy = _provider.SaveCopy();
+        using (var file = File.OpenWrite(copy))
+        {
+            // The last page is the one of the index. Without its entries, it does not match the table.
+            file.Position = file.Length - 4096;
+            file.Write(new byte[4096]);
+        }
 
-        await _provider.DeleteBackup(key);
+        Assert.ThrowsAny<Exception>(() => _provider.RestoreCopy(copy));
 
-        Assert.Empty(Directory.GetFiles(Path.Combine(_directory, "SQLiteBackups")));
+        Assert.Equal("before", Execute("SELECT Text FROM Notes"));
+        Assert.Equal("ok", Execute("PRAGMA integrity_check"));
     }
 
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Constant statements of this test.")]

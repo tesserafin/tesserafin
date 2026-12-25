@@ -37,7 +37,7 @@ public interface IBackupService
     /// <returns>A Task.</returns>
     /// <exception cref="FileNotFoundException">Thrown when an invalid or missing file is specified.</exception>
     /// <exception cref="NotSupportedException">Thrown when attempt to load an unsupported backup is made.</exception>
-    /// <exception cref="InvalidOperationException">Thrown for errors during the restore.</exception>
+    /// <exception cref="InvalidDataException">The database of the archive is missing or damaged. The server is unchanged.</exception>
     Task RestoreBackupAsync(string archivePath);
 
     /// <summary>

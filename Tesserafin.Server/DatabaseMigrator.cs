@@ -1,6 +1,6 @@
 using System;
+using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -60,7 +60,7 @@ internal sealed class DatabaseMigrator(
             await context.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS \"__EFMigrationsLock\"").ConfigureAwait(false);
         }
 
-        var backup = isNew ? null : await database.MigrationBackupFast(CancellationToken.None).ConfigureAwait(false);
+        var copy = isNew ? null : database.SaveCopy();
         var migrator = context.GetService<IMigrator>();
         for (var i = 0; i < pending.Length; i++)
         {
@@ -73,9 +73,10 @@ internal sealed class DatabaseMigrator(
             catch (Exception ex)
             {
                 log.LogCritical(ex, "Migration {Name} failed", pending[i]);
-                if (backup is not null)
+                if (copy is not null)
                 {
-                    await database.RestoreBackupFast(backup, CancellationToken.None).ConfigureAwait(false);
+                    database.RestoreCopy(copy);
+                    File.Delete(copy);
                     log.LogInformation("The database is back to its state before the migrations");
                 }
 
@@ -83,9 +84,9 @@ internal sealed class DatabaseMigrator(
             }
         }
 
-        if (backup is not null)
+        if (copy is not null)
         {
-            await database.DeleteBackup(backup).ConfigureAwait(false);
+            File.Delete(copy);
         }
     }
 

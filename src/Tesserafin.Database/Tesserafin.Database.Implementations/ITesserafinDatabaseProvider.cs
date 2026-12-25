@@ -1,5 +1,4 @@
-using System;
-using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -56,33 +55,15 @@ public interface ITesserafinDatabaseProvider
     void CloseConnections();
 
     /// <summary>
-    /// Runs a full Database backup that can later be restored to.
+    /// Copies the database to a file of its own, while the server uses it.
     /// </summary>
-    /// <param name="cancellationToken">A cancellation token.</param>
-    /// <returns>A key to identify the backup.</returns>
-    /// <exception cref="NotImplementedException">May throw an NotImplementException if this operation is not supported for this database.</exception>
-    Task<string> MigrationBackupFast(CancellationToken cancellationToken);
+    /// <returns>The file. The caller deletes it.</returns>
+    string SaveCopy();
 
     /// <summary>
-    /// Restores a backup that has been previously created by <see cref="MigrationBackupFast(CancellationToken)"/>.
+    /// Replaces the database by a copy. If the copy is damaged, the database stays as it is.
     /// </summary>
-    /// <param name="key">The key to the backup from which the current database should be restored from.</param>
-    /// <param name="cancellationToken">A cancellation token.</param>
-    /// <returns>A <see cref="Task"/> representing the result of the asynchronous operation.</returns>
-    Task RestoreBackupFast(string key, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Deletes a backup that has been previously created by <see cref="MigrationBackupFast(CancellationToken)"/>.
-    /// </summary>
-    /// <param name="key">The key to the backup which should be cleaned up.</param>
-    /// <returns>A <see cref="Task"/> representing the result of the asynchronous operation.</returns>
-    Task DeleteBackup(string key);
-
-    /// <summary>
-    /// Removes all contents from the database.
-    /// </summary>
-    /// <param name="dbContext">The Database context.</param>
-    /// <param name="tableNames">The names of the tables to purge or null for all tables to be purged.</param>
-    /// <returns>A Task.</returns>
-    Task PurgeDatabase(TesserafinDbContext dbContext, IEnumerable<string>? tableNames);
+    /// <param name="path">The copy.</param>
+    /// <exception cref="InvalidDataException">The copy is damaged.</exception>
+    void RestoreCopy(string path);
 }

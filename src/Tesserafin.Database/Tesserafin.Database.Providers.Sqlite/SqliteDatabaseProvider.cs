@@ -154,62 +154,29 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
         configurationBuilder.Conventions.Add(_ => new DoNotUseReturningClauseConvention());
     }
 
-    /// <inheritdoc />
-    public Task<string> MigrationBackupFast(CancellationToken cancellationToken)
+    /// <inheritdoc/>
+    public string SaveCopy()
     {
-        var key = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-        Directory.CreateDirectory(Path.Combine(_applicationPaths.DataPath, BackupFolderName));
-        Copy(DatabasePath, GetBackupPath(key));
-        return Task.FromResult(key);
-    }
-
-    /// <inheritdoc />
-    public Task RestoreBackupFast(string key, CancellationToken cancellationToken)
-    {
-        var backupFile = GetBackupPath(key);
-        if (!File.Exists(backupFile))
-        {
-            _logger.LogCritical("Tried to restore a backup that does not exist: {Key}", key);
-            return Task.CompletedTask;
-        }
-
-        Copy(backupFile, DatabasePath);
-        return Task.CompletedTask;
-    }
-
-    /// <inheritdoc />
-    public Task DeleteBackup(string key)
-    {
-        var backupFile = GetBackupPath(key);
-        if (!File.Exists(backupFile))
-        {
-            _logger.LogCritical("Tried to delete a backup that does not exist: {Key}", key);
-            return Task.CompletedTask;
-        }
-
-        File.Delete(backupFile);
-        return Task.CompletedTask;
+        var directory = Directory.CreateDirectory(Path.Combine(_applicationPaths.DataPath, BackupFolderName)).FullName;
+        var path = Path.Combine(directory, string.Create(CultureInfo.InvariantCulture, $"{DateTime.UtcNow:yyyyMMddHHmmssfff}_tesserafin.db"));
+        Copy(DatabasePath, path);
+        return path;
     }
 
     /// <inheritdoc/>
-    public async Task PurgeDatabase(TesserafinDbContext dbContext, IEnumerable<string>? tableNames)
+    public void RestoreCopy(string path)
     {
-        ArgumentNullException.ThrowIfNull(tableNames);
-
-        var deleteQueries = new List<string>();
-        foreach (var tableName in tableNames)
+        using (var copy = Open(path, SqliteOpenMode.ReadWrite))
         {
-            deleteQueries.Add($"DELETE FROM \"{tableName}\";");
+            using var check = copy.CreateCommand();
+            check.CommandText = "PRAGMA quick_check(1)";
+            if (check.ExecuteScalar() is not "ok")
+            {
+                throw new InvalidDataException($"The database '{path}' is damaged.");
+            }
         }
 
-        var deleteAllQuery =
-        $"""
-        PRAGMA foreign_keys = OFF;
-        {string.Join('\n', deleteQueries)}
-        PRAGMA foreign_keys = ON;
-        """;
-
-        await dbContext.Database.ExecuteSqlRawAsync(deleteAllQuery).ConfigureAwait(false);
+        Copy(path, DatabasePath);
     }
 
     /// <summary>
@@ -220,13 +187,15 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
     /// <param name="to">The database that is replaced or created.</param>
     private static void Copy(string from, string to)
     {
-        using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = from, Pooling = false }.ToString());
-        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = to, Pooling = false }.ToString());
-        source.Open();
-        destination.Open();
+        using var source = Open(from, SqliteOpenMode.ReadWrite);
+        using var destination = Open(to, SqliteOpenMode.ReadWriteCreate);
         source.BackupDatabase(destination);
     }
 
-    private string GetBackupPath(string key)
-        => Path.Combine(_applicationPaths.DataPath, BackupFolderName, $"{key}_tesserafin.db");
+    private static SqliteConnection Open(string path, SqliteOpenMode mode)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false }.ToString());
+        connection.Open();
+        return connection;
+    }
 }

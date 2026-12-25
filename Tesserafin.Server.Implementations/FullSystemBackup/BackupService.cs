@@ -4,20 +4,15 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.IO;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.SystemBackupService;
-using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions;
 using Tesserafin.Server.Implementations.StorageHelpers;
@@ -31,11 +26,12 @@ namespace Tesserafin.Server.Implementations.FullSystemBackup;
 public class BackupService : IBackupService
 {
     private const string ManifestEntryName = "manifest.json";
+    private const string DatabaseEntryName = "Database/tesserafin.db";
     private readonly ILogger<BackupService> _logger;
-    private readonly IDbContextFactory<TesserafinDbContext> _dbProvider;
     private readonly IServerApplicationHost _applicationHost;
     private readonly IServerApplicationPaths _applicationPaths;
-    private readonly ITesserafinDatabaseProvider _reefinDatabaseProvider;
+    private readonly IDbContextFactory<TesserafinDbContext> _contexts;
+    private readonly ITesserafinDatabaseProvider _database;
     private readonly IHostApplicationLifetime _hostApplicationLifetime;
     private readonly ILibraryScanCoordinator _scans;
     private static readonly JsonSerializerOptions _serializerSettings = new JsonSerializerOptions(JsonSerializerDefaults.General)
@@ -44,32 +40,32 @@ public class BackupService : IBackupService
         ReferenceHandler = ReferenceHandler.IgnoreCycles,
     };
 
-    private readonly Version _backupEngineVersion = new Version(0, 2, 0);
+    private readonly Version _backupEngineVersion = new Version(0, 3, 0);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BackupService"/> class.
     /// </summary>
     /// <param name="logger">A logger.</param>
-    /// <param name="dbProvider">A Database Factory.</param>
     /// <param name="applicationHost">The Application host.</param>
     /// <param name="applicationPaths">The application paths.</param>
-    /// <param name="reefinDatabaseProvider">The Tesserafin database Provider in use.</param>
+    /// <param name="contexts">Tells the schema of the database.</param>
+    /// <param name="database">Copies the database, and puts a copy back.</param>
     /// <param name="applicationLifetime">The SystemManager.</param>
     /// <param name="scans">Instance of the <see cref="ILibraryScanCoordinator"/> interface.</param>
     public BackupService(
         ILogger<BackupService> logger,
-        IDbContextFactory<TesserafinDbContext> dbProvider,
         IServerApplicationHost applicationHost,
         IServerApplicationPaths applicationPaths,
-        ITesserafinDatabaseProvider reefinDatabaseProvider,
+        IDbContextFactory<TesserafinDbContext> contexts,
+        ITesserafinDatabaseProvider database,
         IHostApplicationLifetime applicationLifetime,
         ILibraryScanCoordinator scans)
     {
         _logger = logger;
-        _dbProvider = dbProvider;
         _applicationHost = applicationHost;
         _applicationPaths = applicationPaths;
-        _reefinDatabaseProvider = reefinDatabaseProvider;
+        _contexts = contexts;
+        _database = database;
         _hostApplicationLifetime = applicationLifetime;
         _scans = scans;
     }
@@ -120,14 +116,28 @@ public class BackupService : IBackupService
                 manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(manifestStream, _serializerSettings).ConfigureAwait(false);
             }
 
-            if (manifest!.ServerVersion > _applicationHost.ApplicationVersion) // newer versions of Tesserafin should be able to load older versions as we have migrations.
+            if (GetRefusal(manifest!) is { } refusal)
             {
-                throw new NotSupportedException($"The loaded archive '{archivePath}' is made for a newer version of Tesserafin ({manifest.ServerVersion}) and cannot be loaded in this version.");
+                throw new NotSupportedException($"The archive '{archivePath}' cannot be restored: {refusal}");
             }
 
-            if (!TestBackupVersionCompatibility(manifest.BackupEngineVersion))
+            // The database goes first, and a damaged one is refused: the server then stays as it was.
+            // The migrations of the next start bring it to the schema of this server.
+            if (manifest!.Options.Database)
             {
-                throw new NotSupportedException($"The loaded archive '{archivePath}' is made for a newer version of Tesserafin ({manifest.ServerVersion}) and cannot be loaded in this version.");
+                _logger.LogInformation("Restore the database");
+                var databaseEntry = zipArchive.GetEntry(DatabaseEntryName)
+                    ?? throw new InvalidDataException($"The archive '{archivePath}' has no database.");
+                var copy = Path.Combine(_applicationPaths.DataPath, "restore.db");
+                try
+                {
+                    await databaseEntry.ExtractToFileAsync(copy, overwrite: true).ConfigureAwait(false);
+                    _database.RestoreCopy(copy);
+                }
+                finally
+                {
+                    File.Delete(copy);
+                }
             }
 
             void CopyDirectory(string source, string target, string[]? exclude = null)
@@ -173,142 +183,44 @@ public class BackupService : IBackupService
             CopyDirectory("Data/metadata", _applicationPaths.InternalMetadataPath);
             CopyDirectory("Data/metadata-default", _applicationPaths.DefaultInternalMetadataPath);
 
-            if (manifest.Options.Database)
-            {
-                _logger.LogInformation("Begin restoring Database");
-                var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
-                await using (dbContext.ConfigureAwait(false))
-                {
-                    // restore migration history manually
-                    var historyEntry = zipArchive.GetEntry(NormalizePathSeparator(Path.Combine("Database", $"{nameof(HistoryRow)}.json")));
-                    if (historyEntry is null)
-                    {
-                        _logger.LogInformation("No backup of the history table in archive. This is required for Tesserafin operation");
-                        throw new InvalidOperationException("Cannot restore backup that has no History data.");
-                    }
-
-                    HistoryRow[] historyEntries;
-                    var historyArchive = await historyEntry.OpenAsync().ConfigureAwait(false);
-                    await using (historyArchive.ConfigureAwait(false))
-                    {
-                        historyEntries = await JsonSerializer.DeserializeAsync<HistoryRow[]>(historyArchive).ConfigureAwait(false) ??
-                            throw new InvalidOperationException("Cannot restore backup that has no History data.");
-                    }
-
-                    var historyRepository = dbContext.GetService<IHistoryRepository>();
-                    await historyRepository.CreateIfNotExistsAsync().ConfigureAwait(false);
-
-                    foreach (var item in await historyRepository.GetAppliedMigrationsAsync(CancellationToken.None).ConfigureAwait(false))
-                    {
-                        var insertScript = historyRepository.GetDeleteScript(item.MigrationId);
-                        await dbContext.Database.ExecuteSqlRawAsync(insertScript).ConfigureAwait(false);
-                    }
-
-                    foreach (var item in historyEntries)
-                    {
-                        var insertScript = historyRepository.GetInsertScript(item);
-                        await dbContext.Database.ExecuteSqlRawAsync(insertScript).ConfigureAwait(false);
-                    }
-
-                    dbContext.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
-                    var entityTypes = typeof(TesserafinDbContext).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
-                        .Where(e => e.PropertyType.IsAssignableTo(typeof(IQueryable)))
-                        .Select(e => (Type: e, Set: e.GetValue(dbContext) as IQueryable))
-                        .ToArray();
-
-                    var tableNames = entityTypes.Select(f => dbContext.Model.FindEntityType(f.Type.PropertyType.GetGenericArguments()[0])!.GetSchemaQualifiedTableName()!);
-                    _logger.LogInformation("Begin purging database");
-                    await _reefinDatabaseProvider.PurgeDatabase(dbContext, tableNames).ConfigureAwait(false);
-                    _logger.LogInformation("Database Purged");
-
-                    foreach (var entityType in entityTypes)
-                    {
-                        _logger.LogInformation("Read backup of {Table}", entityType.Type.Name);
-
-                        var zipEntry = zipArchive.GetEntry(NormalizePathSeparator(Path.Combine("Database", $"{entityType.Type.Name}.json")));
-                        if (zipEntry is null)
-                        {
-                            _logger.LogInformation("No backup of expected table {Table} is present in backup, continuing anyway", entityType.Type.Name);
-                            continue;
-                        }
-
-                        var zipEntryStream = await zipEntry.OpenAsync().ConfigureAwait(false);
-                        await using (zipEntryStream.ConfigureAwait(false))
-                        {
-                            _logger.LogInformation("Restore backup of {Table}", entityType.Type.Name);
-                            var records = 0;
-
-                            // A backup taken before the scope of item display preferences was unique
-                            // can hold duplicates, which are archived as the migration does.
-                            var itemDisplayPreferences = entityType.Type.PropertyType.GetGenericArguments()[0] == typeof(ItemDisplayPreferences)
-                                ? new ItemDisplayPreferencesScopes()
-                                : null;
-                            await foreach (var item in JsonSerializer.DeserializeAsyncEnumerable<JsonObject>(zipEntryStream, _serializerSettings).ConfigureAwait(false))
-                            {
-                                var entity = item.Deserialize(entityType.Type.PropertyType.GetGenericArguments()[0]);
-                                if (entity is null)
-                                {
-                                    throw new InvalidOperationException($"Cannot deserialize entity '{item}'");
-                                }
-
-                                if (itemDisplayPreferences is not null)
-                                {
-                                    records++;
-                                    itemDisplayPreferences.Add((ItemDisplayPreferences)entity, item!["Id"]?.GetValue<int>() ?? int.MaxValue);
-                                    continue;
-                                }
-
-                                try
-                                {
-                                    records++;
-                                    dbContext.Add(entity);
-                                }
-                                catch (Exception ex)
-                                {
-                                    _logger.LogError(ex, "Could not store entity {Entity}, continuing anyway", item);
-                                }
-                            }
-
-                            if (itemDisplayPreferences is not null)
-                            {
-                                var (active, archived) = itemDisplayPreferences.Resolve(DateTime.UtcNow);
-                                dbContext.AddRange(active);
-                                dbContext.AddRange(archived);
-                                if (archived.Count > 0)
-                                {
-                                    _logger.LogWarning("Archived {Number} duplicate item display preferences of the backup in {Table}", archived.Count, nameof(TesserafinDbContext.ItemDisplayPreferencesArchive));
-                                }
-                            }
-
-                            _logger.LogInformation("Prepared to restore {Number} entries for {Table}", records, entityType.Type.Name);
-                        }
-                    }
-
-                    _logger.LogInformation("Try restore Database");
-                    await dbContext.SaveChangesAsync().ConfigureAwait(false);
-                    _logger.LogInformation("Restored database");
-                }
-            }
-
             _logger.LogInformation("Restored Tesserafin system from {Date}", manifest.DateCreated);
         }
     }
 
-    private bool TestBackupVersionCompatibility(Version backupEngineVersion)
+    /// <summary>
+    /// Explains why this server cannot restore an archive.
+    /// </summary>
+    /// <param name="manifest">The manifest of the archive.</param>
+    /// <returns>The reason, or <c>null</c> when it can.</returns>
+    private string? GetRefusal(BackupManifest manifest)
     {
-        if (backupEngineVersion == _backupEngineVersion)
+        if (manifest.ServerVersion > _applicationHost.ApplicationVersion)
         {
-            return true;
+            return $"it comes from Tesserafin {manifest.ServerVersion}, which is newer than this server.";
         }
 
-        return false;
+        if (manifest.BackupEngineVersion != _backupEngineVersion)
+        {
+            return $"this server cannot read its format. Restore it with Tesserafin {manifest.ServerVersion}, which made it, then update.";
+        }
+
+        // Two builds of one version can have different schemas. An older schema is fine: the migrations follow.
+        if (manifest.LastMigration is not null)
+        {
+            using var context = _contexts.CreateDbContext();
+            if (!context.Database.GetMigrations().Contains(manifest.LastMigration, StringComparer.Ordinal))
+            {
+                return $"its database is newer than this server (it has the migration {manifest.LastMigration}).";
+            }
+        }
+
+        return null;
     }
 
     /// <inheritdoc/>
     public async Task<BackupManifestDto> CreateBackupAsync(BackupOptionsDto backupOptions)
     {
-        // Creating a backup runs a database optimization and reads the entire database under a transaction, both of
-        // which heavily contend with an active library scan and could capture an inconsistent database state.
+        // A scan changes the database and the files of the server together: the backup would hold half of its work.
         if (_scans.IsScanRunning)
         {
             _logger.LogWarning("Cannot create a backup while a library scan is running.");
@@ -319,14 +231,9 @@ public class BackupService : IBackupService
         {
             DateCreated = DateTime.UtcNow,
             ServerVersion = _applicationHost.ApplicationVersion,
-            DatabaseTables = null!,
             BackupEngineVersion = _backupEngineVersion,
             Options = Map(backupOptions)
         };
-
-        _logger.LogInformation("Running database optimization before backup");
-
-        await _reefinDatabaseProvider.RunScheduledOptimisation(CancellationToken.None).ConfigureAwait(false);
 
         var backupFolder = Path.Combine(_applicationPaths.BackupPath);
 
@@ -353,72 +260,23 @@ public class BackupService : IBackupService
             using (var zipArchive = new ZipArchive(fileStream, ZipArchiveMode.Create, false))
             {
                 _logger.LogInformation("Starting backup process");
-                var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
-                await using (dbContext.ConfigureAwait(false))
+                if (backupOptions.Database)
                 {
-                    dbContext.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
-
-                    static IAsyncEnumerable<object> GetValues(IQueryable dbSet)
+                    _logger.LogInformation("Backup of the database");
+                    var context = await _contexts.CreateDbContextAsync().ConfigureAwait(false);
+                    await using (context.ConfigureAwait(false))
                     {
-                        var method = dbSet.GetType().GetMethod(nameof(DbSet<object>.AsAsyncEnumerable))!;
-                        var enumerable = method.Invoke(dbSet, null)!;
-                        return (IAsyncEnumerable<object>)enumerable;
+                        manifest.LastMigration = (await context.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).Last();
                     }
 
-                    // include the migration history as well
-                    var historyRepository = dbContext.GetService<IHistoryRepository>();
-                    var migrations = await historyRepository.GetAppliedMigrationsAsync().ConfigureAwait(false);
-
-                    ICollection<(Type Type, string SourceName, Func<IAsyncEnumerable<object>> ValueFactory)> entityTypes =
-                    [
-                        .. typeof(TesserafinDbContext)
-                            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
-                            .Where(e => e.PropertyType.IsAssignableTo(typeof(IQueryable)))
-                            .Select(e => (Type: e.PropertyType, dbContext.Model.FindEntityType(e.PropertyType.GetGenericArguments()[0])!.GetSchemaQualifiedTableName()!, ValueFactory: new Func<IAsyncEnumerable<object>>(() => GetValues((IQueryable)e.GetValue(dbContext)!)))),
-                        (Type: typeof(HistoryRow), SourceName: nameof(HistoryRow), ValueFactory: () => migrations.ToAsyncEnumerable())
-                    ];
-                    manifest.DatabaseTables = entityTypes.Select(e => e.Type.Name).ToArray();
-                    var transaction = await dbContext.Database.BeginTransactionAsync().ConfigureAwait(false);
-
-                    await using (transaction.ConfigureAwait(false))
+                    var copy = _database.SaveCopy();
+                    try
                     {
-                        _logger.LogInformation("Begin Database backup");
-
-                        foreach (var entityType in entityTypes)
-                        {
-                            _logger.LogInformation("Begin backup of entity {Table}", entityType.SourceName);
-                            var zipEntry = zipArchive.CreateEntry(NormalizePathSeparator(Path.Combine("Database", $"{entityType.SourceName}.json")));
-                            var entities = 0;
-                            var zipEntryStream = await zipEntry.OpenAsync().ConfigureAwait(false);
-                            await using (zipEntryStream.ConfigureAwait(false))
-                            {
-                                var jsonSerializer = new Utf8JsonWriter(zipEntryStream);
-                                await using (jsonSerializer.ConfigureAwait(false))
-                                {
-                                    jsonSerializer.WriteStartArray();
-
-                                    var set = entityType.ValueFactory().ConfigureAwait(false);
-                                    await foreach (var item in set.ConfigureAwait(false))
-                                    {
-                                        entities++;
-                                        try
-                                        {
-                                            using var document = JsonSerializer.SerializeToDocument(item, _serializerSettings);
-                                            document.WriteTo(jsonSerializer);
-                                        }
-                                        catch (Exception ex)
-                                        {
-                                            _logger.LogError(ex, "Could not load entity {Entity}", item);
-                                            throw;
-                                        }
-                                    }
-
-                                    jsonSerializer.WriteEndArray();
-                                }
-                            }
-
-                            _logger.LogInformation("Backup of entity {Table} with {Number} created", entityType.SourceName, entities);
-                        }
+                        await zipArchive.CreateEntryFromFileAsync(copy, DatabaseEntryName).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        File.Delete(copy);
                     }
                 }
 
@@ -572,7 +430,7 @@ public class BackupService : IBackupService
         return manifests.ToArray();
     }
 
-    private static async ValueTask<BackupManifest?> GetManifest(string archivePath)
+    private async ValueTask<BackupManifest?> GetManifest(string archivePath)
     {
         var archiveStream = File.OpenRead(archivePath);
         await using (archiveStream.ConfigureAwait(false))
@@ -587,7 +445,14 @@ public class BackupService : IBackupService
             var manifestStream = await manifestEntry.OpenAsync().ConfigureAwait(false);
             await using (manifestStream.ConfigureAwait(false))
             {
-                return await JsonSerializer.DeserializeAsync<BackupManifest>(manifestStream, _serializerSettings).ConfigureAwait(false);
+                var manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(manifestStream, _serializerSettings).ConfigureAwait(false);
+                if (manifest is not null && GetRefusal(manifest) is { } refusal)
+                {
+                    _logger.LogWarning("The backup of {Date} cannot be restored: {Reason}", manifest.DateCreated, refusal);
+                    return null;
+                }
+
+                return manifest;
             }
         }
     }

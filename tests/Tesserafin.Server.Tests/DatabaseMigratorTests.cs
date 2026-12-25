@@ -127,6 +127,7 @@ public sealed class DatabaseMigratorTests : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(MigrateAsync);
 
         Assert.Equal(before, Schema());
+        Assert.Empty(Backups);
         Assert.Equal("kept", Scalar("SELECT AppName FROM Devices"));
         Assert.Equal(LastOf030, Scalar("SELECT max(MigrationId) FROM __EFMigrationsHistory"));
     }

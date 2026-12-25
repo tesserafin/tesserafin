@@ -58,10 +58,12 @@ public class BackupController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public IActionResult StartRestoreBackup([FromBody, BindRequired] BackupRestoreRequestDto archiveRestoreDto)
+    public async Task<IActionResult> StartRestoreBackup([FromBody, BindRequired] BackupRestoreRequestDto archiveRestoreDto)
     {
         var archivePath = SanitizePath(archiveRestoreDto.ArchiveFileName);
-        if (archivePath is null)
+
+        // The server stops to restore: an archive it cannot restore is refused before that.
+        if (archivePath is null || await _backupService.GetBackupManifest(archivePath).ConfigureAwait(false) is null)
         {
             return NotFound();
         }

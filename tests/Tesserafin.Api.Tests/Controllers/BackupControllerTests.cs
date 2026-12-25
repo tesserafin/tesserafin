@@ -73,14 +73,7 @@ public sealed class BackupControllerTests : IDisposable
         await File.WriteAllTextAsync(archive, "x", TestContext.Current.CancellationToken);
         _backupService
             .Setup(s => s.GetBackupManifest(archive))
-            .ReturnsAsync(new BackupManifestDto
-            {
-                Path = archive,
-                ServerVersion = new Version(1, 0, 0, 0),
-                BackupEngineVersion = new Version(0, 2, 0),
-                DateCreated = DateTime.UnixEpoch,
-                Options = new BackupOptionsDto()
-            });
+            .ReturnsAsync(Manifest(archive));
 
         var result = await _sut.GetBackup("backup.zip");
 
@@ -127,29 +120,41 @@ public sealed class BackupControllerTests : IDisposable
     }
 
     [Fact]
-    public void StartRestoreBackup_LinkInsideTheBackupDirectory_IsNotScheduled()
+    public async Task StartRestoreBackup_LinkInsideTheBackupDirectory_IsNotScheduled()
     {
         var elsewhere = Path.Combine(_outside, "elsewhere.zip");
-        File.WriteAllText(elsewhere, "x");
+        await File.WriteAllTextAsync(elsewhere, "x", TestContext.Current.CancellationToken);
         File.CreateSymbolicLink(Path.Combine(_backupRoot, "link.zip"), elsewhere);
 
-        var result = _sut.StartRestoreBackup(new BackupRestoreRequestDto { ArchiveFileName = "link.zip" });
+        var result = await _sut.StartRestoreBackup(new BackupRestoreRequestDto { ArchiveFileName = "link.zip" });
 
         Assert.IsType<NotFoundResult>(result);
         _backupService.Verify(s => s.ScheduleRestoreAndRestartServer(It.IsAny<string>()), Times.Never);
     }
 
-    [Fact]
-    public void StartRestoreBackup_OrdinaryArchiveInTheBackupDirectory_IsScheduled()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartRestoreBackup_OrdinaryArchive_IsScheduledWhenThisServerCanRestoreIt(bool canRestore)
     {
         var archive = Path.Combine(_backupRoot, "backup.zip");
-        File.WriteAllText(archive, "x");
+        await File.WriteAllTextAsync(archive, "x", TestContext.Current.CancellationToken);
+        _backupService.Setup(s => s.GetBackupManifest(archive)).ReturnsAsync(canRestore ? Manifest(archive) : null);
 
-        var result = _sut.StartRestoreBackup(new BackupRestoreRequestDto { ArchiveFileName = "backup.zip" });
+        var result = await _sut.StartRestoreBackup(new BackupRestoreRequestDto { ArchiveFileName = "backup.zip" });
 
-        Assert.IsType<NoContentResult>(result);
-        _backupService.Verify(s => s.ScheduleRestoreAndRestartServer(archive), Times.Once);
+        Assert.IsType(canRestore ? typeof(NoContentResult) : typeof(NotFoundResult), result);
+        _backupService.Verify(s => s.ScheduleRestoreAndRestartServer(archive), canRestore ? Times.Once : Times.Never);
     }
 
     public void Dispose() => _tmp.Delete(true);
+
+    private static BackupManifestDto Manifest(string archive) => new()
+    {
+        Path = archive,
+        ServerVersion = new Version(1, 0, 0, 0),
+        BackupEngineVersion = new Version(0, 3, 0),
+        DateCreated = DateTime.UnixEpoch,
+        Options = new BackupOptionsDto()
+    };
 }
