@@ -87,9 +87,9 @@ public class ItemPeopleService : IItemPeopleService
         return [];
     }
 
-    public IReadOnlyList<string> GetPeopleNames(InternalPeopleQuery query)
+    public IReadOnlyList<string> GetPeopleNames()
     {
-        return _peopleRepository.GetPeopleNames(query);
+        return _peopleRepository.GetPeopleNames();
     }
 
     public IReadOnlyDictionary<Guid, IReadOnlyList<string>> GetPeopleNamesByItems(IReadOnlyList<Guid> itemIds, IReadOnlyList<string> personTypes)

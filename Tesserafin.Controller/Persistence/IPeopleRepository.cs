@@ -27,11 +27,10 @@ public interface IPeopleRepository
     void UpdatePeople(Guid itemId, IReadOnlyList<PersonInfo> people);
 
     /// <summary>
-    /// Gets the people names.
+    /// Gets the names of all the people.
     /// </summary>
-    /// <param name="filter">The query.</param>
-    /// <returns>The list of people names matching the filter.</returns>
-    IReadOnlyList<string> GetPeopleNames(InternalPeopleQuery filter);
+    /// <returns>The names, each of them once.</returns>
+    IReadOnlyList<string> GetPeopleNames();
 
     /// <summary>
     /// Gets the distinct people names per item for multiple items efficiently by querying from the mapping table.

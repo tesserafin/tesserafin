@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -114,64 +113,18 @@ public class PeopleValidationTask : IScheduledTask, IConfigurableScheduledTask
             return;
         }
 
-        // Phase 1: Deduplicate and remove orphaned people (0-33%)
+        // Phase 1: Remove orphaned people (0-33%)
         var context = await _dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
-            IProgress<double> subProgress = new Progress<double>((val) => progress.Report(val / 3));
-            var dupQuery = context.Peoples
-                    .GroupBy(e => new { e.Name, e.PersonType })
-                    .Where(e => e.Count() > 1)
-                    .Select(e => e.Select(f => f.Id).ToArray());
-
-            var total = dupQuery.Count();
-
-            const int PartitionSize = 100;
-            var iterator = 0;
-            int itemCounter;
-            var buffer = ArrayPool<Guid[]>.Shared.Rent(PartitionSize)!;
-            try
-            {
-                do
-                {
-                    itemCounter = 0;
-                    await foreach (var item in dupQuery
-                        .Take(PartitionSize)
-                        .AsAsyncEnumerable()
-                        .WithCancellation(cancellationToken)
-                        .ConfigureAwait(false))
-                    {
-                        buffer[itemCounter++] = item;
-                    }
-
-                    for (int i = 0; i < itemCounter; i++)
-                    {
-                        var item = buffer[i];
-                        var reference = item[0];
-                        var dups = item[1..];
-                        await context.PeopleBaseItemMap.WhereOneOrMany(dups, e => e.PeopleId)
-                            .ExecuteUpdateAsync(e => e.SetProperty(f => f.PeopleId, reference), cancellationToken)
-                            .ConfigureAwait(false);
-                        await context.Peoples.Where(e => dups.Contains(e.Id)).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-                        subProgress.Report(100f / total * ((iterator * PartitionSize) + i));
-                    }
-
-                    iterator++;
-                } while (itemCounter == PartitionSize && !cancellationToken.IsCancellationRequested);
-            }
-            finally
-            {
-                ArrayPool<Guid[]>.Shared.Return(buffer);
-            }
-
             var peopleToDelete = await context.Peoples
                 .Where(p => !context.PeopleBaseItemMap.Any(m => m.PeopleId.Equals(p.Id)))
                 .ExecuteDeleteAsync(cancellationToken)
                 .ConfigureAwait(false);
             _logger.LogInformation("Removed {Count} orphaned people.", peopleToDelete);
-
-            subProgress.Report(100);
         }
+
+        progress.Report(33);
 
         // Phase 2: Validate people (33-66%). Runs after orphaned PeopleBaseItemMap entries are
         // cleaned up above, so dead people are removed in a single pass instead of requiring a second run.

@@ -143,7 +143,7 @@ public class ItemCountService : IItemCountService
             case BaseItemKind.Person:
                 baseQuery = context.PeopleBaseItemMap
                     .AsNoTracking()
-                    .Where(m => m.People.Name == item.Name)
+                    .Where(m => m.People.CleanName == item.CleanName)
                     .Select(m => m.Item);
                 break;
             case BaseItemKind.MusicArtist:

@@ -362,8 +362,8 @@ public sealed partial class BaseItemRepository
                 .WhereOneOrMany(filter.PersonIds, b => b.Id)
                 .Join(
                     context.Peoples,
-                    b => b.Name,
-                    p => p.Name,
+                    b => b.CleanName,
+                    p => p.CleanName,
                     (b, p) => p.Id);
 
             baseQuery = baseQuery
@@ -373,7 +373,8 @@ public sealed partial class BaseItemRepository
 
         if (!string.IsNullOrWhiteSpace(filter.Person))
         {
-            baseQuery = baseQuery.Where(e => e.Peoples!.Any(f => f.People.Name == filter.Person));
+            var cleanName = filter.Person.GetCleanValue();
+            baseQuery = baseQuery.Where(e => e.Peoples!.Any(f => f.People.CleanName == cleanName));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.ExternalSeriesId))
@@ -927,7 +928,7 @@ public sealed partial class BaseItemRepository
         if (filter.IsDeadPerson.HasValue && filter.IsDeadPerson.Value)
         {
             baseQuery = baseQuery
-                .Where(e => !context.Peoples.Any(f => f.Name == e.Name));
+                .Where(e => !context.Peoples.Any(f => f.CleanName == e.CleanName && f.Name == e.Name));
         }
 
         if (filter.Years.Length > 0)

@@ -24,7 +24,7 @@ public sealed class PlayedVersionTests : IDisposable
     private static readonly DateTime _date = new(2026, 1, 1, 20, 0, 0, DateTimeKind.Utc);
 
     private readonly MigratedSqliteDatabase _database = new();
-    private readonly RepeatedScans _scans = new();
+    private readonly QueryPlans _plans = new();
     private readonly BaseItemRepository _repository;
     private readonly User _user = new("viewer", "auth", "reset");
     private readonly User _other = new("other", "auth", "reset");
@@ -38,7 +38,7 @@ public sealed class PlayedVersionTests : IDisposable
         _version.PrimaryVersionId = _film.Id;
         var configuration = Mock.Of<IServerConfigurationManager>(manager => manager.Configuration == new ServerConfiguration());
         _repository = new BaseItemRepository(
-            _database.Factory(_scans),
+            _database.Factory(_plans),
             Mock.Of<IServerApplicationHost>(),
             new ItemTypeLookup(),
             configuration,
@@ -118,8 +118,8 @@ public sealed class PlayedVersionTests : IDisposable
     private Guid[] Find(InternalItemsQuery query)
     {
         var found = _repository.GetItemIdsList(query);
-        Assert.NotEqual(0, _scans.Checked);
-        Assert.Empty(_scans.Found);
+        Assert.NotEqual(0, _plans.Checked);
+        Assert.Empty(_plans.RepeatedScans);
         return found.ToArray();
     }
 

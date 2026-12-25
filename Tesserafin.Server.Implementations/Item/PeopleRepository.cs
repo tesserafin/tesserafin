@@ -32,66 +32,33 @@ public class PeopleRepository(IDbContextFactory<TesserafinDbContext> dbProvider,
     public QueryResult<PersonInfo> GetPeople(InternalPeopleQuery filter)
     {
         using var context = _dbProvider.CreateDbContext();
-        var dbQuery = TranslateQuery(context.Peoples.AsNoTracking(), context, filter);
+        var people = TranslateQuery(context.Peoples.AsNoTracking(), context, filter);
 
-        // Include PeopleBaseItemMap
         if (!filter.ItemId.IsEmpty())
         {
-            dbQuery = dbQuery.Include(p => p.BaseItems!.Where(m => m.ItemId == filter.ItemId))
-                .OrderBy(e => e.BaseItems!.First(e => e.ItemId == filter.ItemId).ListOrder)
-                .ThenBy(e => e.PersonType)
-                .ThenBy(e => e.Name);
-        }
-        else
-        {
-            // The Peoples table has one row per (Name, PersonType), so the same person can
-            // appear multiple times (e.g. as Actor and GuestStar). Collapse to one row per
-            // name so /Persons doesn't return the same BaseItem id repeatedly. Lowercase the
-            // grouping key so case-only duplicates collapse together.
-            var representativeIds = dbQuery
-                .GroupBy(e => e.Name.ToLower())
-                .Select(g => g.Min(e => e.Id));
-            dbQuery = context.Peoples.AsNoTracking()
-                .Where(p => representativeIds.Contains(p.Id))
-                .OrderBy(e => e.Name);
+            var credits = people
+                .Join(
+                    context.PeopleBaseItemMap.Where(credit => credit.ItemId == filter.ItemId),
+                    person => person.Id,
+                    credit => credit.PeopleId,
+                    (person, credit) => new { person, credit })
+                .OrderBy(e => e.credit.ListOrder);
+            return GetPage(credits, filter, e => Map(e.person, e.credit));
         }
 
-        var count = dbQuery.Count();
-        if (filter.StartIndex.HasValue && filter.StartIndex > 0)
-        {
-            dbQuery = dbQuery.Skip(filter.StartIndex.Value);
-        }
-
-        if (filter.Limit > 0)
-        {
-            dbQuery = dbQuery.Take(filter.Limit);
-        }
-
-        return new QueryResult<PersonInfo>
-        {
-            StartIndex = filter.StartIndex ?? 0,
-            TotalRecordCount = count,
-            Items = dbQuery.AsEnumerable().Select(Map).ToArray(),
-        };
+        // A person has one row for each type (e.g. as Actor and GuestStar), and is listed once.
+        var listed = people.GroupBy(e => e.CleanName).Select(g => g.Min(e => e.Id));
+        return GetPage(
+            context.Peoples.AsNoTracking().Where(p => listed.Contains(p.Id)).OrderBy(e => e.CleanName),
+            filter,
+            person => Map(person, null));
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<string> GetPeopleNames(InternalPeopleQuery filter)
+    public IReadOnlyList<string> GetPeopleNames()
     {
         using var context = _dbProvider.CreateDbContext();
-        var dbQuery = TranslateQuery(context.Peoples.AsNoTracking(), context, filter).Select(e => e.Name).Distinct();
-
-        if (filter.StartIndex.HasValue && filter.StartIndex > 0)
-        {
-            dbQuery = dbQuery.Skip(filter.StartIndex.Value);
-        }
-
-        if (filter.Limit > 0)
-        {
-            dbQuery = dbQuery.OrderBy(e => e).Take(filter.Limit);
-        }
-
-        return dbQuery.ToArray();
+        return context.Peoples.Select(e => e.Name).Distinct().ToArray();
     }
 
     /// <inheritdoc />
@@ -103,64 +70,46 @@ public class PeopleRepository(IDbContextFactory<TesserafinDbContext> dbProvider,
             person.Role = person.Role?.Trim() ?? string.Empty;
         }
 
-        // multiple metadata providers can provide the _same_ person; dedupe case-insensitively.
-        people = people.DistinctBy(e => e.Name.ToLowerInvariant() + "-" + e.Type).ToArray();
-        var personKeys = people.Select(e => e.Name.ToLowerInvariant() + "-" + e.Type).ToArray();
+        var names = people.Select(person => person.Name.GetCleanValue()).Distinct().ToArray();
 
         using var context = _dbProvider.CreateDbContext();
         using var transaction = context.Database.BeginTransaction();
-        var existingPersons = context.Peoples.Select(e => new
-        {
-            item = e,
-            SelectionKey = e.Name.ToLower() + "-" + e.PersonType
-        })
-            .Where(p => personKeys.Contains(p.SelectionKey))
-            .Select(f => f.item)
-            .ToArray();
-
-        var toAdd = people
-            .Where(e => !existingPersons.Any(f => string.Equals(f.Name, e.Name, StringComparison.OrdinalIgnoreCase) && f.PersonType == e.Type.ToString()))
-            .Select(Map);
-        context.Peoples.AddRange(toAdd);
-        context.SaveChanges();
-
-        var personsEntities = toAdd.Concat(existingPersons).ToArray();
-
-        var existingMaps = context.PeopleBaseItemMap.Include(e => e.People).Where(e => e.ItemId == itemId).ToList();
-
-        var listOrder = 0;
+        var stored = context.Peoples.WhereOneOrMany(names, person => person.CleanName).ToDictionary(person => (person.CleanName, person.PersonType));
+        var credits = context.PeopleBaseItemMap.Where(credit => credit.ItemId == itemId).ToDictionary(credit => credit.PeopleId);
+        var credited = new HashSet<Guid>();
 
         foreach (var person in people)
         {
-            var entityPerson = personsEntities.First(e => string.Equals(e.Name, person.Name, StringComparison.OrdinalIgnoreCase) && e.PersonType == person.Type.ToString());
-            var existingMap = existingMaps.FirstOrDefault(e => string.Equals(e.People.Name, person.Name, StringComparison.OrdinalIgnoreCase) && e.People.PersonType == person.Type.ToString() && e.Role == person.Role);
-            if (existingMap is null)
+            var cleanName = person.Name.GetCleanValue();
+            var personType = person.Type.ToString();
+            if (!stored.TryGetValue((cleanName, personType), out var row))
             {
-                context.PeopleBaseItemMap.Add(new PeopleBaseItemMap()
-                {
-                    Item = null!,
-                    ItemId = itemId,
-                    People = null!,
-                    PeopleId = entityPerson.Id,
-                    ListOrder = listOrder,
-                    SortOrder = person.SortOrder,
-                    Role = person.Role
-                });
-            }
-            else
-            {
-                // Update the order for existing mappings
-                existingMap.ListOrder = listOrder;
-                existingMap.SortOrder = person.SortOrder;
-                // person mapping already exists so remove from list
-                existingMaps.Remove(existingMap);
+                row = new People { Id = Guid.NewGuid(), Name = person.Name, CleanName = cleanName, PersonType = personType };
+                stored.Add((cleanName, personType), row);
+                context.Peoples.Add(row);
             }
 
-            listOrder++;
+            // One spelling for everyone: the caller goes on with the name that is stored.
+            person.Name = row.Name;
+
+            // Several metadata providers can name the same person: the first one gives the role.
+            if (!credited.Add(row.Id))
+            {
+                continue;
+            }
+
+            if (!credits.Remove(row.Id, out var credit))
+            {
+                credit = new PeopleBaseItemMap { Item = null!, ItemId = itemId, People = null!, PeopleId = row.Id, Role = person.Role };
+                context.PeopleBaseItemMap.Add(credit);
+            }
+
+            credit.Role = person.Role;
+            credit.ListOrder = credited.Count - 1;
+            credit.SortOrder = person.SortOrder;
         }
 
-        context.PeopleBaseItemMap.RemoveRange(existingMaps);
-
+        context.PeopleBaseItemMap.RemoveRange(credits.Values);
         context.SaveChanges();
         transaction.Commit();
     }
@@ -201,32 +150,37 @@ public class PeopleRepository(IDbContextFactory<TesserafinDbContext> dbProvider,
         return result;
     }
 
-    private PersonInfo Map(People people)
+    private static QueryResult<PersonInfo> GetPage<T>(IQueryable<T> rows, InternalPeopleQuery filter, Func<T, PersonInfo> map)
     {
-        var mapping = people.BaseItems?.FirstOrDefault();
-        var personInfo = new PersonInfo()
+        var start = Math.Max(filter.StartIndex ?? 0, 0);
+        var page = start > 0 ? rows.Skip(start) : rows;
+        if (filter.Limit > 0)
         {
-            Id = people.Id,
-            Name = people.Name,
-            Role = mapping?.Role,
-            SortOrder = mapping?.SortOrder
+            page = page.Take(filter.Limit);
+        }
+
+        var items = page.AsEnumerable().Select(map).ToArray();
+        return new QueryResult<PersonInfo>
+        {
+            StartIndex = start,
+            TotalRecordCount = start > 0 || filter.Limit > 0 ? rows.Count() : items.Length,
+            Items = items,
         };
-        if (Enum.TryParse<PersonKind>(people.PersonType, out var kind))
+    }
+
+    private static PersonInfo Map(People person, PeopleBaseItemMap? credit)
+    {
+        var personInfo = new PersonInfo
+        {
+            Id = person.Id,
+            Name = person.Name,
+            Role = credit?.Role,
+            SortOrder = credit?.SortOrder
+        };
+        if (Enum.TryParse<PersonKind>(person.PersonType, out var kind))
         {
             personInfo.Type = kind;
         }
-
-        return personInfo;
-    }
-
-    private People Map(PersonInfo people)
-    {
-        var personInfo = new People()
-        {
-            Name = people.Name,
-            PersonType = people.Type.ToString(),
-            Id = people.Id,
-        };
 
         return personInfo;
     }
@@ -240,14 +194,9 @@ public class PeopleRepository(IDbContextFactory<TesserafinDbContext> dbProvider,
 
             query = context.UserData
                 .Where(u => u.Item!.Type == personType && u.IsFavorite == filter.IsFavorite && u.UserId.Equals(filter.User.Id))
-                .Join(oldQuery, e => e.Item!.Name, e => e.Name, (item, person) => person)
+                .Join(oldQuery, e => e.Item!.CleanName, e => e.CleanName, (item, person) => person)
                 .Distinct()
                 .AsNoTracking();
-        }
-
-        if (!filter.ItemId.IsEmpty())
-        {
-            query = query.Where(e => e.BaseItems!.Any(w => w.ItemId.Equals(filter.ItemId)));
         }
 
         if (filter.ParentId != null)
@@ -273,30 +222,28 @@ public class PeopleRepository(IDbContextFactory<TesserafinDbContext> dbProvider,
             query = query.Where(e => !queryExcludePersonTypes.Contains(e.PersonType));
         }
 
-        if (filter.MaxListOrder.HasValue && !filter.ItemId.IsEmpty())
-        {
-            query = query.Where(e => e.BaseItems!.Any(w => w.ItemId == filter.ItemId && w.ListOrder <= filter.MaxListOrder.Value));
-        }
-
         if (!string.IsNullOrWhiteSpace(filter.NameContains))
         {
-            var nameContainsUpper = filter.NameContains.ToUpper();
-            query = query.Where(e => e.Name.ToUpper().Contains(nameContainsUpper));
+            var name = filter.NameContains.GetCleanValue();
+            query = query.Where(e => e.CleanName.Contains(name));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.NameStartsWith))
         {
-            query = query.Where(e => e.Name.StartsWith(filter.NameStartsWith.ToLowerInvariant()));
+            var name = filter.NameStartsWith.GetCleanValue();
+            query = query.Where(e => e.CleanName.StartsWith(name));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.NameLessThan))
         {
-            query = query.Where(e => e.Name.CompareTo(filter.NameLessThan.ToLowerInvariant()) < 0);
+            var name = filter.NameLessThan.GetCleanValue();
+            query = query.Where(e => e.CleanName.CompareTo(name) < 0);
         }
 
         if (!string.IsNullOrWhiteSpace(filter.NameStartsWithOrGreater))
         {
-            query = query.Where(e => e.Name.CompareTo(filter.NameStartsWithOrGreater.ToLowerInvariant()) >= 0);
+            var name = filter.NameStartsWithOrGreater.GetCleanValue();
+            query = query.Where(e => e.CleanName.CompareTo(name) >= 0);
         }
 
         return query;

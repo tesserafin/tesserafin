@@ -75,7 +75,7 @@ public sealed class PeopleReadValidationTests
     {
         using var context = new Context();
         var reads = new Mock<IItemPeopleService>();
-        reads.Setup(p => p.GetPeopleNames(It.IsAny<InternalPeopleQuery>())).Returns(["missing", "invalid"]);
+        reads.Setup(p => p.GetPeopleNames()).Returns(["missing", "invalid"]);
         reads.Setup(p => p.GetPerson("invalid")).Throws(new ArgumentException("invalid name"));
         var dead = Enumerable.Range(0, 601).Select(_ => (BaseItem)new Person { Id = Guid.NewGuid() }).ToArray();
         var repository = new Mock<IItemRepository>();

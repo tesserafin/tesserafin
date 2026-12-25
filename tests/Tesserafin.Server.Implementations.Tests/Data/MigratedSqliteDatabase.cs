@@ -22,7 +22,11 @@ public sealed class MigratedSqliteDatabase : IDisposable
     private readonly string _directory;
     private readonly DbContextOptions<TesserafinDbContext> _dbOptions;
 
-    public MigratedSqliteDatabase()
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MigratedSqliteDatabase"/> class.
+    /// </summary>
+    /// <param name="lastMigration">The migration to stop at, or null to apply all of them.</param>
+    public MigratedSqliteDatabase(string? lastMigration = null)
     {
         _directory = Path.Combine(Path.GetTempPath(), "tesserafin-db-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_directory);
@@ -43,7 +47,7 @@ public sealed class MigratedSqliteDatabase : IDisposable
         _dbOptions = builder.Options;
 
         using var context = CreateDbContext();
-        context.Database.Migrate();
+        context.Database.Migrate(lastMigration);
     }
 
     /// <summary>

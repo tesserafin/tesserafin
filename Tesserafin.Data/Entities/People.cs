@@ -21,9 +21,15 @@ public class People
     public required string Name { get; set; }
 
     /// <summary>
+    /// Gets or Sets the name without case, accents and punctuation. It tells one person from another,
+    /// and it is what searches and sorts read.
+    /// </summary>
+    public required string CleanName { get; set; }
+
+    /// <summary>
     /// Gets or Sets the Type.
     /// </summary>
-    public string? PersonType { get; set; }
+    public required string PersonType { get; set; }
 
     /// <summary>
     /// Gets or Sets the mapping of People to BaseItems.

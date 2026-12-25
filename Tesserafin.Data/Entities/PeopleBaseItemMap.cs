@@ -15,7 +15,7 @@ public class PeopleBaseItemMap
     /// <summary>
     /// Gets or Sets the ListOrder.
     /// </summary>
-    public int? ListOrder { get; set; }
+    public int ListOrder { get; set; }
 
     /// <summary>
     /// Gets or Sets the Role name the associated actor played in the <see cref="BaseItemEntity"/>.

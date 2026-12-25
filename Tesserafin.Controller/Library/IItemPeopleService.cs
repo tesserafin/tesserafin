@@ -23,7 +23,7 @@ public interface IItemPeopleService
 
     IReadOnlyList<PersonInfo> GetPeople(BaseItem item);
 
-    IReadOnlyList<string> GetPeopleNames(InternalPeopleQuery query);
+    IReadOnlyList<string> GetPeopleNames();
 
     IReadOnlyDictionary<Guid, IReadOnlyList<string>> GetPeopleNamesByItems(IReadOnlyList<Guid> itemIds, IReadOnlyList<string> personTypes);
 }

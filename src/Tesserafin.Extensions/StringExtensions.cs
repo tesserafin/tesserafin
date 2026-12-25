@@ -154,7 +154,7 @@ namespace Tesserafin.Extensions
         /// replacing punctuation/special characters with spaces, and collapsing whitespace.
         /// </summary>
         /// <param name="value">The string to normalize.</param>
-        /// <returns>The normalized string, or the original if null/whitespace.</returns>
+        /// <returns>The normalized string, or the original if null/whitespace. Punctuation is kept when there is nothing else.</returns>
         public static string GetCleanValue(this string value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -166,12 +166,13 @@ namespace Tesserafin.Extensions
             var cleaned = value.RemoveDiacritics().ToLowerInvariant();
 
             // Replace all punctuation and special characters with spaces
-            cleaned = Regex.Replace(cleaned, @"[^\p{L}\p{N}\s]", " ");
+            var words = Regex.Replace(cleaned, @"[^\p{L}\p{N}\s]", " ");
 
             // Collapse multiple spaces into single space and trim
-            cleaned = Regex.Replace(cleaned, @"\s+", " ").Trim();
+            words = Regex.Replace(words, @"\s+", " ").Trim();
 
-            return cleaned;
+            // A name made of punctuation only, such as "!!!", is kept as it is: it has to differ from "???".
+            return words.Length == 0 ? cleaned.Trim() : words;
         }
     }
 }

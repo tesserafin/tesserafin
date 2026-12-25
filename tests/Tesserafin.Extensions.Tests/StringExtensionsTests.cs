@@ -25,6 +25,17 @@ namespace Tesserafin.Extensions.Tests
         }
 
         [Theory]
+        [InlineData("", "")]
+        [InlineData("Penélope CRUZ", "penelope cruz")]
+        [InlineData("J.K. Simmons", "j k simmons")]
+        [InlineData(" J.  K. Simmons ", "j k simmons")]
+        [InlineData("宮崎駿", "宮崎駿")]
+        [InlineData("!!!", "!!!")] // a band: not the same as the next one
+        [InlineData(" +/- ", "+/-")]
+        public void GetCleanValue_KeepsWhatTellsANameFromAnother(string input, string expectedResult)
+            => Assert.Equal(expectedResult, input.GetCleanValue());
+
+        [Theory]
         [InlineData("", false)] // Identity edge-case (no diacritics)
         [InlineData("Indiana Jones", false)] // Identity (no diacritics)
         [InlineData("a\ud800b", true)] // Invalid UTF-16 char stripping

@@ -12,12 +12,12 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace Tesserafin.Server.Implementations.Tests.Data;
 
 /// <summary>
-/// Collects the statements that read a whole table again for each row of another one. Such a statement is fast
-/// in a test, and takes minutes in a large library.
+/// Reads how SQLite runs each statement. One that reads a whole table is fast in a test and slow in a large
+/// library; one that reads it again for each row of another table takes minutes.
 /// </summary>
-public sealed partial class RepeatedScans : DbCommandInterceptor
+public sealed partial class QueryPlans : DbCommandInterceptor
 {
-    private readonly ConcurrentDictionary<string, string[]> _statements = new();
+    private readonly ConcurrentDictionary<string, (string Scan, bool IsRepeated)[]> _statements = new();
 
     /// <summary>
     /// Gets the number of different statements that were checked.
@@ -25,9 +25,14 @@ public sealed partial class RepeatedScans : DbCommandInterceptor
     public int Checked => _statements.Count;
 
     /// <summary>
-    /// Gets the scans that are repeated, each with its statement.
+    /// Gets the reads of a whole table, each with its statement.
     /// </summary>
-    public IEnumerable<string> Found => _statements.SelectMany(statement => statement.Value, (statement, scan) => $"{scan}: {statement.Key}");
+    public IEnumerable<string> Scans => Find(_ => true);
+
+    /// <summary>
+    /// Gets the reads of a whole table that are repeated for each row, each with its statement.
+    /// </summary>
+    public IEnumerable<string> RepeatedScans => Find(scan => scan.IsRepeated);
 
     public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
     {
@@ -53,6 +58,9 @@ public sealed partial class RepeatedScans : DbCommandInterceptor
         return new(result);
     }
 
+    private IEnumerable<string> Find(Func<(string Scan, bool IsRepeated), bool> filter)
+        => _statements.SelectMany(statement => statement.Value.Where(filter), (statement, scan) => $"{scan.Scan}: {statement.Key}");
+
     private void Check(DbCommand command)
     {
         // Only the first statement of a batch would be explained, and the others would run.
@@ -61,10 +69,10 @@ public sealed partial class RepeatedScans : DbCommandInterceptor
             return;
         }
 
-        _statements.GetOrAdd(command.CommandText, _ => RepeatedIn(command));
+        _statements.GetOrAdd(command.CommandText, _ => ScansOf(command));
     }
 
-    private static string[] RepeatedIn(DbCommand command)
+    private static (string Scan, bool IsRepeated)[] ScansOf(DbCommand command)
     {
         using var explain = command.Connection!.CreateCommand();
         explain.Transaction = command.Transaction;
@@ -87,10 +95,8 @@ public sealed partial class RepeatedScans : DbCommandInterceptor
 
         var tables = Alias().Matches(command.CommandText).Select(match => match.Groups[1].Value).ToHashSet();
         return steps
-            .Where(step => step.Detail.StartsWith("SCAN ", StringComparison.Ordinal)
-                && tables.Contains(step.Detail.Split(' ')[1])
-                && (IsInnerLoop(steps, step) || IsRunForEachRow(steps, step.Parent)))
-            .Select(step => step.Detail)
+            .Where(step => step.Detail.StartsWith("SCAN ", StringComparison.Ordinal) && tables.Contains(step.Detail.Split(' ')[1]))
+            .Select(step => (step.Detail, IsInnerLoop(steps, step) || IsRunForEachRow(steps, step.Parent)))
             .ToArray();
     }
 

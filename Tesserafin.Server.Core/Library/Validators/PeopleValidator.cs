@@ -52,7 +52,7 @@ public class PeopleValidator
     {
         cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(_configuration.ApplicationPaths.PeoplePath);
-        var names = _people.GetPeopleNames(new InternalPeopleQuery());
+        var names = _people.GetPeopleNames();
         _logger.LogDebug("Will refresh {Amount} people", names.Count);
         for (var i = 0; i < names.Count; i++)
         {
