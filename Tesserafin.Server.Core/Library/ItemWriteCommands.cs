@@ -205,6 +205,9 @@ internal sealed partial class ItemWriteCommands(
                 DateCreated = directory.CreationTimeUtc,
                 DateModified = directory.LastWriteTimeUtc
             };
+
+            // Without a key, the lists take all the new ones for the same item until they are refreshed.
+            item.PresentationUniqueKey = item.CreatePresentationUniqueKey();
             CreateItems([item], null, cancellationToken);
             return item;
         }

@@ -65,6 +65,8 @@ public sealed class NamedItemCatalogTests
             var item = context.Commands.GetOrCreateNamedItem<T>(name, TestContext.Current.CancellationToken);
             Assert.Equal(id, item.Id);
             Assert.Equal(name, item.Name);
+            Assert.False(string.IsNullOrEmpty(item.PresentationUniqueKey));
+            Assert.Equal(item.CreatePresentationUniqueKey(), item.PresentationUniqueKey);
             Assert.True(Directory.Exists(item.Path));
             Assert.NotEqual(default, item.DateCreated);
             Assert.Equal(id, context.Catalog.Find<T>(name)!.Id);
