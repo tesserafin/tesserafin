@@ -22,7 +22,7 @@ public sealed class LibraryScanCoordinatorTests
     private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(10);
 
     [Fact]
-    public async Task FullScan_OrdersTraversalPostTasksAndCommit_AndReportsInlineProgress()
+    public async Task FullScan_OrdersTraversalAndPostTasks_AndReportsInlineProgress()
     {
         using var context = new Context();
         var order = new List<string>();
@@ -43,10 +43,9 @@ public sealed class LibraryScanCoordinatorTests
             return Task.CompletedTask;
         });
         context.Database.Setup(d => d.UpdateStatisticsAsync(It.IsAny<CancellationToken>())).Callback(() => order.Add("statistics")).Returns(Task.CompletedTask);
-        context.Traversal.Setup(t => t.UpdateInheritedValues()).Callback(() => order.Add("commit"));
         context.Coordinator.SetPostScanTasks([post.Object]);
         await context.Coordinator.ScanAsync(new InlineProgress(progress.Add), TestContext.Current.CancellationToken);
-        Assert.Equal(["roots", "all", "statistics", "post", "commit"], order);
+        Assert.Equal(["roots", "all", "statistics", "post"], order);
         Assert.Equal([0, 48, 96, 98, 100, 100], progress);
         Assert.False(context.Coordinator.IsScanRunning);
         context.Monitor.Verify(m => m.Stop(), Times.Once);
@@ -55,7 +54,7 @@ public sealed class LibraryScanCoordinatorTests
     }
 
     [Fact]
-    public async Task FailingPostTask_DoesNotSkipFollowingTasksOrCommit()
+    public async Task FailingPostTask_DoesNotSkipFollowingTasks()
     {
         using var context = new Context();
         var failed = new Mock<ILibraryPostScanTask>();
@@ -66,11 +65,10 @@ public sealed class LibraryScanCoordinatorTests
         context.Coordinator.SetPostScanTasks([failed.Object, next.Object]);
         await context.Scan();
         next.Verify(t => t.Run(It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()), Times.Once);
-        context.Traversal.Verify(t => t.UpdateInheritedValues(), Times.Once);
     }
 
     [Fact]
-    public async Task CancelledPostTask_SkipsFollowingTasksAndCommit_ButRestoresMonitor()
+    public async Task CancelledPostTask_SkipsFollowingTasks_ButRestoresMonitor()
     {
         using var context = new Context();
         var cancelled = new Mock<ILibraryPostScanTask>();
@@ -79,7 +77,6 @@ public sealed class LibraryScanCoordinatorTests
         context.Coordinator.SetPostScanTasks([cancelled.Object, next.Object]);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(context.Scan);
         Assert.Empty(next.Invocations);
-        context.Traversal.Verify(t => t.UpdateInheritedValues(), Times.Never);
         context.Monitor.Verify(m => m.Start(), Times.Once);
         Assert.False(context.Coordinator.IsScanRunning);
     }
@@ -307,7 +304,6 @@ public sealed class LibraryScanCoordinatorTests
 
         Assert.False(context.Coordinator.IsScanRunning);
         context.Monitor.Verify(m => m.Start(), hostStop ? Times.Never() : Times.Once());
-        context.Traversal.Verify(t => t.UpdateInheritedValues(), Times.Never);
     }
 
     [Fact]

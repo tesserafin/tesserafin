@@ -16,15 +16,9 @@ public class TraversalDouble : ILibraryScanTraversal
     {
     }
 
-    public virtual void UpdateInheritedValues()
-    {
-    }
-
     Task ILibraryScanTraversal.RefreshTopFoldersAsync(CancellationToken cancellationToken, bool removeRoot) => RefreshTopFoldersAsync(removeRoot, cancellationToken);
 
     Task ILibraryScanTraversal.RefreshAllAsync(IProgress<double> progress, CancellationToken cancellationToken) => RefreshAllAsync(progress, cancellationToken);
 
     void ILibraryScanTraversal.ClearIgnoreRuleCache() => ClearIgnoreRuleCache();
-
-    void ILibraryScanTraversal.UpdateInheritedValues() => UpdateInheritedValues();
 }

@@ -12,6 +12,4 @@ internal interface ILibraryScanTraversal
     Task RefreshAllAsync(IProgress<double> progress, CancellationToken cancellationToken);
 
     void ClearIgnoreRuleCache();
-
-    void UpdateInheritedValues();
 }

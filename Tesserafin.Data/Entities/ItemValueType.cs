@@ -30,9 +30,4 @@ public enum ItemValueType
     /// Tags.
     /// </summary>
     Tags = 4,
-
-    /// <summary>
-    /// InheritedTags.
-    /// </summary>
-    InheritedTags = 6,
 }

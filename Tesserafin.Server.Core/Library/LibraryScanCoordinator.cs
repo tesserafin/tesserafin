@@ -74,7 +74,6 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
                 await UpdateStatisticsAsync(token).ConfigureAwait(false);
                 await RunPostScanTasksAsync(new InlineProgress(pct => progress.Report(96 + (pct * 0.04))), token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
-                _traversal.UpdateInheritedValues();
                 progress.Report(100);
             },
             fullScan: true,
