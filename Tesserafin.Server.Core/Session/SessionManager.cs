@@ -39,6 +39,7 @@ using Tesserafin.Model.Entities;
 using Tesserafin.Model.Library;
 using Tesserafin.Model.Querying;
 using Tesserafin.Model.Session;
+using Tesserafin.Server.Core.Library;
 using Episode = Tesserafin.Controller.Entities.TV.Episode;
 
 namespace Tesserafin.Server.Core.Session
@@ -916,14 +917,7 @@ namespace Tesserafin.Server.Core.Session
         {
             var data = _userDataManager.GetUserData(user, item);
 
-            data.PlayCount++;
-            data.LastPlayedDate = DateTime.UtcNow;
-
-            if (item.SupportsPlayedStatus && !item.SupportsPositionTicksResume)
-            {
-                data.Played = true;
-            }
-
+            PlayedStateTransitions.MarkStarted(item, data, DateTime.UtcNow);
             _userDataManager.SaveUserData(user, item, data, UserDataSaveReason.PlaybackStart, CancellationToken.None);
         }
 

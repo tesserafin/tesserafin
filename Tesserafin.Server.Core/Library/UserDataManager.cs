@@ -568,6 +568,11 @@ namespace Tesserafin.Server.Core.Library
 
             data.PlaybackPositionTicks = positionTicks;
 
+            if (positionTicks > 0 || playedToCompletion)
+            {
+                data.LastPlayedDate = DateTime.UtcNow;
+            }
+
             return playedToCompletion;
         }
 

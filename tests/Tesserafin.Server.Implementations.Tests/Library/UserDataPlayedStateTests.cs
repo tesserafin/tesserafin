@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using Moq;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Entities.Movies;
+using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Entities;
@@ -101,6 +103,87 @@ public sealed class UserDataPlayedStateTests
 
         Assert.Null(typeof(IItemReadServices).GetMethod("IsPlayed"));
     }
+
+    /// <summary>The thresholds of docs/playback-progress.md, for an episode of 1,000 seconds.</summary>
+    /// <param name="seconds">Where the viewer stops.</param>
+    /// <param name="played">Whether the episode is then played.</param>
+    /// <param name="position">The resume position, in seconds.</param>
+    [Theory]
+    [InlineData(49, false, 0)]
+    [InlineData(50, false, 50)]
+    [InlineData(900, false, 900)]
+    [InlineData(901, true, 0)]
+    public void Progress_IsKeptBetweenFiveAndNinetyPercent(int seconds, bool played, int position)
+    {
+        var data = Data(played: false);
+
+        CreateManager().UpdatePlayState(Episode(1000), data, TimeSpan.FromSeconds(seconds).Ticks);
+
+        Assert.Equal(played, data.Played);
+        Assert.Equal(TimeSpan.FromSeconds(position).Ticks, data.PlaybackPositionTicks);
+        Assert.Equal(played || position > 0, data.LastPlayedDate.HasValue);
+    }
+
+    [Fact]
+    public void ShortItem_IsPlayedPastFivePercent()
+    {
+        var data = Data(played: false);
+
+        CreateManager().UpdatePlayState(Episode(299), data, TimeSpan.FromSeconds(60).Ticks);
+
+        Assert.True(data.Played);
+        Assert.Equal(0, data.PlaybackPositionTicks);
+    }
+
+    [Fact]
+    public void GlanceAtAPlayedEpisode_KeepsItsDate()
+    {
+        var before = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+        var episode = Episode(1000);
+        var data = Data(played: true);
+        data.LastPlayedDate = before;
+
+        PlayedStateTransitions.MarkStarted(episode, data, DateTime.UtcNow);
+        CreateManager().UpdatePlayState(episode, data, TimeSpan.FromSeconds(8).Ticks);
+
+        Assert.Equal(before, data.LastPlayedDate);
+        Assert.True(data.Played);
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(990)]
+    public void RewatchPastTheThreshold_MovesTheDate_AndStaysPlayed(int seconds)
+    {
+        var before = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+        var episode = Episode(1000);
+        var data = Data(played: true);
+        data.LastPlayedDate = before;
+
+        PlayedStateTransitions.MarkStarted(episode, data, DateTime.UtcNow);
+        CreateManager().UpdatePlayState(episode, data, TimeSpan.FromSeconds(seconds).Ticks);
+
+        Assert.True(data.LastPlayedDate > before);
+        Assert.True(data.Played);
+    }
+
+    [Fact]
+    public void StartOfAnItemNeverPlayedOrWithoutResume_SetsTheDate()
+    {
+        var now = DateTime.UtcNow;
+        var fresh = Data(played: false);
+        var track = Data(played: true);
+
+        PlayedStateTransitions.MarkStarted(Episode(1000), fresh, now);
+        PlayedStateTransitions.MarkStarted(new Audio { Id = Guid.NewGuid() }, track, now);
+
+        Assert.Equal(now, fresh.LastPlayedDate);
+        Assert.False(fresh.Played);
+        Assert.Equal(now, track.LastPlayedDate);
+    }
+
+    private static Episode Episode(int seconds)
+        => new() { Id = Guid.NewGuid(), RunTimeTicks = TimeSpan.FromSeconds(seconds).Ticks };
 
     private static UserItemData Data(bool played) => new() { Key = "key", Played = played };
 

@@ -31,6 +31,32 @@ namespace Tesserafin.Server.Core.Library
         }
 
         /// <summary>
+        /// Applies the start of a playback: one more play, and its date. An item without a resume
+        /// position is played as soon as it starts. An item already played keeps its date until the
+        /// viewer passes the resume threshold (<see cref="UserDataManager.UpdatePlayState"/>): the
+        /// latest date is where a series continues, and a glance at an old episode must not move it.
+        /// </summary>
+        /// <param name="item">The item that starts.</param>
+        /// <param name="data">The user's state for the item.</param>
+        /// <param name="now">The current UTC time.</param>
+        public static void MarkStarted(BaseItem item, UserItemData data, DateTime now)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            ArgumentNullException.ThrowIfNull(data);
+
+            data.PlayCount++;
+            if (!data.Played || !item.SupportsPositionTicksResume)
+            {
+                data.LastPlayedDate = now;
+            }
+
+            if (item.SupportsPlayedStatus && !item.SupportsPositionTicksResume)
+            {
+                data.Played = true;
+            }
+        }
+
+        /// <summary>
         /// Applies "unplayed": no plays, no resume position, no last played date.
         /// </summary>
         /// <param name="data">The user's state for the item.</param>
