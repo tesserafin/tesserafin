@@ -43,6 +43,9 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
 - NVIDIA transcoding stays on the graphics card when its FFmpeg has no CUDA tone mapping.
 - In a large library, "Continue watching", the recommendations and the lists sorted by play date took from
   several seconds to several minutes. They take less than half a second.
+- A new server could need more than a minute to sort a large library by play date. It now studies its
+  database after each scan. The database file is rewritten when a quarter of it is free, and no longer
+  every six hours, which kept all other changes waiting.
 - People whose name has an accent, such as André Dussollier, are found by the search and listed at their
   place in the alphabet. They were stored again each time one of their films was refreshed.
 - Sharing or renaming a playlist no longer erases its external ids and its locked fields.

@@ -31,6 +31,7 @@ internal sealed class DatabaseMigrator(
     /// <exception cref="InvalidOperationException">This server cannot use the database: its version is too old, or newer than the server.</exception>
     public async Task MigrateAsync()
     {
+        database.DbContextFactory = contexts;
         var log = startupLogger.With(logger).BeginGroup($"Database");
         var context = await contexts.CreateDbContextAsync().ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
@@ -83,6 +84,9 @@ internal sealed class DatabaseMigrator(
             {
                 await database.DeleteBackup(backup).ConfigureAwait(false);
             }
+
+            // A table that a migration has rebuilt starts without them.
+            await database.UpdateStatisticsAsync(CancellationToken.None).ConfigureAwait(false);
         }
     }
 

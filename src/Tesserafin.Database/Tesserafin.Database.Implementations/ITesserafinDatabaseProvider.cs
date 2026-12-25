@@ -37,6 +37,14 @@ public interface ITesserafinDatabaseProvider
     void ConfigureConventions(ModelConfigurationBuilder configurationBuilder);
 
     /// <summary>
+    /// Updates what the query planner knows about the tables that have grown or shrunk a lot. Without it, some
+    /// queries take minutes in a large library.
+    /// </summary>
+    /// <param name="cancellationToken">The token to abort the operation.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
+    Task UpdateStatisticsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
     /// If supported this should run any periodic maintaince tasks.
     /// </summary>
     /// <param name="cancellationToken">The token to abort the operation.</param>

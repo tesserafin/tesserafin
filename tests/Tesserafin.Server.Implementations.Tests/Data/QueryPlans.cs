@@ -15,9 +15,16 @@ namespace Tesserafin.Server.Implementations.Tests.Data;
 /// Reads how SQLite runs each statement. One that reads a whole table is fast in a test and slow in a large
 /// library; one that reads it again for each row of another table takes minutes.
 /// </summary>
+/// <remarks>
+/// The databases of the tests have no statistics, as those of a new server: a statement must not need them
+/// to run well.
+/// </remarks>
 public sealed partial class QueryPlans : DbCommandInterceptor
 {
-    private readonly ConcurrentDictionary<string, (string Scan, bool IsRepeated)[]> _statements = new();
+    // An index search on these columns alone finds everything that a user or a library has.
+    private static readonly HashSet<string> _broadColumns = ["UserId", "Type", "TopParentId", "IsFolder", "IsVirtualItem", "MediaType", "ExtraType", "Played", "IsFavorite"];
+
+    private readonly ConcurrentDictionary<string, (string Read, bool IsScan, bool IsRepeated)[]> _statements = new();
 
     /// <summary>
     /// Gets the number of different statements that were checked.
@@ -27,12 +34,13 @@ public sealed partial class QueryPlans : DbCommandInterceptor
     /// <summary>
     /// Gets the reads of a whole table, each with its statement.
     /// </summary>
-    public IEnumerable<string> Scans => Find(_ => true);
+    public IEnumerable<string> Scans => Find(read => read.IsScan);
 
     /// <summary>
-    /// Gets the reads of a whole table that are repeated for each row, each with its statement.
+    /// Gets the reads of a whole table, or of everything a user or a library has, that are repeated for each
+    /// row, each with its statement.
     /// </summary>
-    public IEnumerable<string> RepeatedScans => Find(scan => scan.IsRepeated);
+    public IEnumerable<string> RepeatedReads => Find(read => read.IsRepeated);
 
     public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
     {
@@ -58,8 +66,8 @@ public sealed partial class QueryPlans : DbCommandInterceptor
         return new(result);
     }
 
-    private IEnumerable<string> Find(Func<(string Scan, bool IsRepeated), bool> filter)
-        => _statements.SelectMany(statement => statement.Value.Where(filter), (statement, scan) => $"{scan.Scan}: {statement.Key}");
+    private IEnumerable<string> Find(Func<(string Read, bool IsScan, bool IsRepeated), bool> filter)
+        => _statements.SelectMany(statement => statement.Value.Where(filter), (statement, read) => $"{read.Read}: {statement.Key}");
 
     private void Check(DbCommand command)
     {
@@ -69,10 +77,10 @@ public sealed partial class QueryPlans : DbCommandInterceptor
             return;
         }
 
-        _statements.GetOrAdd(command.CommandText, _ => ScansOf(command));
+        _statements.GetOrAdd(command.CommandText, _ => LargeReadsOf(command));
     }
 
-    private static (string Scan, bool IsRepeated)[] ScansOf(DbCommand command)
+    private static (string Read, bool IsScan, bool IsRepeated)[] LargeReadsOf(DbCommand command)
     {
         using var explain = command.Connection!.CreateCommand();
         explain.Transaction = command.Transaction;
@@ -95,9 +103,16 @@ public sealed partial class QueryPlans : DbCommandInterceptor
 
         var tables = Alias().Matches(command.CommandText).Select(match => match.Groups[1].Value).ToHashSet();
         return steps
-            .Where(step => step.Detail.StartsWith("SCAN ", StringComparison.Ordinal) && tables.Contains(step.Detail.Split(' ')[1]))
-            .Select(step => (step.Detail, IsInnerLoop(steps, step) || IsRunForEachRow(steps, step.Parent)))
+            .Where(step => Loop().IsMatch(step.Detail) && tables.Contains(step.Detail.Split(' ')[1]))
+            .Select(step => (step.Detail, IsScan: step.Detail.StartsWith("SCAN ", StringComparison.Ordinal), IsRepeated: IsInnerLoop(steps, step) || IsRunForEachRow(steps, step.Parent)))
+            .Where(read => read.IsScan || (read.IsRepeated && IsBroadSearch(read.Detail)))
             .ToArray();
+    }
+
+    private static bool IsBroadSearch(string detail)
+    {
+        var columns = SearchedColumn().Matches(detail).Select(match => match.Groups[1].Value).ToArray();
+        return columns.Length > 0 && columns.All(_broadColumns.Contains);
     }
 
     // The loops of a join are listed from the outer one to the inner ones, below the same parent.
@@ -114,6 +129,12 @@ public sealed partial class QueryPlans : DbCommandInterceptor
                 return true;
             }
 
+            // It does not depend on the row, so SQLite runs it once and keeps the result.
+            if (step.Detail.Contains("SUBQUERY", StringComparison.Ordinal) || step.Detail.StartsWith("MATERIALIZE ", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
             id = step.Parent;
         }
 
@@ -128,4 +149,7 @@ public sealed partial class QueryPlans : DbCommandInterceptor
 
     [GeneratedRegex("^(SCAN|SEARCH) ")]
     private static partial Regex Loop();
+
+    [GeneratedRegex(@"(\w+)\)?(?:=|>|<)\?")]
+    private static partial Regex SearchedColumn();
 }

@@ -87,6 +87,7 @@ public sealed class DatabaseMigratorTests : IDisposable
         Assert.Equal(expected, Schema());
         Assert.Equal("kept", Scalar("SELECT AppName FROM Devices"));
         Assert.Equal("0 first,1 second", Scalar("SELECT group_concat(Position || ' ' || Path) FROM (SELECT * FROM BaseItemImageInfos ORDER BY Position)"));
+        Assert.NotNull(Scalar("SELECT stat FROM sqlite_stat1 WHERE tbl = 'BaseItemImageInfos'"));
         Assert.Empty(Backups);
     }
 
@@ -175,7 +176,7 @@ public sealed class DatabaseMigratorTests : IDisposable
         using var connection = new SqliteConnection($"Data Source={DatabasePath}");
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT group_concat(name || ' ' || coalesce(sql, ''), char(10)) FROM (SELECT * FROM sqlite_master WHERE name <> '__EFMigrationsLock' AND tbl_name <> '__EFMigrationsLock' ORDER BY type, name)";
+        command.CommandText = "SELECT group_concat(name || ' ' || coalesce(sql, ''), char(10)) FROM (SELECT * FROM sqlite_master WHERE name NOT LIKE 'sqlite_stat%' AND name <> '__EFMigrationsLock' AND tbl_name <> '__EFMigrationsLock' ORDER BY type, name)";
         return (string)command.ExecuteScalar()!;
     }
 

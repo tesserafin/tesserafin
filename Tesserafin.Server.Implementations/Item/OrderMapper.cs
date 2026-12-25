@@ -34,12 +34,13 @@ public static class OrderMapper
             (ItemSortBy.AirTime, _) => e => e.SortName,
             (ItemSortBy.Runtime, _) => e => e.RunTimeTicks,
             (ItemSortBy.Random, _) => e => EF.Functions.Random(),
+            // DefaultIfEmpty makes a left join, which SQLite starts from the versions. It could otherwise start from
+            // everything the user has played, again for each item.
             (ItemSortBy.DatePlayed, not null) => e =>
                 reefinDbContext.BaseItems
                     .Where(version => version.Id == e.Id || version.PrimaryVersionId == e.Id)
-                    .SelectMany(version => version.UserData!)
-                    .Where(w => w.UserId == query.User.Id)
-                    .Max(f => f.LastPlayedDate),
+                    .SelectMany(version => version.UserData!.Where(w => w.UserId == query.User.Id).DefaultIfEmpty())
+                    .Max(f => f!.LastPlayedDate),
             (ItemSortBy.DatePlayed, null) => e =>
                 reefinDbContext.BaseItems
                     .Where(version => version.Id == e.Id || version.PrimaryVersionId == e.Id)

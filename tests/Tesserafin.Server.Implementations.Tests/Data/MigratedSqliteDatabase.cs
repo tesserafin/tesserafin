@@ -31,7 +31,8 @@ public sealed class MigratedSqliteDatabase : IDisposable
         _directory = Path.Combine(Path.GetTempPath(), "tesserafin-db-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_directory);
         var builder = new DbContextOptionsBuilder<TesserafinDbContext>();
-        new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance).Initialise(
+        Provider = new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance) { DbContextFactory = Factory() };
+        Provider.Initialise(
             builder,
             new DatabaseConfigurationOptions
             {
@@ -49,6 +50,11 @@ public sealed class MigratedSqliteDatabase : IDisposable
         using var context = CreateDbContext();
         context.Database.Migrate(lastMigration);
     }
+
+    /// <summary>
+    /// Gets the provider of this database.
+    /// </summary>
+    public ITesserafinDatabaseProvider Provider { get; }
 
     /// <summary>
     /// Gets the deadline of a scenario that a leaked lock would block.

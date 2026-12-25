@@ -105,16 +105,37 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
     }
 
     /// <inheritdoc/>
-    public async Task RunScheduledOptimisation(CancellationToken cancellationToken)
+    public async Task UpdateStatisticsAsync(CancellationToken cancellationToken)
     {
         var context = await DbContextFactory!.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
+            // 0x10012: a sample of every table that has changed, not only of the ones that this connection has read.
+            await context.Database.ExecuteSqlRawAsync("PRAGMA optimize=0x10012", cancellationToken).ConfigureAwait(false);
+
+            // An open connection keeps the statistics it started with.
+            SqliteConnection.ClearPool((SqliteConnection)context.Database.GetDbConnection());
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task RunScheduledOptimisation(CancellationToken cancellationToken)
+    {
+        await UpdateStatisticsAsync(cancellationToken).ConfigureAwait(false);
+
+        var context = await DbContextFactory!.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (context.ConfigureAwait(false))
+        {
+            // Rewriting the file keeps every write waiting, for seconds in a large library. SQLite uses the free
+            // pages again, so it is worth it only when there are many.
+            var pages = await context.Database.SqlQuery<long>($"SELECT page_count AS Value FROM pragma_page_count").SingleAsync(cancellationToken).ConfigureAwait(false);
+            var free = await context.Database.SqlQuery<long>($"SELECT freelist_count AS Value FROM pragma_freelist_count").SingleAsync(cancellationToken).ConfigureAwait(false);
+            if (free * 4 >= pages)
+            {
+                await context.Database.ExecuteSqlRawAsync("VACUUM", cancellationToken).ConfigureAwait(false);
+            }
+
             await context.Database.ExecuteSqlRawAsync("PRAGMA wal_checkpoint(TRUNCATE)", cancellationToken).ConfigureAwait(false);
-            await context.Database.ExecuteSqlRawAsync("PRAGMA optimize", cancellationToken).ConfigureAwait(false);
-            await context.Database.ExecuteSqlRawAsync("VACUUM", cancellationToken).ConfigureAwait(false);
-            await context.Database.ExecuteSqlRawAsync("PRAGMA wal_checkpoint(TRUNCATE)", cancellationToken).ConfigureAwait(false);
-            _logger.LogInformation("tesserafin.db optimized successfully!");
         }
     }
 
@@ -132,13 +153,7 @@ public sealed class SqliteDatabaseProvider : ITesserafinDatabaseProvider
             return;
         }
 
-        // Run before disposing the application
-        var context = await DbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await using (context.ConfigureAwait(false))
-        {
-            await context.Database.ExecuteSqlRawAsync("PRAGMA optimize", cancellationToken).ConfigureAwait(false);
-        }
-
+        await UpdateStatisticsAsync(cancellationToken).ConfigureAwait(false);
         SqliteConnection.ClearAllPools();
     }
 

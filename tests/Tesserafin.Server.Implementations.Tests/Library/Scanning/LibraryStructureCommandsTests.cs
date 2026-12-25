@@ -8,6 +8,7 @@ using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
+using Tesserafin.Database.Implementations;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Tasks;
@@ -187,7 +188,7 @@ public sealed class LibraryStructureCommandsTests
             Configuration.Setup(c => c.ApplicationPaths.DefaultUserViewsPath).Returns(Root);
             Traversal.Setup(t => t.RefreshTopFoldersAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
             Traversal.Setup(t => t.RefreshAllAsync(It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            Coordinator = new LibraryScanCoordinator(Traversal.Object, new Lazy<ILibraryMonitor>(() => Monitor.Object), Mock.Of<ITaskManager>(), Configuration.Object, NullLogger<LibraryScanCoordinator>.Instance);
+            Coordinator = new LibraryScanCoordinator(Traversal.Object, new Lazy<ILibraryMonitor>(() => Monitor.Object), Mock.Of<ITaskManager>(), Configuration.Object, Mock.Of<ITesserafinDatabaseProvider>(), NullLogger<LibraryScanCoordinator>.Instance);
             Commands = new LibraryStructureCommands(Configuration.Object, Files.Object, Mock.Of<IServerApplicationHost>(), Coordinator, Mock.Of<IItemLookupService>(), Mock.Of<ILibraryOptionsStore>(s => s.Get(It.IsAny<string>()) == new LibraryOptions()), NullLogger<LibraryStructureCommands>.Instance);
         }
 

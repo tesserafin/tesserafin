@@ -119,7 +119,7 @@ public sealed class PlayedVersionTests : IDisposable
     {
         var found = _repository.GetItemIdsList(query);
         Assert.NotEqual(0, _plans.Checked);
-        Assert.Empty(_plans.RepeatedScans);
+        Assert.Empty(_plans.RepeatedReads);
         return found.ToArray();
     }
 

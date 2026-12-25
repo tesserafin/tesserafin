@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
+using Tesserafin.Database.Implementations;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Model.Tasks;
@@ -41,10 +42,11 @@ public sealed class LibraryScanCoordinatorTests
             p.Report(50);
             return Task.CompletedTask;
         });
+        context.Database.Setup(d => d.UpdateStatisticsAsync(It.IsAny<CancellationToken>())).Callback(() => order.Add("statistics")).Returns(Task.CompletedTask);
         context.Traversal.Setup(t => t.UpdateInheritedValues()).Callback(() => order.Add("commit"));
         context.Coordinator.SetPostScanTasks([post.Object]);
         await context.Coordinator.ScanAsync(new InlineProgress(progress.Add), TestContext.Current.CancellationToken);
-        Assert.Equal(["roots", "all", "post", "commit"], order);
+        Assert.Equal(["roots", "all", "statistics", "post", "commit"], order);
         Assert.Equal([0, 48, 96, 98, 100, 100], progress);
         Assert.False(context.Coordinator.IsScanRunning);
         context.Monitor.Verify(m => m.Stop(), Times.Once);
@@ -58,6 +60,7 @@ public sealed class LibraryScanCoordinatorTests
         using var context = new Context();
         var failed = new Mock<ILibraryPostScanTask>();
         failed.Setup(t => t.Run(It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("provider failed"));
+        context.Database.Setup(d => d.UpdateStatisticsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("disk full"));
         var next = new Mock<ILibraryPostScanTask>();
         next.Setup(t => t.Run(It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         context.Coordinator.SetPostScanTasks([failed.Object, next.Object]);
@@ -331,7 +334,7 @@ public sealed class LibraryScanCoordinatorTests
             Configuration.Setup(c => c.Configuration).Returns(Options);
             Traversal.Setup(t => t.RefreshTopFoldersAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
             Traversal.Setup(t => t.RefreshAllAsync(It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            Coordinator = new LibraryScanCoordinator(Traversal.Object, new Lazy<ILibraryMonitor>(() => Monitor.Object), Tasks.Object, Configuration.Object, NullLogger<LibraryScanCoordinator>.Instance);
+            Coordinator = new LibraryScanCoordinator(Traversal.Object, new Lazy<ILibraryMonitor>(() => Monitor.Object), Tasks.Object, Configuration.Object, Database.Object, NullLogger<LibraryScanCoordinator>.Instance);
         }
 
         public ServerConfiguration Options { get; } = new();
@@ -343,6 +346,8 @@ public sealed class LibraryScanCoordinatorTests
         public Mock<ILibraryMonitor> Monitor { get; } = new();
 
         public Mock<ITaskManager> Tasks { get; } = new();
+
+        public Mock<ITesserafinDatabaseProvider> Database { get; } = new();
 
         public LibraryScanCoordinator Coordinator { get; }
 

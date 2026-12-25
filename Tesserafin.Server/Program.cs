@@ -9,7 +9,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommandLine;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -352,7 +351,6 @@ namespace Tesserafin.Server
 
                 // Re-use the host service provider in the app host since ASP.NET doesn't allow a custom service collection.
                 appHost.ServiceProvider = _reefinHost.Services;
-                PrepareDatabaseProvider(appHost.ServiceProvider);
 
                 if (!string.IsNullOrWhiteSpace(_restoreFromBackup))
                 {
@@ -495,13 +493,6 @@ namespace Tesserafin.Server
                 .AddJsonFile(LoggingConfigFileSystem, optional: true, reloadOnChange: true)
                 .AddEnvironmentVariables("TESSERAFIN_")
                 .AddInMemoryCollection(commandLineOpts.ConvertToConfig());
-        }
-
-        private static void PrepareDatabaseProvider(IServiceProvider services)
-        {
-            var factory = services.GetRequiredService<IDbContextFactory<TesserafinDbContext>>();
-            var provider = services.GetRequiredService<ITesserafinDatabaseProvider>();
-            provider.DbContextFactory = factory;
         }
     }
 }
