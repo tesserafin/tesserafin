@@ -17,16 +17,17 @@ using Xunit;
 namespace Tesserafin.Server.Implementations.Tests.Item;
 
 /// <summary>
-/// The latest shows have one entry for each show: the episode, the season or the show that was added.
+/// The latest titles of a library: its films, or one entry for each show with the episode, the season or the show
+/// that was added.
 /// </summary>
-public sealed class LatestShowsTests : IDisposable
+public sealed class LatestItemsTests : IDisposable
 {
     private static readonly DateTime _today = new(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
     private readonly MigratedSqliteDatabase _database = new();
     private readonly QueryPlans _plans = new();
     private readonly BaseItemRepository _repository;
 
-    public LatestShowsTests()
+    public LatestItemsTests()
     {
         _repository = new BaseItemRepository(
             _database.Factory(_plans),
@@ -63,6 +64,31 @@ public sealed class LatestShowsTests : IDisposable
         AddShow("Too late", [90, 90], [90, 90]);
 
         Assert.Equal(["One episode S2E2", "A season S2", "A show of one season", "Two seasons"], Latest(4));
+    }
+
+    [Fact]
+    public void Films_AreListedFromTheLastOneAdded_WithoutTheirOtherVersions()
+    {
+        using (var context = _database.CreateDbContext())
+        {
+            foreach (var (name, age) in new[] { ("Old", 30), ("Last", 0), ("Recent", 2) })
+            {
+                var film = Item("Movies.Movie", name);
+                film.DateCreated = _today.AddDays(-age);
+                var version = Item("Movies.Movie", name + " - 4K");
+                version.DateCreated = _today;
+                version.PrimaryVersionId = film.Id;
+                version.PresentationUniqueKey = film.PresentationUniqueKey;
+                film.MediaType = version.MediaType = "Video";
+                context.BaseItems.AddRange(film, version);
+            }
+
+            context.SaveChanges();
+        }
+
+        var films = _repository.GetLatestItemList(new InternalItemsQuery(new User("user", "auth", "reset")) { IsFolder = false, MediaTypes = [MediaType.Video], Limit = 2 }, CollectionType.movies);
+
+        Assert.Equal(["Last", "Recent"], films.Select(film => film.Name));
     }
 
     private string[] Latest(int? limit = null)

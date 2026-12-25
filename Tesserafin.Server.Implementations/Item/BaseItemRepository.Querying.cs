@@ -126,22 +126,9 @@ public sealed partial class BaseItemRepository
 
         if (collectionType is CollectionType.movies)
         {
-            // Group by PresentationUniqueKey, pick the newest item per group.
-            var topGroupItems = baseQuery
-                .Where(e => e.PresentationUniqueKey != null)
-                .GroupBy(e => e.PresentationUniqueKey)
-                .Select(g => new
-                {
-                    MaxDate = g.Max(e => e.DateCreated),
-                    FirstId = g.OrderByDescending(e => e.DateCreated).ThenByDescending(e => e.Id).Select(e => e.Id).First()
-                })
-                .OrderByDescending(g => g.MaxDate);
+            var latest = baseQuery.OrderByDescending(e => e.DateCreated).ThenByDescending(e => e.Id).Select(e => e.Id);
 
-            var firstIdsQuery = filter.Limit.HasValue
-                ? topGroupItems.Take(filter.Limit.Value).Select(g => g.FirstId)
-                : topGroupItems.Select(g => g.FirstId);
-
-            return LoadLatestByIds(context, firstIdsQuery, filter);
+            return LoadLatestByIds(context, limit.HasValue ? latest.Take(limit.Value) : latest, filter);
         }
 
         // Albums whose Id is the parent of any track matching the user's filter.

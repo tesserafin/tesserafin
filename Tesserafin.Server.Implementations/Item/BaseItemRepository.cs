@@ -196,17 +196,24 @@ public sealed partial class BaseItemRepository
             return false;
         }
 
-        if (query.IncludeItemTypes.Length == 0)
+        if (query.IncludeItemTypes.Contains(BaseItemKind.Series) || query.IncludeItemTypes.Contains(BaseItemKind.Season))
         {
             return true;
         }
 
-        return query.IncludeItemTypes.Contains(BaseItemKind.Episode)
-            || query.IncludeItemTypes.Contains(BaseItemKind.Video)
-            || query.IncludeItemTypes.Contains(BaseItemKind.Movie)
-            || query.IncludeItemTypes.Contains(BaseItemKind.MusicVideo)
-            || query.IncludeItemTypes.Contains(BaseItemKind.Series)
-            || query.IncludeItemTypes.Contains(BaseItemKind.Season);
+        // The other versions of a video have the key of the primary one, but most queries leave them out. Then
+        // every file has a key of its own, and grouping would only read the whole library for each page.
+        var holdsVersions = query.IncludeOwnedItems || query.OwnerIds.Length > 0;
+        if (query.IncludeItemTypes.Length == 0)
+        {
+            return holdsVersions || query.MediaTypes.Length == 0;
+        }
+
+        return holdsVersions
+            && (query.IncludeItemTypes.Contains(BaseItemKind.Episode)
+                || query.IncludeItemTypes.Contains(BaseItemKind.Video)
+                || query.IncludeItemTypes.Contains(BaseItemKind.Movie)
+                || query.IncludeItemTypes.Contains(BaseItemKind.MusicVideo));
     }
 
     private string? GetPathToSave(string path)
