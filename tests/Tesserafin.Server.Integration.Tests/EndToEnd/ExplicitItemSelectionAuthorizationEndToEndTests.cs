@@ -520,14 +520,15 @@ public sealed class ExplicitItemSelectionAuthorizationEndToEndTests : IClassFixt
         Assert.Contains("open-" + _suffix + ".mp4", mine.Body, StringComparison.Ordinal);
 
         var key = await AuthHelper.CreateApiKeyAsync(_admin, "smr3-key-" + _suffix);
-        using var anonymous = _factory.CreateClient();
-        var byKey = await SendAsync(anonymous, "GET", FormattableString.Invariant($"Items?ids={_hidden},{_visible}&ApiKey={key}&{Everything}"), TestContext.Current.CancellationToken);
+        using var withKey = _factory.CreateClient();
+        withKey.DefaultRequestHeaders.AddAuthHeader(key);
+        var byKey = await SendAsync(withKey, "GET", FormattableString.Invariant($"Items?ids={_hidden},{_visible}&{Everything}"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, byKey.Status);
         Assert.Contains(_hiddenName, byKey.Body, StringComparison.Ordinal);
         Assert.Contains(_visibleName, byKey.Body, StringComparison.Ordinal);
 
         // A key that asks as a user is answered as that user.
-        var byKeyAsUser = await SendAsync(anonymous, "GET", FormattableString.Invariant($"Items?ids={_hidden},{_visible}&userId={_restrictedId}&ApiKey={key}&{Everything}"), TestContext.Current.CancellationToken);
+        var byKeyAsUser = await SendAsync(withKey, "GET", FormattableString.Invariant($"Items?ids={_hidden},{_visible}&userId={_restrictedId}&{Everything}"), TestContext.Current.CancellationToken);
         AssertNothingOfTheWithheldItem("an API key asking as the restricted user", byKeyAsUser.Body);
         Assert.Contains(_visibleName, byKeyAsUser.Body, StringComparison.Ordinal);
 

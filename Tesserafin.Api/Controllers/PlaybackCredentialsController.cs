@@ -131,6 +131,13 @@ public class PlaybackCredentialsController : BaseTesserafinApiController
             return BadRequest();
         }
 
+        // A capability to download lives a day: beside it, another scope would outlive its playback.
+        if (request.Scopes.Contains(PlaybackCapabilityScope.Download)
+            && request.Scopes.Any(scope => scope != PlaybackCapabilityScope.Download))
+        {
+            return BadRequest();
+        }
+
         if (namesItemBoundScope && request.ItemId is null)
         {
             return BadRequest();

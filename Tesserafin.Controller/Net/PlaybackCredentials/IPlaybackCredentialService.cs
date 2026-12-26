@@ -19,8 +19,8 @@ namespace Tesserafin.Controller.Net.PlaybackCredentials;
 /// <see cref="System.Security.Claims.ClaimsPrincipal"/>, nothing here is an
 /// <c>AuthenticationHandler</c>, and no value it mints is ever read by
 /// <see cref="IAuthorizationContext"/>. A capability presented to <c>/Items</c> is not a weak
-/// credential — it is not a credential at all, because the only two query keys that path reads are
-/// <c>ApiKey</c> and <c>api_key</c>, and it must never be taught a third.
+/// credential — it is not a credential at all, because that path reads nothing of the
+/// address, and it must never be taught to.
 /// </remarks>
 public interface IPlaybackCredentialService
 {

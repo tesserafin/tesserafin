@@ -572,7 +572,7 @@ public static class StreamingHelpers
                     request.PlaySessionId = val;
                     break;
                 case 21:
-                    // api_key
+                    // The access token, which comes in a header only
                     break;
                 case 22:
                     request.LiveStreamId = val;

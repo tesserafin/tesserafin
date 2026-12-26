@@ -103,13 +103,4 @@ public interface ITrickplayManager
     /// <param name="cancellationToken">CancellationToken to use for operation.</param>
     /// <returns>Task.</returns>
     Task MoveGeneratedTrickplayDataAsync(Video video, LibraryOptions libraryOptions, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Gets the trickplay HLS playlist.
-    /// </summary>
-    /// <param name="itemId">The item.</param>
-    /// <param name="width">The width of a single thumbnail.</param>
-    /// <param name="apiKey">Optional api key of the requesting user.</param>
-    /// <returns>The text content of the .m3u8 playlist.</returns>
-    Task<string?> GetHlsPlaylist(Guid itemId, int width, string? apiKey);
 }

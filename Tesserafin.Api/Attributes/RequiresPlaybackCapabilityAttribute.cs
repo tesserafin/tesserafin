@@ -21,10 +21,8 @@ namespace Tesserafin.Api.Attributes;
 /// guessing a demand, and a guess that is too wide accepts a subtitle capability for a video
 /// stream while a guess that is too narrow rejects a fallback font outright.
 ///
-/// WHAT IT DOES TO A DURABLE-TOKEN REQUEST. Nothing. A0 does not remove the legacy query-token
-/// path, and this filter only constrains a principal that a capability authenticated. Constraining
-/// the durable token here would change legacy client behaviour in a stage whose whole point is that
-/// it does not.
+/// WHAT IT DOES TO A REQUEST WITH A TOKEN IN ITS HEADER. Nothing: this filter only constrains a
+/// principal that a capability authenticated.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false)]
 public sealed class RequiresPlaybackCapabilityAttribute : Attribute, IAsyncAuthorizationFilter

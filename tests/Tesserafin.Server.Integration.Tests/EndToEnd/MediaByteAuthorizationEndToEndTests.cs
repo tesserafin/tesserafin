@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Tesserafin.Api.Models.PlaybackCredentialDtos;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
@@ -26,6 +27,7 @@ using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
+using Tesserafin.Model.Users;
 using Tesserafin.Server.Integration.Tests.PlaybackCredentials;
 using Xunit;
 
@@ -82,7 +84,6 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         { "GET", "Videos/{item}/{ms}/Subtitles/2/Stream.vtt", string.Empty },
         { "GET", "Videos/{item}/{ms}/Subtitles/2/Stream.srt", string.Empty },
         { "GET", "Videos/{item}/{ms}/Subtitles/2/0/Stream.vtt", string.Empty },
-        { "GET", "Videos/{item}/{ms}/Subtitles/2/subtitles.m3u8?segmentLength=30", string.Empty },
         { "GET", "Items/{item}/Download", string.Empty },
         { "GET", "Items/{item}/File", string.Empty },
     };
@@ -213,9 +214,10 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         var key = await AuthHelper.CreateApiKeyAsync(_admin, "pc301-key-" + _suffix);
         var playSession = "pc301-key-" + Guid.NewGuid().ToString("N");
         var url = await CapabilityUrlAsync(_allowed, _allowedId, playSession);
-        using var anonymous = _factory.CreateClient();
+        using var withKey = _factory.CreateClient();
+        withKey.DefaultRequestHeaders.AddAuthHeader(key);
 
-        var contradicted = await SendAsync(anonymous, "GET", url + "&ApiKey=" + key, string.Empty, TestContext.Current.CancellationToken);
+        var contradicted = await SendAsync(withKey, "GET", url, string.Empty, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, contradicted.Status);
     }
@@ -351,50 +353,49 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     }
 
     /// <summary>
-    /// The two routes the fix changed that a bare film does not reach: an attachment and the
-    /// trickplay playlist. Each is served to a user who may see the
-    /// item, refused to one who may not as an item that does not exist, and refused to the first
+    /// The two routes the fix changed that a bare film does not reach: an attachment and a
+    /// trickplay tile. Each is served to a user who may see the item, refused to one who may not as an item that does not exist, and refused to the first
     /// once its right is withdrawn.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact(Timeout = 120_000)]
-    public async Task AttachmentAndTrickplayPlaylist_AreServedToWhoMaySeeTheItem_AndToNobodyElse()
+    public async Task AttachmentAndTrickplayTile_AreServedToWhoMaySeeTheItem_AndToNobodyElse()
     {
         await SeedAttachmentAndTrickplayAsync(TestContext.Current.CancellationToken);
 
-        (string Template, byte[] Content)[] routes =
+        string[] templates =
         [
-            ("Videos/{0}/{0:N}/Attachments/" + AttachmentIndex, _mark),
-            ("Videos/{0}/Trickplay/" + EndToEndMediaFixtures.Width + "/tiles.m3u8", Encoding.ASCII.GetBytes("#EXT-X-TILES")),
+            "Videos/{0}/{0:N}/Attachments/" + AttachmentIndex,
+            "Videos/{0}/Trickplay/" + EndToEndMediaFixtures.Width + "/0.jpg",
         ];
         string Url(string template, Guid item) => string.Format(CultureInfo.InvariantCulture, template, item);
 
-        foreach (var (template, content) in routes)
+        foreach (var template in templates)
         {
             var served = await SendAsync(_second, "GET", Url(template, _item), string.Empty, TestContext.Current.CancellationToken);
-            Assert.True(served.Status == HttpStatusCode.OK && Carries(served.Body, content), FormattableString.Invariant($"{template}: the allowed user was answered {(int)served.Status}"));
+            Assert.True(served.Status == HttpStatusCode.OK && Carries(served.Body, _mark), FormattableString.Invariant($"{template}: the allowed user was answered {(int)served.Status}"));
 
             var refused = await SendAsync(_withheld, "GET", Url(template, _item), string.Empty, TestContext.Current.CancellationToken);
             var unknown = await SendAsync(_withheld, "GET", Url(template, Guid.NewGuid()), string.Empty, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NotFound, refused.Status);
             Assert.Equal(unknown.Status, refused.Status);
             Assert.Equal(unknown.Body.Length, refused.Body.Length);
-            Assert.False(Carries(refused.Body, content));
+            Assert.False(Carries(refused.Body, _mark));
         }
 
         await WithholdAsync(_secondId, cancellationToken: TestContext.Current.CancellationToken);
 
-        foreach (var (template, content) in routes)
+        foreach (var template in templates)
         {
             var withdrawn = await SendAsync(_second, "GET", Url(template, _item), string.Empty, TestContext.Current.CancellationToken);
             Assert.True(withdrawn.Status == HttpStatusCode.NotFound, FormattableString.Invariant($"{template}: answered {(int)withdrawn.Status} after the right was withdrawn"));
-            Assert.False(Carries(withdrawn.Body, content));
+            Assert.False(Carries(withdrawn.Body, _mark));
         }
     }
 
     /// <summary>
     /// The withheld item is another version of a visible one: its attachment and its trickplay
-    /// playlist, asked of the visible item, are answered as for a version that does not exist -
+    /// tile, asked of the visible item, are answered as for a version that does not exist -
     /// and the attachment's refusal carries no message naming the version asked for.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
@@ -424,7 +425,7 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         string[] templates =
         [
             "Videos/{0}/{1:N}/Attachments/" + AttachmentIndex,
-            "Videos/{0}/Trickplay/" + EndToEndMediaFixtures.Width + "/tiles.m3u8?mediaSourceId={1}",
+            "Videos/{0}/Trickplay/" + EndToEndMediaFixtures.Width + "/0.jpg?mediaSourceId={1}",
         ];
         foreach (var template in templates)
         {
@@ -479,13 +480,42 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     public async Task ApiKey_IsServedTheItem()
     {
         var key = await AuthHelper.CreateApiKeyAsync(_admin, "smr1-key-" + _suffix);
-        using var anonymous = _factory.CreateClient();
+        using var withKey = _factory.CreateClient();
+        withKey.DefaultRequestHeaders.AddAuthHeader(key);
         var (_, file) = await SessionFileRoute.OpenAsync(_allowed, _allowedId, _item, SessionFileRoute.NewPlaySession(), TestContext.Current.CancellationToken);
 
-        var served = await SendAsync(anonymous, "GET", file + "&ApiKey=" + key, string.Empty, TestContext.Current.CancellationToken);
+        var served = await SendAsync(withKey, "GET", file!, string.Empty, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, served.Status);
         Assert.True(served.Body.AsSpan().SequenceEqual(_itemBytes));
+    }
+
+    /// <summary>
+    /// A capability to download is an address, not a right: it serves the file while its user may
+    /// download, and nothing once that permission is gone.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact(Timeout = 120_000)]
+    public async Task CapabilityToDownload_ServesTheFileWhileItsUserMayDownload()
+    {
+        using var minted = await _second.PostAsJsonAsync(
+            "Playback/Capabilities",
+            new PlaybackCapabilityRequestDto { PlaySessionId = "download", ItemId = _item, Scopes = [PlaybackCapabilityScope.Download] },
+            JsonDefaults.Options,
+            TestContext.Current.CancellationToken);
+        var capability = (await minted.Content.ReadFromJsonAsync<PlaybackCapabilityDto>(JsonDefaults.Options, TestContext.Current.CancellationToken))!;
+        var url = FormattableString.Invariant($"Items/{_item}/Download?playbackCapability={Uri.EscapeDataString(capability.Value)}");
+        using var anonymous = _factory.CreateClient();
+
+        var served = await SendAsync(anonymous, "GET", url, string.Empty, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, served.Status);
+        Assert.True(served.Body.AsSpan().SequenceEqual(_itemBytes));
+
+        await ChangePolicyAsync(_secondId, policy => policy.EnableContentDownloading = false, TestContext.Current.CancellationToken);
+
+        var refused = await SendAsync(anonymous, "GET", url, string.Empty, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
+        Assert.False(Carries(refused.Body, _mark));
     }
 
     /// <summary>
@@ -572,7 +602,12 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         Directory.CreateDirectory(Path.GetDirectoryName(extracted)!);
         await File.WriteAllBytesAsync(extracted, _mark, cancellationToken);
 
-        await SaveTrickplayResolutionAsync(_factory.Services.GetRequiredService<ITrickplayManager>(), _item);
+        var trickplay = _factory.Services.GetRequiredService<ITrickplayManager>();
+        await SaveTrickplayResolutionAsync(trickplay, _item);
+        var film = _factory.Services.GetRequiredService<ILibraryManager>().GetItemById(_item)!;
+        var tile = await trickplay.GetTrickplayTilePathAsync(film, EndToEndMediaFixtures.Width, 0, false);
+        Directory.CreateDirectory(Path.GetDirectoryName(tile)!);
+        await File.WriteAllBytesAsync(tile, _mark, cancellationToken);
     }
 
     private static Task SaveTrickplayResolutionAsync(ITrickplayManager trickplay, Guid itemId)
@@ -592,10 +627,13 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     /// Blocks the withheld tag for a user, or stops blocking it: its policy as it is, with that
     /// one field changed.
     /// </summary>
-    private async Task WithholdAsync(Guid userId, bool withheld = true, CancellationToken cancellationToken = default)
+    private Task WithholdAsync(Guid userId, bool withheld = true, CancellationToken cancellationToken = default)
+        => ChangePolicyAsync(userId, policy => policy.BlockedTags = withheld ? [WithheldTag] : [], cancellationToken);
+
+    private async Task ChangePolicyAsync(Guid userId, Action<UserPolicy> change, CancellationToken cancellationToken)
     {
         var user = (await _admin.GetFromJsonAsync<UserDto>(FormattableString.Invariant($"Users/{userId}"), JsonDefaults.Options, cancellationToken))!;
-        user.Policy!.BlockedTags = withheld ? [WithheldTag] : [];
+        change(user.Policy!);
         using var applied = await _admin.PostAsJsonAsync(FormattableString.Invariant($"Users/{userId}/Policy"), user.Policy, JsonDefaults.Options, cancellationToken);
         applied.EnsureSuccessStatusCode();
     }

@@ -66,12 +66,11 @@ public sealed class MediaRouteMetadataTests
             ["GET /Playback/Sessions/{id}/Hls/hls/{playlistId}/{segmentId}.{segmentContainer}"] = (PlaybackCapabilityScope.Media, "itemId", "mediaSourceId", "playSessionId"),
             ["GET /Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/Stream.{routeFormat}"] = (PlaybackCapabilityScope.Subtitles, "routeItemId", "routeMediaSourceId", null),
             ["GET /Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/Stream.{routeFormat}"] = (PlaybackCapabilityScope.Subtitles, "routeItemId", "routeMediaSourceId", null),
-            ["GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8"] = (PlaybackCapabilityScope.Subtitles, "itemId", "mediaSourceId", null),
             ["GET /FallbackFont/Fonts"] = (PlaybackCapabilityScope.Fonts, null, null, null),
             ["GET /FallbackFont/Fonts/{name}"] = (PlaybackCapabilityScope.Fonts, null, null, null),
             ["GET /Videos/{videoId}/{mediaSourceId}/Attachments/{index}"] = (PlaybackCapabilityScope.Attachments, "videoId", "mediaSourceId", null),
-            ["GET /Videos/{itemId}/Trickplay/{width}/tiles.m3u8"] = (PlaybackCapabilityScope.Trickplay, "itemId", "mediaSourceId", null),
             ["GET /Videos/{itemId}/Trickplay/{width}/{index}.jpg"] = (PlaybackCapabilityScope.Trickplay, "itemId", "mediaSourceId", null),
+            ["GET /Items/{itemId}/Download"] = (PlaybackCapabilityScope.Download, "itemId", null, null),
         };
 
     /// <summary>
