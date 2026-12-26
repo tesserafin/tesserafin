@@ -20,7 +20,7 @@ public enum PlaybackCapabilityScope
     Media = 0,
 
     /// <summary>
-    /// Subtitle streams and the subtitle playlist. Item-bound.
+    /// Subtitle streams. Item-bound.
     /// </summary>
     Subtitles = 1,
 
@@ -30,12 +30,17 @@ public enum PlaybackCapabilityScope
     Attachments = 2,
 
     /// <summary>
-    /// Trickplay tiles and the trickplay playlist. Item-bound.
+    /// Trickplay tiles. Item-bound.
     /// </summary>
     Trickplay = 3,
 
     /// <summary>
     /// Fallback fonts. NOT item-bound — see the remarks on this enum.
     /// </summary>
-    Fonts = 4
+    Fonts = 4,
+
+    /// <summary>
+    /// The file of an item, to keep. Item-bound, and never beside another scope: it lives longer.
+    /// </summary>
+    Download = 5
 }

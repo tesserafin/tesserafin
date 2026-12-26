@@ -118,24 +118,27 @@ public sealed class MediaAuthorizationBoundaryTests
     }
 
     /// <summary>
-    /// The transport #153 exists to replace is still accepted, because A0-R1 does not remove it —
-    /// it stops it being the only thing standing between an anonymous caller and the file.
+    /// The transport #153 exists to replace is gone: a token in an address is no credential, on
+    /// any media route.
     /// </summary>
     /// <param name="routeName">The route under test.</param>
     /// <returns>A task.</returns>
     [Theory]
     [MemberData(nameof(AllRoutes))]
-    public async Task The_durable_token_in_the_query_string_still_reaches_the_action(string routeName)
+    public async Task The_durable_token_in_the_query_string_is_refused(string routeName)
     {
         var route = Route(routeName);
         using var client = _fixture.AnonymousClient();
 
-        var (status, _) = await MediaBoundaryFixture.SendAsync(
-            client,
-            route.Method,
-            route.WithQuery("ApiKey", _fixture.DurableToken));
+        foreach (var key in new[] { "ApiKey", "api_key" })
+        {
+            var (status, body) = await MediaBoundaryFixture.SendAsync(
+                client,
+                route.Method,
+                route.WithQuery(key, _fixture.DurableToken));
 
-        AssertReachedTheAction(status, route, "the durable token in the ApiKey query parameter");
+            AssertRefused(status, body, route, $"the durable token in the {key} query parameter");
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -163,7 +166,7 @@ public sealed class MediaAuthorizationBoundaryTests
 
         AssertReachedTheAction(status, route, "a correctly scoped capability");
 
-        if (route.Evidence == MediaRouteEvidence.Bytes && route.Scope == PlaybackCapabilityScope.Media)
+        if (route.Evidence == MediaRouteEvidence.Bytes && route.Scope is PlaybackCapabilityScope.Media or PlaybackCapabilityScope.Download)
         {
             Assert.Equal(HttpStatusCode.OK, status);
             Assert.Equal(_fixture.GetMediaBytes(), body);
@@ -196,7 +199,9 @@ public sealed class MediaAuthorizationBoundaryTests
             AssertReachedTheAction(acceptedStatus, route, "a capability one tick inside its lifetime");
         }
 
-        _fixture.Factory.Clock.Advance(PlaybackCredentialService.CapabilityLifetime + TimeSpan.FromSeconds(1));
+        _fixture.Factory.Clock.Advance(TimeSpan.FromSeconds(1) + (route.Scope == PlaybackCapabilityScope.Download
+            ? PlaybackCredentialService.DownloadLifetime
+            : PlaybackCredentialService.CapabilityLifetime));
 
         using var client = _fixture.AnonymousClient();
         var (status, body) = await MediaBoundaryFixture.SendAsync(client, route.Method, path);

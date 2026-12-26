@@ -16,10 +16,5 @@ namespace Tesserafin.Data.Queries
         /// Gets or sets the device id.
         /// </summary>
         public string? DeviceId { get; set; }
-
-        /// <summary>
-        /// Gets or sets the access token.
-        /// </summary>
-        public string? AccessToken { get; set; }
     }
 }

@@ -83,9 +83,8 @@ public sealed class PlaybackCredentialBoundaryTests : IClassFixture<TesserafinAp
     public async Task A_capability_cannot_authenticate_a_general_api_endpoint()
     {
         // THE headline claim of A0. /Items is the endpoint the phase-0 inventory named: an ordinary
-        // [Authorize] that reads the same query credential media does. A capability presented there
-        // is not a weak credential — it is not a credential at all, because AuthorizationContext
-        // reads only ApiKey and api_key and is never taught a third key.
+        // [Authorize]. A capability presented there is not a weak credential — it is not a credential
+        // at all, because AuthorizationContext reads one header and nothing of the address.
         var client = await AuthenticatedClientAsync();
         var capability = await MintFontCapabilityAsync(client);
 
@@ -131,7 +130,7 @@ public sealed class PlaybackCredentialBoundaryTests : IClassFixture<TesserafinAp
 
         using var anonymous = _factory.CreateClient();
 
-        // Neither as its own key nor smuggled into the key the general API does read.
+        // Neither as its own key nor under the key that used to carry a token.
         using var asTicket = await anonymous.GetAsync($"/Items?webSocketTicket={Uri.EscapeDataString(ticket!.Value)}", TestContext.Current.CancellationToken);
         using var asApiKey = await anonymous.GetAsync($"/Items?ApiKey={Uri.EscapeDataString(ticket.Value)}", TestContext.Current.CancellationToken);
 
@@ -139,18 +138,41 @@ public sealed class PlaybackCredentialBoundaryTests : IClassFixture<TesserafinAp
         Assert.Equal(HttpStatusCode.Unauthorized, asApiKey.StatusCode);
     }
 
-    [Fact]
-    public async Task A_capability_smuggled_into_the_ApiKey_parameter_is_still_not_a_token()
+    /// <summary>
+    /// A token is a credential in the <c>Authorization</c> header, under the scheme of this server, and
+    /// nowhere else: an address ends up in the logs of proxies and in the history of browsers.
+    /// </summary>
+    /// <param name="address">The address to ask, with the place of the token.</param>
+    /// <param name="header">The header to send, or nothing.</param>
+    /// <param name="value">The value of the header, with the place of the token.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Theory]
+    [InlineData("/Items?ApiKey={0}", "", "")]
+    [InlineData("/Items?api_key={0}", "", "")]
+    [InlineData("/Items", "X-Emby-Token", "{0}")]
+    [InlineData("/Items", "X-MediaBrowser-Token", "{0}")]
+    [InlineData("/Items", "X-Emby-Authorization", "MediaBrowser Token=\"{0}\"")]
+    [InlineData("/Items", "Authorization", "Emby Token=\"{0}\"")]
+    public async Task A_token_is_a_credential_in_the_authorization_header_only(string address, string header, string value)
     {
-        // The obvious attempt: if a capability were accepted wherever the durable token is read,
-        // every scope and item binding would be decoration.
-        var client = await AuthenticatedClientAsync();
-        var capability = await MintFontCapabilityAsync(client);
+        using var client = _factory.CreateClient();
+        var token = _accessToken ??= await AuthHelper.CompleteStartupAsync(client);
+        string Fill(string text) => text.Replace("{0}", token, StringComparison.Ordinal);
 
-        using var anonymous = _factory.CreateClient();
-        using var response = await anonymous.GetAsync($"/Items?ApiKey={Uri.EscapeDataString(capability.Value)}", TestContext.Current.CancellationToken);
+        async Task<HttpStatusCode> AskAsync(string at, string name, string content)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, at);
+            if (name.Length > 0)
+            {
+                request.Headers.TryAddWithoutValidation(name, content);
+            }
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+            return response.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, await AskAsync("/Items", "Authorization", Fill("MediaBrowser Token=\"{0}\"")));
+        Assert.Equal(HttpStatusCode.Unauthorized, await AskAsync(Fill(address), header, Fill(value)));
     }
 
     [Fact]

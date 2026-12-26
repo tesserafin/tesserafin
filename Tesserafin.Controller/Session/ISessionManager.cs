@@ -292,25 +292,6 @@ namespace Tesserafin.Controller.Session
         IReadOnlyList<SessionInfoDto> GetSessions(Guid userId, string deviceId, int? activeWithinSeconds, Guid? controllableUserToCheck, bool isApiKey);
 
         /// <summary>
-        /// Gets the session by authentication token.
-        /// </summary>
-        /// <param name="token">The token.</param>
-        /// <param name="deviceId">The device identifier.</param>
-        /// <param name="remoteEndpoint">The remote endpoint.</param>
-        /// <returns>SessionInfo.</returns>
-        Task<SessionInfo> GetSessionByAuthenticationToken(string token, string deviceId, string remoteEndpoint);
-
-        /// <summary>
-        /// Gets the session by authentication token.
-        /// </summary>
-        /// <param name="info">The information.</param>
-        /// <param name="deviceId">The device identifier.</param>
-        /// <param name="remoteEndpoint">The remote endpoint.</param>
-        /// <param name="appVersion">The application version.</param>
-        /// <returns>Task&lt;SessionInfo&gt;.</returns>
-        Task<SessionInfo> GetSessionByAuthenticationToken(Device info, string deviceId, string remoteEndpoint, string appVersion);
-
-        /// <summary>
         /// Logs out the specified access token.
         /// </summary>
         /// <param name="accessToken">The access token.</param>

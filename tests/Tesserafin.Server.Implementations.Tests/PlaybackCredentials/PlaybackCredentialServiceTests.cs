@@ -301,6 +301,26 @@ public class PlaybackCredentialServiceTests
         Assert.Equal(PlaybackCapabilityFailure.Expired, expired.Failure);
     }
 
+    [Fact]
+    public void A_capability_to_download_outlives_a_playback_so_that_a_browser_can_resume()
+    {
+        var grant = _service.MintCapability(new PlaybackCapabilityRequest(
+            UserA,
+            "session-a",
+            "device-a",
+            "download",
+            ItemA,
+            null,
+            [PlaybackCapabilityScope.Download]));
+        var demand = new PlaybackCapabilityDemand(PlaybackCapabilityScope.Download, ItemA, null);
+
+        _clock.Advance(PlaybackCredentialService.DownloadLifetime - TimeSpan.FromTicks(1));
+        Assert.True(_service.ValidateCapability(grant.Value, demand).IsValid);
+
+        _clock.Advance(TimeSpan.FromTicks(1));
+        Assert.Equal(PlaybackCapabilityFailure.Expired, _service.ValidateCapability(grant.Value, demand).Failure);
+    }
+
     // ---------------------------------------------------------------- renewal
 
     [Fact]
