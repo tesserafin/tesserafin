@@ -404,6 +404,26 @@ public class PlaybackCredentialServiceTests
     }
 
     [Fact]
+    public void A_capability_to_download_ends_with_its_device_not_with_its_session()
+    {
+        var grant = _service.MintCapability(new PlaybackCapabilityRequest(
+            UserA,
+            "session-a",
+            "device-a",
+            "download",
+            ItemA,
+            null,
+            [PlaybackCapabilityScope.Download]));
+        var demand = new PlaybackCapabilityDemand(PlaybackCapabilityScope.Download, ItemA, null);
+
+        Assert.Equal(0, _service.RevokeSession("session-a"));
+        Assert.True(_service.ValidateCapability(grant.Value, demand).IsValid);
+
+        Assert.Equal(1, _service.RevokeDevice("device-a", UserA));
+        Assert.Equal(PlaybackCapabilityFailure.Revoked, _service.ValidateCapability(grant.Value, demand).Failure);
+    }
+
+    [Fact]
     public void Device_deletion_revokes_the_capabilities_of_that_device_only()
     {
         var mine = _service.MintCapability(Request(deviceId: "device-a"));

@@ -82,9 +82,13 @@ public interface IPlaybackCredentialService
     WebSocketTicketValidation ConsumeWebSocketTicket(string? presentedValue);
 
     /// <summary>
-    /// Revokes every capability and ticket bound to a session. Called from the existing
-    /// <c>SessionManager</c> lifecycle, not from a new one.
+    /// Revokes every capability and ticket bound to a session, but not the capabilities to download.
+    /// Called from the existing <c>SessionManager</c> lifecycle, not from a new one.
     /// </summary>
+    /// <remarks>
+    /// A session ends each time its page loses its connection, which is when a browser has a download to
+    /// resume. A capability to download ends with the device it was issued to: <see cref="RevokeDevice"/>.
+    /// </remarks>
     /// <param name="sessionId">The session that ended.</param>
     /// <returns>How many credentials were removed.</returns>
     int RevokeSession(string sessionId);

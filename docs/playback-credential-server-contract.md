@@ -120,10 +120,10 @@ Every seam already exists in `SessionManager`. No new lifecycle is invented.
 
 | event | seam | effect |
 |---|---|---|
-| logout | `Logout(string accessToken)`, `Logout(Device)` | every capability and ticket for that session |
+| logout | `Logout(string accessToken)`, `Logout(Device)` | every capability and ticket of that user on that device |
 | device deletion | `Logout(Device)` via device removal | same |
 | password change | `RevokeUserTokens(userId, currentAccessToken)` | every capability and ticket for that user's other sessions |
-| session end | `ReportSessionEnded` → `OnSessionEnded` → `SessionEnded` | same |
+| session end, which includes a page that loses its connection | `ReportSessionEnded`, `CloseIfNeededAsync` → `OnSessionEnded` → `SessionEnded` | every capability and ticket for that session, except the capabilities to download: that is when a browser has a download to resume |
 | play-session end | `OnPlaybackStopped` / play-session termination | **only** that play session's capabilities; other concurrent play sessions of the same user are untouched |
 
 Revocation is by binding, not by enumeration: the store is keyed so that a session id or play-session

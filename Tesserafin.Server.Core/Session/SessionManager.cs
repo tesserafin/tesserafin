@@ -1895,7 +1895,8 @@ namespace Tesserafin.Server.Core.Session
             _logger.LogInformation("Signing user {UserId} out of device {DeviceId}", device.UserId, device.DeviceId.ToSingleLogLine());
 
             // Also by device, not only by session: a ticket minted seconds before the session was
-            // torn down would otherwise outlive the device it was issued to.
+            // torn down would otherwise outlive the device it was issued to, and so would every
+            // capability to download, which the end of a session leaves alone.
             _credentialService.RevokeDevice(device.DeviceId, device.UserId);
 
             await _deviceManager.DeleteDevice(device).ConfigureAwait(false);

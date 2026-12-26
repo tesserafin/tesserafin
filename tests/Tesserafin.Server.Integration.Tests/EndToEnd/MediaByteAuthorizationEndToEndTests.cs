@@ -21,6 +21,7 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Persistence;
+using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Trickplay;
 using Tesserafin.Data.Entities;
 using Tesserafin.Extensions.Json;
@@ -498,13 +499,7 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     [Fact(Timeout = 120_000)]
     public async Task CapabilityToDownload_ServesTheFileWhileItsUserMayDownload()
     {
-        using var minted = await _second.PostAsJsonAsync(
-            "Playback/Capabilities",
-            new PlaybackCapabilityRequestDto { PlaySessionId = "download", ItemId = _item, Scopes = [PlaybackCapabilityScope.Download] },
-            JsonDefaults.Options,
-            TestContext.Current.CancellationToken);
-        var capability = (await minted.Content.ReadFromJsonAsync<PlaybackCapabilityDto>(JsonDefaults.Options, TestContext.Current.CancellationToken))!;
-        var url = FormattableString.Invariant($"Items/{_item}/Download?playbackCapability={Uri.EscapeDataString(capability.Value)}");
+        var url = await MintDownloadUrlAsync(TestContext.Current.CancellationToken);
         using var anonymous = _factory.CreateClient();
 
         var served = await SendAsync(anonymous, "GET", url, string.Empty, TestContext.Current.CancellationToken);
@@ -515,6 +510,34 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
 
         var refused = await SendAsync(anonymous, "GET", url, string.Empty, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
+        Assert.False(Carries(refused.Body, _mark));
+    }
+
+    /// <summary>
+    /// The address of a download does not depend on the page that asked for it. The session ends when
+    /// that page loses its connection, which is when a browser has a download to resume: the address
+    /// goes on serving the file, until the user signs out.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact(Timeout = 120_000)]
+    public async Task CapabilityToDownload_OutlivesTheConnectionOfItsPage_ButNotItsSignOut()
+    {
+        var url = await MintDownloadUrlAsync(TestContext.Current.CancellationToken);
+        using var anonymous = _factory.CreateClient();
+
+        var sessionManager = _factory.Services.GetRequiredService<ISessionManager>();
+        await sessionManager.CloseIfNeededAsync(Assert.Single(sessionManager.Sessions, session => session.UserId.Equals(_secondId)));
+        Assert.DoesNotContain(sessionManager.Sessions, session => session.UserId.Equals(_secondId));
+
+        var resumed = await SendAsync(anonymous, "GET", url, "bytes=1000-", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.PartialContent, resumed.Status);
+        Assert.True(resumed.Body.AsSpan().SequenceEqual(_itemBytes.AsSpan(1000)));
+
+        using var signedOut = await _second.PostAsync("Sessions/Logout", null, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, signedOut.StatusCode);
+
+        var refused = await SendAsync(anonymous, "GET", url, string.Empty, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.Status);
         Assert.False(Carries(refused.Body, _mark));
     }
 
@@ -642,6 +665,17 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     /// Opens a direct-play session for the caller under <paramref name="playSession"/> and names
     /// its <c>File</c> route with a capability minted for that play session.
     /// </summary>
+    private async Task<string> MintDownloadUrlAsync(CancellationToken cancellationToken)
+    {
+        using var minted = await _second.PostAsJsonAsync(
+            "Playback/Capabilities",
+            new PlaybackCapabilityRequestDto { PlaySessionId = "download", ItemId = _item, Scopes = [PlaybackCapabilityScope.Download] },
+            JsonDefaults.Options,
+            cancellationToken);
+        var capability = (await minted.Content.ReadFromJsonAsync<PlaybackCapabilityDto>(JsonDefaults.Options, cancellationToken))!;
+        return FormattableString.Invariant($"Items/{_item}/Download?playbackCapability={Uri.EscapeDataString(capability.Value)}");
+    }
+
     private async Task<string> CapabilityUrlAsync(HttpClient client, Guid userId, string playSession)
     {
         var (created, url) = await SessionFileRoute.OpenAsync(client, userId, _item, playSession, TestContext.Current.CancellationToken);

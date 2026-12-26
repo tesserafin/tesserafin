@@ -322,7 +322,7 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService
 
     /// <inheritdoc />
     public int RevokeSession(string sessionId)
-        => RevokeCapabilities(e => string.Equals(e.SessionId, sessionId, StringComparison.Ordinal))
+        => RevokeCapabilities(e => string.Equals(e.SessionId, sessionId, StringComparison.Ordinal) && !IsDownload(e.Scopes))
            + RevokeTickets(e => string.Equals(e.SessionId, sessionId, StringComparison.Ordinal));
 
     /// <inheritdoc />
@@ -400,7 +400,10 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService
     }
 
     private static TimeSpan LifetimeOf(IReadOnlyCollection<PlaybackCapabilityScope> scopes)
-        => scopes.Contains(PlaybackCapabilityScope.Download) ? DownloadLifetime : CapabilityLifetime;
+        => IsDownload(scopes) ? DownloadLifetime : CapabilityLifetime;
+
+    private static bool IsDownload(IReadOnlyCollection<PlaybackCapabilityScope> scopes)
+        => scopes.Contains(PlaybackCapabilityScope.Download);
 
     private void Prune(DateTimeOffset now)
     {
