@@ -141,6 +141,60 @@ public sealed class MediaRouteMetadataTests
     }
 
     /// <summary>
+    /// The routes that answer without a sign-in are these and no other. A controller is open until it
+    /// says otherwise: a forgotten <c>[Authorize]</c> ends up here.
+    /// </summary>
+    [Fact]
+    public void The_routes_open_to_everybody_are_exactly_these()
+    {
+        string[] expected =
+        [
+            "GET /Branding/Configuration",
+            "GET /Branding/Css",
+            "GET /Branding/Css.css",
+            "GET /Branding/Splashscreen",
+            "GET /Items/{itemId}/Images/{imageType}",
+            "GET /Items/{itemId}/Images/{imageType}/{imageIndex}",
+            "GET /Plugins/{pluginId}/{version}/Image",
+            "GET /QuickConnect/Connect",
+            "GET /QuickConnect/Enabled",
+            "GET /System/Info/Public",
+            "GET /System/Ping",
+            "GET /UserImage",
+            "GET /Users/Public",
+            "GET /web/ConfigurationPage",
+            "HEAD /Items/{itemId}/Images/{imageType}",
+            "HEAD /Items/{itemId}/Images/{imageType}/{imageIndex}",
+            "HEAD /UserImage",
+            "* //health",
+            "POST /QuickConnect/Initiate",
+            "POST /System/Ping",
+            "POST /Users/AuthenticateByName",
+            "POST /Users/AuthenticateWithPasskey",
+            "POST /Users/AuthenticateWithPasskey/Options",
+            "POST /Users/AuthenticateWithQuickConnect",
+            "POST /Users/ForgotPassword",
+            "POST /Users/ForgotPassword/Pin",
+
+            // Of the tests themselves.
+            "GET /Encoder/UrlArrayDecode",
+            "GET /Encoder/UrlDecode",
+        ];
+
+        var actual = Endpoints()
+            .Where(endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Count == 0
+                || endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+            .Select(Describe)
+            .ToArray();
+
+        var opened = actual.Except(expected).ToArray();
+        var closed = expected.Except(actual).ToArray();
+        Assert.True(
+            opened.Length + closed.Length == 0,
+            "open to everybody, and not in the list:\n  " + string.Join("\n  ", opened) + "\nin the list, and not open:\n  " + string.Join("\n  ", closed));
+    }
+
+    /// <summary>
     /// No media endpoint is anonymous, including the ones OpenAPI cannot see.
     /// </summary>
     [Fact]
