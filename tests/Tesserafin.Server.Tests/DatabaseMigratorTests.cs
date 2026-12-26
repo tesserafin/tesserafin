@@ -90,7 +90,7 @@ public sealed class DatabaseMigratorTests : IDisposable
         await MigrateAsync();
 
         Assert.Equal(expected, Schema());
-        Assert.Equal("kept", Scalar("SELECT AppName FROM Devices"));
+        Assert.Equal("kept", Scalar("SELECT CustomName FROM DeviceOptions"));
         Assert.Equal("0 first,1 second", Scalar("SELECT group_concat(Position || ' ' || Path) FROM (SELECT * FROM BaseItemImageInfos ORDER BY Position)"));
         Assert.NotNull(Scalar("SELECT stat FROM sqlite_stat1 WHERE tbl = 'BaseItemImageInfos'"));
         Assert.Empty(Backups);
@@ -104,7 +104,7 @@ public sealed class DatabaseMigratorTests : IDisposable
 
         await MigrateAsync().WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
-        Assert.Equal("kept", Scalar("SELECT AppName FROM Devices"));
+        Assert.Equal("kept", Scalar("SELECT CustomName FROM DeviceOptions"));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class DatabaseMigratorTests : IDisposable
 
         Assert.Equal(before, Schema());
         Assert.Empty(Backups);
-        Assert.Equal("kept", Scalar("SELECT AppName FROM Devices"));
+        Assert.Equal("kept", Scalar("SELECT CustomName FROM DeviceOptions"));
         Assert.Equal(LastOf030, Scalar("SELECT max(MigrationId) FROM __EFMigrationsHistory"));
     }
 
@@ -163,7 +163,7 @@ public sealed class DatabaseMigratorTests : IDisposable
 
         // 0.3.0 also recorded the steps that led there.
         Execute("INSERT INTO __EFMigrationsHistory VALUES ('20250420050000_DisableTranscodingThrottling', '0.3.0'), ('20261205193111_DropUserSyncPlayAccess', '10.0.9')");
-        Execute("PRAGMA foreign_keys = OFF; INSERT INTO Devices (UserId, AccessToken, AppName, AppVersion, DeviceName, DeviceId, IsActive, DateCreated, DateModified, DateLastActivity) VALUES ('u', 't', 'kept', '1', 'n', 'd', 1, '2026', '2026', '2026')");
+        Execute("INSERT INTO DeviceOptions (DeviceId, CustomName) VALUES ('d', 'kept')");
         Execute("INSERT INTO BaseItemImageInfos (Id, ItemId, ImageType, Path, Width, Height) SELECT 'b', Id, 2, 'first', 0, 0 FROM BaseItems UNION ALL SELECT 'a', Id, 2, 'second', 0, 0 FROM BaseItems");
     }
 

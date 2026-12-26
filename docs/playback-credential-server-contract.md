@@ -9,23 +9,17 @@ limits of what a single-process server can enforce.
 
 It contains no credential, no URL and no media path.
 
-Nothing here claims #153 is fixed. A0 builds the primitives and their contract. The exposure closes
-only when the web consumers stop putting the durable token in URLs, which is a later stage.
+A token comes in the `Authorization` header and nowhere else. An address that has to work by itself
+carries one of the two credentials below.
 
 ## What the inventory measured
 
-`ci/credential-exposure-inventory.py` is a gate, not a report: it fails the build if any named
-category resolves to zero hits, because a pattern that silently stops matching while the exposure
-survives is the failure this design cannot afford. Twenty-one categories, all populated.
+Three measured facts shape everything below.
 
-Four measured facts shape everything below.
-
-**1. The query credential is not media-scoped.** `AuthorizationContext` reads `ApiKey` (and, under
-`EnableLegacyAuthorization`, `api_key`) from the query string at two lines, before any endpoint is
-known, and resolves it against the `Devices` table for *every* route. `ItemsController` and
-`VideosController` both carry a bare `[Authorize]`. There is no attribute, policy or endpoint
-metadata anywhere in the tree that distinguishes "media bytes" from "general API". **Creating that
-distinction is the load-bearing part of A0**, not the minting endpoints.
+**1. The query credential was not media-scoped.** `AuthorizationContext` used to read the token from
+the query string before any endpoint was known, for *every* route: the value that played a file also
+drove the general API. **Creating that distinction is the load-bearing part of A0**, not the minting
+endpoints. The query string is no longer read at all.
 
 **2. The HLS surface is real but invisible to the contract.** `DynamicHlsController` and
 `HlsSegmentController` are both `[ApiExplorerSettings(IgnoreApi = true)]`. Fourteen routes —
@@ -40,11 +34,6 @@ between instances. Every lifetime and revocation promise below is bounded by tha
 this contract introduces deliberately matches it. A database-backed capability would outlive the
 in-memory session it is bound to and could not be validated against it after a restart — durability
 the server cannot honour is worse than none.
-
-**4. The web client does not build the credential URL itself.** The only `ApiKey=`/`api_key=`
-occurrences under web `src/` are *comments describing* the defect. The construction is inside
-`jellyfin-apiclient`, a prebuilt dependency bundle, in `getUrl` and `openWebSocket`. This is why A0
-is server-only: there is no web line to edit that would change the transport.
 
 ## The two credentials
 
@@ -71,17 +60,22 @@ URL credential mints anything.
 otherwise a client could chain renewals continuously and turn a short-lived credential into a
 durable one with extra steps. After expiry, renewal is rejected outright: an expired capability is
 not resurrectable, and the client must mint a new one with the durable token. There is **no**
-fallback to `ApiKey`/`api_key` on expiry, rejection or renewal failure, at any layer.
+fallback to a token on expiry, rejection or renewal failure, at any layer.
 
 **Scopes.** A capability carries a set, and each protected route demands one member:
 
 | scope | routes | item-bound |
 |---|---|---|
 | `Media` | direct stream, `stream.{container}`, universal, every HLS playlist and segment | yes |
-| `Subtitles` | subtitle streams and the subtitle `.m3u8` | yes |
+| `Subtitles` | subtitle streams | yes |
 | `Attachments` | `/Videos/{videoId}/{mediaSourceId}/Attachments/{index}` | yes |
-| `Trickplay` | trickplay tiles and `tiles.m3u8` | yes |
+| `Trickplay` | trickplay tiles | yes |
 | `Fonts` | `/FallbackFont/Fonts`, `/FallbackFont/Fonts/{name}` | **no** |
+| `Download` | `/Items/{itemId}/Download` | yes |
+
+`Download` is minted alone and lives a day instead of fifteen minutes: to resume a download, a
+browser asks for the same address again, and it has nobody to renew it. The route still requires the
+permission to download at each request.
 
 `Fonts` is the "narrowed further" case the brief asks for and the reason scope is a set rather than
 a single item binding: a fallback font is not an item's media and has no media source, so a
@@ -112,18 +106,13 @@ guarantee inside one process and **only** inside one process; see the limits bel
 
 Not by convention, and not by remembering to check. Structurally:
 
-`AuthorizationContext` reads exactly two query keys, `ApiKey` and `api_key`. It is not taught about
-`playbackCapability` or `webSocketTicket` and must never be. A capability presented to
-`/Items` is therefore not a credential at all — `HasToken` is false, `CustomAuthenticationHandler`
-returns `NoResult`, and the request is unauthenticated. The rejection needs no per-endpoint list to
-maintain and cannot be defeated by adding a controller.
+`AuthorizationContext` reads the `Authorization` header and nothing of the address. A capability
+presented to `/Items` is therefore not a credential at all — `HasToken` is false,
+`CustomAuthenticationHandler` returns `NoResult`, and the request is unauthenticated. The rejection
+needs no per-endpoint list to maintain and cannot be defeated by adding a controller.
 
 The converse direction is enforced by a dedicated authentication scheme and policy that only the
-media routes carry. A durable session token continues to work on those routes during A0 — legacy
-clients are not broken by this stage — but the new types never widen.
-
-**Consequence, stated rather than glossed:** until the web consumers migrate, the durable token is
-still accepted in media URLs. A0 adds a narrow door; it does not yet close the wide one.
+media routes carry. A session token works on those routes too, in its header.
 
 ## Revocation
 
@@ -252,10 +241,8 @@ GET /Videos/{id}/{ms}/Subtitles/2/Stream.vtt -> 200, the real cue text
 
 Fourteen endpoints were anonymous: both direct video routes and both direct audio routes in their
 `GET` and `HEAD` forms, the two legacy HLS segment families, both subtitle stream routes and the
-attachment route. All fourteen now require `Policies.MediaDelivery`. A client presenting the durable
-token in the `ApiKey` query parameter is unaffected — `AuthorizationContext` reads that key before
-the endpoint is known — and the suite asserts that route by route, in the header and in the query
-string.
+attachment route. All fourteen now require `Policies.MediaDelivery`. The suite asserts route by route that a
+token is accepted in its header and refused in the address.
 
 `MediaRouteMetadataTests` asserts the roster against `EndpointDataSource` rather than against
 controller `MethodInfo`, because reflection cannot see policy as the routing layer composes it and
@@ -314,11 +301,3 @@ expiry test that advances a clock the validator never reads is inert and would p
 nothing. Randomness is behind its own injectable boundary for the same reason.
 
 **No test sleeps.** Not one.
-
-## What A0 does not do
-
-No web runtime migration. No replacement of the web URL builders. No live WebSocket consumer switch.
-No removal of the legacy query-token path. No claim that #153 is closed.
-
-R1 does not change that list. It closes a disclosure that predates A0 and makes the bindings mean
-what they say; the durable token is still accepted in media URLs, and #153 stays open.

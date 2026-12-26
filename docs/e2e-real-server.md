@@ -47,7 +47,7 @@ change to `tests/e2e` in `tesserafin-web`.
   listens on the same port and answers that address too; everything else gets 503. The script waits for
   `/Startup/User`.
 - **The token goes inside the `Authorization` header**: `MediaBrowser Client="…", Device="…",
-  DeviceId="…", Version="…", Token="…"`. `X-Emby-Token` is not read by default.
+  DeviceId="…", Version="…", Token="…"`. No other header is read.
 - **One session per device id.** Signing in again with a device id already in use ends its previous
   session: give each script its own.
 - **Limits and encoders.** The script raises the limit on sign-ins per minute, which the specs would

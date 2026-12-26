@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -752,79 +751,6 @@ public partial class TrickplayManager : ITrickplayManager
         }
 
         return string.Empty;
-    }
-
-    /// <inheritdoc />
-    public async Task<string?> GetHlsPlaylist(Guid itemId, int width, string? apiKey)
-    {
-        var trickplayResolutions = await GetTrickplayResolutions(itemId).ConfigureAwait(false);
-        if (trickplayResolutions is not null && trickplayResolutions.TryGetValue(width, out var trickplayInfo))
-        {
-            var builder = new StringBuilder(128);
-
-            if (trickplayInfo.ThumbnailCount > 0)
-            {
-                const string urlFormat = "{0}.jpg?MediaSourceId={1}&ApiKey={2}";
-                const string decimalFormat = "{0:0.###}";
-
-                var resolution = $"{trickplayInfo.Width}x{trickplayInfo.Height}";
-                var layout = $"{trickplayInfo.TileWidth}x{trickplayInfo.TileHeight}";
-                var thumbnailsPerTile = trickplayInfo.TileWidth * trickplayInfo.TileHeight;
-                var thumbnailDuration = trickplayInfo.Interval / 1000d;
-                var infDuration = thumbnailDuration * thumbnailsPerTile;
-                var tileCount = (int)Math.Ceiling((decimal)trickplayInfo.ThumbnailCount / thumbnailsPerTile);
-
-                builder
-                    .AppendLine("#EXTM3U")
-                    .Append("#EXT-X-TARGETDURATION:")
-                    .AppendLine(tileCount.ToString(CultureInfo.InvariantCulture))
-                    .AppendLine("#EXT-X-VERSION:7")
-                    .AppendLine("#EXT-X-MEDIA-SEQUENCE:1")
-                    .AppendLine("#EXT-X-PLAYLIST-TYPE:VOD")
-                    .AppendLine("#EXT-X-IMAGES-ONLY");
-
-                for (int i = 0; i < tileCount; i++)
-                {
-                    // All tiles prior to the last must contain full amount of thumbnails (no black).
-                    if (i == tileCount - 1)
-                    {
-                        thumbnailsPerTile = trickplayInfo.ThumbnailCount - (i * thumbnailsPerTile);
-                        infDuration = thumbnailDuration * thumbnailsPerTile;
-                    }
-
-                    // EXTINF
-                    builder
-                        .Append("#EXTINF:")
-                        .AppendFormat(CultureInfo.InvariantCulture, decimalFormat, infDuration)
-                        .AppendLine(",");
-
-                    // EXT-X-TILES
-                    builder
-                        .Append("#EXT-X-TILES:RESOLUTION=")
-                        .Append(resolution)
-                        .Append(",LAYOUT=")
-                        .Append(layout)
-                        .Append(",DURATION=")
-                        .AppendFormat(CultureInfo.InvariantCulture, decimalFormat, thumbnailDuration)
-                        .AppendLine();
-
-                    // URL
-                    builder
-                        .AppendFormat(
-                            CultureInfo.InvariantCulture,
-                            urlFormat,
-                            i.ToString(CultureInfo.InvariantCulture),
-                            itemId.ToString("N"),
-                            apiKey)
-                        .AppendLine();
-                }
-
-                builder.AppendLine("#EXT-X-ENDLIST");
-                return builder.ToString();
-            }
-        }
-
-        return null;
     }
 
     /// <inheritdoc />

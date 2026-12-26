@@ -1416,7 +1416,7 @@ namespace Tesserafin.Server.Implementations.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("AccessToken")
+                    b.Property<string>("AccessTokenHash")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -1433,7 +1433,7 @@ namespace Tesserafin.Server.Implementations.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AccessToken")
+                    b.HasIndex("AccessTokenHash")
                         .IsUnique();
 
                     b.ToTable("ApiKeys");
@@ -1447,7 +1447,7 @@ namespace Tesserafin.Server.Implementations.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("AccessToken")
+                    b.Property<string>("AccessTokenHash")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -1488,7 +1488,7 @@ namespace Tesserafin.Server.Implementations.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AccessToken", "DateLastActivity");
+                    b.HasIndex("AccessTokenHash", "DateLastActivity");
 
                     b.HasIndex("DeviceId", "DateLastActivity");
 

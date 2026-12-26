@@ -1505,7 +1505,7 @@
         "additionalProperties": false,
         "properties": {
           "AccessToken": {
-            "description": "Gets or sets the access token.",
+            "description": "Gets or sets the access token. Only the answer to the creation of a key holds it.",
             "nullable": true,
             "type": "string"
           },
@@ -4130,11 +4130,6 @@
         "additionalProperties": false,
         "description": "A DTO representing device information.",
         "properties": {
-          "AccessToken": {
-            "description": "Gets or sets the access token.",
-            "nullable": true,
-            "type": "string"
-          },
           "AppName": {
             "description": "Gets or sets the name of the application.",
             "nullable": true,
@@ -9396,7 +9391,8 @@
           "Subtitles",
           "Attachments",
           "Trickplay",
-          "Fonts"
+          "Fonts",
+          "Download"
         ],
         "type": "string"
       },
@@ -13880,10 +13876,6 @@
             "type": "boolean"
           },
           "EnableGroupingShowsIntoCollections": {
-            "type": "boolean"
-          },
-          "EnableLegacyAuthorization": {
-            "description": "Gets or sets a value indicating whether old authorization methods are allowed.",
             "type": "boolean"
           },
           "EnableMetrics": {
@@ -21436,8 +21428,25 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Api key created."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationInfo"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationInfo"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationInfo"
+                }
+              }
+            },
+            "description": "Api key created. Its access token is in this answer only."
           },
           "401": {
             "description": "Unauthorized"
@@ -21483,17 +21492,18 @@
         ]
       }
     },
-    "/Auth/Keys/{key}": {
+    "/Auth/Keys/{id}": {
       "delete": {
         "operationId": "RevokeKey",
         "parameters": [
           {
-            "description": "The access token to delete.",
+            "description": "The id of the key.",
             "in": "path",
-            "name": "key",
+            "name": "id",
             "required": true,
             "schema": {
-              "type": "string"
+              "format": "int32",
+              "type": "integer"
             }
           }
         ],
@@ -31347,6 +31357,7 @@
         "security": [
           {
             "CustomAuthentication": [
+              "MediaDelivery",
               "Download",
               "DefaultAuthorization"
             ]
@@ -62692,117 +62703,6 @@
         ]
       }
     },
-    "/Videos/{itemId}/Trickplay/{width}/tiles.m3u8": {
-      "get": {
-        "operationId": "GetTrickplayHlsPlaylist",
-        "parameters": [
-          {
-            "description": "The item id.",
-            "in": "path",
-            "name": "itemId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The width of a single tile.",
-            "in": "path",
-            "name": "width",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The media version id, if using an alternate version.",
-            "in": "query",
-            "name": "mediaSourceId",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/x-mpegURL": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Tiles playlist returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "MediaDelivery",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Gets an image tiles playlist for trickplay.",
-        "tags": [
-          "TrickPlay"
-        ]
-      }
-    },
     "/Videos/{itemId}/Trickplay/{width}/{index}.jpg": {
       "get": {
         "operationId": "GetTrickplayTileImage",
@@ -62921,127 +62821,6 @@
         "summary": "Gets a trickplay tile image.",
         "tags": [
           "TrickPlay"
-        ]
-      }
-    },
-    "/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8": {
-      "get": {
-        "operationId": "GetSubtitlePlaylist",
-        "parameters": [
-          {
-            "description": "The item id.",
-            "in": "path",
-            "name": "itemId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The subtitle stream index.",
-            "in": "path",
-            "name": "index",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The media source id.",
-            "in": "path",
-            "name": "mediaSourceId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The subtitle segment length.",
-            "in": "query",
-            "name": "segmentLength",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/x-mpegURL": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Subtitle playlist retrieved."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Item not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "MediaDelivery",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Gets an HLS subtitle playlist.",
-        "tags": [
-          "Subtitle"
         ]
       }
     },

@@ -48,12 +48,11 @@ public class MediaBoundaryStructuralTests
         // the attribute at all — the omission was invisible in both directions. Gating it in R1 is
         // what made the gap visible.
         ("SubtitleController", "GetSubtitleWithTicks", PlaybackCapabilityScope.Subtitles),
-        ("SubtitleController", "GetSubtitlePlaylist", PlaybackCapabilityScope.Subtitles),
         ("SubtitleController", "GetFallbackFontList", PlaybackCapabilityScope.Fonts),
         ("SubtitleController", "GetFallbackFont", PlaybackCapabilityScope.Fonts),
         ("VideoAttachmentsController", "GetAttachment", PlaybackCapabilityScope.Attachments),
-        ("TrickplayController", "GetTrickplayHlsPlaylist", PlaybackCapabilityScope.Trickplay),
-        ("TrickplayController", "GetTrickplayTileImage", PlaybackCapabilityScope.Trickplay)
+        ("TrickplayController", "GetTrickplayTileImage", PlaybackCapabilityScope.Trickplay),
+        ("LibraryController", "GetDownload", PlaybackCapabilityScope.Download)
     };
 
     /// <summary>The same roster, as xunit theory rows.</summary>

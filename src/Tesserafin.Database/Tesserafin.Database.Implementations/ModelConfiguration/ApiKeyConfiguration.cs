@@ -13,7 +13,7 @@ namespace Tesserafin.Database.Implementations.ModelConfiguration
         public void Configure(EntityTypeBuilder<ApiKey> builder)
         {
             builder
-                .HasIndex(entity => entity.AccessToken)
+                .HasIndex(entity => entity.AccessTokenHash)
                 .IsUnique();
         }
     }
