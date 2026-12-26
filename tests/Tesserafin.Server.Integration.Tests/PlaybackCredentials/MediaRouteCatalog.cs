@@ -9,10 +9,9 @@ namespace Tesserafin.Server.Integration.Tests.PlaybackCredentials;
 /// Every media route the playback capability is supposed to reach, and nothing else.
 /// </summary>
 /// <remarks>
-/// This list is the request-level counterpart of <c>ci/credential-exposure-inventory.py</c> and of
-/// the endpoint-metadata sweep in <c>MediaRouteMetadataTests</c>. The three have to agree: the
-/// inventory names the routes, the metadata sweep proves the route table carries the right
-/// attributes, and this catalogue drives real HTTP requests against each one.
+/// This list is the request-level counterpart of the endpoint-metadata sweep in
+/// <c>MediaRouteMetadataTests</c>. The two have to agree: the metadata sweep proves the route table
+/// carries the right attributes, and this catalogue drives real HTTP requests against each one.
 /// </remarks>
 public static class MediaRouteCatalog
 {
@@ -56,12 +55,11 @@ public static class MediaRouteCatalog
             new("session hls segment", "HLS segment", PlaybackCapabilityScope.Media, "GET", $"/Playback/Sessions/{Session(sessions.Hls)}/Hls/hls1/main/0.ts?runtimeTicks=0&actualSegmentLengthTicks=0&{Binding(HlsPlaySession)}", true, true, true, MediaRouteEvidence.Entry, HlsPlaySession),
             new("subtitle stream", "subtitle", PlaybackCapabilityScope.Subtitles, "GET", $"/Videos/{item}/{mediaSourceId}/Subtitles/{subtitle}/Stream.vtt", true, true, false, MediaRouteEvidence.Bytes),
             new("subtitle stream from position", "subtitle", PlaybackCapabilityScope.Subtitles, "GET", $"/Videos/{item}/{mediaSourceId}/Subtitles/{subtitle}/0/Stream.vtt", true, true, false, MediaRouteEvidence.Bytes),
-            new("subtitle playlist", "subtitle", PlaybackCapabilityScope.Subtitles, "GET", $"/Videos/{item}/{mediaSourceId}/Subtitles/{subtitle}/subtitles.m3u8?segmentLength=10", true, true, false, MediaRouteEvidence.Entry),
             new("fallback font list", "font", PlaybackCapabilityScope.Fonts, "GET", "/FallbackFont/Fonts", false, false, false, MediaRouteEvidence.Entry),
             new("fallback font file", "font", PlaybackCapabilityScope.Fonts, "GET", "/FallbackFont/Fonts/x.ttf", false, false, false, MediaRouteEvidence.Entry),
             new("attachment", "attachment", PlaybackCapabilityScope.Attachments, "GET", $"/Videos/{item}/{mediaSourceId}/Attachments/0", true, true, false, MediaRouteEvidence.Entry),
-            new("trickplay tiles", "trickplay", PlaybackCapabilityScope.Trickplay, "GET", $"/Videos/{item}/Trickplay/320/tiles.m3u8?mediaSourceId={mediaSourceId}", true, true, false, MediaRouteEvidence.Entry),
             new("trickplay image", "trickplay", PlaybackCapabilityScope.Trickplay, "GET", $"/Videos/{item}/Trickplay/320/0.jpg?mediaSourceId={mediaSourceId}", true, true, false, MediaRouteEvidence.Entry),
+            new("download", "download", PlaybackCapabilityScope.Download, "GET", $"/Items/{item}/Download", true, false, false, MediaRouteEvidence.Bytes),
         ];
     }
 }

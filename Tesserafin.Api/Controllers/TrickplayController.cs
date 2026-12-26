@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
-using System.Text;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +12,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Trickplay;
-using Tesserafin.Model;
 
 namespace Tesserafin.Api.Controllers;
 
@@ -39,39 +37,6 @@ public class TrickplayController : BaseTesserafinApiController
     {
         _libraryManager = libraryManager;
         _trickplayManager = trickplayManager;
-    }
-
-    /// <summary>
-    /// Gets an image tiles playlist for trickplay.
-    /// </summary>
-    /// <param name="itemId">The item id.</param>
-    /// <param name="width">The width of a single tile.</param>
-    /// <param name="mediaSourceId">The media version id, if using an alternate version.</param>
-    /// <response code="200">Tiles playlist returned.</response>
-    /// <returns>A <see cref="FileResult"/> containing the trickplay playlist file.</returns>
-    [HttpGet("Videos/{itemId}/Trickplay/{width}/tiles.m3u8")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesPlaylistFile]
-    [RequiresPlaybackCapability(PlaybackCapabilityScope.Trickplay, "itemId", "mediaSourceId")]
-    public async Task<ActionResult> GetTrickplayHlsPlaylist(
-        [FromRoute, Required] Guid itemId,
-        [FromRoute, Required] int width,
-        [FromQuery] Guid? mediaSourceId)
-    {
-        if (_libraryManager.GetItemById<BaseItem>(mediaSourceId ?? itemId, User.GetUserId()) is null)
-        {
-            return NotFound();
-        }
-
-        string? playlist = await _trickplayManager.GetHlsPlaylist(mediaSourceId ?? itemId, width, User.GetToken()).ConfigureAwait(false);
-
-        if (string.IsNullOrEmpty(playlist))
-        {
-            return NotFound();
-        }
-
-        return Content(playlist, MimeTypes.GetMimeType("playlist.m3u8"), Encoding.UTF8);
     }
 
     /// <summary>

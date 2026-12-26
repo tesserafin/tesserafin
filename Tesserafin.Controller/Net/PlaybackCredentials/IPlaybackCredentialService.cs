@@ -19,8 +19,8 @@ namespace Tesserafin.Controller.Net.PlaybackCredentials;
 /// <see cref="System.Security.Claims.ClaimsPrincipal"/>, nothing here is an
 /// <c>AuthenticationHandler</c>, and no value it mints is ever read by
 /// <see cref="IAuthorizationContext"/>. A capability presented to <c>/Items</c> is not a weak
-/// credential — it is not a credential at all, because the only two query keys that path reads are
-/// <c>ApiKey</c> and <c>api_key</c>, and it must never be taught a third.
+/// credential — it is not a credential at all, because that path reads nothing of the
+/// address, and it must never be taught to.
 /// </remarks>
 public interface IPlaybackCredentialService
 {
@@ -82,9 +82,13 @@ public interface IPlaybackCredentialService
     WebSocketTicketValidation ConsumeWebSocketTicket(string? presentedValue);
 
     /// <summary>
-    /// Revokes every capability and ticket bound to a session. Called from the existing
-    /// <c>SessionManager</c> lifecycle, not from a new one.
+    /// Revokes every capability and ticket bound to a session, but not the capabilities to download.
+    /// Called from the existing <c>SessionManager</c> lifecycle, not from a new one.
     /// </summary>
+    /// <remarks>
+    /// A session ends each time its page loses its connection, which is when a browser has a download to
+    /// resume. A capability to download ends with the device it was issued to: <see cref="RevokeDevice"/>.
+    /// </remarks>
     /// <param name="sessionId">The session that ended.</param>
     /// <returns>How many credentials were removed.</returns>
     int RevokeSession(string sessionId);

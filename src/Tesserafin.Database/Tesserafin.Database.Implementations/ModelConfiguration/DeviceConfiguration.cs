@@ -16,7 +16,7 @@ namespace Tesserafin.Database.Implementations.ModelConfiguration
                 .HasIndex(entity => new { entity.DeviceId, entity.DateLastActivity });
 
             builder
-                .HasIndex(entity => new { entity.AccessToken, entity.DateLastActivity });
+                .HasIndex(entity => new { entity.AccessTokenHash, entity.DateLastActivity });
 
             builder
                 .HasIndex(entity => new { entity.UserId, entity.DeviceId });

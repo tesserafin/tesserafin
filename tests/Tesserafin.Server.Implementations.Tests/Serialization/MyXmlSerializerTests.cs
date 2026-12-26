@@ -375,15 +375,14 @@ public sealed class MyXmlSerializerTests
 
             var direct = Assert.IsType<ServerConfiguration>(serializer.DeserializeFromBytes(typeof(ServerConfiguration), Encoding.UTF8.GetBytes(Legacy)));
             Assert.Equal(7, direct.ParallelImageEncodingLimit);
-            Assert.True(direct.EnableLegacyAuthorization);
 
             var loaded = Assert.IsType<ServerConfiguration>(ConfigurationHelper.GetXmlConfiguration(typeof(ServerConfiguration), path, serializer));
             Assert.Equal(7, loaded.ParallelImageEncodingLimit);
-            Assert.True(loaded.EnableLegacyAuthorization);
 
             var rewritten = File.ReadAllText(path);
             Assert.DoesNotContain("PlaybackShadow", rewritten, StringComparison.Ordinal);
             Assert.DoesNotContain("CastReceiver", rewritten, StringComparison.Ordinal);
+            Assert.DoesNotContain("EnableLegacyAuthorization", rewritten, StringComparison.Ordinal);
             Assert.Contains("<ParallelImageEncodingLimit>7</ParallelImageEncodingLimit>", rewritten, StringComparison.Ordinal);
         }
         finally

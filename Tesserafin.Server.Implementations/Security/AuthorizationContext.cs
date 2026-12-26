@@ -8,11 +8,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Devices;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net;
-using Tesserafin.Data.Queries;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions;
 
@@ -24,20 +22,17 @@ namespace Tesserafin.Server.Implementations.Security
         private readonly IUserManager _userManager;
         private readonly IDeviceManager _deviceManager;
         private readonly IServerApplicationHost _serverApplicationHost;
-        private readonly IServerConfigurationManager _configurationManager;
 
         public AuthorizationContext(
             IDbContextFactory<TesserafinDbContext> reefinDb,
             IUserManager userManager,
             IDeviceManager deviceManager,
-            IServerApplicationHost serverApplicationHost,
-            IServerConfigurationManager configurationManager)
+            IServerApplicationHost serverApplicationHost)
         {
             _reefinDbProvider = reefinDb;
             _userManager = userManager;
             _deviceManager = deviceManager;
             _serverApplicationHost = serverApplicationHost;
-            _configurationManager = configurationManager;
         }
 
         public Task<AuthorizationInfo> GetAuthorizationInfo(HttpContext requestContext)
@@ -53,7 +48,7 @@ namespace Tesserafin.Server.Implementations.Security
         public async Task<AuthorizationInfo> GetAuthorizationInfo(HttpRequest requestContext)
         {
             var auth = GetAuthorizationDictionary(requestContext);
-            var authInfo = await GetAuthorizationInfoFromDictionary(auth, requestContext.Headers, requestContext.Query).ConfigureAwait(false);
+            var authInfo = await GetAuthorizationInfoFromDictionary(auth).ConfigureAwait(false);
             return authInfo;
         }
 
@@ -70,10 +65,7 @@ namespace Tesserafin.Server.Implementations.Security
             return authInfo;
         }
 
-        private async Task<AuthorizationInfo> GetAuthorizationInfoFromDictionary(
-            Dictionary<string, string>? auth,
-            IHeaderDictionary headers,
-            IQueryCollection queryString)
+        private async Task<AuthorizationInfo> GetAuthorizationInfoFromDictionary(Dictionary<string, string>? auth)
         {
             string? deviceId = null;
             string? deviceName = null;
@@ -90,26 +82,6 @@ namespace Tesserafin.Server.Implementations.Security
                 auth.TryGetValue("Token", out token);
             }
 
-            if (_configurationManager.Configuration.EnableLegacyAuthorization && string.IsNullOrEmpty(token))
-            {
-                token = headers["X-Emby-Token"];
-            }
-
-            if (_configurationManager.Configuration.EnableLegacyAuthorization && string.IsNullOrEmpty(token))
-            {
-                token = headers["X-MediaBrowser-Token"];
-            }
-
-            if (string.IsNullOrEmpty(token))
-            {
-                token = queryString["ApiKey"];
-            }
-
-            if (_configurationManager.Configuration.EnableLegacyAuthorization && string.IsNullOrEmpty(token))
-            {
-                token = queryString["api_key"];
-            }
-
             var authInfo = new AuthorizationInfo
             {
                 Client = client,
@@ -120,7 +92,7 @@ namespace Tesserafin.Server.Implementations.Security
                 IsAuthenticated = false
             };
 
-            if (!authInfo.HasToken)
+            if (string.IsNullOrWhiteSpace(token))
             {
                 // Request doesn't contain a token.
                 return authInfo;
@@ -129,8 +101,7 @@ namespace Tesserafin.Server.Implementations.Security
             var dbContext = await _reefinDbProvider.CreateDbContextAsync().ConfigureAwait(false);
             await using (dbContext.ConfigureAwait(false))
             {
-                var device = _deviceManager.GetDevices(
-                    new DeviceQuery { AccessToken = token }).Items.FirstOrDefault();
+                var device = _deviceManager.GetDeviceByToken(token);
 
                 if (device is not null)
                 {
@@ -192,12 +163,12 @@ namespace Tesserafin.Server.Implementations.Security
                 }
                 else
                 {
-                    var key = await dbContext.ApiKeys.FirstOrDefaultAsync(apiKey => apiKey.AccessToken == token).ConfigureAwait(false);
+                    var hash = AccessTokens.Hash(token);
+                    var key = await dbContext.ApiKeys.FirstOrDefaultAsync(apiKey => apiKey.AccessTokenHash == hash).ConfigureAwait(false);
                     if (key is not null)
                     {
                         authInfo.IsAuthenticated = true;
                         authInfo.Client = key.Name;
-                        authInfo.Token = key.AccessToken;
                         if (string.IsNullOrWhiteSpace(authInfo.DeviceId))
                         {
                             authInfo.DeviceId = _serverApplicationHost.SystemId;
@@ -226,14 +197,13 @@ namespace Tesserafin.Server.Implementations.Security
         /// </summary>
         /// <param name="httpReq">The HTTP request.</param>
         /// <returns>Dictionary{System.StringSystem.String}.</returns>
-        private Dictionary<string, string>? GetAuthorizationDictionary(HttpRequest httpReq)
+        /// <remarks>
+        /// A token comes in this header only. An address ends up in the logs of proxies and in the history of
+        /// browsers: what has to be opened by its address carries a credential of its own, which expires.
+        /// </remarks>
+        private static Dictionary<string, string>? GetAuthorizationDictionary(HttpRequest httpReq)
         {
             var auth = httpReq.Headers[HeaderNames.Authorization];
-
-            if (_configurationManager.Configuration.EnableLegacyAuthorization && string.IsNullOrEmpty(auth))
-            {
-                auth = httpReq.Headers["X-Emby-Authorization"];
-            }
 
             return auth.Count > 0 ? GetAuthorization(auth[0]) : null;
         }
@@ -243,7 +213,7 @@ namespace Tesserafin.Server.Implementations.Security
         /// </summary>
         /// <param name="authorizationHeader">The authorization header.</param>
         /// <returns>Dictionary{System.StringSystem.String}.</returns>
-        private Dictionary<string, string>? GetAuthorization(ReadOnlySpan<char> authorizationHeader)
+        private static Dictionary<string, string>? GetAuthorization(ReadOnlySpan<char> authorizationHeader)
         {
             var firstSpace = authorizationHeader.IndexOf(' ');
 
@@ -253,12 +223,7 @@ namespace Tesserafin.Server.Implementations.Security
                 return null;
             }
 
-            var name = authorizationHeader[..firstSpace];
-
-            var validName = name.Equals("MediaBrowser", StringComparison.OrdinalIgnoreCase);
-            validName = validName || (_configurationManager.Configuration.EnableLegacyAuthorization && name.Equals("Emby", StringComparison.OrdinalIgnoreCase));
-
-            if (!validName)
+            if (!authorizationHeader[..firstSpace].Equals("MediaBrowser", StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }

@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
-using System.Globalization;
 
 namespace Tesserafin.Data.Entities.Security
 {
@@ -14,11 +13,12 @@ namespace Tesserafin.Data.Entities.Security
         /// Initializes a new instance of the <see cref="ApiKey"/> class.
         /// </summary>
         /// <param name="name">The name.</param>
-        public ApiKey(string name)
+        /// <param name="accessTokenHash">The hash of the access token.</param>
+        public ApiKey(string name, string accessTokenHash)
         {
             Name = name;
 
-            AccessToken = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+            AccessTokenHash = accessTokenHash;
             DateCreated = DateTime.UtcNow;
         }
 
@@ -49,8 +49,8 @@ namespace Tesserafin.Data.Entities.Security
         public string Name { get; set; }
 
         /// <summary>
-        /// Gets or sets the access token.
+        /// Gets the hash of the access token. The token itself is only known to who made the key.
         /// </summary>
-        public string AccessToken { get; set; }
+        public string AccessTokenHash { get; private set; }
     }
 }

@@ -279,11 +279,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public TrickplayOptions TrickplayOptions { get; set; } = new TrickplayOptions();
 
     /// <summary>
-    /// Gets or sets a value indicating whether old authorization methods are allowed.
-    /// </summary>
-    public bool EnableLegacyAuthorization { get; set; }
-
-    /// <summary>
     /// Gets or sets a value indicating whether people may register and use passkeys.
     /// Requires <see cref="PasskeyRelyingPartyId"/>.
     /// </summary>

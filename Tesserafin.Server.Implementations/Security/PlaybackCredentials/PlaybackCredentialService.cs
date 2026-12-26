@@ -44,6 +44,12 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService
     public static readonly TimeSpan CapabilityLifetime = TimeSpan.FromMinutes(15);
 
     /// <summary>
+    /// How long a capability to download is accepted. To resume a download, a browser asks for the same
+    /// address again, and it has nobody to renew it.
+    /// </summary>
+    public static readonly TimeSpan DownloadLifetime = TimeSpan.FromDays(1);
+
+    /// <summary>
     /// How close to expiry a capability must be before renewal is allowed.
     /// </summary>
     public static readonly TimeSpan CapabilityRenewalWindow = TimeSpan.FromMinutes(5);
@@ -99,7 +105,7 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService
             request.MediaSourceId,
             request.Scopes.Distinct().ToArray(),
             now,
-            now + CapabilityLifetime);
+            now + LifetimeOf(request.Scopes));
 
         _capabilitiesByVerifier[verifier] = entry;
         _capabilitiesById[entry.CapabilityId] = entry;
@@ -144,7 +150,7 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService
             return Failed(PlaybackCapabilityFailure.RenewalTooEarly);
         }
 
-        entry.ExpiresAt = now + CapabilityLifetime;
+        entry.ExpiresAt = now + LifetimeOf(entry.Scopes);
         return new PlaybackCapabilityRenewal(true, PlaybackCapabilityFailure.None, entry.CapabilityId, entry.IssuedAt, entry.ExpiresAt);
 
         PlaybackCapabilityRenewal Failed(PlaybackCapabilityFailure failure)
@@ -316,7 +322,7 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService
 
     /// <inheritdoc />
     public int RevokeSession(string sessionId)
-        => RevokeCapabilities(e => string.Equals(e.SessionId, sessionId, StringComparison.Ordinal))
+        => RevokeCapabilities(e => string.Equals(e.SessionId, sessionId, StringComparison.Ordinal) && !IsDownload(e.Scopes))
            + RevokeTickets(e => string.Equals(e.SessionId, sessionId, StringComparison.Ordinal));
 
     /// <inheritdoc />
@@ -392,6 +398,12 @@ public sealed class PlaybackCredentialService : IPlaybackCredentialService
 
         return removed;
     }
+
+    private static TimeSpan LifetimeOf(IReadOnlyCollection<PlaybackCapabilityScope> scopes)
+        => IsDownload(scopes) ? DownloadLifetime : CapabilityLifetime;
+
+    private static bool IsDownload(IReadOnlyCollection<PlaybackCapabilityScope> scopes)
+        => scopes.Contains(PlaybackCapabilityScope.Download);
 
     private void Prune(DateTimeOffset now)
     {
