@@ -90,7 +90,7 @@ installation in a folder called `tesserafin`; `docker volume ls` shows yours.
 The script stops the container around the snapshot and restarts it, because SQLite is only
 guaranteed consistent while the server is stopped. It writes the archive plus two sidecars —
 `<archive>.sha256` and `<archive>.manifest.json` — and creates all three mode `0600` under
-`umask 077`, **because the archive contains databases, users and access tokens**. Treat it as
+`umask 077`, **because the archive contains databases, users and provider keys**. Treat it as
 a credential, not as a media file.
 
 Restoring goes into *fresh* volumes, and the target must be empty unless you pass `--force`:

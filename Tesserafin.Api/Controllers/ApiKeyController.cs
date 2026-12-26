@@ -46,30 +46,26 @@ public class ApiKeyController : BaseTesserafinApiController
     /// Create a new api key.
     /// </summary>
     /// <param name="app">Name of the app using the authentication key.</param>
-    /// <response code="204">Api key created.</response>
-    /// <returns>A <see cref="NoContentResult"/>.</returns>
+    /// <response code="200">Api key created. Its access token is in this answer only.</response>
+    /// <returns>The key, with its access token.</returns>
     [HttpPost("Keys")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> CreateKey([FromQuery, Required] string app)
-    {
-        await _authenticationManager.CreateApiKey(app).ConfigureAwait(false);
-
-        return NoContent();
-    }
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AuthenticationInfo>> CreateKey([FromQuery, Required] string app)
+        => await _authenticationManager.CreateApiKey(app).ConfigureAwait(false);
 
     /// <summary>
     /// Remove an api key.
     /// </summary>
-    /// <param name="key">The access token to delete.</param>
+    /// <param name="id">The id of the key.</param>
     /// <response code="204">Api key deleted.</response>
     /// <returns>A <see cref="NoContentResult"/>.</returns>
-    [HttpDelete("Keys/{key}")]
+    [HttpDelete("Keys/{id}")]
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> RevokeKey([FromRoute, Required] string key)
+    public async Task<ActionResult> RevokeKey([FromRoute, Required] int id)
     {
-        await _authenticationManager.DeleteApiKey(key).ConfigureAwait(false);
+        await _authenticationManager.DeleteApiKey(id).ConfigureAwait(false);
 
         return NoContent();
     }

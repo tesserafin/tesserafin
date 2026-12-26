@@ -12,8 +12,8 @@ namespace Tesserafin.Controller.Security
         /// Creates an API key.
         /// </summary>
         /// <param name="name">The name of the key.</param>
-        /// <returns>A task representing the creation of the key.</returns>
-        Task CreateApiKey(string name);
+        /// <returns>The key, with its access token, which the server does not keep.</returns>
+        Task<AuthenticationInfo> CreateApiKey(string name);
 
         /// <summary>
         /// Gets the API keys.
@@ -22,10 +22,10 @@ namespace Tesserafin.Controller.Security
         Task<IReadOnlyList<AuthenticationInfo>> GetApiKeys();
 
         /// <summary>
-        /// Deletes an API key with the provided access token.
+        /// Deletes an API key.
         /// </summary>
-        /// <param name="accessToken">The access token.</param>
+        /// <param name="id">The id of the key.</param>
         /// <returns>A task representing the deletion of the API key.</returns>
-        Task DeleteApiKey(string accessToken);
+        Task DeleteApiKey(int id);
     }
 }

@@ -53,7 +53,7 @@ these names.
    containers or processes sharing the volumes, and do not lock out a concurrent
    administrator restarting one.
 3. Retain the archive, `.sha256` and `.manifest.json` together on separate storage.
-   The files contain users, tokens and private configuration; the script creates
+   The files contain users, provider keys and private configuration; the script creates
    them owner-only. The manifest describes sources and exclusions, not a restore
    success. Files are published without replacing an existing destination; a
    failed attempt removes only sidecars it created. The checksum detects changed
@@ -116,7 +116,7 @@ directories you actually configured.
    systemctl start tesserafin
    ```
 
-   The archive contains users, tokens and private configuration. Store it with its
+   The archive contains users, provider keys and private configuration. Store it with its
    sidecar on separate, access-controlled storage.
 4. To recover, check the checksum first, then install the recorded package. A first
    install creates the `tesserafin` account and leaves the service stopped:

@@ -59,9 +59,9 @@ value. Nothing else about the server is affected.
 
 ## 3. `/config` is the secret boundary
 
-`/config` holds the administrator's hashed credential, every plugin configuration including
-the provider keys above, any device/API keys the operator has issued, and — if the operator
-configured HTTPS — their TLS private key.
+`/config` holds the hashes of the passwords, of the tokens of the devices and of the API keys,
+every plugin configuration including the provider keys above, and — if the operator configured
+HTTPS — their TLS private key.
 
 Consequences an operator must act on:
 

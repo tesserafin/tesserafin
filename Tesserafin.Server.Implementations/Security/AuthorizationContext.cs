@@ -120,7 +120,7 @@ namespace Tesserafin.Server.Implementations.Security
                 IsAuthenticated = false
             };
 
-            if (!authInfo.HasToken)
+            if (string.IsNullOrWhiteSpace(token))
             {
                 // Request doesn't contain a token.
                 return authInfo;
@@ -129,8 +129,7 @@ namespace Tesserafin.Server.Implementations.Security
             var dbContext = await _reefinDbProvider.CreateDbContextAsync().ConfigureAwait(false);
             await using (dbContext.ConfigureAwait(false))
             {
-                var device = _deviceManager.GetDevices(
-                    new DeviceQuery { AccessToken = token }).Items.FirstOrDefault();
+                var device = _deviceManager.GetDeviceByToken(token);
 
                 if (device is not null)
                 {
@@ -192,12 +191,12 @@ namespace Tesserafin.Server.Implementations.Security
                 }
                 else
                 {
-                    var key = await dbContext.ApiKeys.FirstOrDefaultAsync(apiKey => apiKey.AccessToken == token).ConfigureAwait(false);
+                    var hash = AccessTokens.Hash(token);
+                    var key = await dbContext.ApiKeys.FirstOrDefaultAsync(apiKey => apiKey.AccessTokenHash == hash).ConfigureAwait(false);
                     if (key is not null)
                     {
                         authInfo.IsAuthenticated = true;
                         authInfo.Client = key.Name;
-                        authInfo.Token = key.AccessToken;
                         if (string.IsNullOrWhiteSpace(authInfo.DeviceId))
                         {
                             authInfo.DeviceId = _serverApplicationHost.SystemId;
