@@ -23,11 +23,22 @@ public interface IDeviceManager
     event EventHandler<GenericEventArgs<Tuple<string, DeviceOptions>>> DeviceOptionsUpdated;
 
     /// <summary>
-    /// Creates a new device.
+    /// Creates a device.
     /// </summary>
-    /// <param name="device">The device to create.</param>
-    /// <returns>A <see cref="Task{Device}"/> representing the creation of the device.</returns>
-    Task<Device> CreateDevice(Device device);
+    /// <param name="userId">The user who signs in on it.</param>
+    /// <param name="appName">The application.</param>
+    /// <param name="appVersion">The version of the application.</param>
+    /// <param name="deviceName">The name of the device.</param>
+    /// <param name="deviceId">The id that the device chose.</param>
+    /// <returns>Its access token, which the server does not keep.</returns>
+    Task<string> CreateDevice(Guid userId, string appName, string appVersion, string deviceName, string deviceId);
+
+    /// <summary>
+    /// Gets the device that signs in with a token.
+    /// </summary>
+    /// <param name="accessToken">The access token.</param>
+    /// <returns>The device, or <c>null</c> when no device has this token.</returns>
+    Device? GetDeviceByToken(string accessToken);
 
     /// <summary>
     /// Saves the capabilities a user's client reported for a device. They never apply to another user.

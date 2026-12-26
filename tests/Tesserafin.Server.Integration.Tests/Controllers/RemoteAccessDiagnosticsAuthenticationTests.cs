@@ -3,7 +3,6 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Controller.Library;
@@ -233,23 +232,12 @@ public sealed class RemoteAccessDiagnosticsAuthenticationTests
             using var admin = factory.CreateClient();
             admin.DefaultRequestHeaders.AddAuthHeader(await factory.AdminTokenAsync(admin));
 
-            using var created = await admin.PostAsync(
-                "/Auth/Keys?app=r1p-diagnostics-test", content: null, TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
-
-            using var listed = await admin.GetAsync("/Auth/Keys", TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
-            using var keys = JsonDocument.Parse(
-                await listed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-            var key = keys.RootElement.GetProperty("Items").EnumerateArray()
-                .First(i => i.GetProperty("AppName").GetString() == "r1p-diagnostics-test")
-                .GetProperty("AccessToken").GetString();
-            Assert.False(string.IsNullOrWhiteSpace(key));
+            var key = await AuthHelper.CreateApiKeyAsync(admin, "r1p-diagnostics-test");
 
             var before = factory.Addresses.CallCount;
 
             using var apiKeyClient = factory.CreateClient();
-            apiKeyClient.DefaultRequestHeaders.AddAuthHeader(key!);
+            apiKeyClient.DefaultRequestHeaders.AddAuthHeader(key);
 
             using var response = await apiKeyClient.PostAsync(Route, Body(), TestContext.Current.CancellationToken);
 

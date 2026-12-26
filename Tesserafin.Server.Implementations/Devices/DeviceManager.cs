@@ -20,6 +20,7 @@ using Tesserafin.Model.Devices;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Querying;
 using Tesserafin.Model.Session;
+using Tesserafin.Server.Implementations.Security;
 
 namespace Tesserafin.Server.Implementations.Devices
 {
@@ -95,8 +96,10 @@ namespace Tesserafin.Server.Implementations.Devices
         }
 
         /// <inheritdoc />
-        public async Task<Device> CreateDevice(Device device)
+        public async Task<string> CreateDevice(Guid userId, string appName, string appVersion, string deviceName, string deviceId)
         {
+            var token = AccessTokens.Create();
+            var device = new Device(userId, appName, appVersion, deviceName, deviceId, AccessTokens.Hash(token));
             var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
             await using (dbContext.ConfigureAwait(false))
             {
@@ -105,7 +108,14 @@ namespace Tesserafin.Server.Implementations.Devices
                 _devices.TryAdd(device.Id, device);
             }
 
-            return device;
+            return token;
+        }
+
+        /// <inheritdoc />
+        public Device? GetDeviceByToken(string accessToken)
+        {
+            var hash = AccessTokens.Hash(accessToken);
+            return _devices.Values.FirstOrDefault(device => device.AccessTokenHash == hash);
         }
 
         /// <inheritdoc />
@@ -148,7 +158,6 @@ namespace Tesserafin.Server.Implementations.Devices
             IEnumerable<Device> devices = _devices.Values
                 .Where(device => !query.UserId.HasValue || device.UserId.Equals(query.UserId.Value))
                 .Where(device => query.DeviceId is null || device.DeviceId == query.DeviceId)
-                .Where(device => query.AccessToken is null || device.AccessToken == query.AccessToken)
                 .OrderBy(d => d.Id)
                 .ToList();
             var count = devices.Count();
@@ -283,7 +292,6 @@ namespace Tesserafin.Server.Implementations.Devices
             {
                 Name = info.Name,
                 CustomName = info.CustomName,
-                AccessToken = info.AccessToken,
                 Id = info.Id,
                 LastUserName = info.LastUserName,
                 AppName = info.AppName,

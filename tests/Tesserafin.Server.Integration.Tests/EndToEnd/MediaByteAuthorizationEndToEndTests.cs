@@ -210,14 +210,7 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     [Fact(Timeout = 120_000)]
     public async Task CapabilityBesideAnApiKey_IsRefused()
     {
-        var app = "pc301-key-" + _suffix;
-        using (var created = await _admin.PostAsync("Auth/Keys?app=" + app, null, TestContext.Current.CancellationToken))
-        {
-            created.EnsureSuccessStatusCode();
-        }
-
-        using var keys = JsonDocument.Parse(await _admin.GetStringAsync("Auth/Keys", TestContext.Current.CancellationToken));
-        var key = keys.RootElement.GetProperty("Items").EnumerateArray().Single(k => k.GetProperty("AppName").GetString() == app).GetProperty("AccessToken").GetString();
+        var key = await AuthHelper.CreateApiKeyAsync(_admin, "pc301-key-" + _suffix);
         var playSession = "pc301-key-" + Guid.NewGuid().ToString("N");
         var url = await CapabilityUrlAsync(_allowed, _allowedId, playSession);
         using var anonymous = _factory.CreateClient();
@@ -485,14 +478,7 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
     [Fact(Timeout = 120_000)]
     public async Task ApiKey_IsServedTheItem()
     {
-        var app = "smr1-key-" + _suffix;
-        using (var created = await _admin.PostAsync("Auth/Keys?app=" + app, null, TestContext.Current.CancellationToken))
-        {
-            created.EnsureSuccessStatusCode();
-        }
-
-        using var keys = JsonDocument.Parse(await _admin.GetStringAsync("Auth/Keys", TestContext.Current.CancellationToken));
-        var key = keys.RootElement.GetProperty("Items").EnumerateArray().Single(k => k.GetProperty("AppName").GetString() == app).GetProperty("AccessToken").GetString();
+        var key = await AuthHelper.CreateApiKeyAsync(_admin, "smr1-key-" + _suffix);
         using var anonymous = _factory.CreateClient();
         var (_, file) = await SessionFileRoute.OpenAsync(_allowed, _allowedId, _item, SessionFileRoute.NewPlaySession(), TestContext.Current.CancellationToken);
 

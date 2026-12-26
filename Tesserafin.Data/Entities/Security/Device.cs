@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
-using System.Globalization;
 
 namespace Tesserafin.Data.Entities.Security
 {
@@ -18,7 +17,8 @@ namespace Tesserafin.Data.Entities.Security
         /// <param name="appVersion">The app version.</param>
         /// <param name="deviceName">The device name.</param>
         /// <param name="deviceId">The device id.</param>
-        public Device(Guid userId, string appName, string appVersion, string deviceName, string deviceId)
+        /// <param name="accessTokenHash">The hash of the access token.</param>
+        public Device(Guid userId, string appName, string appVersion, string deviceName, string deviceId, string accessTokenHash)
         {
             UserId = userId;
             AppName = appName;
@@ -26,7 +26,7 @@ namespace Tesserafin.Data.Entities.Security
             DeviceName = deviceName;
             DeviceId = deviceId;
 
-            AccessToken = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+            AccessTokenHash = accessTokenHash;
             DateCreated = DateTime.UtcNow;
             DateModified = DateCreated;
             DateLastActivity = DateCreated;
@@ -47,9 +47,9 @@ namespace Tesserafin.Data.Entities.Security
         public Guid UserId { get; private set; }
 
         /// <summary>
-        /// Gets or sets the access token.
+        /// Gets the hash of the access token. The token itself is only known to the device.
         /// </summary>
-        public string AccessToken { get; set; }
+        public string AccessTokenHash { get; private set; }
 
         /// <summary>
         /// Gets or sets the app name.

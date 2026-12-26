@@ -139,15 +139,8 @@ public sealed class SessionRemoteControlAuthorizationTests
     public async Task An_api_key_can_command_another_users_session()
     {
         var target = await CreateTargetAsync();
-        var app = "authz-key-" + Guid.NewGuid().ToString("N")[..8];
         using var admin = _fixture.ClientFor(WebSocketUpgradeFixture.PrimaryDeviceId, _fixture.DurableToken);
-        using (var created = await admin.PostAsync($"/Auth/Keys?app={app}", null, TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
-        }
-
-        var keys = JsonNode.Parse(await admin.GetStringAsync("/Auth/Keys", TestContext.Current.CancellationToken))!;
-        var key = keys["Items"]!.AsArray().Single(k => k!["AppName"]!.GetValue<string>() == app)!["AccessToken"]!.GetValue<string>();
+        var key = await AuthHelper.CreateApiKeyAsync(admin, "authz-key-" + Guid.NewGuid().ToString("N")[..8]);
 
         using var client = _fixture.ClientFor("authz-key-device", key);
         using var response = await SendCommandAsync(client, target.SessionId, "Playing/Pause");

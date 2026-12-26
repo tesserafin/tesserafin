@@ -23,15 +23,25 @@ namespace Tesserafin.Server.Implementations.Security
         }
 
         /// <inheritdoc />
-        public async Task CreateApiKey(string name)
+        public async Task<AuthenticationInfo> CreateApiKey(string name)
         {
+            var token = AccessTokens.Create();
+            var key = new ApiKey(name, AccessTokens.Hash(token));
             var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
             await using (dbContext.ConfigureAwait(false))
             {
-                dbContext.ApiKeys.Add(new ApiKey(name));
+                dbContext.ApiKeys.Add(key);
 
                 await dbContext.SaveChangesAsync().ConfigureAwait(false);
             }
+
+            return new AuthenticationInfo
+            {
+                Id = key.Id,
+                AppName = key.Name,
+                AccessToken = token,
+                DateCreated = key.DateCreated
+            };
         }
 
         /// <inheritdoc />
@@ -43,24 +53,21 @@ namespace Tesserafin.Server.Implementations.Security
                 return await dbContext.ApiKeys
                     .Select(key => new AuthenticationInfo
                     {
+                        Id = key.Id,
                         AppName = key.Name,
-                        AccessToken = key.AccessToken,
-                        DateCreated = key.DateCreated,
-                        DeviceId = string.Empty,
-                        DeviceName = string.Empty,
-                        AppVersion = string.Empty
+                        DateCreated = key.DateCreated
                     }).ToListAsync().ConfigureAwait(false);
             }
         }
 
         /// <inheritdoc />
-        public async Task DeleteApiKey(string accessToken)
+        public async Task DeleteApiKey(int id)
         {
             var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
             await using (dbContext.ConfigureAwait(false))
             {
                 await dbContext.ApiKeys
-                    .Where(apiKey => apiKey.AccessToken == accessToken)
+                    .Where(apiKey => apiKey.Id == id)
                     .ExecuteDeleteAsync()
                     .ConfigureAwait(false);
             }
