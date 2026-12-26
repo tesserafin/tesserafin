@@ -265,6 +265,29 @@ public sealed class PlaybackCapabilityMintingTests
         Assert.Equal(HttpStatusCode.BadRequest, status);
     }
 
+    /// <summary>
+    /// A capability to download lives a day: beside it, another scope would outlive its playback.
+    /// </summary>
+    /// <param name="beside">The other scope, or the same one.</param>
+    /// <param name="expected">The answer.</param>
+    /// <returns>A task.</returns>
+    [Theory]
+    [InlineData(PlaybackCapabilityScope.Download, HttpStatusCode.OK)]
+    [InlineData(PlaybackCapabilityScope.Media, HttpStatusCode.BadRequest)]
+    [InlineData(PlaybackCapabilityScope.Subtitles, HttpStatusCode.BadRequest)]
+    public async Task Minting_Download_beside_another_scope_is_refused(PlaybackCapabilityScope beside, HttpStatusCode expected)
+    {
+        using var client = _fixture.ClientFor(_fixture.OwnerDeviceId, _fixture.OwnerToken);
+
+        var (status, _) = await MintingFixture.MintAsync(
+            client,
+            [PlaybackCapabilityScope.Download, beside],
+            _fixture.VisibleItemId,
+            mediaSourceId: null);
+
+        Assert.Equal(expected, status);
+    }
+
     [Fact]
     public async Task Minting_Fonts_alone_and_item_less_is_accepted()
     {

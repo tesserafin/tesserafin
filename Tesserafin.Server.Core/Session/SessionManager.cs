@@ -1870,9 +1870,7 @@ namespace Tesserafin.Server.Core.Session
             }
 
             _logger.LogInformation("Creating new access token for user {0}", user.Id);
-            var device = await _deviceManager.CreateDevice(new Device(user.Id, app, appVersion, deviceName, deviceId)).ConfigureAwait(false);
-
-            return device.AccessToken;
+            return await _deviceManager.CreateDevice(user.Id, app, appVersion, deviceName, deviceId).ConfigureAwait(false);
         }
 
         /// <inheritdoc />
@@ -1882,16 +1880,10 @@ namespace Tesserafin.Server.Core.Session
 
             ArgumentException.ThrowIfNullOrEmpty(accessToken);
 
-            var existing = _deviceManager.GetDevices(
-                new DeviceQuery
-                {
-                    Limit = 1,
-                    AccessToken = accessToken
-                }).Items;
-
-            if (existing.Count > 0)
+            var device = _deviceManager.GetDeviceByToken(accessToken);
+            if (device is not null)
             {
-                await Logout(existing[0]).ConfigureAwait(false);
+                await Logout(device).ConfigureAwait(false);
             }
         }
 
@@ -1900,10 +1892,11 @@ namespace Tesserafin.Server.Core.Session
         {
             CheckDisposed();
 
-            _logger.LogInformation("Logging out access token {0}", device.AccessToken);
+            _logger.LogInformation("Signing user {UserId} out of device {DeviceId}", device.UserId, device.DeviceId.ToSingleLogLine());
 
             // Also by device, not only by session: a ticket minted seconds before the session was
-            // torn down would otherwise outlive the device it was issued to.
+            // torn down would otherwise outlive the device it was issued to, and so would every
+            // capability to download, which the end of a session leaves alone.
             _credentialService.RevokeDevice(device.DeviceId, device.UserId);
 
             await _deviceManager.DeleteDevice(device).ConfigureAwait(false);
@@ -1947,9 +1940,10 @@ namespace Tesserafin.Server.Core.Session
                 UserId = userId
             });
 
+            var current = string.IsNullOrEmpty(currentAccessToken) ? null : _deviceManager.GetDeviceByToken(currentAccessToken);
             foreach (var info in existing.Items)
             {
-                if (!string.Equals(currentAccessToken, info.AccessToken, StringComparison.OrdinalIgnoreCase))
+                if (info.Id != current?.Id)
                 {
                     await Logout(info).ConfigureAwait(false);
                 }
@@ -2103,53 +2097,6 @@ namespace Tesserafin.Server.Core.Session
             return Sessions.FirstOrDefault(i =>
                 string.Equals(i.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase)
                     && string.Equals(i.Client, client, StringComparison.OrdinalIgnoreCase));
-        }
-
-        /// <inheritdoc />
-        public Task<SessionInfo> GetSessionByAuthenticationToken(Device info, string deviceId, string remoteEndpoint, string appVersion)
-        {
-            ArgumentNullException.ThrowIfNull(info);
-
-            var user = info.UserId.IsEmpty()
-                ? null
-                : _userManager.GetUserById(info.UserId);
-
-            appVersion = string.IsNullOrEmpty(appVersion)
-                ? info.AppVersion
-                : appVersion;
-
-            var deviceName = info.DeviceName;
-            var appName = info.AppName;
-
-            if (string.IsNullOrEmpty(deviceId))
-            {
-                deviceId = info.DeviceId;
-            }
-
-            // Prevent argument exception
-            if (string.IsNullOrEmpty(appVersion))
-            {
-                appVersion = "1";
-            }
-
-            return LogSessionActivity(appName, appVersion, deviceId, deviceName, remoteEndpoint, user);
-        }
-
-        /// <inheritdoc />
-        public async Task<SessionInfo> GetSessionByAuthenticationToken(string token, string deviceId, string remoteEndpoint)
-        {
-            var items = _deviceManager.GetDevices(new DeviceQuery
-            {
-                AccessToken = token,
-                Limit = 1
-            }).Items;
-
-            if (items.Count == 0)
-            {
-                return null;
-            }
-
-            return await GetSessionByAuthenticationToken(items[0], deviceId, remoteEndpoint, null).ConfigureAwait(false);
         }
 
         /// <inheritdoc/>

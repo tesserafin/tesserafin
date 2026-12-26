@@ -15,7 +15,7 @@ namespace Tesserafin.Controller.Security
         public long Id { get; set; }
 
         /// <summary>
-        /// Gets or sets the access token.
+        /// Gets or sets the access token. Only the answer to the creation of a key holds it.
         /// </summary>
         /// <value>The access token.</value>
         public string AccessToken { get; set; }

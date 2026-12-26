@@ -30,9 +30,8 @@ namespace Tesserafin.Api.Auth.PlaybackCapabilityPolicy;
 public class PlaybackCapabilityAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     /// <summary>
-    /// The query key a capability travels in. Deliberately neither <c>ApiKey</c> nor <c>api_key</c>:
-    /// those two are what the general authorization path reads, and this value must never be
-    /// mistaken for one.
+    /// The query key a capability travels in. The general authorization path reads nothing of the
+    /// address, so this value is never mistaken for a token.
     /// </summary>
     public const string QueryKey = "playbackCapability";
 

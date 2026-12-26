@@ -301,6 +301,26 @@ public class PlaybackCredentialServiceTests
         Assert.Equal(PlaybackCapabilityFailure.Expired, expired.Failure);
     }
 
+    [Fact]
+    public void A_capability_to_download_outlives_a_playback_so_that_a_browser_can_resume()
+    {
+        var grant = _service.MintCapability(new PlaybackCapabilityRequest(
+            UserA,
+            "session-a",
+            "device-a",
+            "download",
+            ItemA,
+            null,
+            [PlaybackCapabilityScope.Download]));
+        var demand = new PlaybackCapabilityDemand(PlaybackCapabilityScope.Download, ItemA, null);
+
+        _clock.Advance(PlaybackCredentialService.DownloadLifetime - TimeSpan.FromTicks(1));
+        Assert.True(_service.ValidateCapability(grant.Value, demand).IsValid);
+
+        _clock.Advance(TimeSpan.FromTicks(1));
+        Assert.Equal(PlaybackCapabilityFailure.Expired, _service.ValidateCapability(grant.Value, demand).Failure);
+    }
+
     // ---------------------------------------------------------------- renewal
 
     [Fact]
@@ -381,6 +401,26 @@ public class PlaybackCredentialServiceTests
         var validation = _service.ValidateCapability(grant.Value, Demand());
         Assert.False(validation.IsValid);
         Assert.Equal(PlaybackCapabilityFailure.Revoked, validation.Failure);
+    }
+
+    [Fact]
+    public void A_capability_to_download_ends_with_its_device_not_with_its_session()
+    {
+        var grant = _service.MintCapability(new PlaybackCapabilityRequest(
+            UserA,
+            "session-a",
+            "device-a",
+            "download",
+            ItemA,
+            null,
+            [PlaybackCapabilityScope.Download]));
+        var demand = new PlaybackCapabilityDemand(PlaybackCapabilityScope.Download, ItemA, null);
+
+        Assert.Equal(0, _service.RevokeSession("session-a"));
+        Assert.True(_service.ValidateCapability(grant.Value, demand).IsValid);
+
+        Assert.Equal(1, _service.RevokeDevice("device-a", UserA));
+        Assert.Equal(PlaybackCapabilityFailure.Revoked, _service.ValidateCapability(grant.Value, demand).Failure);
     }
 
     [Fact]

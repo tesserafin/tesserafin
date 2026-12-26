@@ -26,6 +26,7 @@ using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Data.Entities;
@@ -701,7 +702,9 @@ public class LibraryController : BaseTesserafinApiController
     /// <returns>A <see cref="FileResult"/> containing the media stream.</returns>
     /// <exception cref="ArgumentException">User can't download or item can't be downloaded.</exception>
     [HttpGet("Items/{itemId}/Download")]
+    [Authorize(Policy = Policies.MediaDelivery)]
     [Authorize(Policy = Policies.Download)]
+    [RequiresPlaybackCapability(PlaybackCapabilityScope.Download, "itemId")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesFile("video/*", "audio/*")]

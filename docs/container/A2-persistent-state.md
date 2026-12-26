@@ -103,7 +103,7 @@ volumes. An unknown state is never treated as stopped, including with `--force`.
 
 ### Safety contract
 
-The backup contains databases, users and access tokens; the scripts enforce the
+The backup contains databases, users and provider keys; the scripts enforce the
 following, each backed by an automated assertion in `state-roundtrip.sh`:
 
 - **Confidentiality / ownership.** The archive is streamed from the helper container to
