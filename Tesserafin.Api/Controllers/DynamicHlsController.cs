@@ -537,8 +537,51 @@ public partial class DynamicHlsController : BaseTesserafinApiController
 
         _logger.LogDebug("returning {0} [general case]", segmentPath);
         job ??= _transcodeManager.OnTranscodeBeginRequest(playlistPath, TranscodingJobType);
-        return await GetSegmentResult(state, playlistPath, segmentPath, segmentExtension, segmentId, job, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await GetSegmentResult(state, playlistPath, segmentPath, segmentExtension, segmentId, job, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (IsInitialisation(state, playlistPath, segmentPath))
+        {
+            // A player asks for the initialisation segment and for the segment it starts from at the same
+            // time. This request came first and started an attempt at the beginning, which the other one
+            // has just replaced with an attempt at its place.
+            if (await AnswerFromSuccessor(state, playlistPath, segmentPath, segmentExtension).ConfigureAwait(false) is { } successor)
+            {
+                return successor;
+            }
+
+            throw;
+        }
     }
+
+    /// <summary>
+    /// Serves the initialisation segment of the attempt that replaced the one the request waited for.
+    /// It starts nothing: when the playback ended instead, there is no successor.
+    /// </summary>
+    /// <remarks>
+    /// The request that replaces an attempt holds the lock until its own attempt has written a segment,
+    /// and the initialisation segment is written before.
+    /// </remarks>
+    private async Task<ActionResult?> AnswerFromSuccessor(StreamState state, string playlistPath, string segmentPath, string segmentExtension)
+    {
+        using (await _transcodeManager.LockAsync(playlistPath, HttpContext.RequestAborted).ConfigureAwait(false))
+        {
+            return _jobOwnership.AuthorizeByOutputPath(HttpContext, playlistPath).IsAuthorized
+                ? await AnswerFromWhatIsThere(state, playlistPath, segmentPath, segmentExtension, -1, HttpContext.RequestAborted).ConfigureAwait(false)
+                : null;
+        }
+    }
+
+    private bool IsInitialisation(StreamState state, string playlistPath, string segmentPath)
+        => string.Equals(segmentPath, GetSegmentPath(state, playlistPath, -1), StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether the file is there. ffmpeg creates the initialisation segment as it starts, leaves it empty,
+    /// and writes it whole just before its first segment: until then it is not there.
+    /// </summary>
+    private bool IsThere(string segmentPath, bool isInitialisation)
+        => _fileSystem.FileExists(segmentPath) && (!isInitialisation || _fileSystem.GetFileInfo(segmentPath).Length > 0);
 
     /// <summary>
     /// Serves the segment if it is on disk and may be served, or says the attempt that was to
@@ -559,7 +602,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
         int segmentId,
         CancellationToken cancellationToken)
     {
-        var servable = _fileSystem.FileExists(segmentPath);
+        var servable = IsThere(segmentPath, segmentId == -1);
         var failed = _transcodeManager.GetTranscodingJob(playlistPath, TranscodingJobType)?.Failure;
         if (servable && failed is not null)
         {
@@ -635,8 +678,8 @@ public partial class DynamicHlsController : BaseTesserafinApiController
 
         // The request for the initialisation segment that started the transcode arrives here as
         // index 0 with the initialisation segment's path. It is that file's rule that applies.
-        var isInitialisation = string.Equals(segmentPath, GetSegmentPath(state, playlistPath, -1), StringComparison.Ordinal);
-        var segmentExists = _fileSystem.FileExists(segmentPath);
+        var isInitialisation = IsInitialisation(state, playlistPath, segmentPath);
+        var segmentExists = IsThere(segmentPath, isInitialisation);
         if (segmentExists)
         {
             if (transcodingJob is not null && transcodingJob.HasExited)
@@ -659,7 +702,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
             var currentTranscodingIndex = GetCurrentTranscodingIndex(playlistPath, segmentExtension);
 
             // If requested segment is less than transcoding position, we can't transcode backwards, so assume it's ready
-            if (segmentIndex < currentTranscodingIndex)
+            if (isInitialisation || segmentIndex < currentTranscodingIndex)
             {
                 _logger.LogDebug("serving up {0} as transcode index {1} is past requested point {2}", segmentPath, currentTranscodingIndex, segmentIndex);
                 return GetSegmentResult(state, segmentPath, transcodingJob);
@@ -674,7 +717,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
                 // either the transcoding job should be done or next segment should also exist
                 if (segmentExists)
                 {
-                    if (transcodingJob.HasExited || _fileSystem.FileExists(nextSegmentPath))
+                    if (isInitialisation || transcodingJob.HasExited || _fileSystem.FileExists(nextSegmentPath))
                     {
                         _logger.LogDebug("Serving up {SegmentPath} as it deemed ready", segmentPath);
                         return GetSegmentResult(state, segmentPath, transcodingJob);
@@ -682,7 +725,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
                 }
                 else
                 {
-                    segmentExists = _fileSystem.FileExists(segmentPath);
+                    segmentExists = IsThere(segmentPath, isInitialisation);
                     if (segmentExists)
                     {
                         continue; // avoid unnecessary waiting if segment just became available

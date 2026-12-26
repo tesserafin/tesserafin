@@ -221,12 +221,13 @@ public sealed partial class DynamicHlsFailedAttemptTests
         var init = Request(Init);
         var attempt = await next.WaitAsync(Patience, TestContext.Current.CancellationToken);
 
-        // The request is waiting on the attempt it started; the attempt writes its initialisation
-        // segment and one segment, and ends there.
-        var waiting = _fileSystem.PauseAfterLook(null, attempt.Segment(1), occurrence: 3);
+        // The request is waiting on the attempt it started, whose initialisation segment is still
+        // empty; the attempt writes it and one segment, and ends there.
+        var waiting = _fileSystem.PauseAfterLook(null, attempt.Segment(Init), occurrence: 3);
+        attempt.Write(Init, string.Empty);
+        await waiting.Reached;
         attempt.Write(Init, "init");
         attempt.Write(0, "segment 0");
-        await waiting.Reached;
         await FailAndWait(attempt, 1, "something nobody recognises");
         waiting.Open();
 
