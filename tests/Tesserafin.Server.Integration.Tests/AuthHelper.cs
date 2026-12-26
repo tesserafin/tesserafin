@@ -70,6 +70,20 @@ namespace Tesserafin.Server.Integration.Tests
             return rootDto;
         }
 
+        /// <summary>
+        /// Makes an API key.
+        /// </summary>
+        /// <param name="admin">The client of an administrator.</param>
+        /// <param name="app">The name of the key.</param>
+        /// <returns>The access token of the key, which only this answer holds.</returns>
+        public static async Task<string> CreateApiKeyAsync(HttpClient admin, string app)
+        {
+            using var response = await admin.PostAsync("/Auth/Keys?app=" + app, null, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var key = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            return key.GetProperty("AccessToken").GetString()!;
+        }
+
         public static void AddAuthHeader(this HttpHeaders headers, string accessToken)
         {
             headers.Add(AuthHeaderName, DummyAuthHeader + $", Token={accessToken}");

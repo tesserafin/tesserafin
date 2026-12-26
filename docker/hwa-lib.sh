@@ -119,7 +119,8 @@ hwa_library_item() { # $1=port $2=token $3=userId
 # remux option.
 hwa_transcode() { # $1=port $2=token $3=itemId $4=outfile -> prints "http=<code> bytes=<n>"
   curl -s -o "${4}" -w 'http=%{http_code} bytes=%{size_download}' --max-time 180 \
-    "http://127.0.0.1:${1}/Videos/${3}/stream.mp4?static=false&videoCodec=h264&audioCodec=aac&container=mp4&mediaSourceId=${3}&api_key=${2}"
+    -H "Authorization: MediaBrowser Token=\"${2}\"" \
+    "http://127.0.0.1:${1}/Videos/${3}/stream.mp4?static=false&videoCodec=h264&audioCodec=aac&container=mp4&mediaSourceId=${3}"
 }
 
 # The concrete ffmpeg command the server assembled, straight from its own log.
