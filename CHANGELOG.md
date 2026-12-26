@@ -13,6 +13,24 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
 
 ## [Unreleased]
 
+**After this update, every device signs in again, and API keys and backups have to be made again.** The
+reasons are under Security and Changed.
+
+### Security
+
+- The access tokens of the devices and the API keys were stored as they are: a copy of the database or
+  a backup was enough to sign in with them. The server now keeps only a hash of them. A new API key is
+  shown once, when it is made.
+- An access token is accepted in the `Authorization` header only. It is refused in an address (`ApiKey`,
+  `api_key`), where proxies log it, and in the former headers (`X-Emby-Token`, `X-Emby-Authorization`,
+  `X-MediaBrowser-Token`). A link to a download opens this one file, for a day at most, and stops when
+  the user signs out.
+- The images of an artist, a genre, a person or a studio could be requested by name without signing in,
+  which told whether the library had them. These routes are gone.
+- With every online source turned off, a scan still sent the names of the artists to MusicBrainz and
+  TheAudioDB, and the page of an actor sent their name to TheMovieDb. A source now gets a name only if a
+  library that holds the media uses it.
+
 ### Added
 
 - **Import from Jellyfin.** An administrator can read an existing Jellyfin server, review what would
@@ -24,6 +42,10 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
 
 ### Changed
 
+- A backup holds a copy of the database, and it is checked before it replaces the current one. A backup made
+  before the last update of the database could not be read back, and left a server that did not start.
+  Backups of the former format are refused: make a new one. A large library is restored almost three times
+  faster.
 - A database can come from 0.3.0 or later. The server refuses an older one, and one that a newer server
   already changed, instead of damaging it. The first start is several seconds shorter.
 - An account that was given a temporary password has to choose its own before doing anything else.
@@ -43,9 +65,15 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
 - NVIDIA transcoding stays on the graphics card when its FFmpeg has no CUDA tone mapping.
 - In a large library, "Continue watching", the recommendations and the lists sorted by play date took from
   several seconds to several minutes. They take less than half a second.
-- A new server could need more than a minute to sort a large library by play date. It now studies its
-  database after each scan. The database file is rewritten when a quarter of it is free, and no longer
-  every six hours, which kept all other changes waiting.
+- A new server could need more than a minute to sort a large library by play date, and slowed down its own
+  first scan. The database file is rewritten when a quarter of it is free, and no longer every six hours,
+  which kept all other changes waiting.
+- The lists of a library open two to ten times faster, depending on what they show.
+- The Episodes and Seasons views also listed the shows, and the Albums view the artists.
+- Films, albums, artists and genres had no preview while their image loads until their second scan.
+- New genres, studios and artists were hidden behind a single one until their metadata was read.
+- In lists, items never showed that they were in the watchlist.
+- The progress of a scan no longer goes back.
 - The database takes about a third less space, and a first scan writes half as much to the disk. The TV
   guide of a channel opens about forty times faster with a large guide.
 - Two shows with the same name, such as a remake, are both listed in the latest shows.
