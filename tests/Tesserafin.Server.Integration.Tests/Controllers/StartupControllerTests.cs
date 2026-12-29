@@ -68,6 +68,38 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
         }
 
         [Fact]
+        [Priority(-3)]
+        public async Task CompleteWizard_WithoutPassword_Refused()
+        {
+            var client = _factory.CreateClient();
+
+            using var early = await client.PostAsync("/Startup/Complete", null, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.BadRequest, early.StatusCode);
+
+            using var created = await client.GetAsync("/Startup/User", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+            using var response = await client.PostAsync("/Startup/Complete", null, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("        ")]
+        [InlineData("1234567")]
+        [Priority(-2)]
+        public async Task User_ShortPassword_Refused(string password)
+        {
+            var client = _factory.CreateClient();
+            var before = await client.GetFromJsonAsync<StartupUserDto>("/Startup/User", _jsonOptions, TestContext.Current.CancellationToken);
+
+            using var response = await client.PostAsJsonAsync("/Startup/User", new StartupUserDto { Name = "Refused", Password = password }, _jsonOptions, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+            var after = await client.GetFromJsonAsync<StartupUserDto>("/Startup/User", _jsonOptions, TestContext.Current.CancellationToken);
+            Assert.Equal(before!.Name, after!.Name);
+        }
+
+        [Fact]
         [Priority(-1)]
         public async Task User_EditUser_Success()
         {

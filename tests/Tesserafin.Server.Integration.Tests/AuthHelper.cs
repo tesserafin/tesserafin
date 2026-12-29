@@ -19,22 +19,38 @@ namespace Tesserafin.Server.Integration.Tests
         public const string AuthHeaderName = "Authorization";
         public const string DummyAuthHeader = "MediaBrowser Client=\"Tesserafin.Server%20Integration%20Tests\", DeviceId=\"69420\", Device=\"Apple%20II\", Version=\"10.8.0\"";
 
+        public const string AdministratorPassword = "admin-test-password";
+
+        /// <summary>
+        /// Goes through the setup of a new server, whose administrator gets <see cref="AdministratorPassword"/>.
+        /// </summary>
+        /// <param name="client">A client of the server.</param>
+        /// <returns>The name of the administrator.</returns>
+        public static async Task<string> CompleteSetupAsync(HttpClient client)
+        {
+            var user = await client.GetFromJsonAsync<StartupUserDto>("/Startup/User", JsonDefaults.Options);
+            user!.Password = AdministratorPassword;
+            using var userResponse = await client.PostAsJsonAsync("/Startup/User", user, JsonDefaults.Options);
+            Assert.Equal(HttpStatusCode.NoContent, userResponse.StatusCode);
+
+            using var completeResponse = await client.PostAsync("/Startup/Complete", null);
+            Assert.Equal(HttpStatusCode.NoContent, completeResponse.StatusCode);
+
+            return user.Name!;
+        }
+
         public static async Task<string> CompleteStartupAsync(HttpClient client)
         {
             var jsonOptions = JsonDefaults.Options;
-            var userResponse = await client.GetByteArrayAsync("/Startup/User");
-            var user = JsonSerializer.Deserialize<StartupUserDto>(userResponse, jsonOptions);
-
-            using var completeResponse = await client.PostAsync("/Startup/Complete", new ByteArrayContent(Array.Empty<byte>()));
-            Assert.Equal(HttpStatusCode.NoContent, completeResponse.StatusCode);
+            var name = await CompleteSetupAsync(client);
 
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
             httpRequest.Headers.TryAddWithoutValidation(AuthHeaderName, DummyAuthHeader);
             httpRequest.Content = JsonContent.Create(
                 new AuthenticateUserByName()
                 {
-                    Username = user!.Name,
-                    Pw = user.Password,
+                    Username = name,
+                    Pw = AdministratorPassword,
                 },
                 options: jsonOptions);
 

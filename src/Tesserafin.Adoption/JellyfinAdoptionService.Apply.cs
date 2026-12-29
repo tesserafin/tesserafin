@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Adoption;
+using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Model.Adoption;
@@ -25,11 +26,6 @@ namespace Tesserafin.Adoption;
 /// </remarks>
 public sealed partial class JellyfinAdoptionService
 {
-    /// <summary>
-    /// The shortest password a new account accepts.
-    /// </summary>
-    public const int MinimumPasswordLength = 8;
-
     private const int WriteBatch = 200;
 
     private static readonly int[] HoldsChanges =
@@ -214,7 +210,7 @@ public sealed partial class JellyfinAdoptionService
         {
             var name = needed[sourceUserId].NewAccountName ?? string.Empty;
             if (string.IsNullOrEmpty(account.Password)
-                || account.Password.Length < MinimumPasswordLength
+                || account.Password.Length < IUserManager.MinimumPasswordLength
                 || string.Equals(account.Password, name, StringComparison.OrdinalIgnoreCase))
             {
                 throw new AdoptionRequestException("new-account-password-weak");

@@ -43,6 +43,11 @@ public class StartupController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult CompleteWizard()
     {
+        if (string.IsNullOrEmpty(_userManager.GetFirstUser()?.Password))
+        {
+            return BadRequest("Set the name and the password of the administrator first");
+        }
+
         _config.Configuration.IsStartupWizardCompleted = true;
         _config.SaveConfiguration();
         return NoContent();
@@ -142,9 +147,9 @@ public class StartupController : BaseTesserafinApiController
             return NotFound();
         }
 
-        if (string.IsNullOrWhiteSpace(startupUserDto.Password))
+        if (string.IsNullOrWhiteSpace(startupUserDto.Password) || startupUserDto.Password.Length < IUserManager.MinimumPasswordLength)
         {
-            return BadRequest("Password must not be empty");
+            return BadRequest($"The password must have at least {IUserManager.MinimumPasswordLength} characters");
         }
 
         await _userManager.UpdateUserAsync(user).ConfigureAwait(false);
@@ -156,10 +161,7 @@ public class StartupController : BaseTesserafinApiController
         }
 #pragma warning restore CA1309 // Use ordinal string comparison
 
-        if (!string.IsNullOrEmpty(startupUserDto.Password))
-        {
-            await _userManager.ChangePassword(user.Id, startupUserDto.Password).ConfigureAwait(false);
-        }
+        await _userManager.ChangePassword(user.Id, startupUserDto.Password).ConfigureAwait(false);
 
         return NoContent();
     }

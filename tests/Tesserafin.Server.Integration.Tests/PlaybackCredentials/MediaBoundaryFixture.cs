@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackCredentialDtos;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
-using Tesserafin.Api.Models.StartupDtos;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Persistence;
@@ -57,7 +56,6 @@ public sealed class MediaBoundaryFixture : IAsyncLifetime
 
     private string _workDirectory = string.Empty;
     private string _userName = string.Empty;
-    private string _password = string.Empty;
 
     /// <summary>Gets the booted server.</summary>
     public MediaBoundaryApplicationFactory Factory { get; private set; } = null!;
@@ -100,15 +98,7 @@ public sealed class MediaBoundaryFixture : IAsyncLifetime
 
         using (var setup = Factory.CreateClient())
         {
-            var startupUser = await setup
-                .GetFromJsonAsync<StartupUserDto>("/Startup/User", JsonDefaults.Options)
-                .ConfigureAwait(false);
-
-            _userName = startupUser!.Name ?? string.Empty;
-            _password = startupUser.Password ?? string.Empty;
-
-            using var complete = await setup.PostAsync("/Startup/Complete", new ByteArrayContent([])).ConfigureAwait(false);
-            Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
+            _userName = await AuthHelper.CompleteSetupAsync(setup).ConfigureAwait(false);
         }
 
         DurableToken = await AuthenticateAsync(PrimaryDeviceId).ConfigureAwait(false);
@@ -220,7 +210,7 @@ public sealed class MediaBoundaryFixture : IAsyncLifetime
         using var request = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
         request.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, AuthorizationHeader(deviceId, null));
         request.Content = JsonContent.Create(
-            new { Username = _userName, Pw = _password },
+            new { Username = _userName, Pw = AuthHelper.AdministratorPassword },
             options: JsonDefaults.Options);
 
         using var response = await client.SendAsync(request).ConfigureAwait(false);

@@ -5,7 +5,6 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
 using Tesserafin.Api.Auth;
-using Tesserafin.Api.Models.StartupDtos;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Configuration;
 using Xunit;
@@ -58,22 +57,18 @@ public sealed class SignInRateLimitTests
     {
         await using var factory = new RateLimitedApplicationFactory();
         var setup = factory.CreateClient();
-        var user = await setup.GetFromJsonAsync<StartupUserDto>("Startup/User", JsonDefaults.Options, TestContext.Current.CancellationToken);
-        using (var complete = await setup.PostAsync("Startup/Complete", null, TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
-        }
+        var name = await AuthHelper.CompleteSetupAsync(setup);
 
         var anonymous = factory.CreateClient();
         anonymous.DefaultRequestHeaders.TryAddWithoutValidation(AuthHelper.AuthHeaderName, AuthHelper.DummyAuthHeader);
         for (var i = 0; i < SignInRateLimit.PermitsPerWindow; i++)
         {
-            using var wrong = await anonymous.PostAsJsonAsync("Users/AuthenticateByName", new { Username = user!.Name, Pw = "wrong-" + i }, TestContext.Current.CancellationToken);
+            using var wrong = await anonymous.PostAsJsonAsync("Users/AuthenticateByName", new { Username = name, Pw = "wrong-" + i }, TestContext.Current.CancellationToken);
             Assert.NotEqual(HttpStatusCode.TooManyRequests, wrong.StatusCode);
             Assert.NotEqual(HttpStatusCode.OK, wrong.StatusCode);
         }
 
-        using var right = await anonymous.PostAsJsonAsync("Users/AuthenticateByName", new { Username = user!.Name, Pw = user.Password }, TestContext.Current.CancellationToken);
+        using var right = await anonymous.PostAsJsonAsync("Users/AuthenticateByName", new { Username = name, Pw = AuthHelper.AdministratorPassword }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.TooManyRequests, right.StatusCode);
         Assert.Equal("60", right.Headers.GetValues("Retry-After").Single());
     }

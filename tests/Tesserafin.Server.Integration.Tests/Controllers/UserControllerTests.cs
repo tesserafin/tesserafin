@@ -233,5 +233,37 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
             // Sanity check, make sure we're testing something
             Assert.NotEqual(TestUsername, userDto.Name);
         }
+
+        [Fact]
+        [Priority(3)]
+        public async Task Administrator_NeedsAPasswordOfEightCharacters()
+        {
+            var client = _factory.CreateClient();
+            client.DefaultRequestHeaders.AddAuthHeader(_accessToken!);
+
+            Assert.Equal(HttpStatusCode.NoContent, await ChangeAsync(string.Empty));
+            var user = await client.GetFromJsonAsync<UserDto>("Users/" + _testUserId, _jsonOptions, TestContext.Current.CancellationToken);
+            user!.Policy.IsAdministrator = true;
+            Assert.Equal(HttpStatusCode.BadRequest, await PromoteAsync());
+
+            // Another user may have a short one, and the server cannot tell: it keeps the hash only.
+            Assert.Equal(HttpStatusCode.NoContent, await ChangeAsync("1234567"));
+            Assert.Equal(HttpStatusCode.NoContent, await PromoteAsync());
+
+            Assert.Equal(HttpStatusCode.BadRequest, await ChangeAsync("1234567"));
+            Assert.Equal(HttpStatusCode.NoContent, await ChangeAsync("12345678"));
+
+            async Task<HttpStatusCode> PromoteAsync()
+            {
+                using var response = await client.PostAsJsonAsync($"Users/{_testUserId}/Policy", user.Policy, _jsonOptions, TestContext.Current.CancellationToken);
+                return response.StatusCode;
+            }
+
+            async Task<HttpStatusCode> ChangeAsync(string password)
+            {
+                using var response = await UpdateUserPassword(client, _testUserId, new UpdateUserPassword { NewPw = password });
+                return response.StatusCode;
+            }
+        }
     }
 }

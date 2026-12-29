@@ -27,6 +27,9 @@ reasons are under Security and Changed.
   the user signs out.
 - The images of an artist, a genre, a person or a studio could be requested by name without signing in,
   which told whether the library had them. These routes are gone.
+- The password of an administrator has at least 8 characters. An account without a password cannot become an
+  administrator, and the setup cannot end before its administrator has a password. The password of an
+  existing administrator is not checked until it changes.
 - With every online source turned off, a scan still sent the names of the artists to MusicBrainz and
   TheAudioDB, and the page of an actor sent their name to TheMovieDb. A source now gets a name only if a
   library that holds the media uses it.

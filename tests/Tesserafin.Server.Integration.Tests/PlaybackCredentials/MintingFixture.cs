@@ -10,7 +10,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackCredentialDtos;
-using Tesserafin.Api.Models.StartupDtos;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net.PlaybackCredentials;
@@ -34,7 +33,6 @@ public sealed class MintingFixture : IAsyncLifetime
 
     private string _workDirectory = string.Empty;
     private string _ownerName = string.Empty;
-    private string _ownerPassword = string.Empty;
 
     /// <summary>Gets the booted server.</summary>
     public MintingApplicationFactory Factory { get; private set; } = null!;
@@ -73,18 +71,10 @@ public sealed class MintingFixture : IAsyncLifetime
 
         using (var setup = Factory.CreateClient())
         {
-            var startupUser = await setup
-                .GetFromJsonAsync<StartupUserDto>("/Startup/User", JsonDefaults.Options)
-                .ConfigureAwait(false);
-
-            _ownerName = startupUser!.Name ?? string.Empty;
-            _ownerPassword = startupUser.Password ?? string.Empty;
-
-            using var complete = await setup.PostAsync("/Startup/Complete", new ByteArrayContent([])).ConfigureAwait(false);
-            Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
+            _ownerName = await AuthHelper.CompleteSetupAsync(setup).ConfigureAwait(false);
         }
 
-        OwnerToken = await AuthenticateAsync(OwnerDeviceId, _ownerName, _ownerPassword).ConfigureAwait(false);
+        OwnerToken = await AuthenticateAsync(OwnerDeviceId, _ownerName, AuthHelper.AdministratorPassword).ConfigureAwait(false);
 
         _workDirectory = Path.Combine(Path.GetTempPath(), "r1-minting-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(_workDirectory);

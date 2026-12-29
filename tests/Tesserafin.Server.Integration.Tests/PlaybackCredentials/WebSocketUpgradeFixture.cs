@@ -13,7 +13,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackCredentialDtos;
-using Tesserafin.Api.Models.StartupDtos;
 using Tesserafin.Api.WebSocketListeners;
 using Tesserafin.Controller.Net;
 using Tesserafin.Controller.Net.PlaybackCredentials;
@@ -52,7 +51,6 @@ public sealed class WebSocketUpgradeFixture : IAsyncLifetime
     public const string OtherDeviceId = "r2-other-device";
 
     private string _userName = string.Empty;
-    private string _password = string.Empty;
 
     /// <summary>Gets the booted server.</summary>
     public WebSocketUpgradeApplicationFactory Factory { get; private set; } = null!;
@@ -71,15 +69,7 @@ public sealed class WebSocketUpgradeFixture : IAsyncLifetime
 
         using (var setup = Factory.CreateClient())
         {
-            var startupUser = await setup
-                .GetFromJsonAsync<StartupUserDto>("/Startup/User", JsonDefaults.Options, cancellationToken)
-                .ConfigureAwait(false);
-
-            _userName = startupUser!.Name ?? string.Empty;
-            _password = startupUser.Password ?? string.Empty;
-
-            using var complete = await setup.PostAsync("/Startup/Complete", new ByteArrayContent([]), cancellationToken).ConfigureAwait(false);
-            Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
+            _userName = await AuthHelper.CompleteSetupAsync(setup).ConfigureAwait(false);
         }
 
         DurableToken = await AuthenticateAsync(PrimaryDeviceId, cancellationToken).ConfigureAwait(false);
@@ -107,7 +97,7 @@ public sealed class WebSocketUpgradeFixture : IAsyncLifetime
         using var client = Factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName");
         request.Headers.TryAddWithoutValidation(AuthHelper.AuthHeaderName, MediaBoundaryFixture.AuthorizationHeader(deviceId, null));
-        request.Content = JsonContent.Create(new { Username = _userName, Pw = _password }, options: JsonDefaults.Options);
+        request.Content = JsonContent.Create(new { Username = _userName, Pw = AuthHelper.AdministratorPassword }, options: JsonDefaults.Options);
 
         using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();

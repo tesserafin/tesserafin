@@ -17,6 +17,11 @@ namespace Tesserafin.Controller.Library
     public interface IUserManager
     {
         /// <summary>
+        /// The shortest password of an administrator, and of an account that an import creates.
+        /// </summary>
+        const int MinimumPasswordLength = 8;
+
+        /// <summary>
         /// Occurs when a user is updated.
         /// </summary>
         event EventHandler<GenericEventArgs<User>> OnUserUpdated;

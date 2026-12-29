@@ -9,7 +9,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Tesserafin.Api.Models.StartupDtos;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Session.PlayOn;
 using Tesserafin.Server.Integration.Tests.PlaybackCredentials;
@@ -34,7 +33,7 @@ public sealed class PlayOnReceiverEndToEndTests : IAsyncDisposable
     public async Task StaleCommandGuard_AdmitsOnePerRevision_RefusesOtherUsers_AndRetiresSupersededReferences()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var (adminName, adminPassword) = await CompleteStartupAsync(cancellationToken);
+        var (adminName, adminPassword) = await CompleteStartupAsync();
         var receiverToken = await SignInAsync(adminName, adminPassword, "play-on-tv", cancellationToken);
         var phoneToken = await SignInAsync(adminName, adminPassword, "play-on-phone", cancellationToken);
         var tabletToken = await SignInAsync(adminName, adminPassword, "play-on-tablet", cancellationToken);
@@ -194,13 +193,10 @@ public sealed class PlayOnReceiverEndToEndTests : IAsyncDisposable
         return client;
     }
 
-    private async Task<(string Name, string Password)> CompleteStartupAsync(CancellationToken cancellationToken)
+    private async Task<(string Name, string Password)> CompleteStartupAsync()
     {
         using var client = _factory.CreateClient();
-        var user = (await client.GetFromJsonAsync<StartupUserDto>("/Startup/User", JsonDefaults.Options, cancellationToken))!;
-        using var complete = await client.PostAsync("/Startup/Complete", null, cancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
-        return (user.Name!, user.Password ?? string.Empty);
+        return (await AuthHelper.CompleteSetupAsync(client), AuthHelper.AdministratorPassword);
     }
 
     private async Task<string> SignInAsync(string name, string password, string deviceId, CancellationToken cancellationToken)

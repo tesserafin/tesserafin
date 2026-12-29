@@ -388,9 +388,15 @@ namespace Tesserafin.Server.Implementations.Users
                         .FirstOrDefaultAsync(u => u.Id == userId)
                         .ConfigureAwait(false)
                         ?? throw new ResourceNotFoundException(nameof(userId));
-                    if ((mustUpdatePassword || dbUser.HasPermission(PermissionKind.IsAdministrator)) && string.IsNullOrWhiteSpace(newPassword))
+                    var isAdministrator = dbUser.HasPermission(PermissionKind.IsAdministrator);
+                    if ((mustUpdatePassword || isAdministrator) && string.IsNullOrWhiteSpace(newPassword))
                     {
                         throw new ArgumentException("Temporary and administrator passwords must not be empty", nameof(newPassword));
+                    }
+
+                    if (isAdministrator && newPassword.Length < IUserManager.MinimumPasswordLength)
+                    {
+                        throw new ArgumentException($"The password of an administrator must have at least {IUserManager.MinimumPasswordLength} characters", nameof(newPassword));
                     }
 
                     dbUser.MustUpdatePassword = mustUpdatePassword;
@@ -845,6 +851,11 @@ namespace Tesserafin.Server.Implementations.Users
                         .AsTracking()
                         .FirstOrDefault(u => u.Id.Equals(userId))
                         ?? throw new ArgumentException("No user exists with given Id!");
+
+                    if (policy.IsAdministrator && !user.HasPermission(PermissionKind.IsAdministrator) && string.IsNullOrEmpty(user.Password))
+                    {
+                        throw new ArgumentException("An account without a password cannot become an administrator", nameof(policy));
+                    }
 
                     // The default number of login attempts is 3, but for some god forsaken reason it's sent to the server as "0"
                     int? maxLoginAttempts = policy.LoginAttemptsBeforeLockout switch
