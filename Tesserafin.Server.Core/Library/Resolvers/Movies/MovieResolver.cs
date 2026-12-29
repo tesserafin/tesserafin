@@ -388,9 +388,10 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Movies
             }
 
             movie.Name = match.Groups["name"].Value;
-            if (match.Groups["rest"].Length > 0)
+            var rest = match.Groups["rest"].Value;
+            if (rest.Length > 0)
             {
-                var full = movie.Name + match.Groups["rest"].Value;
+                var full = movie.Name + (char.IsLetterOrDigit(rest[0]) ? " " : string.Empty) + rest;
                 movie.Name = VideoResolver.TryCleanString(full, NamingOptions, out var cleaned) ? cleaned : full;
             }
 

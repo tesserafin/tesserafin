@@ -102,6 +102,7 @@ public class MovieResolverTests
     [InlineData("Dune [2021]", "dune.mkv", "Dune", 2021)]
     [InlineData("Dune [2021)", "dune.mkv", "Dune [2021)", null)]
     [InlineData("Blade Runner (1982) Final Cut", "br.mkv", "Blade Runner Final Cut", 1982)]
+    [InlineData("Blade Runner (1982)Final Cut", "br.mkv", "Blade Runner Final Cut", 1982)]
     [InlineData("Film 14", "Octopussy (1983).mkv", "Octopussy", 1983)]
     [InlineData("Blade Runner 2049", "br.mkv", "Blade Runner 2049", null)]
     [InlineData("(2012)", "film.mkv", "(2012)", null)]
