@@ -33,8 +33,8 @@ Nothing is Authenticode-signed yet; signing starts with the launch
 - The inherited `12.x` server images and `13.x` web-assets images describe
   upstream lineage, not a Tesserafin release history. They are retained as
   development evidence and are **unsupported**.
-- Only **Stable** is planned as a public channel. No beta, preview or nightly
-  public channel is promised, and no mutable tag (`latest`, `stable`, `preview`,
+- A public beta comes before `1.0.0`; its tag is not chosen yet. There is no nightly
+  build, and no mutable tag (`latest`, `stable`, `preview`,
   `1`, `1.0`) has been published. A `0.x` pre-release carries its exact tag only:
   install it by that tag or by its digest.
 
@@ -67,6 +67,7 @@ builds.
 | First installation | [Installation guide](docs/install.md) |
 | Onboarding, browsing and playback | [User guide](docs/user-guide.md) |
 | Health, logs, backup, restore and upgrades | [Administrator guide](docs/admin-guide.md) |
+| What is supported, in beta or without commitment | [Support levels](docs/support-levels.md) |
 | Find a guide or an engineering reference | [Documentation index](docs/README.md) |
 | Report a problem | [Support](docs/support.md) |
 

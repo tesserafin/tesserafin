@@ -166,7 +166,7 @@ node, and — importantly — **which backends are actually hardware-validated**
 
 ## 7. Limits worth knowing before you rely on this
 
-Stated rather than omitted:
+[Support levels](./support-levels.md) sorts the whole product by what you can rely on. The main limits:
 
 * **Only VAAPI on an AMD graphics card and software transcoding are validated on real hardware.**
   QSV, NVENC, AMF, VideoToolbox, RKMPP and V4L2M2M are tested by a trial encode at start, no more.

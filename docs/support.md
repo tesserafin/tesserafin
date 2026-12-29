@@ -66,5 +66,7 @@ from your own library. Nothing obliges you to share more than you want to.
 
 ## Before reporting, check whether it is a known limit
 
+[Support levels](./support-levels.md) says what is supported, what is in beta and what has no commitment.
+
 Several behaviours are documented as limits rather than defects, and reporting them again does
 not move them. The list is in §7 of [the admin guide](./admin-guide.md).
