@@ -8,7 +8,9 @@ using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
+using Tesserafin.Controller.Resolvers;
 using Tesserafin.Data.Enums;
+using Tesserafin.Model.Configuration;
 using Tesserafin.Model.IO;
 using Tesserafin.Naming.Common;
 using Tesserafin.Naming.Video;
@@ -88,5 +90,49 @@ public class MovieResolverTests
         Assert.Single(result.Items);
         Assert.All(result.Items, item => Assert.IsType<Movie>(item));
         Assert.Single(((Video)result.Items[0]).LocalAlternateVersions);
+    }
+
+    [Theory]
+    [InlineData("Dune (2021)", "Dune (2021).mkv", "Dune", 2021)]
+    [InlineData("The Shack (2017) [tmdbid-345938]", "shack.mkv", "The Shack", 2017)]
+    [InlineData("Blade Runner 2049 (2017)", "Blade.Runner.2049.1080p.mkv", "Blade Runner 2049", 2017)]
+    [InlineData("[REC] (2007)", "rec.mkv", "[REC]", 2007)]
+    [InlineData("Dune (2021) {tmdb-438631}", "dune.mkv", "Dune", 2021)]
+    [InlineData("Dune (2021) 1080p BluRay x264", "dune.mkv", "Dune", 2021)]
+    [InlineData("Dune [2021]", "dune.mkv", "Dune", 2021)]
+    [InlineData("Dune [2021)", "dune.mkv", "Dune [2021)", null)]
+    [InlineData("Blade Runner (1982) Final Cut", "br.mkv", "Blade Runner Final Cut", 1982)]
+    [InlineData("Film 14", "Octopussy (1983).mkv", "Octopussy", 1983)]
+    [InlineData("Blade Runner 2049", "br.mkv", "Blade Runner 2049", null)]
+    [InlineData("(2012)", "film.mkv", "(2012)", null)]
+    [InlineData("La Haine", "lahaine.mkv", "La Haine", null)]
+    public void Resolve_FilmInItsOwnFolder_TakesTheYearOutOfTheName(string folder, string file, string name, int? year)
+    {
+        var movie = ResolveFolder(folder, new FileSystemMetadata { FullName = $"/movies/{folder}/{file}", Name = file });
+
+        Assert.Equal(name, movie.Name);
+        Assert.Equal(year, movie.ProductionYear);
+    }
+
+    [Fact]
+    public void Resolve_FilmOfADisc_TakesTheYearOutOfTheName()
+    {
+        var movie = ResolveFolder("Dune (2021)", new FileSystemMetadata { FullName = "/movies/Dune (2021)/BDMV", Name = "BDMV", IsDirectory = true });
+
+        Assert.Equal("Dune", movie.Name);
+        Assert.Equal(2021, movie.ProductionYear);
+    }
+
+    private static Movie ResolveFolder(string folder, FileSystemMetadata child)
+    {
+        var resolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver);
+        return Assert.IsType<Movie>(((IItemResolver)resolver).ResolvePath(new ItemResolveArgs(Mock.Of<IServerApplicationPaths>(), Mock.Of<IItemResolutionPolicy>())
+        {
+            LibraryOptions = new LibraryOptions(),
+            Parent = new Folder { Path = "/movies" },
+            CollectionType = CollectionType.movies,
+            FileInfo = new FileSystemMetadata { FullName = $"/movies/{folder}", Name = folder, IsDirectory = true },
+            FileSystemChildren = [child]
+        }));
     }
 }

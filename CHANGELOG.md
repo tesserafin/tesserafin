@@ -82,6 +82,8 @@ reasons are under Security and Changed.
 - A new library of series had no poster, even with a TheMovieDb key: its images were left to a source that
   the server does not have. TheMovieDb is now on for series, seasons and episodes, and TVmaze, which needs no
   key, names series and episodes and gives the series a poster. A library that exists keeps its settings.
+- A film in a folder such as `Dune (2021)` kept the year in its name until a source of titles knew it. The year
+  now goes to its own field.
 - The first film or series that arrived in an empty library did not appear until the next scan, whether the
   server saw it itself or heard of it from Sonarr or Radarr.
 - On a machine without a graphics chip, the server tried those of other machines at each start, and said that

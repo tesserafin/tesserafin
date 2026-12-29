@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -132,6 +133,11 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Movies
                 if (collectionType == CollectionType.movies)
                 {
                     movie = FindMovie<Movie>(args, args.Path, args.Parent, files, DirectoryService, collectionType, true);
+                }
+
+                if (movie is Movie)
+                {
+                    SetNameAndYear(movie, string.IsNullOrEmpty(movie.Name) ? Path.GetFileName(args.Path) : movie.Name);
                 }
 
                 // ignore extras
@@ -364,6 +370,35 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Movies
 
             SetProviderIdsFromPath(item);
         }
+
+        /// <summary>
+        /// Gives a film the name of its folder. Only a year between brackets is taken out of it: a bare one may
+        /// belong to the title, as in "Blade Runner 2049". What follows the year stays when it says something of the
+        /// film, as in "Blade Runner (1982) Final Cut".
+        /// </summary>
+        /// <param name="movie">The film.</param>
+        /// <param name="name">The name of its folder.</param>
+        private void SetNameAndYear(Video movie, string name)
+        {
+            var match = NameAndYearRegex().Match(name);
+            if (!match.Success)
+            {
+                movie.Name = name;
+                return;
+            }
+
+            movie.Name = match.Groups["name"].Value;
+            if (match.Groups["rest"].Length > 0)
+            {
+                var full = movie.Name + match.Groups["rest"].Value;
+                movie.Name = VideoResolver.TryCleanString(full, NamingOptions, out var cleaned) ? cleaned : full;
+            }
+
+            movie.ProductionYear = int.Parse(match.Groups["year"].ValueSpan, CultureInfo.InvariantCulture);
+        }
+
+        [GeneratedRegex(@"^(?<name>.*\w.*?)\s*(\((?<year>(19|20)[0-9]{2})\)|\[(?<year>(19|20)[0-9]{2})\])(?<rest>.*)$")]
+        private static partial Regex NameAndYearRegex();
 
         /// <summary>
         /// Sets the provider id from path.
