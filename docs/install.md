@@ -36,8 +36,15 @@ configures HTTPS, a firewall or a router for public access.
 ## First connection and troubleshooting
 
 Open `http://localhost:8096/` on the server machine, or use its local address from
-another device. Use your configured port or base path if you changed them. A new
-server takes you to the setup wizard: language, administrator account
+another device. Use your configured port or base path if you changed them.
+
+A server installed without Docker also has a name on the home network:
+`http://tesserafin.local:8096/`. Windows, macOS, iOS and recent Android devices know how to
+look for such a name; if yours does not, use the address. A second server of the same network
+is `tesserafin-2.local`; the log says which name a server took. **Enable Auto Discovery**, in
+the network settings of the dashboard, turns it off.
+
+A new server takes you to the setup wizard: language, administrator account
 and first library. [The user guide](user-guide.md) describes the next steps.
 Metadata providers need your own optional credentials; see
 [provider configuration](metadata-provider-keys.md).

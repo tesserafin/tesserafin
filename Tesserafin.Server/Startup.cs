@@ -31,6 +31,7 @@ using Tesserafin.LiveTv.Recordings;
 using Tesserafin.MediaEncoding.Hls.Extensions;
 using Tesserafin.Networking;
 using Tesserafin.Networking.HappyEyeballs;
+using Tesserafin.Networking.LocalName;
 using Tesserafin.Providers.Plugins.MusicBrainz;
 using Tesserafin.Server.Core.EntryPoints;
 using Tesserafin.Server.Core.Localization;
@@ -192,6 +193,7 @@ namespace Tesserafin.Server
 
             services.AddHostedService<RecordingsHost>();
             services.AddHostedService<AutoDiscoveryHost>();
+            services.AddHostedService<LocalNameHost>();
             services.AddHostedService<NfoUserDataSaver>();
             services.AddHostedService<LibraryChangedNotifier>();
             services.AddHostedService<UserDataChangeNotifier>();
