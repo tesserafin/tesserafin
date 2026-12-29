@@ -300,11 +300,9 @@ artifacts/test-results/
 # Local environment overrides for `docker compose`. `.env` is local-only even
 # though it currently holds nothing secret — the value of the rule is that it is
 # already in place on the day someone puts a GHCR token or a provider key there,
-# not that it is needed today. `.env.example` is the committed placeholder file
-# and is explicitly kept tracked.
+# not that it is needed today.
 .env
 .env.*
-!.env.example
 
 # Private key material. There is no tracked .pem/.key/.p12/.pfx/.crt in this
 # repository (verified with `git ls-files`), so these patterns hide nothing that

@@ -1,0 +1,31 @@
+name: Installation
+
+on:
+  pull_request:
+    paths: &paths
+      - 'install.sh'
+      - 'docker-compose*.yml'
+      - 'ci/tests/install.test.sh'
+      - '.github/workflows/install.yml'
+  push:
+    branches: [master]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install with one command
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check the scripts
+        run: shellcheck install.sh ci/tests/install.test.sh
+      - name: Install the published image
+        run: ci/tests/install.test.sh

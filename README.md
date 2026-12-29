@@ -72,8 +72,14 @@ builds.
 | Report a problem | [Support](docs/support.md) |
 
 The public image is the `0.3.0` pre-release, `ghcr.io/tesserafin/server:0.3.0`
-(Linux amd64 and arm64). Set it as `TESSERAFIN_IMAGE` in `.env` and run
-`docker compose up -d` (see the [installation guide](docs/install.md)). Private build
+(Linux amd64 and arm64). On Linux with Docker, this installs it and says the address to open
+([what it does](docs/container/A3-guided-install.md)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tesserafin/tesserafin/master/install.sh | sh
+```
+
+Private build
 packages and inherited development images are not installation fallbacks. No
 mutable public image channel is published.
 

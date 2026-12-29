@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Runs install.sh with the real Docker and the published image, as a person would: from a pipe, in an empty
+# folder. It needs that no container is named `tesserafin` on this machine.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+work="$(mktemp -d)"
+cd "${work}"
+
+export TESSERAFIN_SOURCE="file://${root}"
+listener=''
+
+clean() {
+  for folder in "${work}"/*/; do
+    [ ! -e "${folder}docker-compose.yml" ] || docker compose --project-directory "${folder}" down -v >/dev/null 2>&1 || true
+  done
+  [ -z "${listener}" ] || kill "${listener}" 2>/dev/null || true
+  chmod -R u+rwX "${work}"
+  rm -rf "${work}"
+}
+trap clean EXIT
+
+fail() { echo "FAIL: $1"; echo '--- what the script said:'; cat "${work}/said" "${work}"/*/start.log 2>/dev/null; exit 1; }
+# `setsid` takes the terminal away: the script then has nobody to ask.
+install() { setsid -w sh -s -- "$@" <"${root}/install.sh" >"${work}/said" 2>&1; }
+says() { grep -qF -- "$1" "${work}/said" || fail "it does not say: $1"; }
+
+echo 'a download that fails leaves nothing behind'
+TESSERAFIN_IMAGE=localhost:1/none:1 install --dir home && fail 'it succeeded'
+says 'The download failed.'
+[ "$(ls -A home)" = 'media' ] || fail 'files are left'
+
+echo 'the same command then works, beside a program that holds port 8096'
+python3 -I -c 'import socket, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("0.0.0.0", 8096)); s.listen(); time.sleep(600)' &
+listener=$!
+sleep 1
+mkdir -p "it's \$HOME films/Dune"
+chmod o+rX . "it's \$HOME films" "it's \$HOME films/Dune"
+install --dir home --media "it's \$HOME films" || fail 'it failed'
+address="$(sed -n 's/^    \(http:.*\)$/\1/p' said)"
+[[ "${address}" == http://*:8097 ]] || fail "the address is '${address}'"
+curl -fsSL "${address}" | grep -qi '<title>Tesserafin' || fail "${address} is not the web client"
+curl -fsS "${address}/System/Info/Public" | grep -qF "\"LocalAddress\":\"${address}\"" || fail 'the server gives another address as its own'
+[ "$(docker compose --project-directory home exec -T tesserafin ls /media)" = 'Dune' ] || fail 'the server does not see the films'
+! grep -qF 'may not read' said || fail 'it says that the films cannot be read'
+
+echo 'a second installation is refused, and the first one is left alone'
+install --dir home && fail 'it succeeded'
+says 'There is an installation in home already.'
+install --dir other && fail 'it succeeded'
+says 'A container is named tesserafin already.'
+curl -fsS "${address}/health" >/dev/null || fail 'the first one no longer runs'
+docker compose --project-directory home down -v >/dev/null 2>&1
+
+echo 'a port that is asked for and taken is an error'
+install --dir asked --port 8096 && fail 'it succeeded'
+says 'Port 8096 is not free.'
+
+echo 'a folder that Docker cannot take is refused before anything is written'
+mkdir 'a:b'
+install --dir colon --media 'a:b' && fail 'it succeeded'
+says 'no folder with a colon'
+[ -z "$(ls -A colon)" ] || fail 'files are left'
+
+echo 'films that the server may not read are said, with the way to mend it'
+mkdir closed
+chmod 700 closed
+install --dir private --media closed || fail 'it failed'
+says 'The server may not read'
+
+echo PASS

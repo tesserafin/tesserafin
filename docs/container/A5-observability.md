@@ -183,9 +183,9 @@ part of the supported surface until Phase F says otherwise.
 ## 4. The validated image
 
 Everything above was verified against one immutable artifact, pulled by digest into
-a clean environment after the local copies were removed. This is the image the
-canonical `docker-compose.yml`, `.env.example`, Unraid template and
-[`A3-guided-install.md`](./A3-guided-install.md) point at.
+a clean environment after the local copies were removed. It is the image that the
+canonical `docker-compose.yml`, the Unraid template and
+[`A3-guided-install.md`](./A3-guided-install.md) pointed at then.
 
 ```
 ghcr.io/tesserafin/tesserafin:12.0.0-dev.700c499f3e19

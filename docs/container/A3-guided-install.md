@@ -17,8 +17,7 @@ Related docs:
 ## The image
 
 **The public image is the `0.3.0` pre-release, `ghcr.io/tesserafin/server:0.3.0`**
-(`linux/amd64` and `linux/arm64`). `.env.example` names it: copy it to `.env`, set
-`TESSERAFIN_MEDIA`, then run `docker compose up -d`. It has no mutable tag such as
+(`linux/amd64` and `linux/arm64`). `docker-compose.yml` names it. It has no mutable tag such as
 `latest`; to pin the exact bytes, use the digest recorded in the release notes. See
 the [versioning policy](../versioning-policy.md) §4.1.
 
@@ -34,24 +33,45 @@ For upgrades and backups, see [A6](./A6-versioning-and-upgrades.md).
 You do **not** need: the Tesserafin source, a compiler, the .NET SDK, or Jellyfin's
 installation docs.
 
-## Install with Docker Compose (canonical path — 5 steps to onboarded)
-
-Steps are counted honestly: each is one action or one decision.
-
-**1. Create an install folder and save the compose file.** Put the repository's
-root [`docker-compose.yml`](../../docker-compose.yml) into an empty folder, e.g.
-`~/tesserafin/docker-compose.yml`.
-
-**2. Set the path of your media.** Save [`.env.example`](../../.env.example) as `.env` in the same
-folder and set `TESSERAFIN_MEDIA`:
+## Install with one command
 
 ```sh
-TESSERAFIN_IMAGE=ghcr.io/tesserafin/server:0.3.0
-TESSERAFIN_MEDIA=/absolute/path/to/your/media
+curl -fsSL https://raw.githubusercontent.com/tesserafin/tesserafin/master/install.sh | sh
 ```
 
-`TESSERAFIN_IMAGE` is required and already set. Leave `TESSERAFIN_MEDIA` unset to start with an empty
-`./media`.
+[The script](../../install.sh) asks where your films are and does the rest:
+
+- it writes `docker-compose.yml` and `.env` in a new folder, `./tesserafin`, and nothing anywhere else;
+- it takes port 8096, or the next free one when another program (Jellyfin, for example) holds it;
+- it hands the graphics chip to the server when Linux shows one at `/dev/dri/renderD128`
+  ([A4](./A4-hardware-acceleration.md));
+- it waits until the server runs, then says the address to open from any device of the home network;
+- it says so when the server may not read the folder of your films.
+
+To answer beforehand, or to choose the folder and the port:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tesserafin/tesserafin/master/install.sh \
+  | sh -s -- --media /srv/films --dir /opt/tesserafin --port 8100
+```
+
+Then open the address. The setup takes you through the language, the administrator account, the libraries
+and the posters, and ends with what works on this machine and what does not.
+
+## Install by hand
+
+**1. Save the root [`docker-compose.yml`](../../docker-compose.yml)** in an empty folder. It is the only
+file you need: everything in it has a value that works.
+
+**2. Say where your media is**, in a file named `.env` in the same folder:
+
+```sh
+TESSERAFIN_MEDIA=/absolute/path/to/your/media
+TESSERAFIN_URL=http://192.168.1.20:8096
+```
+
+`TESSERAFIN_URL` is the address of this machine on your network, as other devices reach it. If port 8096 is
+taken, add `TESSERAFIN_PORT=8097`, with the same port in the address.
 
 **3. Start the server.**
 
@@ -59,20 +79,10 @@ TESSERAFIN_MEDIA=/absolute/path/to/your/media
 docker compose up -d
 ```
 
-This pulls the image and boots. Fresh named volumes for `/config`, `/data` and
-`/cache` are created automatically with the correct `10000:10000` ownership — no
-manual `chown`.
+The volumes for `/config`, `/data` and `/cache` are made with the right owner (`10000:10000`): there is
+nothing to `chown`.
 
-**4. Open the web UI.** Browse to `http://<host-ip>:8096/` (or
-`http://localhost:8096/` on the same machine). The server redirects `/` to
-`/web/` and serves the Tesserafin Web client from the same origin and the same
-port as the API.
-
-**5. Complete first-run onboarding.** In the browser wizard: pick your language →
-create your admin username + password → add a media library (type *Movies*, folder
-`/media`) → finish. You now have a running, onboarded server.
-
-That is the whole path: **5 numbered steps** after the one-time prerequisites.
+**4. Open `http://<host-ip>:8096/`** and follow the setup.
 
 **Online metadata is opt-in.** Tesserafin ships no third-party provider credential, so
 **TheMovieDb, TheAudioDB and OMDb** each fetch nothing until you supply your own API

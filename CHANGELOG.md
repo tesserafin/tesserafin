@@ -36,6 +36,9 @@ reasons are under Security and Changed.
 
 ### Added
 
+- **An installation in one command.** `install.sh` asks where the films are, finds a free port, hands the
+  graphics chip to the server when there is one, starts it and says the address to open. The Compose file now
+  works alone, without `.env`. See [`docs/container/A3-guided-install.md`](./docs/container/A3-guided-install.md).
 - **Import from Jellyfin.** An administrator can read an existing Jellyfin server, review what would
   be imported, apply it, and undo it. See
   [`docs/adoption/jellyfin-to-tesserafin.md`](./docs/adoption/jellyfin-to-tesserafin.md).

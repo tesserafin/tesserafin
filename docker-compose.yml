@@ -1,61 +1,52 @@
-# Tesserafin — guided container install (#89 / [A3])
+# Tesserafin. This one file is all an installation needs:
 #
-# Zero-friction self-hosting path: pull a prebuilt image and start. No source
-# checkout, no build, no compiler. See docs/container/A3-guided-install.md.
+#   docker compose up -d      # start; the first start creates everything
+#   docker compose down       # stop and remove the container; the volumes are KEPT
 #
-#   docker compose up -d      # start (first run creates all state)
-#   docker compose down       # stop + remove the container (named volumes are KEPT)
+# `install.sh` writes this file, looks for a free port and says the address at the end. The guide is
+# docs/container/A3-guided-install.md.
 #
-# Defaults use Docker NAMED VOLUMES for /config, /data and /cache. A fresh named
-# volume is initialised by Docker with the image's own 10000:10000 ownership, so
-# the non-root server can write to it with no manual chown. NAS users who prefer
-# host folders should use the documented bind-mount example instead (see the guide).
+# Each ${NAME:-value} below has a value that works. To change one, write NAME=... in a file named `.env`
+# beside this one. No secret belongs there: the administrator account is made in the browser.
+#
+# /config, /data and /cache are Docker NAMED VOLUMES. Docker gives a new one the image's own 10000:10000
+# ownership, so the server, which is not root, can write to it with no chown. For folders of the host
+# instead, see the bind-mount example of the guide.
 services:
   tesserafin:
-    # Set an accessible immutable image reference in .env. See the installation
-    # guide and the versioning policy before selecting or replacing an image.
-    image: ${TESSERAFIN_IMAGE:?set TESSERAFIN_IMAGE in .env - the public pre-release is ghcr.io/tesserafin/server:0.3.0}
+    # An exact version: no tag moves to a newer one by itself. Before changing it, read
+    # docs/container/A6-versioning-and-upgrades.md.
+    image: ${TESSERAFIN_IMAGE:-ghcr.io/tesserafin/server:0.3.0}
     container_name: tesserafin
-    # The image already runs as the fixed non-root identity 10000:10000; stated
-    # here so the security posture is visible in the compose file itself.
+    # What the image already does, said here so that it can be seen.
     user: "10000:10000"
     restart: unless-stopped
     ports:
-      # host:container — the server listens on 8096 inside the container.
-      - "8096:8096"
+      # The web client and the API.
+      - "${TESSERAFIN_PORT:-8096}:8096"
+      # Port 7359, on which the applications look for a server by themselves, is left out: they ask the
+      # whole network, and Docker loses the answer to such a question. The address has to be typed.
     volumes:
       - tesserafin_config:/config
       - tesserafin_data:/data
       - tesserafin_cache:/cache
-      # Your media library, mounted READ-ONLY. Point TESSERAFIN_MEDIA at your
-      # library root (an absolute host path, or a NAS share). Default ./media is
-      # created empty on first run so the stack starts before you have media.
+      # Your films and series, READ-ONLY: the full path of a folder of this machine. Without one, an empty
+      # ./media is made, and real media can come later.
       - ${TESSERAFIN_MEDIA:-./media}:/media:ro
     environment:
-      # Minimum log level for the container's JSON logs (#91 / [A5]). Valid values:
-      # Verbose, Debug, Information, Warning, Error, Fatal. Change it and re-run
-      # `docker compose up -d` — no rebuild, no file to edit inside the volume.
-      # An unrecognised value is ignored with a structured warning, not a crash.
+      # The address of this machine on the home network, such as http://192.168.1.20:8096. The server gives
+      # it as its own. Empty, it gives the address of its container, which nothing else reaches.
+      TESSERAFIN_PublishedServerUrl: ${TESSERAFIN_URL:-}
+      # Verbose, Debug, Information, Warning, Error or Fatal. Another value is ignored with a warning.
       TESSERAFIN_LOG_LEVEL: ${TESSERAFIN_LOG_LEVEL:-Information}
-      # Console rendering: `json` (the image default, one JSON object per line) or
-      # `text`. Leave it alone unless you are reading the logs by eye.
+      # `json`, one object per line, or `text` to read the log by eye.
       TESSERAFIN_LOG_FORMAT: ${TESSERAFIN_LOG_FORMAT:-json}
-    # The container reports its own health: the image declares a HEALTHCHECK that
-    # polls /health, which answers 200 only when the server is up AND its database
-    # answered a real query. `docker compose ps` shows it as (healthy).
+    # The image checks its own health: `docker compose ps` says (healthy) once the server runs and its
+    # database answers.
     #
-    # No privileged mode, no Docker socket, no host networking and no GPU devices.
-    # Metrics are intentionally not part of this image yet — see #91 (deferred to
-    # Phase F). Versioning/upgrades are #92.
-    #
-    # No GPU is mapped here ON PURPOSE, and nothing is missing as a result: the
-    # server probes for hardware at every start and transcodes in software when
-    # it finds none, with no configuration at all. If you have a Linux host with
-    # a VAAPI-capable GPU and want to use it, layer the opt-in override on top:
-    #
-    #   docker compose -f docker-compose.yml -f docker-compose.vaapi.yml up -d
-    #
-    # See docs/container/A4-hardware-acceleration.md (#90).
+    # No privileged mode, no Docker socket, no host networking. No graphics chip either: the server converts
+    # videos in software when it finds none. docker-compose.vaapi.yml adds one; `install.sh` does it alone
+    # when the machine has one. See docs/container/A4-hardware-acceleration.md.
     security_opt:
       - no-new-privileges:true
 

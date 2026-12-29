@@ -5,7 +5,7 @@
 # Bounded compose smoke for the guided install (#89 / [A3]).
 #
 # Runs the canonical docker-compose.yml from an ISOLATED directory that contains
-# ONLY the compose file + env example (no repo source), proving the zero-friction
+# ONLY the compose file (no repo source), proving the zero-friction
 # path: pull the immutable image, boot, REACH THE FIRST-RUN WIZARD IN A BROWSER
 # and complete onboarding, survive a restart, keep state across container
 # recreation, enforce read-only media, and keep named volumes on `down`.
@@ -64,21 +64,13 @@ d={k.lower():v for k,v in json.load(sys.stdin).items()}
 print(str(d.get("startupwizardcompleted")).lower())'
 }
 
-echo "== isolated workdir (only compose + env + empty media; NO source) =="
+echo "== isolated workdir (only compose + empty media; NO source) =="
 cp "${SRC_DIR}/docker-compose.yml" "${WORK}/docker-compose.yml"
-cp "${SRC_DIR}/.env.example" "${WORK}/.env.example"
 mkdir -p "${WORK}/media"
 echo "hello-tesserafin" > "${WORK}/media/probe.txt"
-# Map the requested host port without editing the tracked compose file.
-printf 'TESSERAFIN_MEDIA=%s/media\n' "${WORK}" > "${WORK}/.env"
-# docker-compose.yml has no default image; pass the image under test through.
-printf 'TESSERAFIN_IMAGE=%s\n' "${TESSERAFIN_IMAGE}" >> "${WORK}/.env"
-[[ "${PORT}" != "8096" ]] && cat > "${WORK}/docker-compose.override.yml" <<YAML
-services:
-  tesserafin:
-    ports:
-      - "${PORT}:8096"
-YAML
+# The image under test and the requested port, without editing the tracked compose file.
+printf 'TESSERAFIN_MEDIA=%s/media\nTESSERAFIN_IMAGE=%s\nTESSERAFIN_PORT=%s\n' \
+  "${WORK}" "${TESSERAFIN_IMAGE}" "${PORT}" > "${WORK}/.env"
 ls "${WORK}"
 [[ ! -e "${WORK}/Dockerfile" && ! -e "${WORK}/src" ]] && pass "no source / Dockerfile in the install dir" || fail "source present in install dir"
 

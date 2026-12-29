@@ -16,11 +16,17 @@ published earlier as `1.0.0` and `1.1.0` are unsupported and no longer available
 
 ## Docker and NAS
 
-Follow [the five-step guide](container/A3-guided-install.md). In short: save the repository's
-[Compose file](../docker-compose.yml), copy [`.env.example`](../.env.example) to `.env`, set the path
-of your media in it, and run `docker compose up -d`.
+On Linux, one command asks where your films are, finds a free port, starts the server and says the address
+to open:
 
-`.env` names the image, `ghcr.io/tesserafin/server:0.3.0`. There is no tag such as `latest` that
+```sh
+curl -fsSL https://raw.githubusercontent.com/tesserafin/tesserafin/master/install.sh | sh
+```
+
+[The guide](container/A3-guided-install.md) says what it does, and how to do the same by hand with the
+[Compose file](../docker-compose.yml) alone.
+
+The image is `ghcr.io/tesserafin/server:0.3.0`. There is no tag such as `latest` that
 moves to a newer version by itself: you choose when to change it.
 
 Named volumes keep the configuration and the data when the container is replaced. Your media is
@@ -44,7 +50,7 @@ help the most.
 | --- | --- |
 | Connection refused | The container's status, the configured address and port, and the host's firewall. |
 | `503` while starting | Let the migrations finish. Read the logs if the start fails or does not progress. |
-| API documentation instead of the wizard | The image does not include Tesserafin Web. Check that `.env` names the public image. |
+| API documentation instead of the wizard | The image does not include Tesserafin Web. Check that `docker-compose.yml` and `.env` name the public image. |
 | Permission denied for state or media | The server runs as user `10000`. See [the permission model](container/A2-persistent-state.md). |
 
 After setup, use [the administrator guide](admin-guide.md) for health, logs, backup and upgrades. Back

@@ -77,7 +77,7 @@ Consequences an operator must act on:
 
 `/data` and `/cache` are not credential stores. Treat them as media and derived data.
 
-## 4. Compose, `.env` and `.env.example`
+## 4. Compose and `.env`
 
 **`docker-compose.yml`** commits environment variables that are *operational configuration*,
 not credentials: the log level, the log rendering format, the image reference, the published
@@ -88,11 +88,6 @@ in a bug report.
 `.gitignore` now covers `.env` and its `.env.*` variants explicitly. That rule stands **even
 though `.env` currently holds nothing secret** — the value of the rule is that it is already
 in place on the day someone puts something secret there, not that it is needed today.
-
-**`.env.example`** is tracked on purpose and contains exactly two kinds of thing: commented
-placeholders, and immutable image identity (a digest pin and the matching version tag). It
-carries no credential and must never be used to carry one. `.gitignore`'s `.env.*` rule
-explicitly negates it, so the example stays tracked.
 
 ## 5. GHCR credentials
 
