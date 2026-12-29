@@ -48,9 +48,18 @@ public sealed class HardwareSetup : IDisposable
     /// <returns>A <see cref="Task"/>.</returns>
     public async Task StartAsync()
     {
-        _tried = Settings();
-        await _trials.RunAsync(_configurationManager.GetEncodingOptions(), _stopping.Token).ConfigureAwait(false);
-        _configurationManager.NamedConfigurationUpdated += OnConfigurationUpdated;
+        // Settings saved during the trials wait for their end, then are compared with those that were tried.
+        await _gate.WaitAsync(_stopping.Token).ConfigureAwait(false);
+        try
+        {
+            _tried = Settings();
+            _configurationManager.NamedConfigurationUpdated += OnConfigurationUpdated;
+            await _trials.RunAsync(_configurationManager.GetEncodingOptions(), _stopping.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />

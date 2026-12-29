@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
+using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
@@ -127,6 +128,51 @@ public sealed class HardwareSetupTests : IDisposable
         _configuration.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs("encoding", _options));
 
         await chosen.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SettingsSavedDuringTheFirstTrialsAreTriedAfterThem()
+    {
+        using var setup = Create();
+        var chosen = new TaskCompletionSource();
+        _encoder.Setup(x => x.SelectHardware()).Callback(chosen.SetResult);
+        var saved = 0;
+        _processes.Setup(x => x.RunProbeAsync(It.IsAny<FfmpegCommand>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>(), null))
+            .ReturnsAsync(() =>
+            {
+                if (Interlocked.Exchange(ref saved, 1) == 0)
+                {
+                    _options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.vaapi, VaapiDevice = "/dev/dri/renderD129" };
+                    _configuration.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs("encoding", _options));
+                }
+
+                return new FfmpegProcessResult(0, string.Empty, string.Empty, false);
+            });
+
+        await setup.StartAsync();
+
+        await chosen.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task SamplesThatCannotBeDeletedDoNotUndoTheTrials()
+    {
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "Root deletes from a read-only folder");
+        using var setup = Create();
+        var locked = string.Empty;
+        _processes.Setup(x => x.RunProbeAsync(It.IsAny<FfmpegCommand>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>(), null))
+            .ReturnsAsync((FfmpegCommand command, TimeSpan _, CancellationToken _, string? _) =>
+            {
+                locked = Path.GetDirectoryName(command.ArgumentLine.Split('"').Single(part => part.EndsWith(".mkv", StringComparison.Ordinal)))!;
+                File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                return new FfmpegProcessResult(0, string.Empty, string.Empty, false);
+            });
+
+        await setup.StartAsync();
+
+        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Assert.True(_encoder.Object.HardwareVideo.CanDecode("h264", "yuv420p"));
     }
 
     private HardwareSetup Create()

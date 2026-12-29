@@ -73,16 +73,29 @@ public sealed class HardwareTrialRunner
             var proven = await RunAsync(HardwareTrials.Codecs(_encodingHelper, _mediaEncoder, options, directory), default, cancellationToken).ConfigureAwait(false);
             _mediaEncoder.HardwareVideo = await RunAsync(HardwareTrials.ToneMapping(_encodingHelper, _mediaEncoder, options, directory, proven), proven, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "The graphics card could not be tried: only its H.264 encoder is used");
         }
         finally
         {
+            DeleteSamples(directory);
+        }
+    }
+
+    /// <summary>A sample that a scanner holds open does not undo the trials, nor stop the server from starting.</summary>
+    private void DeleteSamples(string directory)
+    {
+        try
+        {
             if (Directory.Exists(directory))
             {
                 Directory.Delete(directory, true);
             }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "The samples in {Directory} could not be deleted", directory);
         }
     }
 
