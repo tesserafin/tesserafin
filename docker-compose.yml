@@ -16,16 +16,18 @@ services:
   tesserafin:
     # An exact version: no tag moves to a newer one by itself. Before changing it, read
     # docs/container/A6-versioning-and-upgrades.md.
-    image: ${TESSERAFIN_IMAGE:-ghcr.io/tesserafin/server:0.3.0}
+    image: ${TESSERAFIN_IMAGE:-ghcr.io/tesserafin/server:0.4.0}
     container_name: tesserafin
+    # The name of a new server, until the setup gives it another one.
+    hostname: tesserafin
     # What the image already does, said here so that it can be seen.
     user: "10000:10000"
     restart: unless-stopped
     ports:
       # The web client and the API.
       - "${TESSERAFIN_PORT:-8096}:8096"
-      # Port 7359, on which the applications look for a server by themselves, is left out: they ask the
-      # whole network, and Docker loses the answer to such a question. The address has to be typed.
+      # HTTPS, for the access from outside, once an administrator allows it. The port 443 of the router leads here.
+      - "${TESSERAFIN_HTTPS_PORT:-8920}:8920"
     volumes:
       - tesserafin_config:/config
       - tesserafin_data:/data
@@ -37,6 +39,8 @@ services:
       # The address of this machine on the home network, such as http://192.168.1.20:8096. The server gives
       # it as its own. Empty, it gives the address of its container, which nothing else reaches.
       TESSERAFIN_PublishedServerUrl: ${TESSERAFIN_URL:-}
+      # The service `discovery` below answers the home network in its place.
+      TESSERAFIN_AutoDiscovery: "false"
       # Verbose, Debug, Information, Warning, Error or Fatal. Another value is ignored with a warning.
       TESSERAFIN_LOG_LEVEL: ${TESSERAFIN_LOG_LEVEL:-Information}
       # `json`, one object per line, or `text` to read the log by eye.
@@ -47,6 +51,31 @@ services:
     # No privileged mode, no Docker socket, no host networking. No graphics chip either: the server converts
     # videos in software when it finds none. docker-compose.vaapi.yml adds one; `install.sh` does it alone
     # when the machine has one. See docs/container/A4-hardware-acceleration.md.
+    security_opt:
+      - no-new-privileges:true
+
+  # Lets the applications find the server by themselves, and a browser open http://tesserafin.local:8096. Such
+  # questions go to the whole network, and Docker does not hand them to a container: this small service is on
+  # the network of the machine instead (UDP ports 7359 and 5353). It knows only the port of the server: it has
+  # none of the volumes, no media and no right on the machine. Without it, the address has to be typed.
+  discovery:
+    image: ${TESSERAFIN_IMAGE:-ghcr.io/tesserafin/server:0.4.0}
+    container_name: tesserafin-discovery
+    command: ["discovery", "${TESSERAFIN_PORT:-8096}"]
+    user: "10000:10000"
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    # The image declares these three as volumes. Here they are empty and in memory.
+    tmpfs:
+      - /config
+      - /data
+      - /cache
+    # The check of the image is for a server.
+    healthcheck:
+      disable: true
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
 

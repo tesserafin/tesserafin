@@ -23,12 +23,13 @@ is a pre-launch `0.x` build (owner ruling, 2026-11-05; tracker #386):
 | `0.2.0` | `1.1.0`, tag `v1.1.0`, 2026-09-13 | `bb2234aebb` | withdrawn (approved 2026-11-05). Git tag, GitHub Release and container images deleted; images on 2026-12-16. |
 
 Neither is supported; there is no upgrade commitment from them. The canonical
-version in the tree is `0.3.0` until the launch (#389).
+version in the tree stays below `1.0.0` until the launch (#389).
 
 **`0.3.0` is the first public pre-release** (owner ruling, 2026-12-16). It is
 announced as a pre-release, it is published as a container only, and it carries
 no mutable tag (§4.1). It does not consume the launch number: `1.0.0` stays the
-first public launch, and nothing published as `0.x` is a launch. The reasoning below about
+first public launch, and nothing published as `0.x` is a launch. **`0.4.0`** is the second one (owner
+ruling, 2026-12-31). The reasoning below about
 the inherited `12.x` / `13.x` lines is unchanged: it is why the public line starts
 at `1`, not `12`.
 
@@ -176,8 +177,8 @@ No mutable tag has been published in either package. The go/no-go criteria of
 
 A release whose core major is `0` is a **pre-launch release**. Before `1.0.0`:
 
-* it is published under its **immutable exact tag** (`server:0.3.0`, or
-  `server:0.3.0-rc.N` for a candidate) and `sha-<commit>`, and nothing else;
+* it is published under its **immutable exact tag** (`server:0.4.0`, or
+  `server:0.4.0-rc.N` for a candidate) and `sha-<commit>`, and nothing else;
 * **no mutable tag of any class exists**: no `preview`, `0.3`, `0`, `stable` or
   `latest`. `docker/version-contract.sh` derives none for a `0.x` core, and
   `docker/version-contract.test.sh` asserts it;

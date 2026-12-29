@@ -1,7 +1,7 @@
 # A6 — Image versioning, channels and the upgrade contract
 
-The public image is the `0.3.0` pre-release, `ghcr.io/tesserafin/server:0.3.0`. No upgrade between
-two published images exists yet: there is no supported path from the withdrawn `0.1.0` and `0.2.0`.
+The public image is the `0.4.0` pre-release, `ghcr.io/tesserafin/server:0.4.0`. A server of version
+`0.3.0` can be updated to it. There is no supported path from the withdrawn `0.1.0` and `0.2.0`.
 
 Issue [#92](https://github.com/tesserafin/tesserafin/issues/92). This is
 both the operator-facing upgrade contract and the A6 implementation note: the
@@ -31,7 +31,7 @@ the application version of the artifact they describe.
 ## 2. The tag policy
 
 [The version policy](../versioning-policy.md) is authoritative for publication.
-A published version has its exact tag, such as `0.3.0`, and nothing that moves: there is no `latest`,
+A published version has its exact tag, such as `0.4.0`, and nothing that moves: there is no `latest`,
 `stable`, `preview`, `1` or `1.0`. The `-dev` tags that `docker/version-contract.sh` derives identify
 builds; they do not publish a release.
 
@@ -59,7 +59,7 @@ $ docker image inspect --format '{{index .RepoDigests 0}}' <image>
 
 # What the running application reports
 $ curl -fsS http://localhost:8096/health
-{"status":"healthy","version":"0.3.0","database":"healthy"}
+{"status":"healthy","version":"0.4.0","database":"healthy"}
 ```
 
 `/health` answers the same JSON schema from the moment the container starts. It
@@ -121,7 +121,7 @@ To return to the version you had:
 3. Start the previous image.
 
 What was watched, added or changed since the update is lost. The copy holds the database only, not the
-settings nor the images: it does not replace the backup. This was tried from the version after `0.3.0`
+settings nor the images: it does not replace the backup. This was tried from `0.4.0`
 back to `0.3.0`, with an account, a library and a film marked as watched. You can delete the copy to get
 its space back.
 

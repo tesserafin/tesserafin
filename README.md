@@ -15,8 +15,8 @@ fork attribution.
 
 ## Project status
 
-**Public pre-release: `0.3.0`.** It is a container image only,
-`ghcr.io/tesserafin/server:0.3.0`, and it is a pre-release: expect rough edges and
+**Public pre-release: `0.4.0`.** It is a container image only,
+`ghcr.io/tesserafin/server:0.4.0`, and it is a pre-release: expect rough edges and
 read the [changelog](CHANGELOG.md) before relying on it. `1.0.0` is reserved for the
 first public launch.
 
@@ -71,7 +71,7 @@ builds.
 | Find a guide or an engineering reference | [Documentation index](docs/README.md) |
 | Report a problem | [Support](docs/support.md) |
 
-The public image is the `0.3.0` pre-release, `ghcr.io/tesserafin/server:0.3.0`
+The public image is the `0.4.0` pre-release, `ghcr.io/tesserafin/server:0.4.0`
 (Linux amd64 and arm64). On Linux with Docker, this installs it and says the address to open
 ([what it does](docs/container/A3-guided-install.md)):
 

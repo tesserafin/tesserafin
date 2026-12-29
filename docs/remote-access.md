@@ -16,7 +16,8 @@ such as `192.168.1.0/24, 100.64.0.0/10`, in **Home network** (expert mode).
 ## 2. An open port, with the certificate of the server
 
 1. Turn on **Allow access from outside your home**.
-2. In the router, send the port **443** (TCP) to the server, port **8920**. With Docker, publish it too: `-p 8920:8920`.
+2. In the router, send the port **443** (TCP) to the server, port **8920**. The Compose file publishes it, under the
+   number of `TESSERAFIN_HTTPS_PORT` when 8920 is taken. With `docker run`, add `-p 8920:8920`.
 3. Wait for the page to show the address. It works from everywhere.
 
 The server gets a free certificate from [Let's Encrypt](https://letsencrypt.org) and renews it. To give it, Let's

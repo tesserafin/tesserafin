@@ -57,7 +57,7 @@ else:
 
 ```console
 $ curl -i http://127.0.0.1:8096/health
-{"status":"healthy","version":"0.3.0","database":"healthy"}
+{"status":"healthy","version":"0.4.0","database":"healthy"}
 ```
 
 **200 means ready**, not merely "the process is alive". Before readiness the server answers
@@ -179,7 +179,7 @@ node, and — importantly — **which backends are actually hardware-validated**
 * **Playback continues in software after a hardware failure on VAAPI with an AMD card only.** With
   another backend the viewer gets an error message, with the position kept and a button to try
   again — [how it works](./hardware-transcode-recovery.md).
-* **No upgrade between two published versions exists yet.** `0.3.0` is the first supported one, and
-  there is no path to it from the builds published earlier as `1.0.0` and `1.1.0`.
+* **The first version that can be updated is `0.3.0`.** There is no path from the builds published earlier
+  as `1.0.0` and `1.1.0`.
 * **Tesserafin is not a Jellyfin drop-in.** Client, plugin and protocol compatibility is
   deliberately given up, and the server loads no plugin.

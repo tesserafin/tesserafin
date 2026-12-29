@@ -30,9 +30,9 @@ TESSERAFIN_IMAGE=localhost:1/none:1 install --dir home && fail 'it succeeded'
 says 'The download failed.'
 [ "$(ls -A home)" = 'media' ] || fail 'files are left'
 
-echo 'the same command then works, beside a program that holds port 8096'
+echo 'the same command then works, beside a program that holds the ports 8096 and 8920'
 python3 -I -c 'import socket, time
-s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("0.0.0.0", 8096)); s.listen(); time.sleep(600)' &
+held = [socket.create_server(("0.0.0.0", port)) for port in (8096, 8920)]; time.sleep(600)' &
 listener=$!
 sleep 1
 mkdir -p "it's \$HOME films/Dune"
@@ -43,6 +43,9 @@ address="$(sed -n 's/^    \(http:.*\)$/\1/p' said)"
 grep -qi '<title>Tesserafin' <<<"$(curl -fsSL "${address}")" || fail "${address} is not the web client"
 grep -qF "\"LocalAddress\":\"${address}\"" <<<"$(curl -fsS "${address}/System/Info/Public")" || fail 'the server gives another address as its own'
 [ "$(docker compose --project-directory home exec -T tesserafin ls /media)" = 'Dune' ] || fail 'the server does not see the films'
+[ "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' tesserafin-discovery)" = 'running 0' ] || fail 'the home network is not answered'
+says 'send port 443 of the router to port 8921 instead.'
+[ "$(docker port tesserafin 8920/tcp | head -1)" = '0.0.0.0:8921' ] || fail 'HTTPS does not have the port that it says'
 ! grep -qF 'may not read' said || fail 'it says that the films cannot be read'
 
 echo 'a second installation is refused, and the first one is left alone'

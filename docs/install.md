@@ -1,12 +1,12 @@
 # Install Tesserafin
 
-**Tesserafin `0.3.0` is a public pre-release, published as a container image only:
-`ghcr.io/tesserafin/server:0.3.0`.** The image includes Tesserafin Web, which you open in a
+**Tesserafin `0.4.0` is a public pre-release, published as a container image only:
+`ghcr.io/tesserafin/server:0.4.0`.** The image includes Tesserafin Web, which you open in a
 browser. There is no desktop, mobile or TV application to install.
 
 | Your environment | What is published | Where to start |
 | --- | --- | --- |
-| Linux host or NAS with Docker | `0.3.0`, for `amd64` and `arm64` | [Docker and NAS guide](container/A3-guided-install.md) |
+| Linux host or NAS with Docker | `0.4.0`, for `amd64` and `arm64` | [Docker and NAS guide](container/A3-guided-install.md) |
 | Linux without Docker | nothing yet | [Linux packages](distribution/L0-linux-packages.md): how the `.deb`, `.rpm` and `.tar.gz` are built and what they were tested on |
 | Windows x64 | nothing yet | [Windows](distribution/install-windows.md): how the ZIP and the MSI behave |
 
@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/tesserafin/tesserafin/master/instal
 [The guide](container/A3-guided-install.md) says what it does, and how to do the same by hand with the
 [Compose file](../docker-compose.yml) alone.
 
-The image is `ghcr.io/tesserafin/server:0.3.0`. There is no tag such as `latest` that
+The image is `ghcr.io/tesserafin/server:0.4.0`. There is no tag such as `latest` that
 moves to a newer version by itself: you choose when to change it.
 
 Named volumes keep the configuration and the data when the container is replaced. Your media is
@@ -38,11 +38,12 @@ configures HTTPS, a firewall or a router for public access.
 Open `http://localhost:8096/` on the server machine, or use its local address from
 another device. Use your configured port or base path if you changed them.
 
-A server installed without Docker also has a name on the home network:
+The server also has a name on the home network, except with Docker Desktop:
 `http://tesserafin.local:8096/`. Windows, macOS, iOS and recent Android devices know how to
 look for such a name; if yours does not, use the address. A second server of the same network
 is `tesserafin-2.local`; the log says which name a server took. **Enable Auto Discovery**, in
-the network settings of the dashboard, turns it off.
+the network settings of the dashboard, turns it off; with Docker, remove the service `discovery`
+from the Compose file instead.
 
 A new server takes you to the setup wizard: language, administrator account
 and first library. [The user guide](user-guide.md) describes the next steps.

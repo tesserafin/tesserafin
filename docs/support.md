@@ -3,7 +3,7 @@
 Where to bring a problem, what to include, and what this project does and does not promise in
 return.
 
-Tesserafin `0.3.0` is a public pre-release. Everything below describes the channels that
+Tesserafin `0.4.0` is a public pre-release. Everything below describes the channels that
 exist today; none of it is a support contract, and none of it is a commitment on anyone's time.
 
 ## The channels
@@ -61,7 +61,7 @@ from your own library. Nothing obliges you to share more than you want to.
 * **Everything else is best-effort.** Tesserafin is maintained by volunteers and makes no
   contractual commitment of anyone's time. There is no SLA, no triage rota and no
   guaranteed response.
-* **Report against `0.3.0` or `master`.** The builds published earlier as `1.0.0` and `1.1.0` are
+* **Report against `0.4.0` or `master`.** The builds published earlier as `1.0.0` and `1.1.0` are
   unsupported — see [`docs/versioning-policy.md`](./versioning-policy.md).
 
 ## Before reporting, check whether it is a known limit

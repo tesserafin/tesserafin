@@ -33,7 +33,7 @@ body:
     attributes:
       label: Exact version
       description: "For a container, its tag or digest: `docker compose ps --format '{{.Image}}'`. For a build from source, the commit."
-      placeholder: ghcr.io/tesserafin/server:0.3.0
+      placeholder: ghcr.io/tesserafin/server:0.4.0
     validations:
       required: true
   - type: textarea

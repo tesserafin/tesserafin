@@ -24,7 +24,7 @@
   <GitHub>https://github.com/tesserafin/tesserafin</GitHub>
   <Registry>https://github.com/orgs/tesserafin/packages/container/package/server</Registry>
   <!-- The exact version. No tag that moves is published (docs/versioning-policy.md). -->
-  <Repository>ghcr.io/tesserafin/server:0.3.0</Repository>
+  <Repository>ghcr.io/tesserafin/server:0.4.0</Repository>
   <BindTime>true</BindTime>
   <Privileged>false</Privileged>
   <Networking>

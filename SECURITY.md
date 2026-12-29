@@ -7,7 +7,7 @@ and a different scope — see
 
 ## 1. Supported versions
 
-**`0.3.0`, a pre-release, is the only supported public version.** Reports about it and about the
+**`0.4.0`, a pre-release, is the only supported public version.** Reports about it and about the
 default branch (`master`) are accepted. The builds published earlier as `1.0.0` and `1.1.0` are
 unsupported and no longer available.
 

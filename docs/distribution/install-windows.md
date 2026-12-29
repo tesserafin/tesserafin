@@ -19,7 +19,7 @@ This document describes only what the W2, W3 and W4 slices measured on
 `windows-latest`. Where something was not measured, it says so rather than
 describing how it ought to behave.
 
-**Download.** `0.3.0` is published as a container only, and signed Windows downloads are planned for
+**Download.** `0.4.0` is published as a container only, and signed Windows downloads are planned for
 the `1.0.0` launch. What follows was measured on the pre-launch `0.2.0` build, whose files are named
 `1.0.0` and are no longer available.
 

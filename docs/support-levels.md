@@ -1,7 +1,7 @@
 # What is supported
 
 What you can rely on, what is still being tried, and what may work without anyone promising it. Written
-on 2026-12-29 for the version after `0.3.0`.
+on 2026-12-29 for `0.4.0`.
 
 | Level | What it means |
 | --- | --- |
@@ -17,7 +17,7 @@ What is not in these tables has no commitment. None of this is a warranty: see t
 | --- | --- | --- |
 | Docker on Linux, `amd64` | Supported | Every image is installed and tried in a real browser before it is published |
 | Docker on Linux, `arm64` | Beta | Published, but few reports from real ARM machines: [tell us about yours](installation-reports.md) |
-| Update from one version to the next | Beta | Tried between two builds with real data. A second version has yet to be published |
+| Update from one version to the next | Beta | Tried from `0.3.0` to `0.4.0`, with accounts, a library and a film marked as watched |
 | Import from Jellyfin 10.11 and 12 | Beta | [Guide](adoption/jellyfin-to-tesserafin.md). It can be undone |
 | Sonarr and Radarr | Beta | Tried with Sonarr 4.0.20 and Radarr 7.1.2. [Guide](sonarr-radarr.md) |
 | Windows | No commitment | No package is published. [How it is built](distribution/install-windows.md) |

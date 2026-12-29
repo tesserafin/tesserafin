@@ -115,7 +115,7 @@ main() {
   trap 'rm -f docker-compose.yml docker-compose.override.yml .env' EXIT
   fetch docker-compose.yml docker-compose.yml
 
-  image="$(docker compose config --images)"
+  image="$(docker compose config --images tesserafin)"
   say '' "Downloading ${image}..."
   docker pull -q "${image}" >/dev/null || die 'The download failed.'
 
@@ -129,10 +129,17 @@ main() {
     done
   fi
 
+  https=8920
+  until port_is_free "${https}:8920"; do
+    https=$((https + 1))
+    [ "${https}" -lt 9020 ] || die 'No port is free from 8920 to 9019.'
+  done
+
   address="$(home_address)"
   {
     printf 'TESSERAFIN_MEDIA=%s\n' "$(quoted "${media}")"
     printf 'TESSERAFIN_PORT=%s\n' "${port}"
+    [ "${https}" = 8920 ] || printf 'TESSERAFIN_HTTPS_PORT=%s\n' "${https}"
     [ -z "${address}" ] || printf 'TESSERAFIN_URL=http://%s:%s\n' "${address}" "${port}"
     if [ -e /dev/dri/renderD128 ]; then
       printf 'TESSERAFIN_RENDER_GID=%s\n' "$(stat -c %g /dev/dri/renderD128)"
@@ -152,9 +159,12 @@ main() {
   say '' 'Tesserafin is running. Open this address in a browser to finish:' '' \
     "    http://${address:-localhost}:${port}"
   if [ -n "${address}" ]; then
-    say '' 'It works from any device of your home network.'
+    say '' "It works from any device of your home network. Most of them know it as http://tesserafin.local:${port} too."
   else
     say '' 'From another device, put the address of this machine in place of localhost.'
+  fi
+  if [ "${https}" != 8920 ]; then
+    say '' "Port 8920 is taken. For the access from outside, send port 443 of the router to port ${https} instead."
   fi
   if ! docker compose exec -T tesserafin ls /media >/dev/null 2>&1; then
     say '' "The server may not read ${media}. To let it:" '' "    chmod -R o+rX $(typed "${media}")"

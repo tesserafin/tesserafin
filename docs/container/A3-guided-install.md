@@ -16,7 +16,7 @@ Related docs:
 
 ## The image
 
-**The public image is the `0.3.0` pre-release, `ghcr.io/tesserafin/server:0.3.0`**
+**The public image is the `0.4.0` pre-release, `ghcr.io/tesserafin/server:0.4.0`**
 (`linux/amd64` and `linux/arm64`). `docker-compose.yml` names it. It has no mutable tag such as
 `latest`; to pin the exact bytes, use the digest recorded in the release notes. See
 the [versioning policy](../versioning-policy.md) §4.1.
@@ -83,6 +83,16 @@ The volumes for `/config`, `/data` and `/cache` are made with the right owner (`
 nothing to `chown`.
 
 **4. Open `http://<host-ip>:8096/`** and follow the setup.
+
+### The name on the home network
+
+The Compose file starts a second, small service, `discovery`. With it the applications find the server by
+themselves, and a browser opens `http://tesserafin.local:8096/`. Such questions go to the whole network, and
+Docker does not hand them to a container: this service is on the network of the machine (UDP ports 7359 and
+5353). It knows only the port of the server, and has no volume, no media and no right on the machine.
+
+It needs Linux. Docker Desktop, on Windows and macOS, runs containers in a virtual machine: there, use the
+address. Remove the service from the Compose file if you do not want it: everything else stays the same.
 
 **Online metadata is opt-in.** Tesserafin ships no third-party provider credential, so
 **TheMovieDb, TheAudioDB and OMDb** each fetch nothing until you supply your own API
@@ -155,14 +165,14 @@ spaces are supported (quote them). See A2 for the full permission model.
    `config`, `data` and `cache` folders before the first start.
 4. Apply, then open `http://<unraid-ip>:8096/` and complete onboarding.
 
-The template names the `0.3.0` image. It is not in Community Applications, and nobody has reported a
+The template names the `0.4.0` image. It is not in Community Applications, and nobody has reported a
 run on Unraid yet: [tell us how it went](../installation-reports.md).
 
 ## Synology DSM (Container Manager)
 
 DSM 7.2+ with **Container Manager** installed.
 
-1. **Select the image.** Add `ghcr.io/tesserafin/server` with the tag `0.3.0`. It needs no account.
+1. **Select the image.** Add `ghcr.io/tesserafin/server` with the tag `0.4.0`. It needs no account.
 2. **Create folders.** In *File Station*, under a `docker` shared folder create
    `tesserafin/config`, `tesserafin/data`, `tesserafin/cache`, and note your media
    share.
