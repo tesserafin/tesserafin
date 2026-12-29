@@ -107,6 +107,11 @@ namespace Tesserafin.Server
                 return Task.CompletedTask;
             }
 
+            if (args is ["discovery", ..])
+            {
+                return DiscoveryCommand.RunAsync(args);
+            }
+
             // Parse the command line arguments and either start the app or exit indicating error
             return Parser.Default.ParseArguments<StartupOptions>(args)
                 .MapResult(StartApp, ErrorParsingArguments);

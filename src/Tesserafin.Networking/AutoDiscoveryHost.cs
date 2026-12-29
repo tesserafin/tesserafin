@@ -1,120 +1,45 @@
-using System;
 using System.Net;
-using System.Net.Sockets;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller;
+using Tesserafin.Controller.Extensions;
 using Tesserafin.Model.ApiClient;
+using IConfigurationManager = Tesserafin.Common.Configuration.IConfigurationManager;
 
 namespace Tesserafin.Networking;
 
 /// <summary>
-/// <see cref="BackgroundService"/> responsible for responding to auto-discovery messages.
+/// Lets the applications of the home network find the server by themselves.
 /// </summary>
-public sealed class AutoDiscoveryHost : BackgroundService
+/// <param name="logger">The logger.</param>
+/// <param name="appHost">The server.</param>
+/// <param name="configuration">The configuration of the server.</param>
+/// <param name="startup">The configuration given at the start.</param>
+public sealed class AutoDiscoveryHost(
+    ILogger<AutoDiscoveryHost> logger,
+    IServerApplicationHost appHost,
+    IConfigurationManager configuration,
+    IConfiguration startup) : BackgroundService
 {
-    /// <summary>
-    /// The port to listen on for auto-discovery messages.
-    /// </summary>
-    private const int PortNumber = 7359;
-
-    private readonly ILogger<AutoDiscoveryHost> _logger;
-    private readonly IServerApplicationHost _appHost;
-    private readonly IConfigurationManager _configurationManager;
-    private readonly INetworkManager _networkManager;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="AutoDiscoveryHost" /> class.
-    /// </summary>
-    /// <param name="logger">The <see cref="ILogger{AutoDiscoveryHost}"/>.</param>
-    /// <param name="appHost">The <see cref="IServerApplicationHost"/>.</param>
-    /// <param name="configurationManager">The <see cref="IConfigurationManager"/>.</param>
-    /// <param name="networkManager">The <see cref="INetworkManager"/>.</param>
-    public AutoDiscoveryHost(
-        ILogger<AutoDiscoveryHost> logger,
-        IServerApplicationHost appHost,
-        IConfigurationManager configurationManager,
-        INetworkManager networkManager)
-    {
-        _logger = logger;
-        _appHost = appHost;
-        _configurationManager = configurationManager;
-        _networkManager = networkManager;
-    }
-
     /// <inheritdoc />
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+        => startup.IsAutoDiscoveryEnabled(configuration.GetNetworkConfiguration())
+            ? new DiscoveryResponder(logger, (asker, _) => Task.FromResult(Describe(asker))).RunAsync(stoppingToken)
+            : Task.CompletedTask;
+
+    private ServerDiscoveryInfo? Describe(IPAddress asker)
     {
-        var networkConfig = _configurationManager.GetNetworkConfiguration();
-        if (!networkConfig.AutoDiscovery)
+        var address = appHost.GetSmartApiUrl(asker);
+        if (string.IsNullOrEmpty(address))
         {
-            return;
+            logger.LogWarning("Unable to respond to server discovery request because the local ip address could not be determined");
+            return null;
         }
 
-        await ListenForAutoDiscoveryMessage(IPAddress.Any, stoppingToken).ConfigureAwait(false);
-    }
-
-    private async Task ListenForAutoDiscoveryMessage(IPAddress listenAddress, CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var udpClient = new UdpClient(new IPEndPoint(listenAddress, PortNumber));
-            udpClient.MulticastLoopback = false;
-
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                try
-                {
-                    var result = await udpClient.ReceiveAsync(cancellationToken).ConfigureAwait(false);
-                    var text = Encoding.UTF8.GetString(result.Buffer);
-                    if (text.Contains("who is TesserafinServer?", StringComparison.OrdinalIgnoreCase))
-                    {
-                        await RespondToV2Message(result.RemoteEndPoint, udpClient, cancellationToken).ConfigureAwait(false);
-                    }
-                }
-                catch (SocketException ex)
-                {
-                    _logger.LogError(ex, "Failed to receive data from socket");
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            _logger.LogDebug("Broadcast socket operation cancelled");
-        }
-        catch (Exception ex)
-        {
-            // Exception in this function will prevent the background service from restarting in-process.
-            _logger.LogError(ex, "Unable to bind to {Address}:{Port}", listenAddress, PortNumber);
-        }
-    }
-
-    private async Task RespondToV2Message(IPEndPoint endpoint, UdpClient broadCastUdpClient, CancellationToken cancellationToken)
-    {
-        var localUrl = _appHost.GetSmartApiUrl(endpoint.Address);
-        if (string.IsNullOrEmpty(localUrl))
-        {
-            _logger.LogWarning("Unable to respond to server discovery request because the local ip address could not be determined");
-            return;
-        }
-
-        var response = new ServerDiscoveryInfo(localUrl, _appHost.SystemId, _appHost.FriendlyName);
-        try
-        {
-            _logger.LogDebug("Sending AutoDiscovery response");
-            await broadCastUdpClient
-                .SendAsync(JsonSerializer.SerializeToUtf8Bytes(response).AsMemory(), endpoint, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (SocketException ex)
-        {
-            _logger.LogError(ex, "Error sending response message");
-        }
+        return new ServerDiscoveryInfo(address, appHost.SystemId, appHost.FriendlyName);
     }
 }
