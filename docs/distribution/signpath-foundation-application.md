@@ -35,9 +35,9 @@ download for 1.0. The sequence needs an owner decision as recorded in
 
 - The [library defaults](../../Tesserafin.Api/Controllers/LibraryController.cs) select remote
   metadata and image providers for some new libraries when those providers are available.
-  TVmaze has a separate per-library opt-in. The [provider setup guide](../metadata-provider-keys.md)
+  TVmaze is one of them for series, and needs no key. The [provider setup guide](../metadata-provider-keys.md)
   describes the required keys or switches. Verify the requests made during a fresh scan and
-  after explicitly enabling each tested provider.
+  after enabling each other tested provider.
 
 Capture the server and bundled Web client's outbound connections on a disposable Windows
 installation at first start, after setup and during the first library scan. Record the

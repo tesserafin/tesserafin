@@ -74,6 +74,9 @@ reasons are under Security and Changed.
   replaced in one step, so that a crash or a full disk during a save no longer damages them.
   Recording timers, task triggers, library options and plugin settings that cannot be read are
   copied to `<file>.damaged` before the defaults take over.
+- A new library of series had no poster, even with a TheMovieDb key: its images were left to a source that
+  the server does not have. TheMovieDb is now on for series, seasons and episodes, and TVmaze, which needs no
+  key, names series and episodes. A library that exists keeps its settings.
 - An album or an artist stayed without information when MusicBrainz was busy, which is common. The server
   now asks again, up to ten times.
 - Resuming a film that the server converts failed about one time in two. It now starts each time.

@@ -982,7 +982,7 @@ public class LibraryController : BaseTesserafinApiController
                     .Select(i => new LibraryOptionInfoDto
                     {
                         Name = i.Name,
-                        DefaultEnabled = !i.RequiresLibraryOptIn && IsMetadataFetcherEnabledByDefault(i.Name, type, isNewLibrary)
+                        DefaultEnabled = (isNewLibrary || !i.RequiresLibraryOptIn) && IsMetadataFetcherEnabledByDefault(i.Name, type, isNewLibrary)
                     })
                     .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
                     .ToArray(),
@@ -1088,12 +1088,11 @@ public class LibraryController : BaseTesserafinApiController
         {
             if (string.Equals(name, "TheMovieDb", StringComparison.OrdinalIgnoreCase))
             {
-                return !(string.Equals(type, "Season", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(type, "Episode", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(type, "MusicVideo", StringComparison.OrdinalIgnoreCase));
+                return !string.Equals(type, "MusicVideo", StringComparison.OrdinalIgnoreCase);
             }
 
-            return string.Equals(name, "TheTVDB", StringComparison.OrdinalIgnoreCase)
+            // TVmaze needs no key: it names the series and their episodes when TheMovieDb has none.
+            return string.Equals(name, "TVmaze", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "TheAudioDB", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "MusicBrainz", StringComparison.OrdinalIgnoreCase);
         }
@@ -1108,14 +1107,10 @@ public class LibraryController : BaseTesserafinApiController
         {
             if (string.Equals(name, "TheMovieDb", StringComparison.OrdinalIgnoreCase))
             {
-                return !string.Equals(type, "Series", StringComparison.OrdinalIgnoreCase)
-                       && !string.Equals(type, "Season", StringComparison.OrdinalIgnoreCase)
-                       && !string.Equals(type, "Episode", StringComparison.OrdinalIgnoreCase)
-                       && !string.Equals(type, "MusicVideo", StringComparison.OrdinalIgnoreCase);
+                return !string.Equals(type, "MusicVideo", StringComparison.OrdinalIgnoreCase);
             }
 
-            return string.Equals(name, "TheTVDB", StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(name, "Screen Grabber", StringComparison.OrdinalIgnoreCase)
+            return string.Equals(name, "Screen Grabber", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "TheAudioDB", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "Image Extractor", StringComparison.OrdinalIgnoreCase);
         }

@@ -35,12 +35,13 @@ use. Project-owned access and the planned paid official clients remain a separat
 [provider-by-provider decision](metadata-provider-decision.md); supplying an
 operator key does not resolve that product decision.
 
-## TVmaze (optional series metadata)
+## TVmaze (series metadata without a key)
 
-In the dashboard, open **Libraries → Manage library**, then select **TVmaze**
-under the metadata downloaders for series and episodes. The selection is per
-library and starts unchecked. The public catalogue works without an account
-or API key.
+TVmaze is on in a new library of series, after TheMovieDb. A library made before
+this change keeps its settings: open **Libraries → Manage library** in the dashboard,
+then select **TVmaze** under the metadata downloaders for series and episodes, or
+clear it to send nothing there. The public catalogue works without an account or
+API key.
 
 Use **Identify** on a series to search by title or enter an IMDb title ID or
 link. Select the correct year when several series share a name. TVmaze supplies
