@@ -84,7 +84,8 @@ main() {
     || die 'Docker does not answer. Start it, or run this again with an account that may use it (sudo sh).'
   # Those are the files that this script writes, and removes when it fails.
   for file in docker-compose.yml docker-compose.override.yml .env; do
-    [ ! -e "${dir}/${file}" ] \
+    # A link that leads nowhere does not exist for `-e`, and would be followed.
+    ! { [ -e "${dir}/${file}" ] || [ -L "${dir}/${file}" ]; } \
       || die "There is an installation in ${dir} already (${file}). To change its version: ${GUIDE}/A6-versioning-and-upgrades.md"
   done
   ! docker container inspect tesserafin >/dev/null 2>&1 \

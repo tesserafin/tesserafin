@@ -60,6 +60,13 @@ install --dir kept && fail 'it succeeded'
 says 'There is an installation in kept already (.env).'
 [ "$(ls -A kept) $(cat kept/.env)" = '.env mine' ] || fail 'the folder changed'
 
+# A link that leads nowhere would be followed, and the file written elsewhere.
+mkdir linked
+ln -s "${PWD}/elsewhere.yml" linked/docker-compose.yml
+install --dir linked && fail 'it succeeded'
+says 'There is an installation in linked already (docker-compose.yml).'
+[ ! -e elsewhere.yml ] || fail 'a file was written outside of the folder'
+
 echo 'a port that is asked for and taken is an error'
 install --dir asked --port 8096 && fail 'it succeeded'
 says 'Port 8096 is not free.'
