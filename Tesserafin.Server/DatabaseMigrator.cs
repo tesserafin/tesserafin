@@ -86,7 +86,13 @@ internal sealed class DatabaseMigrator(
 
         if (copy is not null)
         {
-            File.Delete(copy);
+            // Kept until the next migrations: with it, the version before this one can start again.
+            foreach (var older in Directory.EnumerateFiles(Path.GetDirectoryName(copy)!).Where(path => path != copy).ToArray())
+            {
+                File.Delete(older);
+            }
+
+            log.LogInformation("The database as it was before the migrations is kept in {Path}", copy);
         }
     }
 

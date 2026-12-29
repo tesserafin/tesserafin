@@ -98,16 +98,32 @@ $ docker image inspect --format '{{index .RepoDigests 0}}' "$TESSERAFIN_IMAGE"
 * **Migrations run automatically on container replacement.** There is no manual
   migration command, no SQL to run, and no maintenance mode. The server upgrades its
   database during startup and only then answers `/health` as healthy.
-* **A backup is required before any upgrade.** Not advisory — this is the only
-  supported recovery path.
-* **Database downgrades are unsupported** unless a specific downgrade has been
-  explicitly proven, and none has been.
+* **A backup is required before any upgrade.** Not advisory — it is the only
+  recovery path that covers everything.
 * **Rolling the container back does not roll the database back.** Once the newer
   image has started and migrated, the older image may be unable to read the
-  result. Recovery from a bad upgrade is *restore the pre-upgrade backup*, not
-  *re-run the old tag*.
+  result, and does not start. Put the database back first
+  ([below](#return-to-the-previous-version)), or restore the pre-upgrade backup.
 * Recovery uses the A2 backup/restore mechanism — `docker/backup.sh` and
   `docker/restore.sh`, documented in [A2](./A2-persistent-state.md).
+
+### Return to the previous version
+
+Before it migrates a database, the server copies it to
+`/data/data/SQLiteBackups/<date>_tesserafin.db`. If a migration fails, the server puts this copy back by
+itself. If the migrations succeed, it keeps the copy until the next ones, and writes its path in the log.
+
+To return to the version you had:
+
+1. Stop the server.
+2. Copy that file over `/data/data/tesserafin.db`, and delete `tesserafin.db-wal` and `tesserafin.db-shm`
+   if they are there.
+3. Start the previous image.
+
+What was watched, added or changed since the update is lost. The copy holds the database only, not the
+settings nor the images: it does not replace the backup. This was tried from the version after `0.3.0`
+back to `0.3.0`, with an account, a library and a film marked as watched. You can delete the copy to get
+its space back.
 
 ### The procedure
 

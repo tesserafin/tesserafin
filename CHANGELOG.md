@@ -47,6 +47,9 @@ reasons are under Security and Changed.
 
 ### Changed
 
+- After an update that changes the database, the server keeps the database as it was, until the next such
+  update. With it, the version before can start again:
+  [how to](./docs/container/A6-versioning-and-upgrades.md#return-to-the-previous-version).
 - A backup holds a copy of the database, and it is checked before it replaces the current one. A backup made
   before the last update of the database could not be read back, and left a server that did not start.
   Backups of the former format are refused: make a new one. A large library is restored almost three times

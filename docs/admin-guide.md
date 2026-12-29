@@ -113,14 +113,15 @@ and confirm the server boots on it.
 
 The rules that matter, before the commands:
 
-* **A backup is required.** Not advisory — it is the only supported recovery path.
+* **A backup is required.** Not advisory — it is the only recovery path that covers everything.
 * **Upgrade through minor versions**, one at a time. Skipping several in one step is not
   covered by the rehearsal.
 * **Migrations run automatically** on container replacement. There is no manual migration
   command, no SQL to run, no maintenance mode.
 * **Rolling the container back does not roll the database back.** Once the newer image has
-  started and migrated, the older image may be unable to read the result. Database downgrades
-  are unsupported and none has been proven.
+  started and migrated, the older image may be unable to read the result. The server keeps the
+  database as it was before the migrations:
+  [how to return to the previous version](./container/A6-versioning-and-upgrades.md#return-to-the-previous-version).
 * **Never `docker compose down -v` as part of an upgrade.** `down` keeps the named volumes;
   `down -v` deletes them.
 

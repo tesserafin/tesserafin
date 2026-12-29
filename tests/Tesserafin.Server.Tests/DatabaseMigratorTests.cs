@@ -86,6 +86,9 @@ public sealed class DatabaseMigratorTests : IDisposable
         SqliteConnection.ClearAllPools();
         File.Delete(DatabasePath);
         await CreateDatabaseOf030Async();
+        var before = Schema();
+        var backups = Directory.CreateDirectory(Path.Combine(_directory, "SQLiteBackups")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(backups, "20261201000000000_tesserafin.db"), "of the migrations before", TestContext.Current.CancellationToken);
 
         await MigrateAsync();
 
@@ -93,7 +96,14 @@ public sealed class DatabaseMigratorTests : IDisposable
         Assert.Equal("kept", Scalar("SELECT CustomName FROM DeviceOptions"));
         Assert.Equal("0 first,1 second", Scalar("SELECT group_concat(Position || ' ' || Path) FROM (SELECT * FROM BaseItemImageInfos ORDER BY Position)"));
         Assert.NotNull(Scalar("SELECT stat FROM sqlite_stat1 WHERE tbl = 'BaseItemImageInfos'"));
-        Assert.Empty(Backups);
+
+        // The copy is the way back to the version before.
+        SqliteConnection.ClearAllPools();
+        File.Copy(Assert.Single(Backups), DatabasePath, true);
+        File.Delete(DatabasePath + "-wal");
+        File.Delete(DatabasePath + "-shm");
+        Assert.Equal(before, Schema());
+        Assert.Equal("kept", Scalar("SELECT CustomName FROM DeviceOptions"));
     }
 
     [Fact]
