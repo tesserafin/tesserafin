@@ -47,11 +47,18 @@ curl -fsS "${address}/System/Info/Public" | grep -qF "\"LocalAddress\":\"${addre
 
 echo 'a second installation is refused, and the first one is left alone'
 install --dir home && fail 'it succeeded'
-says 'There is an installation in home already.'
+says 'There is an installation in home already (docker-compose.yml).'
 install --dir other && fail 'it succeeded'
 says 'A container is named tesserafin already.'
 curl -fsS "${address}/health" >/dev/null || fail 'the first one no longer runs'
 docker compose --project-directory home down -v >/dev/null 2>&1
+
+echo 'settings that are in the folder already are left alone'
+mkdir kept
+echo mine >kept/.env
+install --dir kept && fail 'it succeeded'
+says 'There is an installation in kept already (.env).'
+[ "$(ls -A kept) $(cat kept/.env)" = '.env mine' ] || fail 'the folder changed'
 
 echo 'a port that is asked for and taken is an error'
 install --dir asked --port 8096 && fail 'it succeeded'
