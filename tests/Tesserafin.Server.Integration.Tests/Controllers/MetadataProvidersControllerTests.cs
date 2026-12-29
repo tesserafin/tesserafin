@@ -35,6 +35,9 @@ public sealed class MetadataProvidersControllerTests : IClassFixture<TesserafinA
         Assert.Equal("a-key", read.Omdb.ApiKey);
         Assert.Equal("https://mb.example.org", read.MusicBrainz.Server);
 
+        using var incomplete = await admin.PostAsJsonAsync("MetadataProviders/Settings", new { MusicBrainz = (object?)null }, token);
+        Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
+
         using var created = await admin.PostAsJsonAsync("Users/New", new { Name = "viewer", Password = "viewer-password" }, token);
         created.EnsureSuccessStatusCode();
         using var viewer = _factory.CreateClient();

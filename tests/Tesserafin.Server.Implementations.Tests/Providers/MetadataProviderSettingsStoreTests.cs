@@ -92,6 +92,18 @@ namespace Tesserafin.Server.Implementations.Tests.Providers
             Assert.Equal("tmdb", CreateStore().Current.Tmdb.ApiKey);
         }
 
+        [Fact]
+        public void Current_FilesOf030_AreUsedAndKept_WhenTheNewFileCannotBeWritten()
+        {
+            Directory.CreateDirectory(PreviousFolder);
+            WritePrevious("Tmdb", "<TmdbApiKey>tmdb</TmdbApiKey>");
+            // A file where the folder has to be.
+            File.WriteAllText(Path.Combine(_root, "config"), string.Empty);
+
+            Assert.Equal("tmdb", CreateStore().Current.Tmdb.ApiKey);
+            Assert.Single(Directory.GetFiles(PreviousFolder));
+        }
+
         private void WritePrevious(string provider, string content)
             => File.WriteAllText(
                 Path.Combine(PreviousFolder, $"Tesserafin.Plugin.{provider}.xml"),

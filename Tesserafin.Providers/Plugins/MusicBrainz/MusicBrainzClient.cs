@@ -81,15 +81,16 @@ public sealed class MusicBrainzClient : IDisposable
     private void ApplySettings()
     {
         var settings = Settings;
+        var officialServer = new Uri(MusicBrainzSettings.DefaultServer);
         if (!Uri.TryCreate(settings.Server, UriKind.Absolute, out var server))
         {
             _logger.LogWarning("The address of the MusicBrainz server is not valid. The official server is used.");
-            server = new Uri(MusicBrainzSettings.DefaultServer);
+            server = officialServer;
         }
 
         Query.DefaultServer = server.DnsSafeHost;
         Query.DefaultPort = server.Port;
         Query.DefaultUrlScheme = server.Scheme;
-        Query.DelayBetweenRequests = settings.Server == MusicBrainzSettings.DefaultServer ? Math.Max(1.0, settings.RateLimit) : settings.RateLimit;
+        Query.DelayBetweenRequests = server.DnsSafeHost == officialServer.DnsSafeHost ? Math.Max(1.0, settings.RateLimit) : settings.RateLimit;
     }
 }

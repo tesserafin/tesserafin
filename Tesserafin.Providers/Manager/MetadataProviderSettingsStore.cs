@@ -101,6 +101,7 @@ public sealed class MetadataProviderSettingsStore : IMetadataProviderSettings
     private MetadataProviderSettings LoadPreviousFiles()
     {
         var root = new XElement(nameof(MetadataProviderSettings));
+        var allRead = true;
         foreach (var (file, section, key) in _previousFiles)
         {
             var path = Path.Combine(_previousFolder, file);
@@ -123,6 +124,11 @@ public sealed class MetadataProviderSettingsStore : IMetadataProviderSettings
             {
                 _logger.LogError(ex, "The settings in {Path} are damaged and were not taken over", path);
             }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "The settings in {Path} could not be read. The next start tries again", path);
+                allRead = false;
+            }
         }
 
         if (!root.HasElements)
@@ -134,14 +140,27 @@ public sealed class MetadataProviderSettingsStore : IMetadataProviderSettings
         root.Save(stream);
         stream.Position = 0;
         var result = (MetadataProviderSettings)_xmlSerializer.DeserializeFromStream(typeof(MetadataProviderSettings), stream)!;
-        Write(result);
-        foreach (var section in root.Elements())
+        if (!allRead)
         {
-            // They hold the keys, which must not stay behind in a file that nothing reads.
-            File.Delete(Path.Combine(_previousFolder, Array.Find(_previousFiles, p => p.Section == section.Name.LocalName).File));
+            return result;
         }
 
-        _logger.LogInformation("The settings of the metadata providers moved to {Path}", _path);
+        try
+        {
+            Write(result);
+            foreach (var section in root.Elements())
+            {
+                // They hold the keys, which must not stay behind in a file that nothing reads.
+                File.Delete(Path.Combine(_previousFolder, Array.Find(_previousFiles, p => p.Section == section.Name.LocalName).File));
+            }
+
+            _logger.LogInformation("The settings of the metadata providers moved to {Path}", _path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The settings of the metadata providers could not all be moved from {Folder} to {Path}", _previousFolder, _path);
+        }
+
         return result;
     }
 
