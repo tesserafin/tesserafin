@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -86,8 +87,12 @@ internal sealed class DatabaseMigrator(
 
         if (copy is not null)
         {
-            // Kept until the next migrations: with it, the version before this one can start again.
-            foreach (var older in Directory.EnumerateFiles(Path.GetDirectoryName(copy)!).Where(path => path != copy).ToArray())
+            // Kept until the next migrations: with it, the version before this one can start again. Any file with
+            // another name than SaveCopy gives is not the server's, and stays.
+            var olderCopies = Directory.EnumerateFiles(Path.GetDirectoryName(copy)!)
+                .Where(path => path != copy && Regex.IsMatch(Path.GetFileName(path), "^[0-9]{17}_tesserafin\\.db$"))
+                .ToArray();
+            foreach (var older in olderCopies)
             {
                 try
                 {

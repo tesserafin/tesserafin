@@ -89,6 +89,8 @@ public sealed class DatabaseMigratorTests : IDisposable
         var before = Schema();
         var backups = Directory.CreateDirectory(Path.Combine(_directory, "SQLiteBackups")).FullName;
         await File.WriteAllTextAsync(Path.Combine(backups, "20261201000000000_tesserafin.db"), "of the migrations before", TestContext.Current.CancellationToken);
+        var other = Path.Combine(backups, "before-the-move_tesserafin.db");
+        await File.WriteAllTextAsync(other, "made by a person", TestContext.Current.CancellationToken);
 
         await MigrateAsync();
 
@@ -99,7 +101,8 @@ public sealed class DatabaseMigratorTests : IDisposable
 
         // The copy is the way back to the version before.
         SqliteConnection.ClearAllPools();
-        File.Copy(Assert.Single(Backups), DatabasePath, true);
+        File.Copy(Assert.Single(Backups, path => path != other), DatabasePath, true);
+        Assert.True(File.Exists(other));
         File.Delete(DatabasePath + "-wal");
         File.Delete(DatabasePath + "-shm");
         Assert.Equal(before, Schema());
