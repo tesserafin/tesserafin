@@ -40,7 +40,7 @@ internal sealed class DiscoveryResponder(ILogger logger, Func<IPAddress, Cancell
                         await client.SendAsync(JsonSerializer.SerializeToUtf8Bytes(server).AsMemory(), question.RemoteEndPoint, cancellationToken).ConfigureAwait(false);
                     }
                 }
-                catch (SocketException ex)
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
                     logger.LogError(ex, "A question of an application could not be read or answered");
                 }

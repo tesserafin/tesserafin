@@ -89,10 +89,16 @@ internal sealed class LocalNameResponder(ILogger logger, Func<IReadOnlyList<IPDa
     }
 
     /// <summary>
-    /// Asks three times who has the name, and takes the next one when another machine answers.
+    /// Asks three times who has the name, and takes the next one when another machine answers. A machine that
+    /// starts may not be on its network yet: until then there is nobody to ask.
     /// </summary>
     private async Task<string> ChooseNameAsync(Socket socket, CancellationToken cancellationToken)
     {
+        while (GetNetworks().Count == 0)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+        }
+
         for (var number = 1; ; number++)
         {
             var name = number == 1 ? "tesserafin.local" : $"tesserafin-{number}.local";
