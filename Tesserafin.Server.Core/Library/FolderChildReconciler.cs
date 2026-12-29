@@ -60,8 +60,8 @@ internal sealed class FolderChildReconciler(IItemLookupService lookup, IItemDele
                     continue;
                 }
 
-                // A folder that is there and empty is known from the start: the first change reported in it is
-                // looked up by its path.
+                // A folder that is there is known from the start, though nothing is seen in it yet: the first
+                // change reported in it is looked up by its path.
                 if (directoryService.GetDirectory(child.ContainingFolderPath) is null)
                 {
                     continue;

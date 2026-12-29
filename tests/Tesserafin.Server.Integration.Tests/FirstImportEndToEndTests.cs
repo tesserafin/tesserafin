@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.LibraryStructureDto;
@@ -53,7 +54,7 @@ public sealed class FirstImportEndToEndTests(TesserafinApplicationFactory factor
             var film = await EndToEndMediaFixtures.CreateH264AacMp4Async(folder, "First Import (2026).mp4", durationSeconds: 1);
 
             // Word for word what Radarr 7.1 sends through its "Emby / Jellyfin" connection.
-            using var content = new StringContent($$"""{"updates":[{"path":"{{folder}}","updateType":"Created"}]}""", Encoding.UTF8, "application/json");
+            using var content = new StringContent($$"""{"updates":[{"path":{{JsonSerializer.Serialize(folder)}},"updateType":"Created"}]}""", Encoding.UTF8, "application/json");
             using var reported = await client.PostAsync("Library/Media/Updated", content, cancellationToken);
             Assert.Equal(HttpStatusCode.NoContent, reported.StatusCode);
 
