@@ -43,13 +43,9 @@ namespace Tesserafin.Server.Core.Localization
         private readonly ConcurrentDictionary<string, CultureDto?> _cultureCache = new(StringComparer.OrdinalIgnoreCase);
         private List<CultureDto> _cultures = [];
 
-        private static readonly (IReadOnlyList<LocalizationOption> Options, FrozenDictionary<string, string> Bcp47ToTesserafinMap) _localizationData = BuildLocalizationData();
-        private static readonly IReadOnlyList<LocalizationOption> _localizationOptions = _localizationData.Options;
-
-        // Maps BCP-47 hyphenated culture codes (set by ASP.NET Core's RequestLocalizationMiddleware
-        // and used as CurrentUICulture.Name) to Reefin's underscore-based resource file codes.
-        // Built reflexively from the resource file scan so both directions stay in sync.
-        private static readonly FrozenDictionary<string, string> _bcp47ToTesserafinMap = _localizationData.Bcp47ToTesserafinMap;
+        // The languages that the interface of the web client offers: the complete ones. The server speaks no
+        // other, or a page would mix its words with those of the client.
+        private static readonly IReadOnlyList<LocalizationOption> _localizationOptions = [new LocalizationOption("English", DefaultCulture)];
 
         private FrozenDictionary<string, string> _iso6392BtoT = null!;
 
@@ -71,41 +67,9 @@ namespace Tesserafin.Server.Core.Localization
         /// <summary>
         /// Gets the supported UI cultures.
         /// </summary>
-        /// <returns>A list of <see cref="CultureInfo"/> objects covering every embedded translation.</returns>
+        /// <returns>A <see cref="CultureInfo"/> for each language that the server speaks.</returns>
         public static IList<CultureInfo> GetSupportedUICultures()
-        {
-            var cultures = new List<CultureInfo>();
-            foreach (var option in _localizationOptions)
-            {
-                // Skip novelty codes (e.g. "pr" Pirate, "jbo" Lojban) that .NET cannot resolve.
-                if (TryGetCultureInfo(option.Value, out var cultureInfo))
-                {
-                    cultures.Add(cultureInfo);
-                }
-            }
-
-            return cultures;
-        }
-
-        /// <summary>
-        /// Resolves a Reefin resource culture code (which may use underscores, e.g. <c>es_419</c>)
-        /// to a <see cref="CultureInfo"/>. Returns <see langword="false"/> for codes .NET cannot resolve.
-        /// </summary>
-        private static bool TryGetCultureInfo(string cultureCode, [NotNullWhen(true)] out CultureInfo? cultureInfo)
-        {
-            try
-            {
-                // Resource files use underscores for some variants (e.g. es_419);
-                // CultureInfo only accepts hyphenated BCP-47 codes.
-                cultureInfo = CultureInfo.GetCultureInfo(cultureCode.Replace('_', '-'));
-                return true;
-            }
-            catch (CultureNotFoundException)
-            {
-                cultureInfo = null;
-                return false;
-            }
-        }
+            => _localizationOptions.Select(option => CultureInfo.GetCultureInfo(option.Value)).ToList();
 
         private static void OnConfigurationUpdated(object? sender, EventArgs e)
         {
@@ -521,34 +485,12 @@ namespace Tesserafin.Server.Core.Localization
                 culture = _configurationManager.Configuration.UICulture;
             }
 
-            if (string.IsNullOrEmpty(culture))
-            {
-                culture = DefaultCulture;
-            }
+            var offered = _localizationOptions.FirstOrDefault(option => string.Equals(option.Value, culture, StringComparison.OrdinalIgnoreCase))?.Value ?? DefaultCulture;
 
-            // Normalize BCP-47 hyphenated codes to Reefin's underscore-based codes
-            if (_bcp47ToTesserafinMap.TryGetValue(culture, out var mapped))
-            {
-                culture = mapped;
-            }
-
-            var dictionary = GetLocalizationDictionary(culture);
-
-            if (dictionary.TryGetValue(phrase, out var value))
-            {
-                return value;
-            }
-
-            if (!string.Equals(culture, DefaultCulture, StringComparison.OrdinalIgnoreCase))
-            {
-                var fallback = GetLocalizationDictionary(DefaultCulture);
-                if (fallback.TryGetValue(phrase, out var fallbackValue))
-                {
-                    return fallbackValue;
-                }
-            }
-
-            return phrase;
+            return GetLocalizationDictionary(offered).TryGetValue(phrase, out var value)
+                || GetLocalizationDictionary(DefaultCulture).TryGetValue(phrase, out value)
+                ? value
+                : phrase;
         }
 
         private Dictionary<string, string> GetLocalizationDictionary(string culture)
@@ -560,8 +502,7 @@ namespace Tesserafin.Server.Core.Localization
                 static (key, localizationManager) =>
                 {
                     var dictionary = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    var namespaceName = localizationManager.GetType().Namespace + ".Core";
-                    localizationManager.CopyInto(dictionary, namespaceName + "." + GetResourceFilename(key)).GetAwaiter().GetResult();
+                    localizationManager.CopyInto(dictionary, CoreResourcePrefix + key + ".json").GetAwaiter().GetResult();
 
                     return dictionary;
                 },
@@ -585,78 +526,10 @@ namespace Tesserafin.Server.Core.Localization
             }
         }
 
-        private static string GetResourceFilename(string culture)
-        {
-            // Region codes may use a '-' (BCP-47, e.g. "pt-BR") or '_' (e.g. "es_419", "ar_SA") separator.
-            // Normalize the casing (lower-case language, upper-case region) while preserving the separator
-            // so the result matches the embedded resource file name, which is case-sensitive.
-            var separatorIndex = culture.IndexOfAny(['-', '_']);
-
-            if (separatorIndex > 0)
-            {
-                var separator = culture[separatorIndex];
-                culture = culture[..separatorIndex].ToLowerInvariant() + separator + culture[(separatorIndex + 1)..].ToUpperInvariant();
-            }
-            else
-            {
-                culture = culture.ToLowerInvariant();
-            }
-
-            return culture + ".json";
-        }
-
         /// <inheritdoc />
         public IEnumerable<LocalizationOption> GetLocalizationOptions()
         {
             return _localizationOptions;
-        }
-
-        private static (IReadOnlyList<LocalizationOption> Options, FrozenDictionary<string, string> Bcp47ToTesserafinMap) BuildLocalizationData()
-        {
-            var options = new List<LocalizationOption>();
-            var bcp47Map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var prefix = CoreResourcePrefix;
-
-            foreach (var resource in _assembly.GetManifestResourceNames())
-            {
-                if (!resource.StartsWith(prefix, StringComparison.Ordinal)
-                    || !resource.EndsWith(".json", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                // Extract culture code from resource name: "...Core.de.json" -> "de", "...Core.pt-BR.json" -> "pt-BR"
-                var code = resource[prefix.Length..^5];
-
-                // Record the BCP-47 → Reefin mapping for any resource file using underscores.
-                if (code.Contains('_', StringComparison.Ordinal))
-                {
-                    bcp47Map[code.Replace('_', '-')] = code;
-                }
-
-                // Skip the base language file — en-US is added explicitly below
-                if (code.Equals(DefaultCulture, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                var displayName = GetDisplayName(code);
-                options.Add(new LocalizationOption(displayName, code));
-            }
-
-            // Ensure en-US is always present
-            options.Add(new LocalizationOption("English", DefaultCulture));
-
-            options.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            return (options, bcp47Map.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase));
-        }
-
-        private static string GetDisplayName(string cultureCode)
-        {
-            // Custom/novelty codes like "pr" (Pirate) — fall back to code itself
-            return TryGetCultureInfo(cultureCode, out var cultureInfo)
-                ? cultureInfo.NativeName
-                : cultureCode;
         }
 
         /// <inheritdoc />

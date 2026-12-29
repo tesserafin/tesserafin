@@ -48,6 +48,8 @@ reasons are under Security and Changed.
   faster.
 - A database can come from 0.3.0 or later. The server refuses an older one, and one that a newer server
   already changed, instead of damaging it. The first start is several seconds shorter.
+- The interface is in English only. The other translations missed 14 to 89 % of the texts, which showed in
+  English among them. A language comes back once it is complete.
 - An account that was given a temporary password has to choose its own before doing anything else.
 - One address can try to sign in 20 times a minute, all methods together. Beyond that the server
   answers `429`.
