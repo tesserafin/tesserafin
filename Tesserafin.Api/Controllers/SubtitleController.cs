@@ -471,10 +471,6 @@ public class SubtitleController : BaseTesserafinApiController
                 yield return fontFile;
             }
         }
-        else
-        {
-            _logger.LogWarning("The path of fallback font folder has not been set");
-        }
     }
 
     /// <summary>
