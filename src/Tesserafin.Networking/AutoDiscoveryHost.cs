@@ -17,11 +17,13 @@ namespace Tesserafin.Networking;
 /// </summary>
 /// <param name="logger">The logger.</param>
 /// <param name="appHost">The server.</param>
+/// <param name="network">Tells which addresses are of the home network.</param>
 /// <param name="configuration">The configuration of the server.</param>
 /// <param name="startup">The configuration given at the start.</param>
 public sealed class AutoDiscoveryHost(
     ILogger<AutoDiscoveryHost> logger,
     IServerApplicationHost appHost,
+    INetworkManager network,
     IConfigurationManager configuration,
     IConfiguration startup) : BackgroundService
 {
@@ -31,8 +33,19 @@ public sealed class AutoDiscoveryHost(
             ? new DiscoveryResponder(logger, (asker, _) => Task.FromResult(Describe(asker))).RunAsync(stoppingToken)
             : Task.CompletedTask;
 
-    private ServerDiscoveryInfo? Describe(IPAddress asker)
+    /// <summary>
+    /// Describes the server to a device of the home network. An address of the Internet gets no answer: it may be a
+    /// forged one, that somebody wants to flood with the answers of others.
+    /// </summary>
+    /// <param name="asker">The address of the device.</param>
+    /// <returns>The server, or nothing.</returns>
+    internal ServerDiscoveryInfo? Describe(IPAddress asker)
     {
+        if (!network.IsInLocalNetwork(asker))
+        {
+            return null;
+        }
+
         var address = appHost.GetSmartApiUrl(asker);
         if (string.IsNullOrEmpty(address))
         {

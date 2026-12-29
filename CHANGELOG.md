@@ -30,6 +30,8 @@ reasons are under Security and Changed.
 - The password of an administrator has at least 8 characters. An account without a password cannot become an
   administrator, and the setup cannot end before its administrator has a password. The password of an
   existing administrator is not checked until it changes.
+- The server tells an application where it is (port 7359) only when the question comes from the home network. It
+  answered any address, so a server open to the Internet could be used to send unwanted messages to others.
 - With every online source turned off, a scan still sent the names of the artists to MusicBrainz and
   TheAudioDB, and the page of an actor sent their name to TheMovieDb. A source now gets a name only if a
   library that holds the media uses it.
