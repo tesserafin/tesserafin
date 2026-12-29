@@ -92,6 +92,7 @@ namespace Tesserafin.Server.Implementations.Tests.Setup
                 [HardwareAccelerationType.qsv, HardwareAccelerationType.vaapi],
                 [
                     new HardwareProbeAttempt(HardwareAccelerationType.qsv, HardwareProbeOutcome.Timeout()),
+                    new HardwareProbeAttempt(HardwareAccelerationType.vaapi, HardwareProbeOutcome.Timeout()),
                     new HardwareProbeAttempt(HardwareAccelerationType.vaapi, HardwareProbeOutcome.Success)
                 ]));
 

@@ -64,7 +64,8 @@ public sealed class SetupCheck(
             return new VideoConversionReport(HardwareAccelerationType.none, null, []);
         }
 
-        IReadOnlyList<HardwareAccelerationType> failed = [.. selection.ProbeAttempts.Where(i => !i.Outcome.Succeeded).Select(i => i.Backend).Distinct()];
+        // One hardware can be tried with several drivers: the one in use did not fail.
+        IReadOnlyList<HardwareAccelerationType> failed = [.. selection.ProbeAttempts.Where(i => !i.Outcome.Succeeded && i.Backend != selection.Backend).Select(i => i.Backend).Distinct()];
         return new VideoConversionReport(selection.Backend, selection.Reason, failed);
     }
 
