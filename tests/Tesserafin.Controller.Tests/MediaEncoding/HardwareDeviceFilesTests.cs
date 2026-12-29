@@ -40,6 +40,26 @@ public sealed class HardwareDeviceFilesTests : IDisposable
         Assert.True(HardwareDeviceFiles.HasVideoNode(_root));
     }
 
+    [Fact]
+    public void ACardThatCannotBeRead_DoesNotHideTheNvidiaOne()
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+        {
+            Assert.Skip("Only an ordinary Unix user is refused a file.");
+            return;
+        }
+
+        foreach (var slot in new[] { "0000:00:01.0", "0000:09:00.0" })
+        {
+            Add($"sys/bus/pci/devices/{slot}/vendor", "0x1002\n");
+            File.SetUnixFileMode(Path.Combine(_root, $"sys/bus/pci/devices/{slot}/vendor"), UnixFileMode.None);
+        }
+
+        Add("sys/bus/pci/devices/0000:05:00.0/vendor", "0x10de\n");
+
+        Assert.True(HardwareDeviceFiles.HasNvidia(_root));
+    }
+
     private void Add(string file, string content)
     {
         var path = Path.Combine(_root, file);

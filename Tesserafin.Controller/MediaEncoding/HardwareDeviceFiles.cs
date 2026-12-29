@@ -30,8 +30,18 @@ internal static class HardwareDeviceFiles
     public static bool HasVideoNode(string root = "/")
         => Any(Path.Combine(root, "dev"), "video*", _ => true);
 
+    // One card that cannot be read does not hide the others.
     private static bool IsNvidia(string vendorFile)
-        => File.Exists(vendorFile) && File.ReadAllText(vendorFile).AsSpan().Trim().SequenceEqual(NvidiaVendor);
+    {
+        try
+        {
+            return File.Exists(vendorFile) && File.ReadAllText(vendorFile).AsSpan().Trim().SequenceEqual(NvidiaVendor);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     private static bool Any(string folder, string pattern, Func<string, bool> condition)
     {
