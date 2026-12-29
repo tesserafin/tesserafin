@@ -56,17 +56,16 @@ internal static class LocalNameMessage
     /// <summary>
     /// Answers a program that speaks plain DNS: it expects its own question and number back.
     /// </summary>
-    /// <param name="question">The message of the program.</param>
-    /// <param name="name">The name.</param>
+    /// <param name="question">The question of the program.</param>
+    /// <param name="name">The name that it asks for.</param>
     /// <param name="address">The IPv4 address.</param>
     /// <returns>The message, for this program only.</returns>
-    public static byte[] AnswerPlain(ReadOnlySpan<byte> question, string name, IPAddress address)
+    public static byte[] AnswerPlain(Question question, string name, IPAddress address)
     {
-        TryReadQuestion(question, name, out var type);
         var writer = new Writer();
-        var hasAddress = type is TypeAddress or TypeAny;
-        writer.Header(BinaryPrimitives.ReadUInt16BigEndian(question), Response, 1, hasAddress ? 1 : 0, 0);
-        writer.Question(name, type, Internet);
+        var hasAddress = question.Type is TypeAddress or TypeAny;
+        writer.Header(question.Id, Response, 1, hasAddress ? 1 : 0, 0);
+        writer.Question(name, question.Type, Internet);
         if (hasAddress)
         {
             writer.Address(name, address, 0, 10);
@@ -74,14 +73,6 @@ internal static class LocalNameMessage
 
         return writer.ToArray();
     }
-
-    /// <summary>
-    /// Whether a message asks for a name.
-    /// </summary>
-    /// <param name="message">The message, from anyone on the network.</param>
-    /// <param name="name">The name.</param>
-    /// <returns><c>true</c> when an answer is owed.</returns>
-    public static bool IsAskedFor(ReadOnlySpan<byte> message, string name) => TryReadQuestion(message, name, out _);
 
     /// <summary>
     /// Reads the address that a message gives to a name.
@@ -136,9 +127,16 @@ internal static class LocalNameMessage
         return false;
     }
 
-    private static bool TryReadQuestion(ReadOnlySpan<byte> message, string name, out ushort type)
+    /// <summary>
+    /// Reads the question that a message asks about a name.
+    /// </summary>
+    /// <param name="message">The message, from anyone on the network.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="question">The question.</param>
+    /// <returns><c>true</c> when an answer is owed.</returns>
+    public static bool TryReadQuestion(ReadOnlySpan<byte> message, string name, out Question question)
     {
-        type = 0;
+        question = default;
         if (message.Length < HeaderLength || IsAnswer(message))
         {
             return false;
@@ -152,11 +150,12 @@ internal static class LocalNameMessage
                 return false;
             }
 
-            type = BinaryPrimitives.ReadUInt16BigEndian(message[offset..]);
+            var type = BinaryPrimitives.ReadUInt16BigEndian(message[offset..]);
             var kind = BinaryPrimitives.ReadUInt16BigEndian(message[(offset + 2)..]) & ~ClassFlag;
             offset += 4;
             if (type is TypeAddress or TypeAddressV6 or TypeAny && kind is Internet or TypeAny && IsSame(asked, name))
             {
+                question = new Question(BinaryPrimitives.ReadUInt16BigEndian(message), type);
                 return true;
             }
         }
@@ -217,6 +216,13 @@ internal static class LocalNameMessage
 
         return false;
     }
+
+    /// <summary>
+    /// A question about the name.
+    /// </summary>
+    /// <param name="Id">Its number, which a plain answer repeats.</param>
+    /// <param name="Type">The kind of address that is wanted.</param>
+    internal readonly record struct Question(ushort Id, ushort Type);
 
     private sealed class Writer
     {

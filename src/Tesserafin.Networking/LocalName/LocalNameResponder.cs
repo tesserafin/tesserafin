@@ -36,7 +36,6 @@ internal sealed class LocalNameResponder(ILogger logger, Func<IReadOnlyList<IPDa
 
             // The system often answers for its own name on this port. Both then hear every question.
             socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.PacketInformation, true);
             socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
             socket.Bind(new IPEndPoint(IPAddress.Any, Port));
 
@@ -60,7 +59,7 @@ internal sealed class LocalNameResponder(ILogger logger, Func<IReadOnlyList<IPDa
         }
         catch (SocketException ex)
         {
-            logger.LogWarning(ex, "The home network cannot find this server by name: port {Port} cannot be used. Its address still works", Port);
+            logger.LogWarning(ex, "The home network cannot find this server by name. Its address still works");
         }
     }
 
@@ -124,7 +123,7 @@ internal sealed class LocalNameResponder(ILogger logger, Func<IReadOnlyList<IPDa
         {
             while (true)
             {
-                var received = await socket.ReceiveMessageFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0), wait.Token).ConfigureAwait(false);
+                var received = await ReceiveAsync(socket, buffer, wait.Token).ConfigureAwait(false);
                 if (LocalNameMessage.TryReadAddress(buffer.AsSpan(0, received.ReceivedBytes), name, out var address)
                     && !GetNetworks().Exists(i => i.Address.Equals(address)))
                 {
@@ -144,22 +143,34 @@ internal sealed class LocalNameResponder(ILogger logger, Func<IReadOnlyList<IPDa
         var buffer = new byte[9000];
         while (true)
         {
-            try
+            var received = await ReceiveAsync(socket, buffer, cancellationToken).ConfigureAwait(false);
+            if (LocalNameMessage.TryReadQuestion(buffer.AsSpan(0, received.ReceivedBytes), name, out var question))
             {
-                var received = await socket.ReceiveMessageFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0), cancellationToken).ConfigureAwait(false);
-                if (LocalNameMessage.IsAskedFor(buffer.AsSpan(0, received.ReceivedBytes), name))
-                {
-                    Answer(socket, buffer.AsSpan(0, received.ReceivedBytes), name, (IPEndPoint)received.RemoteEndPoint);
-                }
-            }
-            catch (SocketException ex)
-            {
-                logger.LogDebug(ex, "A question of the network could not be read or answered");
+                Answer(socket, question, name, (IPEndPoint)received.RemoteEndPoint);
             }
         }
     }
 
-    private void Answer(Socket socket, ReadOnlySpan<byte> question, string name, IPEndPoint asker)
+    /// <summary>
+    /// Waits for a message. An error, such as a network that goes away, does not end the wait.
+    /// </summary>
+    private async Task<SocketReceiveFromResult> ReceiveAsync(Socket socket, byte[] buffer, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            try
+            {
+                return await socket.ReceiveFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0), cancellationToken).ConfigureAwait(false);
+            }
+            catch (SocketException ex)
+            {
+                logger.LogDebug(ex, "A message of the network could not be read");
+                await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private void Answer(Socket socket, LocalNameMessage.Question question, string name, IPEndPoint asker)
     {
         // The address of this machine on the network of the one that asks. Nobody else is answered.
         var network = GetNetworks().Find(i => i.Subnet.Contains(asker.Address));
@@ -171,10 +182,16 @@ internal sealed class LocalNameResponder(ILogger logger, Func<IReadOnlyList<IPDa
         if (asker.Port == Port)
         {
             Send(socket, LocalNameMessage.Answer(name, network.Address), network.Index);
+            return;
         }
-        else
+
+        try
         {
             socket.SendTo(LocalNameMessage.AnswerPlain(question, name, network.Address), asker);
+        }
+        catch (SocketException ex)
+        {
+            logger.LogDebug(ex, "A program could not be answered");
         }
     }
 
