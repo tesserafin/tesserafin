@@ -154,11 +154,8 @@ namespace Tesserafin.MediaEncoding.Encoder
 
         public bool IsVideoToolboxAv1DecodeAvailable => _isVideoToolboxAv1DecodeAvailable;
 
-        /// <summary>
-        /// Gets this start's hardware selection decision, or <c>null</c> if
-        /// <see cref="SetFFmpegPath"/> has not run yet.
-        /// </summary>
-        internal HardwareSelectionDecision HardwareSelection => _hardwareSelection;
+        /// <inheritdoc />
+        public HardwareSelectionDecision HardwareSelection => _hardwareSelection;
 
         [GeneratedRegex(@"[^\/\\]+?(\.[^\/\\\n.]+)?$")]
         private static partial Regex FfprobePathRegex();

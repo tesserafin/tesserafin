@@ -44,8 +44,8 @@
       "configurationType": "Tesserafin.Model.MetadataProviders.TmdbSettings",
       "configurationProperty": "ApiKey",
       "authType": "Tesserafin.Providers.Plugins.Tmdb.TmdbClientManager",
-      "authBoundary": null,
-      "authBoundaryNote": "The request URL is composed inside TMDbLib, not in this assembly, so there is no auth boundary literal to pin here. The credential never becomes a constant in Tesserafin.Providers.dll.",
+      "authBoundary": "https://api.themoviedb.org/3/configuration?api_key=",
+      "authBoundaryNote": "The one request composed in this assembly checks a key that an administrator types (TmdbKeyCheck). Every other request URL is composed inside TMDbLib. The key is appended at run time.",
       "credentialReaders": [
         "Tesserafin.Providers.Plugins.Tmdb.TmdbClientManager.GetClient"
       ],
@@ -175,6 +175,7 @@
       "Tesserafin.Providers.Plugins.AudioDb.AudioDbApi.ApiRoot",
       "Tesserafin.Providers.Plugins.Omdb.OmdbApi.ApiRoot",
       "Tesserafin.Providers.Plugins.StudioImages.Plugin.DefaultServer",
+      "Tesserafin.Providers.Plugins.Tmdb.TmdbKeyCheck.Address",
       "Tesserafin.Providers.Plugins.Tmdb.TmdbUtils.BaseTmdbUrl",
       "Tesserafin.Providers.Plugins.Tmdb.TmdbUtils.ProviderName"
     ]

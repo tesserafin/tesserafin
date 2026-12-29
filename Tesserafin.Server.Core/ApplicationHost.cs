@@ -48,6 +48,7 @@ using Tesserafin.Controller.QuickConnect;
 using Tesserafin.Controller.Resolvers;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Session.PlayOn;
+using Tesserafin.Controller.Setup;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Controller.Subtitles;
 using Tesserafin.Controller.TV;
@@ -108,6 +109,7 @@ using Tesserafin.Server.Core.ScheduledTasks;
 using Tesserafin.Server.Core.Serialization;
 using Tesserafin.Server.Core.Session;
 using Tesserafin.Server.Core.Session.PlayOn;
+using Tesserafin.Server.Core.Setup;
 using Tesserafin.Server.Core.Sorting;
 using Tesserafin.Server.Core.TV;
 using Tesserafin.Server.Implementations.ContentPacks;
@@ -471,6 +473,8 @@ namespace Tesserafin.Server.Core
 
             serviceCollection.AddSingleton<IMetadataProviderSettings, MetadataProviderSettingsStore>();
             serviceCollection.AddSingleton<TmdbClientManager>();
+            serviceCollection.AddSingleton<ITmdbKeyCheck, TmdbKeyCheck>();
+            serviceCollection.AddSingleton<ISetupCheck, SetupCheck>();
             serviceCollection.AddSingleton<TmdbMovieSimilarProvider>();
             serviceCollection.AddSingleton<TmdbSeriesSimilarProvider>();
             serviceCollection.AddSingleton<TvMazeClient>();

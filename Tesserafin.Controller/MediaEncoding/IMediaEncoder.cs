@@ -81,6 +81,11 @@ namespace Tesserafin.Controller.MediaEncoding
         bool IsVideoToolboxAv1DecodeAvailable { get; }
 
         /// <summary>
+        /// Gets what the server chose to encode with when it started, or <c>null</c> when it has no FFmpeg.
+        /// </summary>
+        HardwareSelectionDecision HardwareSelection { get; }
+
+        /// <summary>
         /// Whether given encoder codec is supported.
         /// </summary>
         /// <param name="encoder">The encoder.</param>

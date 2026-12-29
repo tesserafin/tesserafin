@@ -1624,6 +1624,15 @@
         },
         "type": "object"
       },
+      "BackupFolderState": {
+        "description": "Whether a backup can be made.",
+        "enum": [
+          "Ready",
+          "TooLittleSpace",
+          "NotWritable"
+        ],
+        "type": "string"
+      },
       "BackupManifestDto": {
         "additionalProperties": false,
         "description": "Manifest type for backups internal structure.",
@@ -1682,6 +1691,30 @@
           "Trickplay": {
             "description": "Gets or sets a value indicating whether the archive contains the Trickplay contents.",
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "BackupReport": {
+        "additionalProperties": false,
+        "description": "Where the backups go.",
+        "properties": {
+          "Path": {
+            "description": "The path of the folder.",
+            "type": "string"
+          },
+          "State": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackupFolderState"
+              }
+            ],
+            "description": "Whether a backup can be made.",
+            "enum": [
+              "Ready",
+              "TooLittleSpace",
+              "NotWritable"
+            ]
           }
         },
         "type": "object"
@@ -5491,6 +5524,17 @@
         ],
         "type": "string"
       },
+      "HardwareSelectionReason": {
+        "description": "Why \u0060HardwareSelectionPlanner\u0060 ended up with the effective backend it did. This is a\nbounded set on purpose: the startup decision is a diagnosable contract, not a prose message, so\noperators and the container acceptance gates can key on it exactly.",
+        "enum": [
+          "HardwareDisabled",
+          "PreferredBackendVerified",
+          "AutoSelectedBackendVerified",
+          "NoApplicableBackend",
+          "AllProbesFailed"
+        ],
+        "type": "string"
+      },
       "HlsAudioSeekStrategy": {
         "description": "An enum representing the options to seek the input audio stream when\ntranscoding HLS segments.",
         "enum": [
@@ -6025,6 +6069,45 @@
           }
         },
         "type": "object"
+      },
+      "LibraryFolderReport": {
+        "additionalProperties": false,
+        "description": "A folder of a library.",
+        "properties": {
+          "Library": {
+            "description": "The name of the library.",
+            "type": "string"
+          },
+          "Path": {
+            "description": "The path of the folder.",
+            "type": "string"
+          },
+          "State": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LibraryFolderState"
+              }
+            ],
+            "description": "What the server can do with it.",
+            "enum": [
+              "Readable",
+              "Empty",
+              "Missing",
+              "Unreadable"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "LibraryFolderState": {
+        "description": "What the server can do with a folder.",
+        "enum": [
+          "Readable",
+          "Empty",
+          "Missing",
+          "Unreadable"
+        ],
+        "type": "string"
       },
       "LibraryOptionInfoDto": {
         "additionalProperties": false,
@@ -10825,6 +10908,48 @@
         ],
         "type": "string"
       },
+      "ProviderKeyCheckDto": {
+        "additionalProperties": false,
+        "description": "A key to check.",
+        "properties": {
+          "ApiKey": {
+            "description": "The API key.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProviderKeyCheckResultDto": {
+        "additionalProperties": false,
+        "description": "What a provider says of a key.",
+        "properties": {
+          "State": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProviderKeyState"
+              }
+            ],
+            "description": "What a provider says of an API key.",
+            "enum": [
+              "Missing",
+              "Accepted",
+              "Refused",
+              "Unreachable"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ProviderKeyState": {
+        "description": "What a provider says of an API key.",
+        "enum": [
+          "Missing",
+          "Accepted",
+          "Refused",
+          "Unreachable"
+        ],
+        "type": "string"
+      },
       "PublicSystemInfo": {
         "additionalProperties": false,
         "properties": {
@@ -14041,6 +14166,50 @@
         ],
         "type": "object"
       },
+      "SetupReport": {
+        "additionalProperties": false,
+        "description": "What works and what does not on a server.",
+        "properties": {
+          "Backups": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackupReport"
+              }
+            ],
+            "description": "Where the backups go."
+          },
+          "Folders": {
+            "description": "The folders of the libraries.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFolderReport"
+            },
+            "type": "array"
+          },
+          "Posters": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProviderKeyState"
+              }
+            ],
+            "description": "What a provider says of an API key.",
+            "enum": [
+              "Missing",
+              "Accepted",
+              "Refused",
+              "Unreachable"
+            ]
+          },
+          "VideoConversion": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VideoConversionReport"
+              }
+            ],
+            "description": "What converts the videos."
+          }
+        },
+        "type": "object"
+      },
       "SimilarityAlgorithm": {
         "description": "Available similarity algorithms for ListenBrainz Labs API.",
         "enum": [
@@ -16838,6 +17007,54 @@
           "MVC"
         ],
         "type": "string"
+      },
+      "VideoConversionReport": {
+        "additionalProperties": false,
+        "description": "What converts the videos since this start of the server, which tried it on a real clip.",
+        "properties": {
+          "Backend": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HardwareAccelerationType"
+              }
+            ],
+            "description": "Enum containing hardware acceleration types.",
+            "enum": [
+              "none",
+              "amf",
+              "qsv",
+              "nvenc",
+              "v4l2m2m",
+              "vaapi",
+              "videotoolbox",
+              "rkmpp"
+            ]
+          },
+          "Failed": {
+            "description": "The hardware that was tried and did not work.",
+            "items": {
+              "$ref": "#/components/schemas/HardwareAccelerationType"
+            },
+            "type": "array"
+          },
+          "Reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HardwareSelectionReason"
+              }
+            ],
+            "description": "Why, or \u0060null\u0060 when the server has no FFmpeg.",
+            "enum": [
+              "HardwareDisabled",
+              "PreferredBackendVerified",
+              "AutoSelectedBackendVerified",
+              "NoApplicableBackend",
+              "AllProbesFailed"
+            ],
+            "nullable": true
+          }
+        },
+        "type": "object"
       },
       "VideoRange": {
         "description": "An enum representing video ranges.",
@@ -39140,6 +39357,110 @@
         ]
       }
     },
+    "/MetadataProviders/Tmdb/CheckKey": {
+      "post": {
+        "operationId": "CheckTmdbKey",
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ProviderKeyCheckDto"
+                  }
+                ],
+                "description": "A key to check."
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ProviderKeyCheckDto"
+                  }
+                ],
+                "description": "A key to check."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ProviderKeyCheckDto"
+                  }
+                ],
+                "description": "A key to check."
+              }
+            }
+          },
+          "description": "The key.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeyCheckResultDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeyCheckResultDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeyCheckResultDto"
+                }
+              }
+            },
+            "description": "The state of the key."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Asks TMDb whether it accepts an API key. The key is not stored.",
+        "tags": [
+          "MetadataProviders"
+        ]
+      }
+    },
     "/Movies/Recommendations": {
       "get": {
         "operationId": "GetMovieRecommendations",
@@ -50048,6 +50369,91 @@
           }
         ],
         "summary": "Restarts the application.",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/System/SetupReport": {
+      "get": {
+        "operationId": "GetSetupReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupReport"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupReport"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupReport"
+                }
+              }
+            },
+            "description": "Checks done."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "User does not have permission to retrieve information."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Checks the folders of the libraries, the posters, the video conversion and the backups.",
         "tags": [
           "System"
         ]

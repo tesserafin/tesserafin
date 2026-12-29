@@ -4,6 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using System.IO;
 using System.Linq;
 using System.Net.Mime;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,7 @@ using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller;
+using Tesserafin.Controller.Setup;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Net;
 using Tesserafin.Model.System;
@@ -85,6 +87,20 @@ public class SystemController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public ActionResult<SystemStorageDto> GetSystemStorage()
         => Ok(SystemStorageDto.FromSystemStorageInfo(_systemManager.GetSystemStorageInfo()));
+
+    /// <summary>
+    /// Checks the folders of the libraries, the posters, the video conversion and the backups.
+    /// </summary>
+    /// <param name="check">Runs the checks.</param>
+    /// <response code="200">Checks done.</response>
+    /// <response code="403">User does not have permission to retrieve information.</response>
+    /// <returns>What works and what does not.</returns>
+    [HttpGet("SetupReport")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<SetupReport>> GetSetupReport([FromServices] ISetupCheck check)
+        => await check.RunAsync(HttpContext.RequestAborted).ConfigureAwait(false);
 
     /// <summary>
     /// Gets public information about the server.

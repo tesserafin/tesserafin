@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Tesserafin.Api.Models.MetadataProviderDtos;
 using Tesserafin.Common.Api;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Model.MetadataProviders;
@@ -49,4 +51,16 @@ public class MetadataProvidersController : BaseTesserafinApiController
         _settings.Save(settings);
         return NoContent();
     }
+
+    /// <summary>
+    /// Asks TMDb whether it accepts an API key. The key is not stored.
+    /// </summary>
+    /// <param name="check">Asks TMDb.</param>
+    /// <param name="request">The key.</param>
+    /// <response code="200">The state of the key.</response>
+    /// <returns>What TMDb says of the key.</returns>
+    [HttpPost("Tmdb/CheckKey")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ProviderKeyCheckResultDto>> CheckTmdbKey([FromServices] ITmdbKeyCheck check, [FromBody, Required] ProviderKeyCheckDto request)
+        => new ProviderKeyCheckResultDto(await check.CheckAsync(request.ApiKey, HttpContext.RequestAborted).ConfigureAwait(false));
 }

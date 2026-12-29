@@ -41,6 +41,8 @@ reasons are under Security and Changed.
   [`docs/adoption/jellyfin-to-tesserafin.md`](./docs/adoption/jellyfin-to-tesserafin.md).
 - **Passkeys.** An account can register passkeys, manage them, and sign in with one.
 - Quick Connect shows which device asks for access before the code is approved.
+- The server reports what works and what does not: the folders of the libraries, the TheMovieDb key, the video
+  conversion and the backups. It can also ask TheMovieDb whether a key is good before it is stored.
 - The audio and subtitle choices made while watching a series are remembered for each viewer.
 
 ### Changed

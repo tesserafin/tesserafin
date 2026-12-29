@@ -25,6 +25,11 @@ namespace Tesserafin.Server.Implementations.FullSystemBackup;
 /// </summary>
 public class BackupService : IBackupService
 {
+    /// <summary>
+    /// The free space without which no backup is made.
+    /// </summary>
+    public const long RequiredFreeSpace = 5_368_709_115;
+
     private const string ManifestEntryName = "manifest.json";
     private const string DatabaseEntryName = "Database/tesserafin.db";
     private readonly ILogger<BackupService> _logger;
@@ -244,10 +249,9 @@ public class BackupService : IBackupService
 
         var backupStorageSpace = StorageHelper.GetFreeSpaceOf(_applicationPaths.BackupPath);
 
-        const long FiveGigabyte = 5_368_709_115;
-        if (backupStorageSpace.FreeSpace < FiveGigabyte)
+        if (backupStorageSpace.FreeSpace < RequiredFreeSpace)
         {
-            throw new InvalidOperationException($"The backup directory '{backupStorageSpace.Path}' does not have at least '{StorageHelper.HumanizeStorageSize(FiveGigabyte)}' free space. Cannot create backup.");
+            throw new InvalidOperationException($"The backup directory '{backupStorageSpace.Path}' does not have at least '{StorageHelper.HumanizeStorageSize(RequiredFreeSpace)}' free space. Cannot create backup.");
         }
 
         var backupPath = Path.Combine(backupFolder, $"tesserafin-backup-{manifest.DateCreated.ToLocalTime():yyyyMMddHHmmss}.zip");
