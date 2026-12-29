@@ -68,6 +68,11 @@ reasons are under Security and Changed.
 - A conversion pauses three minutes ahead of the viewer, and what they saw more than twelve minutes ago is
   deleted. Both were off by default, and a long film could fill the disk.
 - Turning the graphics card on or off acts at once, without a restart.
+- The preview images are made from the key frames of a video: a film that took minutes takes seconds. A video with
+  too few of them is still read whole. The 12 settings of the previews are gone.
+- The limits of a resume position are no longer settings: it is kept from 5 to 90 % of a video, and beyond five
+  minutes from each end of an audiobook. This holds for a video of less than five minutes too, which was marked
+  as watched a few seconds after its start.
 - After an update that changes the database, the server keeps the database as it was, until the next such
   update. With it, the version before can start again:
   [how to](./docs/container/A6-versioning-and-upgrades.md#return-to-the-previous-version).

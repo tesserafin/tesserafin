@@ -11,7 +11,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Configuration;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
@@ -55,7 +54,6 @@ public sealed class RemuxFilmEndToEndTests : IClassFixture<SessionsApplicationFa
     private string _fixturePath = null!;
     private ILibraryManager _libraryManager = null!;
     private IMediaStreamRepository _mediaStreamRepository = null!;
-    private IServerConfigurationManager _configManager = null!;
     private ITranscodeManager _transcodeManager = null!;
     private IPlaybackSessionManager _sessionManager = null!;
     private string _logDirectory = null!;
@@ -73,7 +71,6 @@ public sealed class RemuxFilmEndToEndTests : IClassFixture<SessionsApplicationFa
         _admin.DefaultRequestHeaders.AddAuthHeader(accessToken);
         _libraryManager = _factory.Services.GetRequiredService<ILibraryManager>();
         _mediaStreamRepository = _factory.Services.GetRequiredService<IMediaStreamRepository>();
-        _configManager = _factory.Services.GetRequiredService<IServerConfigurationManager>();
         _transcodeManager = _factory.Services.GetRequiredService<ITranscodeManager>();
         _sessionManager = _factory.Services.GetRequiredService<IPlaybackSessionManager>();
         _logDirectory = _factory.Services.GetRequiredService<IApplicationPaths>().LogDirectoryPath;
@@ -456,40 +453,30 @@ public sealed class RemuxFilmEndToEndTests : IClassFixture<SessionsApplicationFa
     [Fact]
     public async Task RemuxFilm_StoppedPosition_IsStoredAndAResumedSessionServesFromIt()
     {
-        var configuration = _configManager.Configuration;
-        var minResumeSeconds = configuration.MinResumeDurationSeconds;
-        configuration.MinResumeDurationSeconds = 0;
-        try
+        var (client, userId) = await SignInAsync("remux-resume");
+        var itemId = SeedVideo(_fixturePath, _streams);
+        var first = await CreateSessionAsync(client, itemId, userId, "remux-resume-1");
+        var position = TimeSpan.FromSeconds(FixtureSeconds / 2).Ticks;
+
+        await PostAsync(client, "Sessions/Playing", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = "remux-resume-1", PositionTicks = 0L, PlayMethod = "DirectStream" });
+        await PostAsync(client, "Sessions/Playing/Stopped", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = "remux-resume-1", PositionTicks = position });
+        using (var stop = await client.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{first.Id:N}"), TestContext.Current.CancellationToken))
         {
-            var (client, userId) = await SignInAsync("remux-resume");
-            var itemId = SeedVideo(_fixturePath, _streams);
-            var first = await CreateSessionAsync(client, itemId, userId, "remux-resume-1");
-            var position = TimeSpan.FromSeconds(FixtureSeconds / 2).Ticks;
-
-            await PostAsync(client, "Sessions/Playing", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = "remux-resume-1", PositionTicks = 0L, PlayMethod = "DirectStream" });
-            await PostAsync(client, "Sessions/Playing/Stopped", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = "remux-resume-1", PositionTicks = position });
-            using (var stop = await client.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{first.Id:N}"), TestContext.Current.CancellationToken))
-            {
-                // The stop report already ended a session nobody had read from; either answer
-                // leaves nothing behind.
-                Assert.Contains(stop.StatusCode, new[] { HttpStatusCode.NoContent, HttpStatusCode.NotFound });
-            }
-
-            var userData = await client.GetFromJsonAsync<UserItemDataDto>(FormattableString.Invariant($"UserItems/{itemId:N}/UserData"), JsonDefaults.Options, TestContext.Current.CancellationToken);
-            Assert.Equal(position, userData!.PlaybackPositionTicks);
-
-            // Resume: a new session, and the segment holding the stored position is served. The
-            // playlist always describes the whole film; the player seeks in it.
-            var resumed = await CreateSessionAsync(client, itemId, userId, "remux-resume-2");
-            Assert.Equal(PlaybackMethod.Remux, resumed.Method);
-            var playlist = await ReadPlaylistAsync(client, (await GetDescriptorAsync(client, resumed.Id, position)).Url);
-            Assert.NotEmpty(await GetBytesAsync(client, playlist.Init));
-            Assert.NotEmpty(await GetBytesAsync(client, playlist.Segments[playlist.Segments.Count / 2]));
+            // The stop report already ended a session nobody had read from; either answer
+            // leaves nothing behind.
+            Assert.Contains(stop.StatusCode, new[] { HttpStatusCode.NoContent, HttpStatusCode.NotFound });
         }
-        finally
-        {
-            configuration.MinResumeDurationSeconds = minResumeSeconds;
-        }
+
+        var userData = await client.GetFromJsonAsync<UserItemDataDto>(FormattableString.Invariant($"UserItems/{itemId:N}/UserData"), JsonDefaults.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(position, userData!.PlaybackPositionTicks);
+
+        // Resume: a new session, and the segment holding the stored position is served. The
+        // playlist always describes the whole film; the player seeks in it.
+        var resumed = await CreateSessionAsync(client, itemId, userId, "remux-resume-2");
+        Assert.Equal(PlaybackMethod.Remux, resumed.Method);
+        var playlist = await ReadPlaylistAsync(client, (await GetDescriptorAsync(client, resumed.Id, position)).Url);
+        Assert.NotEmpty(await GetBytesAsync(client, playlist.Init));
+        Assert.NotEmpty(await GetBytesAsync(client, playlist.Segments[playlist.Segments.Count / 2]));
     }
 
     private Guid SeedVideo(string path, MediaStream[] streams, string[]? tags = null, SeededVideoKind kind = SeededVideoKind.Film) =>

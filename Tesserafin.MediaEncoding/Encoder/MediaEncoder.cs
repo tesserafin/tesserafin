@@ -68,7 +68,6 @@ namespace Tesserafin.MediaEncoding.Encoder
         private HardwareSelectionDecision _hardwareSelection;
 
         private bool _isPkeyPauseSupported = false;
-        private bool _isLowPriorityHwDecodeSupported = false;
         private bool _proberSupportsFirstVideoFrame = false;
 
         private bool _isVideoToolboxAv1DecodeAvailable = false;
@@ -231,7 +230,6 @@ namespace Tesserafin.MediaEncoding.Encoder
                 _threads = EncodingHelper.GetNumberOfThreads(null, options, null);
 
                 _isPkeyPauseSupported = validator.CheckSupportedRuntimeKey("p      pause transcoding", _ffmpegVersion);
-                _isLowPriorityHwDecodeSupported = validator.CheckSupportedHwaccelFlag("low_priority");
                 _proberSupportsFirstVideoFrame = validator.CheckSupportedProberOption("only_first_vframe", _ffprobePath);
 
                 SelectHardware();
@@ -815,53 +813,16 @@ namespace Tesserafin.MediaEncoding.Encoder
         }
 
         /// <inheritdoc />
-        public async Task<string> ExtractVideoImagesOnIntervalAccelerated(
-            string inputFile,
-            string container,
+        public async Task<string> ExtractVideoImagesOnInterval(
             MediaSourceInfo mediaSource,
             MediaStream imageStream,
             int maxWidth,
             TimeSpan interval,
-            bool allowHwAccel,
-            bool enableHwEncoding,
-            int? threads,
-            int? qualityScale,
-            ProcessPriorityClass? priority,
-            bool enableKeyFrameOnlyExtraction,
             EncodingHelper encodingHelper,
             CancellationToken cancellationToken)
         {
-            var options = allowHwAccel ? _configurationManager.GetEncodingOptions() : new EncodingOptions();
-            threads ??= _threads;
-
-            if (allowHwAccel && enableKeyFrameOnlyExtraction)
-            {
-                var hardwareAccelerationType = options.HardwareAccelerationType;
-                var supportsKeyFrameOnly = hardwareAccelerationType == HardwareAccelerationType.nvenc
-                                           || (hardwareAccelerationType == HardwareAccelerationType.amf && OperatingSystem.IsWindows())
-                                           || hardwareAccelerationType == HardwareAccelerationType.qsv
-                                           || hardwareAccelerationType == HardwareAccelerationType.vaapi
-                                           || hardwareAccelerationType == HardwareAccelerationType.videotoolbox
-                                           || hardwareAccelerationType == HardwareAccelerationType.rkmpp;
-                if (!supportsKeyFrameOnly)
-                {
-                    // Disable hardware acceleration when the hardware decoder does not support keyframe only mode.
-                    allowHwAccel = false;
-                    options = new EncodingOptions();
-                }
-            }
-
-            // A new EncodingOptions instance must be used as to not disable HW acceleration for all of Tesserafin.
-            // Additionally, we must set a few fields without defaults to prevent null pointer exceptions.
-            if (!allowHwAccel)
-            {
-                options.EnableHardwareEncoding = false;
-                options.HardwareAccelerationType = HardwareAccelerationType.none;
-            }
-
             if (imageStream.Width is not null && imageStream.Height is not null && !string.IsNullOrEmpty(imageStream.AspectRatio))
             {
-                // For hardware trickplay encoders, we need to re-calculate the size because they used fixed scale dimensions
                 var darParts = imageStream.AspectRatio.Split(':');
                 var (wa, ha) = (double.Parse(darParts[0], CultureInfo.InvariantCulture), double.Parse(darParts[1], CultureInfo.InvariantCulture));
                 // When dimension / DAR does not equal to 1:1, then the frames are most likely stored stretched.
@@ -875,134 +836,61 @@ namespace Tesserafin.MediaEncoding.Encoder
                 }
             }
 
-            var baseRequest = new BaseEncodingJobOptions { MaxWidth = maxWidth, MaxFramerate = (float)(1.0 / interval.TotalSeconds) };
+            // Key frames cost so little that the processor does it alone, and the graphics card stays free.
+            var options = new EncodingOptions { EnableHardwareEncoding = false, HardwareAccelerationType = HardwareAccelerationType.none };
             var jobState = new EncodingJobInfo(TranscodingJobType.Progressive)
             {
-                IsVideoRequest = true,  // must be true for InputVideoHwaccelArgs to return non-empty value
+                IsVideoRequest = true,
                 MediaSource = mediaSource,
                 VideoStream = imageStream,
-                BaseRequest = baseRequest,  // GetVideoProcessingFilterParam errors if null
-                MediaPath = inputFile,
+                BaseRequest = new BaseEncodingJobOptions { MaxWidth = maxWidth, MaxFramerate = (float)(1.0 / interval.TotalSeconds) },
+                MediaPath = mediaSource.Path,
                 OutputVideoCodec = "mjpeg",
                 EncoderUsage = VideoEncoderUsage.ImageExtraction
             };
 
-            var (input, video) = encodingHelper.BuildInput(jobState, options, enableHwEncoding);
-            var vidEncoder = video.Encoder;
-            var inputArg = input.ArgumentLine.Trim();
-            if (string.IsNullOrWhiteSpace(inputArg))
-            {
-                throw new InvalidOperationException("EncodingHelper returned empty input arguments.");
-            }
-
-            if (!allowHwAccel)
-            {
-                inputArg = "-threads " + threads + " " + inputArg; // HW accel args set a different input thread count, only set if disabled
-            }
-
-            if (options.HardwareAccelerationType == HardwareAccelerationType.videotoolbox && _isLowPriorityHwDecodeSupported)
-            {
-                // VideoToolbox supports low priority decoding, which is useful for trickplay
-                inputArg = "-hwaccel_flags +low_priority " + inputArg;
-            }
-
-            var filterParam = encodingHelper.GetVideoProcessingFilterParam(jobState, options, video).Trim();
-            if (string.IsNullOrWhiteSpace(filterParam))
-            {
-                throw new InvalidOperationException("EncodingHelper returned empty or invalid filter parameters.");
-            }
-
+            var (input, video) = encodingHelper.BuildInput(jobState, options);
+            var filter = encodingHelper.GetVideoProcessingFilterParam(jobState, options, video).Trim();
             try
             {
-                return await ExtractVideoImagesOnIntervalInternal(
-                    input with { ArgumentLine = (enableKeyFrameOnlyExtraction ? "-skip_frame nokey " : string.Empty) + inputArg },
-                    filterParam,
-                    vidEncoder,
-                    threads,
-                    qualityScale,
-                    priority,
-                    cancellationToken).ConfigureAwait(false);
+                var directory = await ExtractAsync("-skip_frame nokey ").ConfigureAwait(false);
+
+                // The images stop at the last key frame. One may be missing there; many are when key frames are rare.
+                var covered = interval * (Directory.GetFiles(directory).Length + 2);
+                if (covered.Ticks >= 0.9 * (mediaSource.RunTimeTicks ?? 0))
+                {
+                    return directory;
+                }
+
+                Directory.Delete(directory, true);
+                _logger.LogDebug("The key frames of {Path} are too rare for its preview images: reading every frame", mediaSource.Path);
             }
             catch (FfmpegException ex)
             {
-                if (!enableKeyFrameOnlyExtraction)
-                {
-                    throw;
-                }
-
-                _logger.LogWarning(ex, "I-frame trickplay extraction failed, will attempt standard way. Input: {InputFile}", inputFile);
+                _logger.LogWarning(ex, "The key frames of {Path} gave no preview images: reading every frame", mediaSource.Path);
             }
 
-            return await ExtractVideoImagesOnIntervalInternal(input with { ArgumentLine = inputArg }, filterParam, vidEncoder, threads, qualityScale, priority, cancellationToken).ConfigureAwait(false);
-        }
+            return await ExtractAsync(string.Empty).ConfigureAwait(false);
 
-        private async Task<string> ExtractVideoImagesOnIntervalInternal(
-            FfmpegArguments input,
-            string filterParam,
-            string vidEncoder,
-            int? outputThreads,
-            int? qualityScale,
-            ProcessPriorityClass? priority,
-            CancellationToken cancellationToken)
-        {
-            var inputArg = input.ArgumentLine;
-            if (string.IsNullOrWhiteSpace(inputArg))
+            Task<string> ExtractAsync(string frames)
             {
-                throw new InvalidOperationException("Empty or invalid input argument.");
+                var directory = Path.Combine(_configurationManager.ApplicationPaths.TempDirectory, Guid.NewGuid().ToString("N"));
+                var arguments = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "-nostdin -y -loglevel error {0}-threads 1 {1} -an -sn {2} -threads 1 -c:v mjpeg -qscale:v 4 {3} -f image2 \"{4}\"",
+                    frames,
+                    input.ArgumentLine.Trim(),
+                    filter,
+                    EncodingHelper.GetVideoSyncOption("0", EncoderVersion).Trim(), // passthrough timestamp
+                    Path.Combine(directory, "%08d.jpg"));
+                var timeout = _configurationManager.Configuration.ImageExtractionTimeoutMs;
+                return _images.ExtractIntervalAsync(
+                    FfmpegCommand.FromArgumentLine(_ffmpegPath, arguments, input.EnvironmentVariables),
+                    directory,
+                    TimeSpan.FromMilliseconds(timeout <= 0 ? DefaultHdrImageExtractionTimeout : timeout),
+                    ProcessPriorityClass.BelowNormal,
+                    cancellationToken);
             }
-
-            // ffmpeg qscale is a value from 1-31, with 1 being best quality and 31 being worst
-            // jpeg quality is a value from 0-100, with 0 being worst quality and 100 being best
-            var encoderQuality = Math.Clamp(qualityScale ?? 4, 1, 31);
-            var encoderQualityOption = "-qscale:v ";
-
-            if (vidEncoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase)
-                || vidEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase))
-            {
-                // vaapi and qsv's mjpeg encoder use jpeg quality as input, instead of ffmpeg defined qscale
-                encoderQuality = 100 - ((encoderQuality - 1) * (100 / 30));
-                encoderQualityOption = "-global_quality:v ";
-            }
-
-            if (vidEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase))
-            {
-                // videotoolbox's mjpeg encoder uses jpeg quality scaled to QP2LAMBDA (118) instead of ffmpeg defined qscale
-                encoderQuality = 118 - ((encoderQuality - 1) * (118 / 30));
-            }
-
-            if (vidEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase))
-            {
-                // rkmpp's mjpeg encoder uses jpeg quality as input (max is 99, not 100), instead of ffmpeg defined qscale
-                encoderQuality = 99 - ((encoderQuality - 1) * (99 / 30));
-                encoderQualityOption = "-qp_init:v ";
-            }
-
-            // Output arguments
-            var targetDirectory = Path.Combine(_configurationManager.ApplicationPaths.TempDirectory, Guid.NewGuid().ToString("N"));
-            var outputPath = Path.Combine(targetDirectory, "%08d.jpg");
-
-            // Final command arguments
-            var args = string.Format(
-                CultureInfo.InvariantCulture,
-                "-loglevel error {0} -an -sn {1} -threads {2} -c:v {3} {4}{5}{6}-f {7} \"{8}\"",
-                inputArg,
-                filterParam,
-                outputThreads.GetValueOrDefault(_threads),
-                vidEncoder,
-                encoderQualityOption + encoderQuality + " ",
-                vidEncoder.Contains("videotoolbox", StringComparison.InvariantCultureIgnoreCase) ? "-allow_sw 1 " : string.Empty, // allow_sw fallback for some intel macs
-                EncodingHelper.GetVideoSyncOption("0", EncoderVersion).Trim() + " ", // passthrough timestamp
-                "image2",
-                outputPath);
-
-            var timeoutMs = _configurationManager.Configuration.ImageExtractionTimeoutMs;
-            timeoutMs = timeoutMs <= 0 ? DefaultHdrImageExtractionTimeout : timeoutMs;
-            return await _images.ExtractIntervalAsync(
-                FfmpegCommand.FromArgumentLine(_ffmpegPath, "-nostdin -y " + args, input.EnvironmentVariables),
-                targetDirectory,
-                TimeSpan.FromMilliseconds(timeoutMs),
-                priority,
-                cancellationToken).ConfigureAwait(false);
         }
 
         public string GetTimeParameter(long ticks)

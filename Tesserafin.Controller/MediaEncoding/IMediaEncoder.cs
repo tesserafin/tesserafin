@@ -4,7 +4,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Model.Dlna;
@@ -178,36 +177,21 @@ namespace Tesserafin.Controller.MediaEncoding
         Task<string> ExtractVideoImage(string inputFile, string container, MediaSourceInfo mediaSource, MediaStream imageStream, int? imageStreamIndex, ImageFormat? targetFormat, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Extracts the video images on interval.
+        /// Extracts small images of a video, for its preview while seeking. Only its key frames are read, which is
+        /// tens of times faster than all of them.
         /// </summary>
-        /// <param name="inputFile">Input file.</param>
-        /// <param name="container">Video container type.</param>
         /// <param name="mediaSource">Media source information.</param>
-        /// <param name="imageStream">Media stream information.</param>
+        /// <param name="imageStream">The video stream.</param>
         /// <param name="maxWidth">The maximum width.</param>
-        /// <param name="interval">The interval.</param>
-        /// <param name="allowHwAccel">Allow for hardware acceleration.</param>
-        /// <param name="enableHwEncoding">Use hardware mjpeg encoder.</param>
-        /// <param name="threads">The input/output thread count for ffmpeg.</param>
-        /// <param name="qualityScale">The qscale value for ffmpeg.</param>
-        /// <param name="priority">The process priority for the ffmpeg process.</param>
-        /// <param name="enableKeyFrameOnlyExtraction">Whether to only extract key frames.</param>
+        /// <param name="interval">The time from one image to the next.</param>
         /// <param name="encodingHelper">EncodingHelper instance.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Directory where images where extracted. A given image made before another will always be named with a lower number.</returns>
-        Task<string> ExtractVideoImagesOnIntervalAccelerated(
-            string inputFile,
-            string container,
+        Task<string> ExtractVideoImagesOnInterval(
             MediaSourceInfo mediaSource,
             MediaStream imageStream,
             int maxWidth,
             TimeSpan interval,
-            bool allowHwAccel,
-            bool enableHwEncoding,
-            int? threads,
-            int? qualityScale,
-            ProcessPriorityClass? priority,
-            bool enableKeyFrameOnlyExtraction,
             EncodingHelper encodingHelper,
             CancellationToken cancellationToken);
 

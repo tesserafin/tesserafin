@@ -11,7 +11,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Configuration;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
@@ -104,93 +103,83 @@ public sealed class DiscImageEndToEndTests : IClassFixture<SessionsApplicationFa
     {
         var image = RequireImage(isoType);
         var name = isoType == IsoType.Dvd ? "iso-dvd" : "iso-bd";
-        var configuration = _factory.Services.GetRequiredService<IServerConfigurationManager>().Configuration;
-        var minResumeSeconds = configuration.MinResumeDurationSeconds;
-        configuration.MinResumeDurationSeconds = 0;
-        try
-        {
-            // The scan's probe, through the server's own FFmpeg: a DVD image is only readable by
-            // naming the dvdvideo demuxer, so these streams are the proof the probe opens it.
-            var source = new MediaSourceInfo { Path = image, Protocol = MediaProtocol.File, VideoType = VideoType.Iso, IsoType = isoType };
-            var probed = await _factory.Services.GetRequiredService<IMediaEncoder>().GetMediaInfo(
-                new MediaInfoRequest { MediaSource = source, MediaType = DlnaProfileType.Video },
-                TestContext.Current.CancellationToken);
-            Assert.Contains(probed.MediaStreams, stream => stream.Type == MediaStreamType.Video);
-            Assert.Contains(probed.MediaStreams, stream => stream.Type == MediaStreamType.Audio);
-            Assert.InRange(TimeSpan.FromTicks(probed.RunTimeTicks ?? 0).TotalSeconds, 195, 205);
+        // The scan's probe, through the server's own FFmpeg: a DVD image is only readable by
+        // naming the dvdvideo demuxer, so these streams are the proof the probe opens it.
+        var source = new MediaSourceInfo { Path = image, Protocol = MediaProtocol.File, VideoType = VideoType.Iso, IsoType = isoType };
+        var probed = await _factory.Services.GetRequiredService<IMediaEncoder>().GetMediaInfo(
+            new MediaInfoRequest { MediaSource = source, MediaType = DlnaProfileType.Video },
+            TestContext.Current.CancellationToken);
+        Assert.Contains(probed.MediaStreams, stream => stream.Type == MediaStreamType.Video);
+        Assert.Contains(probed.MediaStreams, stream => stream.Type == MediaStreamType.Audio);
+        Assert.InRange(TimeSpan.FromTicks(probed.RunTimeTicks ?? 0).TotalSeconds, 195, 205);
 
-            var (owner, ownerId) = await SignInAsync(name + "-owner");
-            var (intruder, _) = await SignInAsync(name + "-intruder");
-            var itemId = LibraryItemSeeder.SeedVideo(
-                _factory.Services.GetRequiredService<IItemWriteCommands>(),
-                _factory.Services.GetRequiredService<IMediaStreamRepository>(),
-                image,
-                "iso",
-                [.. probed.MediaStreams.Where(stream => stream.Type is MediaStreamType.Video or MediaStreamType.Audio)],
-                $"Consolidation {isoType} image {Guid.NewGuid()}",
-                runTimeTicks: probed.RunTimeTicks!.Value,
-                configure: movie =>
-                {
-                    movie.VideoType = VideoType.Iso;
-                    movie.IsoType = isoType;
-                });
-
-            // Decision: the engine's, never a direct play of the image.
-            var session = await CreateSessionAsync(owner, itemId, ownerId, name + "-ps1");
-            Assert.NotEqual(PlaybackMethod.DirectPlay, session.Method);
-            Assert.Equal(PlaybackEngine.EngineVersion, session.DecisionVersion);
-            var descriptor = await GetDescriptorAsync(owner, session.Id, 0);
-            Assert.StartsWith(FormattableString.Invariant($"/Playback/Sessions/{session.Id:N}/Hls/main.m3u8?"), descriptor.Url, StringComparison.Ordinal);
-
-            // Start, then a seek: the colour the session serves is the band of the position.
-            var playlist = await ReadPlaylistAsync(owner, descriptor.Url);
-            Assert.InRange(playlist.Segments[^1].Start, 180, 205);
-            await AssertServesBandAsync(owner, playlist, 0);
-            await AssertServesBandAsync(owner, playlist, 65);
-            await AssertServesBandAsync(owner, playlist, 125);
-
-            // What FFmpeg read: the image through its own reader, not a concatenation.
-            var commands = await FfmpegCommandsAsync(itemId);
-            Assert.NotEmpty(commands);
-            Assert.All(commands, command =>
+        var (owner, ownerId) = await SignInAsync(name + "-owner");
+        var (intruder, _) = await SignInAsync(name + "-intruder");
+        var itemId = LibraryItemSeeder.SeedVideo(
+            _factory.Services.GetRequiredService<IItemWriteCommands>(),
+            _factory.Services.GetRequiredService<IMediaStreamRepository>(),
+            image,
+            "iso",
+            [.. probed.MediaStreams.Where(stream => stream.Type is MediaStreamType.Video or MediaStreamType.Audio)],
+            $"Consolidation {isoType} image {Guid.NewGuid()}",
+            runTimeTicks: probed.RunTimeTicks!.Value,
+            configure: movie =>
             {
-                Assert.Contains(isoType == IsoType.Dvd ? "-f dvdvideo -i \"" + image + "\"" : "-i bluray:\"" + image + "\"", command, StringComparison.Ordinal);
-                Assert.DoesNotContain("-f concat", command, StringComparison.Ordinal);
+                movie.VideoType = VideoType.Iso;
+                movie.IsoType = isoType;
             });
 
-            // Another user can neither read nor stop the owner's session.
-            Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(intruder, descriptor.Url));
-            Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(intruder, playlist.Segments[0].Url));
-            using (var stop = await intruder.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{session.Id:N}"), TestContext.Current.CancellationToken))
-            {
-                Assert.Equal(HttpStatusCode.Forbidden, stop.StatusCode);
-            }
+        // Decision: the engine's, never a direct play of the image.
+        var session = await CreateSessionAsync(owner, itemId, ownerId, name + "-ps1");
+        Assert.NotEqual(PlaybackMethod.DirectPlay, session.Method);
+        Assert.Equal(PlaybackEngine.EngineVersion, session.DecisionVersion);
+        var descriptor = await GetDescriptorAsync(owner, session.Id, 0);
+        Assert.StartsWith(FormattableString.Invariant($"/Playback/Sessions/{session.Id:N}/Hls/main.m3u8?"), descriptor.Url, StringComparison.Ordinal);
 
-            // Stop at 125 s: the position is stored, and the session and its output go.
-            var position = TimeSpan.FromSeconds(125).Ticks;
-            await PostAsync(owner, "Sessions/Playing", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = name + "-ps1", PositionTicks = 0L, PlayMethod = "Transcode" });
-            await PostAsync(owner, "Sessions/Playing/Stopped", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = name + "-ps1", PositionTicks = position });
-            using (var stop = await owner.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{session.Id:N}"), TestContext.Current.CancellationToken))
-            {
-                Assert.Contains(stop.StatusCode, new[] { HttpStatusCode.NoContent, HttpStatusCode.NotFound });
-            }
+        // Start, then a seek: the colour the session serves is the band of the position.
+        var playlist = await ReadPlaylistAsync(owner, descriptor.Url);
+        Assert.InRange(playlist.Segments[^1].Start, 180, 205);
+        await AssertServesBandAsync(owner, playlist, 0);
+        await AssertServesBandAsync(owner, playlist, 65);
+        await AssertServesBandAsync(owner, playlist, 125);
 
-            Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(owner, descriptor.Url));
-            var userData = await owner.GetFromJsonAsync<UserItemDataDto>(FormattableString.Invariant($"UserItems/{itemId:N}/UserData"), JsonDefaults.Options, TestContext.Current.CancellationToken);
-            Assert.Equal(position, userData!.PlaybackPositionTicks);
-
-            // Resume: a new session read from the stored position serves that position's band.
-            var resumed = await CreateSessionAsync(owner, itemId, ownerId, name + "-ps2");
-            var resumedPlaylist = await ReadPlaylistAsync(owner, (await GetDescriptorAsync(owner, resumed.Id, position)).Url);
-            await AssertServesBandAsync(owner, resumedPlaylist, 125);
-            using (var stop = await owner.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{resumed.Id:N}"), TestContext.Current.CancellationToken))
-            {
-                Assert.Equal(HttpStatusCode.NoContent, stop.StatusCode);
-            }
-        }
-        finally
+        // What FFmpeg read: the image through its own reader, not a concatenation.
+        var commands = await FfmpegCommandsAsync(itemId);
+        Assert.NotEmpty(commands);
+        Assert.All(commands, command =>
         {
-            configuration.MinResumeDurationSeconds = minResumeSeconds;
+            Assert.Contains(isoType == IsoType.Dvd ? "-f dvdvideo -i \"" + image + "\"" : "-i bluray:\"" + image + "\"", command, StringComparison.Ordinal);
+            Assert.DoesNotContain("-f concat", command, StringComparison.Ordinal);
+        });
+
+        // Another user can neither read nor stop the owner's session.
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(intruder, descriptor.Url));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(intruder, playlist.Segments[0].Url));
+        using (var stop = await intruder.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{session.Id:N}"), TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, stop.StatusCode);
+        }
+
+        // Stop at 125 s: the position is stored, and the session and its output go.
+        var position = TimeSpan.FromSeconds(125).Ticks;
+        await PostAsync(owner, "Sessions/Playing", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = name + "-ps1", PositionTicks = 0L, PlayMethod = "Transcode" });
+        await PostAsync(owner, "Sessions/Playing/Stopped", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = name + "-ps1", PositionTicks = position });
+        using (var stop = await owner.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{session.Id:N}"), TestContext.Current.CancellationToken))
+        {
+            Assert.Contains(stop.StatusCode, new[] { HttpStatusCode.NoContent, HttpStatusCode.NotFound });
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(owner, descriptor.Url));
+        var userData = await owner.GetFromJsonAsync<UserItemDataDto>(FormattableString.Invariant($"UserItems/{itemId:N}/UserData"), JsonDefaults.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(position, userData!.PlaybackPositionTicks);
+
+        // Resume: a new session read from the stored position serves that position's band.
+        var resumed = await CreateSessionAsync(owner, itemId, ownerId, name + "-ps2");
+        var resumedPlaylist = await ReadPlaylistAsync(owner, (await GetDescriptorAsync(owner, resumed.Id, position)).Url);
+        await AssertServesBandAsync(owner, resumedPlaylist, 125);
+        using (var stop = await owner.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{resumed.Id:N}"), TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, stop.StatusCode);
         }
     }
 

@@ -10562,17 +10562,6 @@
         },
         "type": "object"
       },
-      "ProcessPriorityClass": {
-        "enum": [
-          "Normal",
-          "Idle",
-          "High",
-          "RealTime",
-          "BelowNormal",
-          "AboveNormal"
-        ],
-        "type": "string"
-      },
       "ProfileCondition": {
         "additionalProperties": false,
         "properties": {
@@ -13279,16 +13268,6 @@
             "format": "int32",
             "type": "integer"
           },
-          "MaxAudiobookResume": {
-            "description": "Gets or sets the remaining minutes of a book that can be played while still saving playstate. If this percentage is crossed playstate will be reset to the beginning and the item will be marked watched.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "MaxResumePct": {
-            "description": "Gets or sets the maximum percentage of an item that can be played while still saving playstate. If this percentage is crossed playstate will be reset to the beginning and the item will be marked watched.",
-            "format": "int32",
-            "type": "integer"
-          },
           "MetadataCountryCode": {
             "description": "Gets or sets the metadata country code.",
             "type": "string"
@@ -13302,21 +13281,6 @@
           "MetadataPath": {
             "description": "Gets or sets the metadata path.",
             "type": "string"
-          },
-          "MinAudiobookResume": {
-            "description": "Gets or sets the minimum minutes of a book that must be played in order for playstate to be updated.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "MinResumeDurationSeconds": {
-            "description": "Gets or sets the minimum duration that an item must have in order to be eligible for playstate updates..",
-            "format": "int32",
-            "type": "integer"
-          },
-          "MinResumePct": {
-            "description": "Gets or sets the minimum percentage of an item that must be played in order for playstate to be updated.",
-            "format": "int32",
-            "type": "integer"
           },
           "ParallelImageEncodingLimit": {
             "description": "Gets or sets the limit for parallel image encoding.",
@@ -13401,14 +13365,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "TrickplayOptions": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TrickplayOptions"
-              }
-            ],
-            "description": "Gets or sets the trickplay options."
           },
           "UICulture": {
             "type": "string"
@@ -15531,99 +15487,6 @@
           }
         },
         "type": "object"
-      },
-      "TrickplayOptions": {
-        "additionalProperties": false,
-        "description": "The settings for generating trickplay images.",
-        "properties": {
-          "EnableHwAcceleration": {
-            "description": "Gets or sets a value indicating whether or not to use HW acceleration.",
-            "type": "boolean"
-          },
-          "EnableHwEncoding": {
-            "description": "Gets or sets a value indicating whether or not to use HW accelerated MJPEG encoding.",
-            "type": "boolean"
-          },
-          "EnableKeyFrameOnlyExtraction": {
-            "description": "Gets or sets a value indicating whether to only extract key frames.\nSignificantly faster, but is not compatible with all decoders and/or video files.",
-            "type": "boolean"
-          },
-          "Interval": {
-            "description": "Gets or sets the interval, in ms, between each new trickplay image.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "JpegQuality": {
-            "description": "Gets or sets the jpeg quality to use for image tiles.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "ProcessPriority": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ProcessPriorityClass"
-              }
-            ],
-            "description": "Gets or sets the process priority for the ffmpeg process.",
-            "enum": [
-              "Normal",
-              "Idle",
-              "High",
-              "RealTime",
-              "BelowNormal",
-              "AboveNormal"
-            ]
-          },
-          "ProcessThreads": {
-            "description": "Gets or sets the number of threads to be used by ffmpeg.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "Qscale": {
-            "description": "Gets or sets the ffmpeg output quality level.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "ScanBehavior": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TrickplayScanBehavior"
-              }
-            ],
-            "description": "Gets or sets the behavior used by trickplay provider on library scan/update.",
-            "enum": [
-              "Blocking",
-              "NonBlocking"
-            ]
-          },
-          "TileHeight": {
-            "description": "Gets or sets number of tile images to allow in Y dimension.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "TileWidth": {
-            "description": "Gets or sets number of tile images to allow in X dimension.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "WidthResolutions": {
-            "description": "Gets or sets the target width resolutions, in px, to generates preview images for.",
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
-      "TrickplayScanBehavior": {
-        "description": "Enum TrickplayScanBehavior.",
-        "enum": [
-          "Blocking",
-          "NonBlocking"
-        ],
-        "type": "string"
       },
       "TunerChannelMapping": {
         "additionalProperties": false,

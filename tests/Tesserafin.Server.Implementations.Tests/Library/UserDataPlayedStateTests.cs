@@ -133,15 +133,17 @@ public sealed class UserDataPlayedStateTests
         Assert.Equal(played || position > 0, data.LastPlayedDate.HasValue);
     }
 
-    [Fact]
-    public void ShortItem_IsPlayedPastFivePercent()
+    [Theory]
+    [InlineData(60, false, 60)]
+    [InlineData(290, true, 0)]
+    public void ShortItem_FollowsTheSameLimits(int seconds, bool played, int position)
     {
         var data = Data(played: false);
 
-        CreateManager().UpdatePlayState(Episode(299), data, TimeSpan.FromSeconds(60).Ticks);
+        CreateManager().UpdatePlayState(Episode(299), data, TimeSpan.FromSeconds(seconds).Ticks);
 
-        Assert.True(data.Played);
-        Assert.Equal(0, data.PlaybackPositionTicks);
+        Assert.Equal(played, data.Played);
+        Assert.Equal(TimeSpan.FromSeconds(position).Ticks, data.PlaybackPositionTicks);
     }
 
     [Fact]

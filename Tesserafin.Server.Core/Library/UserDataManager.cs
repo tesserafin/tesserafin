@@ -25,7 +25,15 @@ namespace Tesserafin.Server.Core.Library
     /// </summary>
     public class UserDataManager : IUserDataManager
     {
-        private readonly IServerConfigurationManager _config;
+        /// <summary>Under this part of a video, a position is a glance and is not kept.</summary>
+        private const int MinResumePercent = 5;
+
+        /// <summary>Past this part of a video, what is left is the credits: it is played.</summary>
+        private const int MaxResumePercent = 90;
+
+        /// <summary>The same two limits for an audiobook, in minutes from each end.</summary>
+        private const int AudiobookResumeMargin = 5;
+
         private readonly IDbContextFactory<TesserafinDbContext> _repository;
         private readonly IItemCountService _itemCountService;
         private readonly FastConcurrentLru<string, UserItemData> _cache;
@@ -41,10 +49,9 @@ namespace Tesserafin.Server.Core.Library
             IDbContextFactory<TesserafinDbContext> repository,
             IItemCountService itemCountService)
         {
-            _config = config;
             _repository = repository;
             _itemCountService = itemCountService;
-            _cache = new FastConcurrentLru<string, UserItemData>(Environment.ProcessorCount, _config.Configuration.CacheSize, StringComparer.OrdinalIgnoreCase);
+            _cache = new FastConcurrentLru<string, UserItemData>(Environment.ProcessorCount, config.Configuration.CacheSize, StringComparer.OrdinalIgnoreCase);
         }
 
         /// <inheritdoc />
@@ -407,26 +414,16 @@ namespace Tesserafin.Server.Core.Library
             {
                 var pctIn = decimal.Divide(positionTicks, runtimeTicks) * 100;
 
-                if (pctIn < _config.Configuration.MinResumePct)
+                if (pctIn < MinResumePercent)
                 {
                     // ignore progress during the beginning
                     positionTicks = 0;
                 }
-                else if (pctIn > _config.Configuration.MaxResumePct || positionTicks >= (runtimeTicks - TimeSpan.TicksPerSecond))
+                else if (pctIn > MaxResumePercent || positionTicks >= (runtimeTicks - TimeSpan.TicksPerSecond))
                 {
                     // mark as completed close to the end
                     positionTicks = 0;
                     data.Played = playedToCompletion = true;
-                }
-                else
-                {
-                    // Enforce MinResumeDuration
-                    var durationSeconds = TimeSpan.FromTicks(runtimeTicks).TotalSeconds;
-                    if (durationSeconds < _config.Configuration.MinResumeDurationSeconds)
-                    {
-                        positionTicks = 0;
-                        data.Played = playedToCompletion = true;
-                    }
                 }
             }
             else if (positionTicks > 0 && hasRuntime && item is AudioBook)
@@ -434,12 +431,12 @@ namespace Tesserafin.Server.Core.Library
                 var playbackPositionInMinutes = TimeSpan.FromTicks(positionTicks).TotalMinutes;
                 var remainingTimeInMinutes = TimeSpan.FromTicks(runtimeTicks - positionTicks).TotalMinutes;
 
-                if (playbackPositionInMinutes < _config.Configuration.MinAudiobookResume)
+                if (playbackPositionInMinutes < AudiobookResumeMargin)
                 {
                     // ignore progress during the beginning
                     positionTicks = 0;
                 }
-                else if (remainingTimeInMinutes < _config.Configuration.MaxAudiobookResume || positionTicks >= runtimeTicks)
+                else if (remainingTimeInMinutes < AudiobookResumeMargin || positionTicks >= runtimeTicks)
                 {
                     // mark as completed close to the end
                     positionTicks = 0;

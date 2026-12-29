@@ -9,7 +9,6 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
@@ -44,7 +43,6 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<SessionsApplicat
     private byte[] _fixtureBytes = null!;
     private ILibraryManager _libraryManager = null!;
     private IMediaStreamRepository _mediaStreamRepository = null!;
-    private IServerConfigurationManager _configManager = null!;
 
     public DirectPlayFilmEndToEndTests(SessionsApplicationFactory factory)
     {
@@ -59,7 +57,6 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<SessionsApplicat
         _admin.DefaultRequestHeaders.AddAuthHeader(accessToken);
         _libraryManager = _factory.Services.GetRequiredService<ILibraryManager>();
         _mediaStreamRepository = _factory.Services.GetRequiredService<IMediaStreamRepository>();
-        _configManager = _factory.Services.GetRequiredService<IServerConfigurationManager>();
 
         _workDir = Directory.CreateTempSubdirectory("consol-film-e2e-").FullName;
         _fixturePath = await EndToEndMediaFixtures.CreateH264AacMp4Async(_workDir, durationSeconds: FixtureSeconds);
@@ -219,35 +216,25 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<SessionsApplicat
     [Fact]
     public async Task Film_StoppedPosition_IsStoredAndAResumedSessionServesFromIt()
     {
-        var configuration = _configManager.Configuration;
-        var minResumeSeconds = configuration.MinResumeDurationSeconds;
-        configuration.MinResumeDurationSeconds = 0;
-        try
+        var (client, userId) = await SignInAsync("film-resume");
+        var itemId = SeedVideo();
+        var first = await CreateSessionAsync(client, itemId, userId, "film-resume-1");
+        var position = TimeSpan.FromSeconds(FixtureSeconds / 2).Ticks;
+
+        await PostAsync(client, "Sessions/Playing", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = "film-resume-1", PositionTicks = 0L, PlayMethod = "DirectPlay" });
+        await PostAsync(client, "Sessions/Playing/Stopped", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = "film-resume-1", PositionTicks = position });
+        using (var stop = await client.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{first.Id:N}"), TestContext.Current.CancellationToken))
         {
-            var (client, userId) = await SignInAsync("film-resume");
-            var itemId = SeedVideo();
-            var first = await CreateSessionAsync(client, itemId, userId, "film-resume-1");
-            var position = TimeSpan.FromSeconds(FixtureSeconds / 2).Ticks;
-
-            await PostAsync(client, "Sessions/Playing", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = "film-resume-1", PositionTicks = 0L, PlayMethod = "DirectPlay" });
-            await PostAsync(client, "Sessions/Playing/Stopped", new { ItemId = itemId, MediaSourceId = itemId.ToString("N"), PlaySessionId = "film-resume-1", PositionTicks = position });
-            using (var stop = await client.DeleteAsync(FormattableString.Invariant($"Playback/Sessions/{first.Id:N}"), TestContext.Current.CancellationToken))
-            {
-                Assert.Equal(HttpStatusCode.NoContent, stop.StatusCode);
-            }
-
-            var userData = await client.GetFromJsonAsync<UserItemDataDto>(FormattableString.Invariant($"UserItems/{itemId:N}/UserData"), JsonDefaults.Options, TestContext.Current.CancellationToken);
-            Assert.Equal(position, userData!.PlaybackPositionTicks);
-
-            var resumed = await CreateSessionAsync(client, itemId, userId, "film-resume-2");
-            Assert.Equal(PlaybackMethod.DirectPlay, resumed.Method);
-            var descriptor = await GetDescriptorAsync(client, resumed.Id, position);
-            await AssertRangeAsync(client, descriptor.Url, _fixtureBytes.Length / 2, (_fixtureBytes.Length / 2) + 1023);
+            Assert.Equal(HttpStatusCode.NoContent, stop.StatusCode);
         }
-        finally
-        {
-            configuration.MinResumeDurationSeconds = minResumeSeconds;
-        }
+
+        var userData = await client.GetFromJsonAsync<UserItemDataDto>(FormattableString.Invariant($"UserItems/{itemId:N}/UserData"), JsonDefaults.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(position, userData!.PlaybackPositionTicks);
+
+        var resumed = await CreateSessionAsync(client, itemId, userId, "film-resume-2");
+        Assert.Equal(PlaybackMethod.DirectPlay, resumed.Method);
+        var descriptor = await GetDescriptorAsync(client, resumed.Id, position);
+        await AssertRangeAsync(client, descriptor.Url, _fixtureBytes.Length / 2, (_fixtureBytes.Length / 2) + 1023);
     }
 
     [Theory]

@@ -11,7 +11,6 @@ using J2N.Collections.Generic.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Configuration;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.IO;
@@ -31,11 +30,21 @@ namespace Tesserafin.Server.Implementations.Trickplay;
 /// </summary>
 public partial class TrickplayManager : ITrickplayManager
 {
+    /// <summary>The time from one image to the next, in milliseconds.</summary>
+    private const int Interval = 10_000;
+
+    /// <summary>The width of an image, in pixels.</summary>
+    private const int ThumbnailWidth = 320;
+
+    /// <summary>The number of images on each side of a tile.</summary>
+    private const int TileSide = 10;
+
+    private const int JpegQuality = 90;
+
     private readonly ILogger<TrickplayManager> _logger;
     private readonly IMediaEncoder _mediaEncoder;
     private readonly IFileSystem _fileSystem;
     private readonly EncodingHelper _encodingHelper;
-    private readonly IServerConfigurationManager _config;
     private readonly IImageEncoder _imageEncoder;
     private readonly IDbContextFactory<TesserafinDbContext> _dbProvider;
     private readonly IApplicationPaths _appPaths;
@@ -52,7 +61,6 @@ public partial class TrickplayManager : ITrickplayManager
     /// <param name="mediaEncoder">The media encoder.</param>
     /// <param name="fileSystem">The file system.</param>
     /// <param name="encodingHelper">The encoding helper.</param>
-    /// <param name="config">The server configuration manager.</param>
     /// <param name="imageEncoder">The image encoder.</param>
     /// <param name="dbProvider">The database provider.</param>
     /// <param name="appPaths">The application paths.</param>
@@ -63,7 +71,6 @@ public partial class TrickplayManager : ITrickplayManager
         IMediaEncoder mediaEncoder,
         IFileSystem fileSystem,
         EncodingHelper encodingHelper,
-        IServerConfigurationManager config,
         IImageEncoder imageEncoder,
         IDbContextFactory<TesserafinDbContext> dbProvider,
         IApplicationPaths appPaths,
@@ -74,7 +81,6 @@ public partial class TrickplayManager : ITrickplayManager
         _mediaEncoder = mediaEncoder;
         _fileSystem = fileSystem;
         _encodingHelper = encodingHelper;
-        _config = config;
         _imageEncoder = imageEncoder;
         _dbProvider = dbProvider;
         _appPaths = appPaths;
@@ -85,8 +91,7 @@ public partial class TrickplayManager : ITrickplayManager
     /// <inheritdoc />
     public async Task MoveGeneratedTrickplayDataAsync(Video video, LibraryOptions libraryOptions, CancellationToken cancellationToken)
     {
-        var options = _config.Configuration.TrickplayOptions;
-        if (libraryOptions is null || !libraryOptions.EnableTrickplayImageExtraction || !CanGenerateTrickplay(video, options.Interval))
+        if (libraryOptions is null || !libraryOptions.EnableTrickplayImageExtraction || !CanGenerateTrickplay(video))
         {
             return;
         }
@@ -142,7 +147,6 @@ public partial class TrickplayManager : ITrickplayManager
 
     private async Task DiscoverExistingTrickplayAsync(Video video, bool saveWithMedia, CancellationToken cancellationToken)
     {
-        var options = _config.Configuration.TrickplayOptions;
         var existing = await GetTrickplayResolutions(video.Id).ConfigureAwait(false);
 
         // Remove DB rows whose on-disk folder no longer exists in either possible location.
@@ -213,7 +217,7 @@ public partial class TrickplayManager : ITrickplayManager
             // The encoder pads the last tile to a full TileWidth*TileHeight grid, so the real
             // thumbnail count cannot be read from tile dimensions. Instead, bound the count from
             // the tile count and per-tile capacity, then pick an interval consistent with the
-            // video runtime - snapping to the server's configured interval when it fits.
+            // video runtime - snapping to the interval of the server when it fits.
             var thumbsPerTile = tileWidth * tileHeight;
             var maxThumbs = tiles.Length * thumbsPerTile;
             var minThumbs = tiles.Length > 1 ? ((tiles.Length - 1) * thumbsPerTile) + 1 : 1;
@@ -226,9 +230,9 @@ public partial class TrickplayManager : ITrickplayManager
                 var minInterval = Math.Max(1000L, (long)Math.Ceiling(runtimeMs / (double)maxThumbs));
                 var maxInterval = Math.Max(minInterval, (long)Math.Floor(runtimeMs / (double)minThumbs));
 
-                if (options.Interval >= minInterval && options.Interval <= maxInterval)
+                if (minInterval <= Interval && maxInterval >= Interval)
                 {
-                    interval = options.Interval;
+                    interval = Interval;
                 }
                 else
                 {
@@ -244,7 +248,7 @@ public partial class TrickplayManager : ITrickplayManager
             }
             else
             {
-                interval = Math.Max(1000, options.Interval);
+                interval = Interval;
                 thumbnailCount = maxThumbs;
             }
 
@@ -284,8 +288,7 @@ public partial class TrickplayManager : ITrickplayManager
     /// <inheritdoc />
     public async Task RefreshTrickplayDataAsync(Video video, bool replace, LibraryOptions libraryOptions, CancellationToken cancellationToken)
     {
-        var options = _config.Configuration.TrickplayOptions;
-        if (!CanGenerateTrickplay(video, options.Interval) || libraryOptions is null)
+        if (!CanGenerateTrickplay(video) || libraryOptions is null)
         {
             return;
         }
@@ -293,7 +296,7 @@ public partial class TrickplayManager : ITrickplayManager
         var saveWithMedia = libraryOptions.SaveTrickplayWithMedia;
 
         // Catalog any existing trickplay folders on disk before any prune/generate. This picks up
-        // user-placed files even when their (width, tile dims) don't match the server's configured values.
+        // user-placed files even when their (width, tile dims) don't match those of the server.
         if (!replace)
         {
             await DiscoverExistingTrickplayAsync(video, saveWithMedia, cancellationToken).ConfigureAwait(false);
@@ -339,23 +342,7 @@ public partial class TrickplayManager : ITrickplayManager
 
             _logger.LogDebug("Trickplay refresh for {ItemId} (replace existing: {Replace})", video.Id, replace);
 
-            if (options.Interval < 1000)
-            {
-                _logger.LogWarning("Trickplay image interval {Interval} is too small, reset to the minimum valid value of 1000", options.Interval);
-                options.Interval = 1000;
-            }
-
-            foreach (var width in options.WidthResolutions)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await RefreshTrickplayDataInternal(
-                    video,
-                    replace,
-                    width,
-                    options,
-                    saveWithMedia,
-                    cancellationToken).ConfigureAwait(false);
-            }
+            await GenerateAsync(video, replace, saveWithMedia, cancellationToken).ConfigureAwait(false);
 
             // Cleanup old trickplay files
             if (Directory.Exists(trickplayDirectory))
@@ -384,13 +371,7 @@ public partial class TrickplayManager : ITrickplayManager
         }
     }
 
-    private async Task RefreshTrickplayDataInternal(
-        Video video,
-        bool replace,
-        int width,
-        TrickplayOptions options,
-        bool saveWithMedia,
-        CancellationToken cancellationToken)
+    private async Task GenerateAsync(Video video, bool replace, bool saveWithMedia, CancellationToken cancellationToken)
     {
         var imgTempDir = string.Empty;
 
@@ -424,19 +405,9 @@ public partial class TrickplayManager : ITrickplayManager
                     return;
                 }
 
-                // The width has to be even, otherwise a lot of filters will not be able to sample it
-                var actualWidth = 2 * (width / 2);
-
-                // Force using the video width when the trickplay setting has a too large width
-                if (mediaSource.VideoStream.Width is not null && mediaSource.VideoStream.Width < width)
-                {
-                    _logger.LogWarning("Video width {VideoWidth} is smaller than trickplay setting {TrickPlayWidth}, using video width for thumbnails", mediaSource.VideoStream.Width, width);
-                    actualWidth = 2 * ((int)mediaSource.VideoStream.Width / 2);
-                }
-
-                var tileWidth = options.TileWidth;
-                var tileHeight = options.TileHeight;
-                var outputDir = new DirectoryInfo(GetTrickplayDirectory(video, tileWidth, tileHeight, actualWidth, saveWithMedia));
+                // Not wider than the video, and even: a lot of filters cannot sample an odd width.
+                var actualWidth = 2 * (Math.Min(ThumbnailWidth, mediaSource.VideoStream.Width ?? ThumbnailWidth) / 2);
+                var outputDir = new DirectoryInfo(GetTrickplayDirectory(video, TileSide, TileSide, actualWidth, saveWithMedia));
 
                 // Import existing trickplay tiles
                 if (!replace && outputDir.Exists)
@@ -455,10 +426,10 @@ public partial class TrickplayManager : ITrickplayManager
                         var localTrickplayInfo = new TrickplayInfo
                         {
                             ItemId = video.Id,
-                            Width = width,
-                            Interval = options.Interval,
-                            TileWidth = options.TileWidth,
-                            TileHeight = options.TileHeight,
+                            Width = actualWidth,
+                            Interval = Interval,
+                            TileWidth = TileSide,
+                            TileHeight = TileSide,
                             ThumbnailCount = existingFiles.Length,
                             Height = 0,
                             Bandwidth = 0
@@ -480,23 +451,12 @@ public partial class TrickplayManager : ITrickplayManager
                 }
 
                 // Generate trickplay tiles
-                var mediaStream = mediaSource.VideoStream;
-                var container = mediaSource.Container;
-
                 _logger.LogInformation("Creating trickplay files at {Width} width, for {Path} [ID: {ItemId}]", actualWidth, mediaPath, video.Id);
-                imgTempDir = await _mediaEncoder.ExtractVideoImagesOnIntervalAccelerated(
-                    mediaPath,
-                    container,
+                imgTempDir = await _mediaEncoder.ExtractVideoImagesOnInterval(
                     mediaSource,
-                    mediaStream,
+                    mediaSource.VideoStream,
                     actualWidth,
-                    TimeSpan.FromMilliseconds(options.Interval),
-                    options.EnableHwAcceleration,
-                    options.EnableHwEncoding,
-                    options.ProcessThreads,
-                    options.Qscale,
-                    options.ProcessPriority,
-                    options.EnableKeyFrameOnlyExtraction,
+                    TimeSpan.FromMilliseconds(Interval),
                     _encodingHelper,
                     cancellationToken).ConfigureAwait(false);
 
@@ -511,7 +471,7 @@ public partial class TrickplayManager : ITrickplayManager
                     .ToList();
 
                 // Create tiles
-                var trickplayInfo = CreateTiles(images, actualWidth, options, outputDir.FullName);
+                var trickplayInfo = CreateTiles(images, actualWidth, outputDir.FullName);
 
                 // Save tiles info
                 try
@@ -551,8 +511,8 @@ public partial class TrickplayManager : ITrickplayManager
         }
     }
 
-    /// <inheritdoc />
-    public TrickplayInfo CreateTiles(IReadOnlyList<string> images, int width, TrickplayOptions options, string outputDir)
+    /// <summary>Puts the images on tiles, in place of what <paramref name="outputDir"/> holds.</summary>
+    private TrickplayInfo CreateTiles(IReadOnlyList<string> images, int width, string outputDir)
     {
         if (images.Count == 0)
         {
@@ -567,9 +527,9 @@ public partial class TrickplayManager : ITrickplayManager
             var trickplayInfo = new TrickplayInfo
             {
                 Width = width,
-                Interval = options.Interval,
-                TileWidth = options.TileWidth,
-                TileHeight = options.TileHeight,
+                Interval = Interval,
+                TileWidth = TileSide,
+                TileHeight = TileSide,
                 ThumbnailCount = images.Count,
                 // Set during image generation
                 Height = 0,
@@ -597,7 +557,7 @@ public partial class TrickplayManager : ITrickplayManager
                 imageOptions.InputPaths = images.Skip(i * thumbnailsPerTile).Take(Math.Min(thumbnailsPerTile, images.Count - (i * thumbnailsPerTile))).ToList();
 
                 // Generate image and use returned height for tiles info
-                var height = _imageEncoder.CreateTrickplayTile(imageOptions, options.JpegQuality, trickplayInfo.Width, trickplayInfo.Height != 0 ? trickplayInfo.Height : null);
+                var height = _imageEncoder.CreateTrickplayTile(imageOptions, JpegQuality, trickplayInfo.Width, trickplayInfo.Height != 0 ? trickplayInfo.Height : null);
                 if (trickplayInfo.Height == 0)
                 {
                     trickplayInfo.Height = height;
@@ -630,7 +590,7 @@ public partial class TrickplayManager : ITrickplayManager
         }
     }
 
-    private bool CanGenerateTrickplay(Video video, int interval)
+    private bool CanGenerateTrickplay(Video video)
     {
         var videoType = video.VideoType;
         if (videoType == VideoType.Iso || videoType == VideoType.Dvd || videoType == VideoType.BluRay)
@@ -653,7 +613,7 @@ public partial class TrickplayManager : ITrickplayManager
             return false;
         }
 
-        if (!video.RunTimeTicks.HasValue || video.RunTimeTicks.Value < TimeSpan.FromMilliseconds(interval).Ticks)
+        if (!video.RunTimeTicks.HasValue || video.RunTimeTicks.Value < TimeSpan.FromMilliseconds(Interval).Ticks)
         {
             return false;
         }

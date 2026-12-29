@@ -13,7 +13,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Configuration;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
@@ -46,7 +45,6 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
     private string _workDir = null!;
     private ILibraryManager _libraryManager = null!;
     private IMediaStreamRepository _mediaStreamRepository = null!;
-    private IServerConfigurationManager _configManager = null!;
     private ITranscodeManager _transcodeManager = null!;
     private IPlaybackSessionManager _sessionManager = null!;
     private string _logDirectory = null!;
@@ -64,7 +62,6 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
         _admin.DefaultRequestHeaders.AddAuthHeader(accessToken);
         _libraryManager = _factory.Services.GetRequiredService<ILibraryManager>();
         _mediaStreamRepository = _factory.Services.GetRequiredService<IMediaStreamRepository>();
-        _configManager = _factory.Services.GetRequiredService<IServerConfigurationManager>();
         _transcodeManager = _factory.Services.GetRequiredService<ITranscodeManager>();
         _sessionManager = _factory.Services.GetRequiredService<IPlaybackSessionManager>();
         _logDirectory = _factory.Services.GetRequiredService<IApplicationPaths>().LogDirectoryPath;
@@ -501,73 +498,63 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
     {
         const string FirstPlaySession = "transcode-concurrent-first-ps";
         const string SecondPlaySession = "transcode-concurrent-second-ps";
-        var configuration = _configManager.Configuration;
-        var minResumeSeconds = configuration.MinResumeDurationSeconds;
-        configuration.MinResumeDurationSeconds = 0;
-        try
-        {
-            var (first, firstUserId) = await SignInAsync("transcode-concurrent-first");
-            var (second, secondUserId) = await SignInAsync("transcode-concurrent-second");
-            var itemId = await SeedVideoAsync("libx264", Ac3);
+        var (first, firstUserId) = await SignInAsync("transcode-concurrent-first");
+        var (second, secondUserId) = await SignInAsync("transcode-concurrent-second");
+        var itemId = await SeedVideoAsync("libx264", Ac3);
 
-            // Both start at once.
-            var started = await Task.WhenAll(
-                CreateSessionAsync(first, itemId, firstUserId, FirstPlaySession),
-                CreateSessionAsync(second, itemId, secondUserId, SecondPlaySession));
-            var (firstSession, secondSession) = (started[0], started[1]);
-            Assert.NotEqual(firstSession.Id, secondSession.Id);
-            Assert.All(started, session => Assert.Equal(PlaybackMethod.Transcode, session.Method));
+        // Both start at once.
+        var started = await Task.WhenAll(
+            CreateSessionAsync(first, itemId, firstUserId, FirstPlaySession),
+            CreateSessionAsync(second, itemId, secondUserId, SecondPlaySession));
+        var (firstSession, secondSession) = (started[0], started[1]);
+        Assert.NotEqual(firstSession.Id, secondSession.Id);
+        Assert.All(started, session => Assert.Equal(PlaybackMethod.Transcode, session.Method));
 
-            var descriptors = await Task.WhenAll(GetDescriptorAsync(first, firstSession.Id), GetDescriptorAsync(second, secondSession.Id));
-            Assert.NotEqual(descriptors[0].Url, descriptors[1].Url);
-            var playlists = await Task.WhenAll(ReadPlaylistAsync(first, descriptors[0].Url), ReadPlaylistAsync(second, descriptors[1].Url));
-            var (firstPlaylist, secondPlaylist) = (playlists[0], playlists[1]);
-            var heads = await Task.WhenAll(GetBytesAsync(first, firstPlaylist.Segments[0]), GetBytesAsync(second, secondPlaylist.Segments[0]));
-            Assert.All(heads, Assert.NotEmpty);
+        var descriptors = await Task.WhenAll(GetDescriptorAsync(first, firstSession.Id), GetDescriptorAsync(second, secondSession.Id));
+        Assert.NotEqual(descriptors[0].Url, descriptors[1].Url);
+        var playlists = await Task.WhenAll(ReadPlaylistAsync(first, descriptors[0].Url), ReadPlaylistAsync(second, descriptors[1].Url));
+        var (firstPlaylist, secondPlaylist) = (playlists[0], playlists[1]);
+        var heads = await Task.WhenAll(GetBytesAsync(first, firstPlaylist.Segments[0]), GetBytesAsync(second, secondPlaylist.Segments[0]));
+        Assert.All(heads, Assert.NotEmpty);
 
-            // Two jobs, one per user, writing to different outputs. Neither user reads the other's.
-            var firstJob = _transcodeManager.GetTranscodingJob(FirstPlaySession);
-            var secondJob = _transcodeManager.GetTranscodingJob(SecondPlaySession);
-            Assert.NotNull(firstJob);
-            Assert.NotNull(secondJob);
-            Assert.Equal(firstUserId, firstJob.UserId);
-            Assert.Equal(secondUserId, secondJob.UserId);
-            Assert.NotEqual(firstJob.Path, secondJob.Path);
-            Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(second, firstPlaylist.Segments[0]));
-            Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(first, secondPlaylist.Segments[0]));
+        // Two jobs, one per user, writing to different outputs. Neither user reads the other's.
+        var firstJob = _transcodeManager.GetTranscodingJob(FirstPlaySession);
+        var secondJob = _transcodeManager.GetTranscodingJob(SecondPlaySession);
+        Assert.NotNull(firstJob);
+        Assert.NotNull(secondJob);
+        Assert.Equal(firstUserId, firstJob.UserId);
+        Assert.Equal(secondUserId, secondJob.UserId);
+        Assert.NotEqual(firstJob.Path, secondJob.Path);
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(second, firstPlaylist.Segments[0]));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(first, secondPlaylist.Segments[0]));
 
-            // The first user seeks to the end: the second user's transcode is not restarted.
-            Assert.NotEmpty(await GetBytesAsync(first, firstPlaylist.Segments[^1]));
-            Assert.Same(secondJob, _transcodeManager.GetTranscodingJob(SecondPlaySession));
-            Assert.NotEmpty(await GetBytesAsync(second, secondPlaylist.Segments[1]));
+        // The first user seeks to the end: the second user's transcode is not restarted.
+        Assert.NotEmpty(await GetBytesAsync(first, firstPlaylist.Segments[^1]));
+        Assert.Same(secondJob, _transcodeManager.GetTranscodingJob(SecondPlaySession));
+        Assert.NotEmpty(await GetBytesAsync(second, secondPlaylist.Segments[1]));
 
-            // The first user reports a position and stops; the second plays on.
-            var firstPosition = TimeSpan.FromSeconds(FixtureSeconds - 2).Ticks;
-            await ReportStoppedAsync(first, itemId, FirstPlaySession, firstPosition);
-            var firstJobPlaylist = _transcodeManager.GetTranscodingJob(FirstPlaySession)?.Path ?? firstJob.Path!;
-            await StopAsync(first, firstSession.Id);
-            Assert.Null(_transcodeManager.GetTranscodingJob(FirstPlaySession));
-            Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(first, firstPlaylist.Segments[0]));
-            await WaitUntilAsync(() => !File.Exists(firstJobPlaylist), "the first user's output to be removed");
+        // The first user reports a position and stops; the second plays on.
+        var firstPosition = TimeSpan.FromSeconds(FixtureSeconds - 2).Ticks;
+        await ReportStoppedAsync(first, itemId, FirstPlaySession, firstPosition);
+        var firstJobPlaylist = _transcodeManager.GetTranscodingJob(FirstPlaySession)?.Path ?? firstJob.Path!;
+        await StopAsync(first, firstSession.Id);
+        Assert.Null(_transcodeManager.GetTranscodingJob(FirstPlaySession));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(first, firstPlaylist.Segments[0]));
+        await WaitUntilAsync(() => !File.Exists(firstJobPlaylist), "the first user's output to be removed");
 
-            Assert.Contains(_sessionManager.GetAll(), s => s.Id.Value.Equals(secondSession.Id));
-            Assert.Same(secondJob, _transcodeManager.GetTranscodingJob(SecondPlaySession));
-            Assert.NotEmpty(await GetBytesAsync(second, secondPlaylist.Segments[^1]));
-            Assert.Equal(firstPosition, (await GetUserDataAsync(first, itemId)).PlaybackPositionTicks);
-            Assert.Equal(0, (await GetUserDataAsync(second, itemId)).PlaybackPositionTicks);
+        Assert.Contains(_sessionManager.GetAll(), s => s.Id.Value.Equals(secondSession.Id));
+        Assert.Same(secondJob, _transcodeManager.GetTranscodingJob(SecondPlaySession));
+        Assert.NotEmpty(await GetBytesAsync(second, secondPlaylist.Segments[^1]));
+        Assert.Equal(firstPosition, (await GetUserDataAsync(first, itemId)).PlaybackPositionTicks);
+        Assert.Equal(0, (await GetUserDataAsync(second, itemId)).PlaybackPositionTicks);
 
-            // The second user stops at its own position; the first user's is kept.
-            var secondPosition = TimeSpan.FromSeconds(3).Ticks;
-            await ReportStoppedAsync(second, itemId, SecondPlaySession, secondPosition);
-            await StopAsync(second, secondSession.Id);
-            Assert.Null(_transcodeManager.GetTranscodingJob(SecondPlaySession));
-            Assert.Equal(secondPosition, (await GetUserDataAsync(second, itemId)).PlaybackPositionTicks);
-            Assert.Equal(firstPosition, (await GetUserDataAsync(first, itemId)).PlaybackPositionTicks);
-        }
-        finally
-        {
-            configuration.MinResumeDurationSeconds = minResumeSeconds;
-        }
+        // The second user stops at its own position; the first user's is kept.
+        var secondPosition = TimeSpan.FromSeconds(3).Ticks;
+        await ReportStoppedAsync(second, itemId, SecondPlaySession, secondPosition);
+        await StopAsync(second, secondSession.Id);
+        Assert.Null(_transcodeManager.GetTranscodingJob(SecondPlaySession));
+        Assert.Equal(secondPosition, (await GetUserDataAsync(second, itemId)).PlaybackPositionTicks);
+        Assert.Equal(firstPosition, (await GetUserDataAsync(first, itemId)).PlaybackPositionTicks);
     }
 
     private static async Task ReportStoppedAsync(HttpClient client, Guid itemId, string playSessionId, long positionTicks)

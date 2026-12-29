@@ -11,13 +11,10 @@ are never touched.
 | before 5 % | none | unchanged |
 | from 5 % to 90 % | kept | unchanged |
 | after 90 % | none | yes |
-| past 5 %, item shorter than 5 minutes | none | yes |
 
-The limits are `MinResumePct`, `MaxResumePct` and `MinResumeDurationSeconds` in
-the server configuration. The same rules apply while playing, on each progress
-report, so an episode counts as watched as soon as it passes 90 %. Audiobooks use
-minutes instead: `MinAudiobookResume` from the start, `MaxAudiobookResume` before
-the end.
+The server decides these limits; they are not settings. The same rules apply while
+playing, on each progress report, so an episode counts as watched as soon as it
+passes 90 %. Audiobooks use minutes instead: five from the start, five before the end.
 
 ## Where a series continues
 

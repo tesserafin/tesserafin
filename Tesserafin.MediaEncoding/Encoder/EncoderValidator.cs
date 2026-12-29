@@ -636,11 +636,6 @@ namespace Tesserafin.MediaEncoding.Encoder
             return output.Contains(keyDesc, StringComparison.Ordinal);
         }
 
-        public bool CheckSupportedHwaccelFlag(string flag)
-        {
-            return !string.IsNullOrEmpty(flag) && GetProcessExitCode(_encoderPath, $"-loglevel quiet -hwaccel_flags +{flag} -hide_banner -f lavfi -i nullsrc=s=1x1:d=100 -f null -");
-        }
-
         public bool CheckSupportedProberOption(string option, string proberPath)
         {
             return !string.IsNullOrEmpty(option) && GetProcessExitCode(proberPath, $"-loglevel quiet -f lavfi -i nullsrc=s=1x1:d=1 -{option}");

@@ -131,36 +131,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public string[] SortRemoveWords { get; set; } = new[] { "the", "a", "an" };
 
     /// <summary>
-    /// Gets or sets the minimum percentage of an item that must be played in order for playstate to be updated.
-    /// </summary>
-    /// <value>The min resume PCT.</value>
-    public int MinResumePct { get; set; } = 5;
-
-    /// <summary>
-    /// Gets or sets the maximum percentage of an item that can be played while still saving playstate. If this percentage is crossed playstate will be reset to the beginning and the item will be marked watched.
-    /// </summary>
-    /// <value>The max resume PCT.</value>
-    public int MaxResumePct { get; set; } = 90;
-
-    /// <summary>
-    /// Gets or sets the minimum duration that an item must have in order to be eligible for playstate updates..
-    /// </summary>
-    /// <value>The min resume duration seconds.</value>
-    public int MinResumeDurationSeconds { get; set; } = 300;
-
-    /// <summary>
-    /// Gets or sets the minimum minutes of a book that must be played in order for playstate to be updated.
-    /// </summary>
-    /// <value>The min resume in minutes.</value>
-    public int MinAudiobookResume { get; set; } = 5;
-
-    /// <summary>
-    /// Gets or sets the remaining minutes of a book that can be played while still saving playstate. If this percentage is crossed playstate will be reset to the beginning and the item will be marked watched.
-    /// </summary>
-    /// <value>The remaining time in minutes.</value>
-    public int MaxAudiobookResume { get; set; } = 5;
-
-    /// <summary>
     /// Gets or sets the threshold in minutes after a inactive session gets closed automatically.
     /// If set to 0 the check for inactive sessions gets disabled.
     /// </summary>
@@ -274,12 +244,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// </summary>
     /// <value>The limit for parallel image encoding.</value>
     public int ParallelImageEncodingLimit { get; set; }
-
-    /// <summary>
-    /// Gets or sets the trickplay options.
-    /// </summary>
-    /// <value>The trickplay options.</value>
-    public TrickplayOptions TrickplayOptions { get; set; } = new TrickplayOptions();
 
     /// <summary>
     /// Gets or sets a value indicating whether people may register and use passkeys.
