@@ -41,7 +41,7 @@ public class TmdbSeriesSimilarProvider : IRemoteSimilarItemsProvider<Series>
     {
         get
         {
-            var days = Plugin.Instance?.Configuration.SimilarItemsCacheDays ?? 0;
+            var days = _tmdbClientManager.Settings.SimilarItemsCacheDays;
             return days > 0 ? TimeSpan.FromDays(days) : null;
         }
     }

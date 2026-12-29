@@ -46,6 +46,7 @@ public class DashboardController : BaseTesserafinApiController
     /// <response code="200">ConfigurationPages returned.</response>
     /// <response code="404">Server still loading.</response>
     /// <returns>An <see cref="IEnumerable{ConfigurationPageInfo}"/> with infos about the plugins.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpGet("web/ConfigurationPages")]
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -70,6 +71,7 @@ public class DashboardController : BaseTesserafinApiController
     /// <response code="200">ConfigurationPage returned.</response>
     /// <response code="404">Plugin configuration page not found.</response>
     /// <returns>The configuration page.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpGet("web/ConfigurationPage")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

@@ -42,6 +42,7 @@ public class PackageController : BaseTesserafinApiController
     /// <param name="assemblyGuid">The GUID of the associated assembly.</param>
     /// <response code="200">Package retrieved.</response>
     /// <returns>A <see cref="PackageInfo"/> containing package information.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpGet("Packages/{name}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<PackageInfo>> GetPackageInfo(
@@ -68,6 +69,7 @@ public class PackageController : BaseTesserafinApiController
     /// </summary>
     /// <response code="200">Available packages returned.</response>
     /// <returns>An <see cref="PackageInfo"/> containing available packages information.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpGet("Packages")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IEnumerable<PackageInfo>> GetPackages()
@@ -87,6 +89,7 @@ public class PackageController : BaseTesserafinApiController
     /// <response code="204">Package found.</response>
     /// <response code="404">Package not found.</response>
     /// <returns>A <see cref="NoContentResult"/> on success, or a <see cref="NotFoundResult"/> if the package could not be found.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpPost("Packages/Installed/{name}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -126,6 +129,7 @@ public class PackageController : BaseTesserafinApiController
     /// <param name="packageId">Installation Id.</param>
     /// <response code="204">Installation cancelled.</response>
     /// <returns>A <see cref="NoContentResult"/> on successfully cancelling a package installation.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpDelete("Packages/Installing/{packageId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult CancelPackageInstallation(
@@ -140,6 +144,7 @@ public class PackageController : BaseTesserafinApiController
     /// </summary>
     /// <response code="200">Package repositories returned.</response>
     /// <returns>An <see cref="OkResult"/> containing the list of package repositories.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpGet("Repositories")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<IEnumerable<RepositoryInfo>> GetRepositories()
@@ -153,6 +158,7 @@ public class PackageController : BaseTesserafinApiController
     /// <param name="repositoryInfos">The list of package repositories.</param>
     /// <response code="204">Package repositories saved.</response>
     /// <returns>A <see cref="NoContentResult"/>.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpPost("Repositories")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult SetRepositories([FromBody, Required] RepositoryInfo[] repositoryInfos)

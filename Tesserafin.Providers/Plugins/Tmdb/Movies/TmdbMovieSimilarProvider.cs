@@ -41,7 +41,7 @@ public class TmdbMovieSimilarProvider : IRemoteSimilarItemsProvider<Movie>
     {
         get
         {
-            var days = Plugin.Instance?.Configuration.SimilarItemsCacheDays ?? 0;
+            var days = _tmdbClientManager.Settings.SimilarItemsCacheDays;
             return days > 0 ? TimeSpan.FromDays(days) : null;
         }
     }

@@ -22,6 +22,17 @@ namespace Tesserafin.Providers.Plugins.MusicBrainz;
 /// </summary>
 public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, AlbumInfo>, IHasOrder
 {
+    private readonly MusicBrainzClient _client;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MusicBrainzAlbumProvider"/> class.
+    /// </summary>
+    /// <param name="client">Asks the MusicBrainz server.</param>
+    public MusicBrainzAlbumProvider(MusicBrainzClient client)
+    {
+        _client = client;
+    }
+
     /// <inheritdoc />
     public string Name => "MusicBrainz";
 
@@ -31,7 +42,7 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
     /// <inheritdoc />
     public async Task<IEnumerable<RemoteSearchResult>> GetSearchResults(AlbumInfo searchInfo, CancellationToken cancellationToken)
     {
-        var query = MusicBrainz.Plugin.Instance!.MusicBrainzQuery;
+        var query = _client.Query;
         var releaseId = searchInfo.GetReleaseId();
         var releaseGroupId = searchInfo.GetReleaseGroupId();
 
@@ -98,7 +109,7 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
             yield break;
         }
 
-        var query = MusicBrainz.Plugin.Instance!.MusicBrainzQuery;
+        var query = _client.Query;
         foreach (var result in releaseSearchResults)
         {
             // Fetch full release info, otherwise artists are missing
@@ -156,7 +167,7 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
     public async Task<MetadataResult<MusicAlbum>> GetMetadata(AlbumInfo info, CancellationToken cancellationToken)
     {
         // TODO: This sets essentially nothing. As-is, it's mostly useless. Make it actually pull metadata and use it.
-        var query = MusicBrainz.Plugin.Instance!.MusicBrainzQuery;
+        var query = _client.Query;
         var releaseId = info.GetReleaseId();
         var releaseGroupId = info.GetReleaseGroupId();
 

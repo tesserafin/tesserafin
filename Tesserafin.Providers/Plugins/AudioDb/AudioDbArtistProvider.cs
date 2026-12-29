@@ -30,14 +30,16 @@ namespace Tesserafin.Providers.Plugins.AudioDb
         private readonly IServerConfigurationManager _config;
         private readonly IFileSystem _fileSystem;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly AudioDbApi _audioDbApi;
         private readonly ILogger<AudioDbArtistProvider> _logger;
         private readonly JsonSerializerOptions _jsonOptions = JsonDefaults.Options;
 
-        public AudioDbArtistProvider(IServerConfigurationManager config, IFileSystem fileSystem, IHttpClientFactory httpClientFactory, ILogger<AudioDbArtistProvider> logger)
+        public AudioDbArtistProvider(IServerConfigurationManager config, IFileSystem fileSystem, IHttpClientFactory httpClientFactory, AudioDbApi audioDbApi, ILogger<AudioDbArtistProvider> logger)
         {
             _config = config;
             _fileSystem = fileSystem;
             _httpClientFactory = httpClientFactory;
+            _audioDbApi = audioDbApi;
             _logger = logger;
             Current = this;
         }
@@ -159,7 +161,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
 
             // No key, no request. TheAudioDB carries its credential as a path segment, so there is no
             // anonymous form of this call to fall back to, and no built-in key to fall back on.
-            if (!AudioDbApi.TryGetBaseUrl(_logger, out var baseUrl))
+            if (!_audioDbApi.TryGetBaseUrl(_logger, out var baseUrl))
             {
                 return;
             }

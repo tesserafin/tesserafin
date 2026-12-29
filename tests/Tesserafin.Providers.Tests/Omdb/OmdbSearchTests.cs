@@ -15,18 +15,14 @@ using Xunit;
 
 namespace Tesserafin.Providers.Tests.Omdb
 {
-    [Collection(ProviderPluginStaticState.Name)]
-    public sealed class OmdbSearchTests : IDisposable
+    public sealed class OmdbSearchTests
     {
-        private readonly TempDirectory _root = new();
+        private readonly TestProviderSettings _settings = new();
 
         public OmdbSearchTests()
         {
-            var plugin = new Plugin(ProviderPluginHarness.ApplicationPaths(_root.Path), ProviderPluginHarness.XmlSerializer());
-            plugin.Configuration.OmdbApiKey = ProviderPluginHarness.SyntheticKey(8);
+            _settings.Current.Omdb.ApiKey = ProviderHarness.SyntheticKey(8);
         }
-
-        public void Dispose() => _root.Dispose();
 
         // OMDb answers 401 in both cases.
         [Theory]
@@ -45,6 +41,7 @@ namespace Tesserafin.Providers.Tests.Omdb
                 names.Object,
                 Mock.Of<IFileSystem>(),
                 Mock.Of<IServerConfigurationManager>(),
+                new OmdbApi(_settings),
                 NullLogger<OmdbItemProvider>.Instance);
 
             var exception = await Assert.ThrowsAsync<HttpRequestException>(

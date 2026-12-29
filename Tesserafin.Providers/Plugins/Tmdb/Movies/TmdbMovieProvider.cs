@@ -152,7 +152,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb.Movies
         {
             var tmdbId = info.GetProviderId(MetadataProvider.Tmdb);
             var imdbId = info.GetProviderId(MetadataProvider.Imdb);
-            var config = Plugin.Instance.Configuration;
+            var config = _tmdbClientManager.Settings;
 
             if (string.IsNullOrEmpty(tmdbId) && string.IsNullOrEmpty(imdbId))
             {

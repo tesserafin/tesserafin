@@ -1,4 +1,4 @@
-namespace Tesserafin.Providers.Plugins.ListenBrainz.Configuration;
+namespace Tesserafin.Model.MetadataProviders;
 
 /// <summary>
 /// Available similarity algorithms for ListenBrainz Labs API.

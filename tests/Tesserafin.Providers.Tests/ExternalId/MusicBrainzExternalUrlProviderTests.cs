@@ -1,54 +1,16 @@
-using System;
-using System.Reflection;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
-using Tesserafin.Common;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Model.Entities;
-using Tesserafin.Model.Serialization;
+using Tesserafin.Model.MetadataProviders;
 using Tesserafin.Providers.Plugins.MusicBrainz;
-using Tesserafin.Providers.Plugins.MusicBrainz.Configuration;
+using Tesserafin.Providers.Tests.Plugins;
 using Xunit;
 
 namespace Tesserafin.Providers.Tests.ExternalId
 {
-    public sealed class MusicBrainzExternalUrlProviderTests : IDisposable
+    public sealed class MusicBrainzExternalUrlProviderTests
     {
-        private static readonly PropertyInfo _instanceProperty =
-            typeof(Plugin).GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)!;
-
-        private static readonly MethodInfo _instanceSetter =
-            _instanceProperty.GetSetMethod(nonPublic: true)!;
-
-        private readonly Plugin? _previousPlugin;
-
-        public MusicBrainzExternalUrlProviderTests()
-        {
-            _previousPlugin = Plugin.Instance;
-
-            var appPathsMock = new Mock<IApplicationPaths>();
-            appPathsMock.Setup(p => p.PluginsPath).Returns(System.IO.Path.GetTempPath());
-            appPathsMock.Setup(p => p.PluginConfigurationsPath).Returns(System.IO.Path.GetTempPath());
-
-            var xmlSerializerMock = new Mock<IXmlSerializer>();
-            xmlSerializerMock
-                .Setup(s => s.DeserializeFromFile(typeof(PluginConfiguration), It.IsAny<string>()))
-                .Returns(new PluginConfiguration());
-
-            var appHostMock = new Mock<IApplicationHost>();
-            appHostMock.Setup(h => h.Name).Returns("Tesserafin");
-            appHostMock.Setup(h => h.ApplicationVersionString).Returns("1.0.0");
-            appHostMock.Setup(h => h.ApplicationUserAgentAddress).Returns("localhost");
-
-            _ = new Plugin(appPathsMock.Object, xmlSerializerMock.Object, appHostMock.Object, NullLogger<Plugin>.Instance);
-        }
-
-        public void Dispose()
-        {
-            _instanceSetter.Invoke(null, new object?[] { _previousPlugin });
-        }
+        private readonly TestProviderSettings _settings = new();
 
         [Fact]
         public void GetExternalUrls_MusicAlbumWithMusicBrainzAlbumId_ReturnsCorrectUrl()
@@ -56,9 +18,9 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var album = new MusicAlbum();
             album.SetProviderId(MetadataProvider.MusicBrainzAlbum, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzAlbumExternalUrlProvider().GetExternalUrls(album);
+            var urls = new MusicBrainzAlbumExternalUrlProvider(_settings).GetExternalUrls(album);
 
-            Assert.Contains(PluginConfiguration.DefaultServer + "/release/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
+            Assert.Contains(MusicBrainzSettings.DefaultServer + "/release/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
         }
 
         [Fact]
@@ -66,7 +28,7 @@ namespace Tesserafin.Providers.Tests.ExternalId
         {
             var album = new MusicAlbum();
 
-            var urls = new MusicBrainzAlbumExternalUrlProvider().GetExternalUrls(album);
+            var urls = new MusicBrainzAlbumExternalUrlProvider(_settings).GetExternalUrls(album);
 
             Assert.Empty(urls);
         }
@@ -77,7 +39,7 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var artist = new MusicArtist();
             artist.SetProviderId(MetadataProvider.MusicBrainzAlbum, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzAlbumExternalUrlProvider().GetExternalUrls(artist);
+            var urls = new MusicBrainzAlbumExternalUrlProvider(_settings).GetExternalUrls(artist);
 
             Assert.Empty(urls);
         }
@@ -88,9 +50,9 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var album = new MusicAlbum();
             album.SetProviderId(MetadataProvider.MusicBrainzAlbumArtist, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzAlbumArtistExternalUrlProvider().GetExternalUrls(album);
+            var urls = new MusicBrainzAlbumArtistExternalUrlProvider(_settings).GetExternalUrls(album);
 
-            Assert.Contains(PluginConfiguration.DefaultServer + "/artist/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
+            Assert.Contains(MusicBrainzSettings.DefaultServer + "/artist/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
         }
 
         [Fact]
@@ -98,7 +60,7 @@ namespace Tesserafin.Providers.Tests.ExternalId
         {
             var album = new MusicAlbum();
 
-            var urls = new MusicBrainzAlbumArtistExternalUrlProvider().GetExternalUrls(album);
+            var urls = new MusicBrainzAlbumArtistExternalUrlProvider(_settings).GetExternalUrls(album);
 
             Assert.Empty(urls);
         }
@@ -109,9 +71,9 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var artist = new MusicArtist();
             artist.SetProviderId(MetadataProvider.MusicBrainzArtist, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzArtistExternalUrlProvider().GetExternalUrls(artist);
+            var urls = new MusicBrainzArtistExternalUrlProvider(_settings).GetExternalUrls(artist);
 
-            Assert.Contains(PluginConfiguration.DefaultServer + "/artist/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
+            Assert.Contains(MusicBrainzSettings.DefaultServer + "/artist/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
         }
 
         [Fact]
@@ -120,9 +82,9 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var person = new Person();
             person.SetProviderId(MetadataProvider.MusicBrainzArtist, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzArtistExternalUrlProvider().GetExternalUrls(person);
+            var urls = new MusicBrainzArtistExternalUrlProvider(_settings).GetExternalUrls(person);
 
-            Assert.Contains(PluginConfiguration.DefaultServer + "/artist/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
+            Assert.Contains(MusicBrainzSettings.DefaultServer + "/artist/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
         }
 
         [Fact]
@@ -130,7 +92,7 @@ namespace Tesserafin.Providers.Tests.ExternalId
         {
             var artist = new MusicArtist();
 
-            var urls = new MusicBrainzArtistExternalUrlProvider().GetExternalUrls(artist);
+            var urls = new MusicBrainzArtistExternalUrlProvider(_settings).GetExternalUrls(artist);
 
             Assert.Empty(urls);
         }
@@ -141,7 +103,7 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var album = new MusicAlbum();
             album.SetProviderId(MetadataProvider.MusicBrainzArtist, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzArtistExternalUrlProvider().GetExternalUrls(album);
+            var urls = new MusicBrainzArtistExternalUrlProvider(_settings).GetExternalUrls(album);
 
             Assert.Empty(urls);
         }
@@ -152,9 +114,9 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var album = new MusicAlbum();
             album.SetProviderId(MetadataProvider.MusicBrainzReleaseGroup, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzReleaseGroupExternalUrlProvider().GetExternalUrls(album);
+            var urls = new MusicBrainzReleaseGroupExternalUrlProvider(_settings).GetExternalUrls(album);
 
-            Assert.Contains(PluginConfiguration.DefaultServer + "/release-group/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
+            Assert.Contains(MusicBrainzSettings.DefaultServer + "/release-group/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
         }
 
         [Fact]
@@ -162,7 +124,7 @@ namespace Tesserafin.Providers.Tests.ExternalId
         {
             var album = new MusicAlbum();
 
-            var urls = new MusicBrainzReleaseGroupExternalUrlProvider().GetExternalUrls(album);
+            var urls = new MusicBrainzReleaseGroupExternalUrlProvider(_settings).GetExternalUrls(album);
 
             Assert.Empty(urls);
         }
@@ -173,9 +135,9 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var audio = new Audio();
             audio.SetProviderId(MetadataProvider.MusicBrainzTrack, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzTrackExternalUrlProvider().GetExternalUrls(audio);
+            var urls = new MusicBrainzTrackExternalUrlProvider(_settings).GetExternalUrls(audio);
 
-            Assert.Contains(PluginConfiguration.DefaultServer + "/track/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
+            Assert.Contains(MusicBrainzSettings.DefaultServer + "/track/a1b2c3d4-e5f6-7890-abcd-ef1234567890", urls);
         }
 
         [Fact]
@@ -183,7 +145,7 @@ namespace Tesserafin.Providers.Tests.ExternalId
         {
             var audio = new Audio();
 
-            var urls = new MusicBrainzTrackExternalUrlProvider().GetExternalUrls(audio);
+            var urls = new MusicBrainzTrackExternalUrlProvider(_settings).GetExternalUrls(audio);
 
             Assert.Empty(urls);
         }
@@ -194,7 +156,7 @@ namespace Tesserafin.Providers.Tests.ExternalId
             var album = new MusicAlbum();
             album.SetProviderId(MetadataProvider.MusicBrainzTrack, "a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-            var urls = new MusicBrainzTrackExternalUrlProvider().GetExternalUrls(album);
+            var urls = new MusicBrainzTrackExternalUrlProvider(_settings).GetExternalUrls(album);
 
             Assert.Empty(urls);
         }

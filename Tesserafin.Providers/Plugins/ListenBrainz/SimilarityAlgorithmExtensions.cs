@@ -1,4 +1,6 @@
-namespace Tesserafin.Providers.Plugins.ListenBrainz.Configuration;
+using Tesserafin.Model.MetadataProviders;
+
+namespace Tesserafin.Providers.Plugins.ListenBrainz;
 
 /// <summary>
 /// Extension methods for <see cref="SimilarityAlgorithm"/>.

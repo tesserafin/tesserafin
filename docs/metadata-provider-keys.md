@@ -12,15 +12,17 @@ secret-scanning gate.
 Three providers are affected. Each is independent: configuring one does nothing for
 the others, and leaving all three unconfigured is a supported state.
 
-| Provider | Setting | Configuration file under `/config/plugins/configurations/` |
-|---|---|---|
-| TheMovieDb | **TheMovieDb API key** | `Tesserafin.Plugin.Tmdb.xml` |
-| TheAudioDB | **TheAudioDB API key** | `Tesserafin.Plugin.AudioDb.xml` |
-| OMDb | **OMDb API key** | `Tesserafin.Plugin.Omdb.xml` |
+| Provider | Setting |
+|---|---|
+| TheMovieDb | **TheMovieDb API key** |
+| TheAudioDB | **TheAudioDB API key** |
+| OMDb | **OMDb API key** |
 
-Every one of those files lives inside the `/config` volume, so all three are covered
-by the A2 backup and none is part of any image. Treat them as sensitive: each carries
-a credential bound to your own account with that provider.
+The three keys are stored in `/config/config/metadataproviders.xml`, with the other settings of the
+online sources. A server updated from 0.3.0 moves the former files of `/config/plugins/configurations/`
+into it at its first start. The file lives inside the `/config` volume, so it is covered by the backup
+and is not part of any image. Treat it as sensitive: a key is bound to your own account with that
+provider.
 
 A saved key applies to the provider's next request. **No server restart is needed.**
 Refresh the metadata of libraries scanned before the key was saved.

@@ -7,8 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Net;
+using Tesserafin.Controller.Providers;
+using Tesserafin.Model.MetadataProviders;
 using Tesserafin.Providers.Plugins.ListenBrainz.Api.Models;
-using Tesserafin.Providers.Plugins.ListenBrainz.Configuration;
 
 namespace Tesserafin.Providers.Plugins.ListenBrainz.Api;
 
@@ -18,6 +19,7 @@ namespace Tesserafin.Providers.Plugins.ListenBrainz.Api;
 public class ListenBrainzLabsClient : IDisposable
 {
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IMetadataProviderSettings _settings;
     private readonly ILogger<ListenBrainzLabsClient> _logger;
     private readonly SemaphoreSlim _rateLimitLock = new(1, 1);
 
@@ -27,12 +29,15 @@ public class ListenBrainzLabsClient : IDisposable
     /// Initializes a new instance of the <see cref="ListenBrainzLabsClient"/> class.
     /// </summary>
     /// <param name="httpClientFactory">The HTTP client factory.</param>
+    /// <param name="settings">The settings of the metadata providers.</param>
     /// <param name="logger">The logger.</param>
     public ListenBrainzLabsClient(
         IHttpClientFactory httpClientFactory,
+        IMetadataProviderSettings settings,
         ILogger<ListenBrainzLabsClient> logger)
     {
         _httpClientFactory = httpClientFactory;
+        _settings = settings;
         _logger = logger;
     }
 
@@ -46,10 +51,10 @@ public class ListenBrainzLabsClient : IDisposable
         Guid artistMbid,
         CancellationToken cancellationToken)
     {
-        var config = ListenBrainzPlugin.Instance?.Configuration;
-        var baseUrl = config?.LabsServer ?? PluginConfiguration.DefaultLabsServer;
-        var algorithm = config?.AlgorithmString ?? new PluginConfiguration().AlgorithmString;
-        var rateLimit = config?.RateLimit ?? PluginConfiguration.DefaultRateLimit;
+        var settings = _settings.Current.ListenBrainz;
+        var baseUrl = settings.LabsServer;
+        var algorithm = settings.Algorithm.ToApiString();
+        var rateLimit = baseUrl == ListenBrainzSettings.DefaultLabsServer ? Math.Max(1.0, settings.RateLimit) : settings.RateLimit;
 
         // Enforce rate limit
         await EnforceRateLimitAsync(rateLimit, cancellationToken).ConfigureAwait(false);

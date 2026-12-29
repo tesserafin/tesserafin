@@ -21,6 +21,17 @@ namespace Tesserafin.Providers.Plugins.MusicBrainz;
 /// </summary>
 public class MusicBrainzArtistProvider : IRemoteMetadataProvider<MusicArtist, ArtistInfo>, IHasOrder
 {
+    private readonly MusicBrainzClient _client;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MusicBrainzArtistProvider"/> class.
+    /// </summary>
+    /// <param name="client">Asks the MusicBrainz server.</param>
+    public MusicBrainzArtistProvider(MusicBrainzClient client)
+    {
+        _client = client;
+    }
+
     /// <inheritdoc />
     public string Name => "MusicBrainz";
 
@@ -31,7 +42,7 @@ public class MusicBrainzArtistProvider : IRemoteMetadataProvider<MusicArtist, Ar
     /// <inheritdoc />
     public async Task<IEnumerable<RemoteSearchResult>> GetSearchResults(ArtistInfo searchInfo, CancellationToken cancellationToken)
     {
-        var query = MusicBrainz.Plugin.Instance!.MusicBrainzQuery;
+        var query = _client.Query;
         var artistId = searchInfo.GetMusicBrainzArtistId();
 
         if (!string.IsNullOrWhiteSpace(artistId))
@@ -107,7 +118,7 @@ public class MusicBrainzArtistProvider : IRemoteMetadataProvider<MusicArtist, Ar
                 musicBrainzId = singleResult.GetProviderId(MetadataProvider.MusicBrainzArtist);
                 result.Item.Overview = singleResult.Overview;
 
-                if (Plugin.Instance!.Configuration.ReplaceArtistName)
+                if (_client.Settings.ReplaceArtistName)
                 {
                     result.Item.Name = singleResult.Name;
                 }

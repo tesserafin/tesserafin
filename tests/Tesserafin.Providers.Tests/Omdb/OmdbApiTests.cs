@@ -25,29 +25,29 @@ namespace Tesserafin.Providers.Tests.Omdb
     /// not an exception. That path had no coverage while an inherited key was compiled into the
     /// request URL.
     /// </remarks>
-    [Collection(ProviderPluginStaticState.Name)]
     public sealed class OmdbApiTests : IDisposable
     {
         private readonly TempDirectory _root = new();
         private readonly RecordingLogger _logger = new();
 
+        private readonly TestProviderSettings _settings = new();
+        private readonly OmdbApi _api;
+
         public OmdbApiTests()
         {
-            OmdbApi.ResetUnconfiguredWarningLatch();
-            _ = new Plugin(ProviderPluginHarness.ApplicationPaths(_root.Path), ProviderPluginHarness.XmlSerializer());
+            _api = new OmdbApi(_settings);
         }
 
         public void Dispose()
         {
-            OmdbApi.ResetUnconfiguredWarningLatch();
             _root.Dispose();
         }
 
         [Fact]
         public void TryGetRequestUrl_WithNoConfiguredKey_ReturnsFalseAndNoUrl()
         {
-            Assert.False(OmdbApi.IsConfigured);
-            Assert.False(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out var url));
+            Assert.False(_api.IsConfigured);
+            Assert.False(_api.TryGetRequestUrl("i=tt0133093", _logger, out var url));
             Assert.Null(url);
         }
 
@@ -60,19 +60,19 @@ namespace Tesserafin.Providers.Tests.Omdb
         {
             Configure(configured);
 
-            Assert.False(OmdbApi.IsConfigured);
-            Assert.False(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out var url));
+            Assert.False(_api.IsConfigured);
+            Assert.False(_api.TryGetRequestUrl("i=tt0133093", _logger, out var url));
             Assert.Null(url);
         }
 
         [Fact]
         public void TryGetRequestUrl_WithConfiguredKey_CarriesItInTheApiKeyParameter()
         {
-            var key = ProviderPluginHarness.SyntheticKey(8);
+            var key = ProviderHarness.SyntheticKey(8);
             Configure(key);
 
-            Assert.True(OmdbApi.IsConfigured);
-            Assert.True(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out var url));
+            Assert.True(_api.IsConfigured);
+            Assert.True(_api.TryGetRequestUrl("i=tt0133093", _logger, out var url));
             Assert.Equal(OmdbApi.ApiRoot + "?apikey=" + key + "&i=tt0133093", url);
             Assert.Empty(_logger.Entries);
         }
@@ -80,10 +80,10 @@ namespace Tesserafin.Providers.Tests.Omdb
         [Fact]
         public void TryGetRequestUrl_WithNoQuery_ReturnsTheBareAuthenticatedRoot()
         {
-            var key = ProviderPluginHarness.SyntheticKey(8);
+            var key = ProviderHarness.SyntheticKey(8);
             Configure(key);
 
-            Assert.True(OmdbApi.TryGetRequestUrl(null, _logger, out var url));
+            Assert.True(_api.TryGetRequestUrl(null, _logger, out var url));
             Assert.Equal(OmdbApi.ApiRoot + "?apikey=" + key, url);
         }
 
@@ -92,7 +92,7 @@ namespace Tesserafin.Providers.Tests.Omdb
         {
             for (var i = 0; i < 5; i++)
             {
-                Assert.False(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out _));
+                Assert.False(_api.TryGetRequestUrl("i=tt0133093", _logger, out _));
             }
 
             var warning = Assert.Single(_logger.Entries);
@@ -102,24 +102,24 @@ namespace Tesserafin.Providers.Tests.Omdb
         [Fact]
         public void TryGetRequestUrl_WithNoConfiguredKey_NamesTheSettingAndNothingElse()
         {
-            Assert.False(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out _));
+            Assert.False(_api.TryGetRequestUrl("i=tt0133093", _logger, out _));
 
             var message = Assert.Single(_logger.Entries).Message;
 
             Assert.Contains("OMDb API key", message, StringComparison.Ordinal);
-            Assert.Contains("OMDb plugin configuration page", message, StringComparison.Ordinal);
+            Assert.Contains("until an administrator sets one", message, StringComparison.Ordinal);
             Assert.Contains("Other metadata providers are unaffected", message, StringComparison.Ordinal);
         }
 
         [Fact]
         public void ConfiguredKey_NeverAppearsInTheDiagnostic()
         {
-            var key = ProviderPluginHarness.SyntheticKey(8);
+            var key = ProviderHarness.SyntheticKey(8);
             Configure(key);
-            Assert.True(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out _));
+            Assert.True(_api.TryGetRequestUrl("i=tt0133093", _logger, out _));
 
             Configure(string.Empty);
-            Assert.False(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out _));
+            Assert.False(_api.TryGetRequestUrl("i=tt0133093", _logger, out _));
 
             Assert.All(_logger.Entries, entry => Assert.DoesNotContain(key, entry.Message, StringComparison.Ordinal));
         }
@@ -152,7 +152,7 @@ namespace Tesserafin.Providers.Tests.Omdb
         [Fact]
         public async Task ItemProvider_WithConfiguredKey_ReachesTheMockedRequestCarryingThatKey()
         {
-            var key = ProviderPluginHarness.SyntheticKey(8);
+            var key = ProviderHarness.SyntheticKey(8);
             Configure(key);
 
             var handler = new RecordingHandler("{\"Response\":\"False\"}");
@@ -191,7 +191,7 @@ namespace Tesserafin.Providers.Tests.Omdb
         }
 
         private void Configure(string apiKey)
-            => Plugin.Instance.UpdateConfiguration(new PluginConfiguration { OmdbApiKey = apiKey });
+            => _settings.Current.Omdb.ApiKey = apiKey;
 
         private OmdbItemProvider CreateItemProvider(RecordingHandler handler)
         {
@@ -211,10 +211,11 @@ namespace Tesserafin.Providers.Tests.Omdb
                 .Returns((string name) => new ItemLookupInfo { Name = name });
 
             return new OmdbItemProvider(
-                ProviderPluginHarness.HttpClientFactory(handler),
+                ProviderHarness.HttpClientFactory(handler),
                 itemNamingService.Object,
                 fileSystem.Object,
                 configurationManager.Object,
+                _api,
                 new RecordingLogger<OmdbItemProvider>(_logger));
         }
     }

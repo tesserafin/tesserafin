@@ -81,7 +81,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb.TV
         public async Task<MetadataResult<Episode>> GetMetadata(EpisodeInfo info, CancellationToken cancellationToken)
         {
             var metadataResult = new MetadataResult<Episode>();
-            var config = Plugin.Instance.Configuration;
+            var config = _tmdbClientManager.Settings;
 
             // Allowing this will dramatically increase scan times
             if (info.IsMissingEpisode)

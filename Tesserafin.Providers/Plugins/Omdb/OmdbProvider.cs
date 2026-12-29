@@ -31,6 +31,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
         private readonly IFileSystem _fileSystem;
         private readonly IServerConfigurationManager _configurationManager;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly OmdbApi _omdbApi;
         private readonly ILogger _logger;
         private readonly JsonSerializerOptions _jsonOptions;
 
@@ -38,12 +39,14 @@ namespace Tesserafin.Providers.Plugins.Omdb
         /// <param name="httpClientFactory">HttpClientFactory to use for calls to OMDB service.</param>
         /// <param name="fileSystem">IFileSystem to use for store OMDB data.</param>
         /// <param name="configurationManager">IServerConfigurationManager to use.</param>
+        /// <param name="omdbApi">Holds the key and the settings.</param>
         /// <param name="logger">Logger used for the one-time unconfigured-credential diagnostic.</param>
-        public OmdbProvider(IHttpClientFactory httpClientFactory, IFileSystem fileSystem, IServerConfigurationManager configurationManager, ILogger logger)
+        public OmdbProvider(IHttpClientFactory httpClientFactory, IFileSystem fileSystem, IServerConfigurationManager configurationManager, OmdbApi omdbApi, ILogger logger)
         {
             _httpClientFactory = httpClientFactory;
             _fileSystem = fileSystem;
             _configurationManager = configurationManager;
+            _omdbApi = omdbApi;
             _logger = logger;
 
             _jsonOptions = new JsonSerializerOptions(JsonDefaults.Options);
@@ -304,7 +307,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
 
             // No key, no request — and no directory created for a download that will not happen.
             // OMDb rejects an unauthenticated call, so there is no anonymous form of this request.
-            if (!OmdbApi.TryGetRequestUrl(
+            if (!_omdbApi.TryGetRequestUrl(
                     string.Format(
                         CultureInfo.InvariantCulture,
                         "i={0}&plot=short&tomatoes=true&r=json",
@@ -350,7 +353,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
             }
 
             // No key, no request — and no directory created for a download that will not happen.
-            if (!OmdbApi.TryGetRequestUrl(
+            if (!_omdbApi.TryGetRequestUrl(
                     string.Format(
                         CultureInfo.InvariantCulture,
                         "i={0}&season={1}&detail=full",
@@ -396,7 +399,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
             return Path.Combine(dataPath, filename);
         }
 
-        private static void ParseAdditionalMetadata<T>(MetadataResult<T> itemResult, RootObject result, bool isEnglishRequested)
+        private void ParseAdditionalMetadata<T>(MetadataResult<T> itemResult, RootObject result, bool isEnglishRequested)
             where T : BaseItem
         {
             var item = itemResult.Item;
@@ -416,7 +419,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
             item.Overview = result.Plot;
             item.OriginalLanguage = result.Language?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
 
-            if (!Plugin.Instance.Configuration.CastAndCrew)
+            if (!_omdbApi.Settings.CastAndCrew)
             {
                 return;
             }

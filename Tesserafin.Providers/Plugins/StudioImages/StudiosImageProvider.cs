@@ -27,6 +27,7 @@ namespace Tesserafin.Providers.Plugins.StudioImages
         private readonly IServerConfigurationManager _config;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IFileSystem _fileSystem;
+        private readonly IMetadataProviderSettings _settings;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="StudiosImageProvider"/> class.
@@ -34,11 +35,13 @@ namespace Tesserafin.Providers.Plugins.StudioImages
         /// <param name="config">The <see cref="IServerConfigurationManager"/>.</param>
         /// <param name="httpClientFactory">The <see cref="IHttpClientFactory"/>.</param>
         /// <param name="fileSystem">The <see cref="IFileSystem"/>.</param>
-        public StudiosImageProvider(IServerConfigurationManager config, IHttpClientFactory httpClientFactory, IFileSystem fileSystem)
+        /// <param name="settings">The settings of the metadata providers.</param>
+        public StudiosImageProvider(IServerConfigurationManager config, IHttpClientFactory httpClientFactory, IFileSystem fileSystem, IMetadataProviderSettings settings)
         {
             _config = config;
             _httpClientFactory = httpClientFactory;
             _fileSystem = fileSystem;
+            _settings = settings;
         }
 
         /// <inheritdoc />
@@ -187,6 +190,6 @@ namespace Tesserafin.Providers.Plugins.StudioImages
         }
 
         private string GetRepositoryUrl()
-            => Plugin.Instance.Configuration.RepositoryUrl;
+            => _settings.Current.StudioImages.RepositoryUrl;
     }
 }

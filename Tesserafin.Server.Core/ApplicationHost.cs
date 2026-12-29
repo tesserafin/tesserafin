@@ -80,8 +80,11 @@ using Tesserafin.Providers.Books.ComicBookInfo;
 using Tesserafin.Providers.Books.ComicInfo;
 using Tesserafin.Providers.Lyric;
 using Tesserafin.Providers.Manager;
+using Tesserafin.Providers.Plugins.AudioDb;
 using Tesserafin.Providers.Plugins.ListenBrainz;
 using Tesserafin.Providers.Plugins.ListenBrainz.Api;
+using Tesserafin.Providers.Plugins.MusicBrainz;
+using Tesserafin.Providers.Plugins.Omdb;
 using Tesserafin.Providers.Plugins.Tmdb;
 using Tesserafin.Providers.Plugins.Tmdb.Movies;
 using Tesserafin.Providers.Plugins.Tmdb.TV;
@@ -485,10 +488,14 @@ namespace Tesserafin.Server.Core
 
             serviceCollection.AddScoped<ISystemManager, SystemManager>();
 
+            serviceCollection.AddSingleton<IMetadataProviderSettings, MetadataProviderSettingsStore>();
             serviceCollection.AddSingleton<TmdbClientManager>();
             serviceCollection.AddSingleton<TmdbMovieSimilarProvider>();
             serviceCollection.AddSingleton<TmdbSeriesSimilarProvider>();
             serviceCollection.AddSingleton<TvMazeClient>();
+            serviceCollection.AddSingleton<OmdbApi>();
+            serviceCollection.AddSingleton<AudioDbApi>();
+            serviceCollection.AddSingleton<MusicBrainzClient>();
 
             serviceCollection.AddSingleton<ListenBrainzLabsClient>();
             serviceCollection.AddSingleton<ListenBrainzSimilarArtistProvider>();

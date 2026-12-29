@@ -42,7 +42,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb.TV
         public async Task<MetadataResult<Season>> GetMetadata(SeasonInfo info, CancellationToken cancellationToken)
         {
             var result = new MetadataResult<Season>();
-            var config = Plugin.Instance.Configuration;
+            var config = _tmdbClientManager.Settings;
 
             info.SeriesProviderIds.TryGetValue(MetadataProvider.Tmdb.ToString(), out string? seriesTmdbId);
 

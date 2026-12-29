@@ -5,8 +5,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Controller.Providers;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.MetadataProviders;
 using Tesserafin.Model.Providers;
 using TMDbLib.Client;
 using TMDbLib.Objects.Collections;
@@ -27,7 +29,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         private const int CacheDurationInHours = 1;
 
         private readonly IMemoryCache _memoryCache;
-        private readonly Func<string?> _getApiKey;
+        private readonly IMetadataProviderSettings _settings;
         private readonly Lock _clientLock = new();
         private TMDbClient? _client;
         private string? _clientApiKey;
@@ -37,6 +39,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// Initializes a new instance of the <see cref="TmdbClientManager"/> class.
         /// </summary>
         /// <param name="memoryCache">An instance of <see cref="IMemoryCache"/>.</param>
+        /// <param name="settings">The settings of the metadata providers.</param>
         /// <param name="logger">An instance of <see cref="ILogger{TmdbClientManager}"/>.</param>
         /// <remarks>
         /// Tesserafin ships no built-in TheMovieDb API key. While the operator has not supplied one, no
@@ -44,28 +47,22 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <see cref="TMDbClient"/> with a blank key throws, so the absence of a key must be handled
         /// here rather than deferred to the client.
         /// </remarks>
-        public TmdbClientManager(IMemoryCache memoryCache, ILogger<TmdbClientManager> logger)
-            : this(memoryCache, logger, ReadConfiguredApiKey)
-        {
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TmdbClientManager"/> class.
-        /// </summary>
-        /// <param name="memoryCache">An instance of <see cref="IMemoryCache"/>.</param>
-        /// <param name="logger">An instance of <see cref="ILogger{TmdbClientManager}"/>.</param>
-        /// <param name="getApiKey">Reads the API key currently configured.</param>
-        internal TmdbClientManager(IMemoryCache memoryCache, ILogger<TmdbClientManager> logger, Func<string?> getApiKey)
+        public TmdbClientManager(IMemoryCache memoryCache, IMetadataProviderSettings settings, ILogger<TmdbClientManager> logger)
         {
             _memoryCache = memoryCache;
-            _getApiKey = getApiKey;
+            _settings = settings;
 
             if (!IsConfigured)
             {
                 logger.LogWarning(
-                    "No TheMovieDb API key is configured. TMDb metadata and images are unavailable until an API key is set on the TMDb plugin configuration page.");
+                    "No TheMovieDb API key is configured. TMDb metadata and images are unavailable until an administrator sets one.");
             }
         }
+
+        /// <summary>
+        /// Gets the settings in use.
+        /// </summary>
+        internal TmdbSettings Settings => _settings.Current.Tmdb;
 
         /// <summary>
         /// Gets a value indicating whether an operator-supplied TheMovieDb API key is available.
@@ -79,7 +76,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The client, or <c>null</c> when no API key is configured.</returns>
         internal TMDbClient? GetClient()
         {
-            var apiKey = _getApiKey();
+            var apiKey = Settings.ApiKey;
             lock (_clientLock)
             {
                 if (!string.Equals(apiKey, _clientApiKey, StringComparison.Ordinal))
@@ -130,7 +127,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var extraMethods = MovieMethods.Credits | MovieMethods.Releases | MovieMethods.Images | MovieMethods.Videos;
-            if (!(Plugin.Instance?.Configuration.ExcludeTagsMovies).GetValueOrDefault())
+            if (!Settings.ExcludeTagsMovies)
             {
                 extraMethods |= MovieMethods.Keywords;
             }
@@ -216,7 +213,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var extraMethods = TvShowMethods.Credits | TvShowMethods.Images | TvShowMethods.ExternalIds | TvShowMethods.Videos | TvShowMethods.ContentRatings | TvShowMethods.EpisodeGroups;
-            if (!(Plugin.Instance?.Configuration.ExcludeTagsSeries).GetValueOrDefault())
+            if (!Settings.ExcludeTagsSeries)
             {
                 extraMethods |= TvShowMethods.Keywords;
             }
@@ -506,7 +503,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var searchResults = await client
-                .SearchTvShowAsync(name, TmdbUtils.NormalizeLanguage(language, countryCode), includeAdult: Plugin.Instance.Configuration.IncludeAdult, firstAirDateYear: year, cancellationToken: cancellationToken)
+                .SearchTvShowAsync(name, TmdbUtils.NormalizeLanguage(language, countryCode), includeAdult: Settings.IncludeAdult, firstAirDateYear: year, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
             if (searchResults?.Results?.Count > 0)
@@ -540,7 +537,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var searchResults = await client
-                .SearchPersonAsync(name, includeAdult: Plugin.Instance.Configuration.IncludeAdult, cancellationToken: cancellationToken)
+                .SearchPersonAsync(name, includeAdult: Settings.IncludeAdult, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
             if (searchResults?.Results?.Count > 0)
@@ -589,7 +586,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             await EnsureClientConfigAsync(client).ConfigureAwait(false);
 
             var searchResults = await client
-                .SearchMovieAsync(name, TmdbUtils.NormalizeLanguage(language, countryCode), includeAdult: Plugin.Instance.Configuration.IncludeAdult, year: year, cancellationToken: cancellationToken)
+                .SearchMovieAsync(name, TmdbUtils.NormalizeLanguage(language, countryCode), includeAdult: Settings.IncludeAdult, year: year, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
             if (searchResults?.Results?.Count > 0)
@@ -728,7 +725,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The absolute URL.</returns>
         public string? GetPosterUrl(string? posterPath)
         {
-            return GetUrl(Plugin.Instance.Configuration.PosterSize, posterPath);
+            return GetUrl(Settings.PosterSize, posterPath);
         }
 
         /// <summary>
@@ -738,7 +735,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <returns>The absolute URL.</returns>
         public string? GetProfileUrl(string? actorProfilePath)
         {
-            return GetUrl(Plugin.Instance.Configuration.ProfileSize, actorProfilePath);
+            return GetUrl(Settings.ProfileSize, actorProfilePath);
         }
 
         /// <summary>
@@ -748,7 +745,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <param name="requestLanguage">The requested language.</param>
         /// <returns>The remote images.</returns>
         public IEnumerable<RemoteImageInfo> ConvertPostersToRemoteImageInfo(IReadOnlyList<ImageData> images, string requestLanguage)
-            => ConvertToRemoteImageInfo(images, Plugin.Instance.Configuration.PosterSize, ImageType.Primary, requestLanguage);
+            => ConvertToRemoteImageInfo(images, Settings.PosterSize, ImageType.Primary, requestLanguage);
 
         /// <summary>
         /// Converts backdrop <see cref="ImageData"/>s into <see cref="RemoteImageInfo"/>s.
@@ -757,7 +754,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <param name="requestLanguage">The requested language.</param>
         /// <returns>The remote images.</returns>
         public IEnumerable<RemoteImageInfo> ConvertBackdropsToRemoteImageInfo(IReadOnlyList<ImageData> images, string requestLanguage)
-            => ConvertToRemoteImageInfo(images, Plugin.Instance.Configuration.BackdropSize, ImageType.Backdrop, requestLanguage);
+            => ConvertToRemoteImageInfo(images, Settings.BackdropSize, ImageType.Backdrop, requestLanguage);
 
         /// <summary>
         /// Converts logo <see cref="ImageData"/>s into <see cref="RemoteImageInfo"/>s.
@@ -766,7 +763,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <param name="requestLanguage">The requested language.</param>
         /// <returns>The remote images.</returns>
         public IEnumerable<RemoteImageInfo> ConvertLogosToRemoteImageInfo(IReadOnlyList<ImageData> images, string requestLanguage)
-            => ConvertToRemoteImageInfo(images, Plugin.Instance.Configuration.LogoSize, ImageType.Logo, requestLanguage);
+            => ConvertToRemoteImageInfo(images, Settings.LogoSize, ImageType.Logo, requestLanguage);
 
         /// <summary>
         /// Converts profile <see cref="ImageData"/>s into <see cref="RemoteImageInfo"/>s.
@@ -775,7 +772,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <param name="requestLanguage">The requested language.</param>
         /// <returns>The remote images.</returns>
         public IEnumerable<RemoteImageInfo> ConvertProfilesToRemoteImageInfo(IReadOnlyList<ImageData> images, string requestLanguage)
-            => ConvertToRemoteImageInfo(images, Plugin.Instance.Configuration.ProfileSize, ImageType.Primary, requestLanguage);
+            => ConvertToRemoteImageInfo(images, Settings.ProfileSize, ImageType.Primary, requestLanguage);
 
         /// <summary>
         /// Converts still <see cref="ImageData"/>s into <see cref="RemoteImageInfo"/>s.
@@ -784,7 +781,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
         /// <param name="requestLanguage">The requested language.</param>
         /// <returns>The remote images.</returns>
         public IEnumerable<RemoteImageInfo> ConvertStillsToRemoteImageInfo(IReadOnlyList<ImageData> images, string requestLanguage)
-            => ConvertToRemoteImageInfo(images, Plugin.Instance.Configuration.StillSize, ImageType.Primary, requestLanguage);
+            => ConvertToRemoteImageInfo(images, Settings.StillSize, ImageType.Primary, requestLanguage);
 
         /// <summary>
         /// Converts <see cref="ImageData"/>s into <see cref="RemoteImageInfo"/>s.
@@ -833,10 +830,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             }
         }
 
-        private static string? ReadConfiguredApiKey()
-            => Plugin.Instance?.Configuration.TmdbApiKey;
-
-        private static async Task EnsureClientConfigAsync(TMDbClient client)
+        private async Task EnsureClientConfigAsync(TMDbClient client)
         {
             if (!client.HasConfig)
             {
@@ -845,7 +839,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             }
         }
 
-        private static void ValidatePreferences(TMDbConfig config)
+        private void ValidatePreferences(TMDbConfig config)
         {
             var imageConfig = config.Images;
             if (imageConfig is null)
@@ -853,41 +847,41 @@ namespace Tesserafin.Providers.Plugins.Tmdb
                 return;
             }
 
-            var pluginConfig = Plugin.Instance.Configuration;
+            var settings = Settings;
 
             if (imageConfig.PosterSizes is not null
-                && pluginConfig.PosterSize is not null
-                && !imageConfig.PosterSizes.Contains(pluginConfig.PosterSize))
+                && settings.PosterSize is not null
+                && !imageConfig.PosterSizes.Contains(settings.PosterSize))
             {
-                pluginConfig.PosterSize = imageConfig.PosterSizes[^1];
+                settings.PosterSize = imageConfig.PosterSizes[^1];
             }
 
             if (imageConfig.BackdropSizes is not null
-                && pluginConfig.BackdropSize is not null
-                && !imageConfig.BackdropSizes.Contains(pluginConfig.BackdropSize))
+                && settings.BackdropSize is not null
+                && !imageConfig.BackdropSizes.Contains(settings.BackdropSize))
             {
-                pluginConfig.BackdropSize = imageConfig.BackdropSizes[^1];
+                settings.BackdropSize = imageConfig.BackdropSizes[^1];
             }
 
             if (imageConfig.LogoSizes is not null
-                && pluginConfig.LogoSize is not null
-                && !imageConfig.LogoSizes.Contains(pluginConfig.LogoSize))
+                && settings.LogoSize is not null
+                && !imageConfig.LogoSizes.Contains(settings.LogoSize))
             {
-                pluginConfig.LogoSize = imageConfig.LogoSizes[^1];
+                settings.LogoSize = imageConfig.LogoSizes[^1];
             }
 
             if (imageConfig.ProfileSizes is not null
-                && pluginConfig.ProfileSize is not null
-                && !imageConfig.ProfileSizes.Contains(pluginConfig.ProfileSize))
+                && settings.ProfileSize is not null
+                && !imageConfig.ProfileSizes.Contains(settings.ProfileSize))
             {
-                pluginConfig.ProfileSize = imageConfig.ProfileSizes[^1];
+                settings.ProfileSize = imageConfig.ProfileSizes[^1];
             }
 
             if (imageConfig.StillSizes is not null
-                && pluginConfig.StillSize is not null
-                && !imageConfig.StillSizes.Contains(pluginConfig.StillSize))
+                && settings.StillSize is not null
+                && !imageConfig.StillSizes.Contains(settings.StillSize))
             {
-                pluginConfig.StillSize = imageConfig.StillSizes[^1];
+                settings.StillSize = imageConfig.StillSizes[^1];
             }
         }
 

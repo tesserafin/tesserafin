@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tesserafin.Providers.Plugins.Tmdb;
+using Tesserafin.Providers.Tests.Plugins;
 using TMDbLib.Objects.Find;
 using TMDbLib.Objects.General;
 using Xunit;
@@ -21,7 +22,7 @@ namespace Tesserafin.Providers.Tests.Tmdb
     public class TmdbClientManagerTests
     {
         private static TmdbClientManager CreateUnconfiguredManager()
-            => new TmdbClientManager(new MemoryCache(new MemoryCacheOptions()), NullLogger<TmdbClientManager>.Instance);
+            => new TmdbClientManager(new MemoryCache(new MemoryCacheOptions()), new TestProviderSettings(), NullLogger<TmdbClientManager>.Instance);
 
         [Fact]
         public void Constructor_WithoutConfiguredApiKey_DoesNotThrow()
@@ -69,59 +70,62 @@ namespace Tesserafin.Providers.Tests.Tmdb
         [Fact]
         public void IsConfigured_FollowsTheConfiguredApiKey()
         {
-            string? apiKey = null;
-            using var manager = CreateManager(() => apiKey);
+            var settings = new TestProviderSettings();
+            using var manager = CreateManager(settings);
             Assert.False(manager.IsConfigured);
 
-            apiKey = "first";
+            settings.Current.Tmdb.ApiKey = "first";
             Assert.True(manager.IsConfigured);
 
-            apiKey = " ";
+            settings.Current.Tmdb.ApiKey = " ";
             Assert.False(manager.IsConfigured);
         }
 
         [Fact]
         public void GetClient_IsReplacedOnlyWhenTheApiKeyChanges()
         {
-            var apiKey = "first";
-            using var manager = CreateManager(() => apiKey);
+            var settings = new TestProviderSettings();
+            settings.Current.Tmdb.ApiKey = "first";
+            using var manager = CreateManager(settings);
             var first = manager.GetClient();
 
             Assert.Same(first, manager.GetClient());
 
-            apiKey = "second";
+            settings.Current.Tmdb.ApiKey = "second";
             Assert.NotSame(first, manager.GetClient());
         }
 
         [Fact]
         public void GetClient_AfterTheApiKeyChanges_KeepsTheImageConfiguration()
         {
-            var apiKey = "first";
-            using var manager = CreateManager(() => apiKey);
+            var settings = new TestProviderSettings();
+            settings.Current.Tmdb.ApiKey = "first";
+            using var manager = CreateManager(settings);
             var config = new TMDbConfig { Images = new ConfigImageTypes { SecureBaseUrl = "https://image.test/" } };
             manager.GetClient()!.SetConfig(config);
 
-            apiKey = string.Empty;
+            settings.Current.Tmdb.ApiKey = string.Empty;
             Assert.Null(manager.GetClient());
 
-            apiKey = "second";
+            settings.Current.Tmdb.ApiKey = "second";
             Assert.Same(config, manager.GetClient()!.Config);
         }
 
         [Fact]
         public void GetClient_AfterARejectedApiKey_FetchesTheConfigurationAgain()
         {
-            var apiKey = "rejected";
-            using var manager = CreateManager(() => apiKey);
+            var settings = new TestProviderSettings();
+            settings.Current.Tmdb.ApiKey = "rejected";
+            using var manager = CreateManager(settings);
             manager.GetClient()!.SetConfig(new TMDbConfig());
 
-            apiKey = "valid";
+            settings.Current.Tmdb.ApiKey = "valid";
 
             Assert.False(manager.GetClient()!.HasConfig);
         }
 
-        private static TmdbClientManager CreateManager(Func<string?> getApiKey)
-            => new TmdbClientManager(new MemoryCache(new MemoryCacheOptions()), NullLogger<TmdbClientManager>.Instance, getApiKey);
+        private static TmdbClientManager CreateManager(TestProviderSettings settings)
+            => new TmdbClientManager(new MemoryCache(new MemoryCacheOptions()), settings, NullLogger<TmdbClientManager>.Instance);
 
         /// <summary>
         /// Guards the disposition of the inherited upstream credential: no compile-time default may

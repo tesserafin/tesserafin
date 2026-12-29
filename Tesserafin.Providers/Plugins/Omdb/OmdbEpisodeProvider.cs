@@ -25,10 +25,11 @@ namespace Tesserafin.Providers.Plugins.Omdb
             IItemNamingService itemNamingService,
             IFileSystem fileSystem,
             IServerConfigurationManager configurationManager,
+            OmdbApi omdbApi,
             ILoggerFactory loggerFactory)
         {
-            _itemProvider = new OmdbItemProvider(httpClientFactory, itemNamingService, fileSystem, configurationManager, loggerFactory.CreateLogger<OmdbItemProvider>());
-            _omdbProvider = new OmdbProvider(httpClientFactory, fileSystem, configurationManager, loggerFactory.CreateLogger<OmdbEpisodeProvider>());
+            _itemProvider = new OmdbItemProvider(httpClientFactory, itemNamingService, fileSystem, configurationManager, omdbApi, loggerFactory.CreateLogger<OmdbItemProvider>());
+            _omdbProvider = new OmdbProvider(httpClientFactory, fileSystem, configurationManager, omdbApi, loggerFactory.CreateLogger<OmdbEpisodeProvider>());
         }
 
         // After TheTvDb

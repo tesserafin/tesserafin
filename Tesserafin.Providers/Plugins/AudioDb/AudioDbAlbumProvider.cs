@@ -31,6 +31,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
         private readonly IServerConfigurationManager _config;
         private readonly IFileSystem _fileSystem;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly AudioDbApi _audioDbApi;
         private readonly ILogger<AudioDbAlbumProvider> _logger;
         private readonly JsonSerializerOptions _jsonOptions = JsonDefaults.Options;
 
@@ -38,11 +39,12 @@ namespace Tesserafin.Providers.Plugins.AudioDb
         public static AudioDbAlbumProvider Current;
 #pragma warning restore SA1401, CA2211
 
-        public AudioDbAlbumProvider(IServerConfigurationManager config, IFileSystem fileSystem, IHttpClientFactory httpClientFactory, ILogger<AudioDbAlbumProvider> logger)
+        public AudioDbAlbumProvider(IServerConfigurationManager config, IFileSystem fileSystem, IHttpClientFactory httpClientFactory, AudioDbApi audioDbApi, ILogger<AudioDbAlbumProvider> logger)
         {
             _config = config;
             _fileSystem = fileSystem;
             _httpClientFactory = httpClientFactory;
+            _audioDbApi = audioDbApi;
             _logger = logger;
 
             Current = this;
@@ -97,7 +99,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
 
         private void ProcessResult(MusicAlbum item, Album result, string preferredLanguage)
         {
-            if (Plugin.Instance.Configuration.ReplaceAlbumName && !string.IsNullOrWhiteSpace(result.strAlbum))
+            if (_audioDbApi.Settings.ReplaceAlbumName && !string.IsNullOrWhiteSpace(result.strAlbum))
             {
                 item.Album = result.strAlbum;
             }
@@ -181,7 +183,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
 
             // No key, no request. TheAudioDB carries its credential as a path segment, so there is no
             // anonymous form of this call to fall back to, and no built-in key to fall back on.
-            if (!AudioDbApi.TryGetBaseUrl(_logger, out var baseUrl))
+            if (!_audioDbApi.TryGetBaseUrl(_logger, out var baseUrl))
             {
                 return;
             }

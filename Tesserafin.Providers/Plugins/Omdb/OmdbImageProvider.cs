@@ -25,10 +25,10 @@ namespace Tesserafin.Providers.Plugins.Omdb
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly OmdbProvider _omdbProvider;
 
-        public OmdbImageProvider(IHttpClientFactory httpClientFactory, IFileSystem fileSystem, IServerConfigurationManager configurationManager, ILogger<OmdbImageProvider> logger)
+        public OmdbImageProvider(IHttpClientFactory httpClientFactory, IFileSystem fileSystem, IServerConfigurationManager configurationManager, OmdbApi omdbApi, ILogger<OmdbImageProvider> logger)
         {
             _httpClientFactory = httpClientFactory;
-            _omdbProvider = new OmdbProvider(_httpClientFactory, fileSystem, configurationManager, logger);
+            _omdbProvider = new OmdbProvider(_httpClientFactory, fileSystem, configurationManager, omdbApi, logger);
         }
 
         public string Name => "The Open Movie Database";

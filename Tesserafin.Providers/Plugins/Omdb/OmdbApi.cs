@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Controller.Providers;
+using Tesserafin.Model.MetadataProviders;
 
 namespace Tesserafin.Providers.Plugins.Omdb
 {
@@ -13,7 +15,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
     /// Tesserafin ships no OMDb credential. The value that used to be compiled in here was an
     /// inherited upstream key embedded directly in the request URL's <c>apikey</c> query parameter,
     /// so it was removed rather than annotated; OMDb is now operator-configured only, through
-    /// <see cref="PluginConfiguration.OmdbApiKey"/>.
+    /// <see cref="OmdbSettings.ApiKey"/>.
     /// </para>
     /// <para>
     /// OMDb rejects an unauthenticated request, so there is no anonymous form of any call here.
@@ -23,10 +25,10 @@ namespace Tesserafin.Providers.Plugins.Omdb
     /// <para>
     /// Three provider classes share this seam (item, episode and image), each holding its own
     /// <see cref="OmdbProvider"/>, and each is instantiated once at startup. The diagnostic is
-    /// therefore latched here and emitted once for the whole plugin rather than once per provider.
+    /// therefore latched here and emitted once for the server rather than once per provider.
     /// </para>
     /// </remarks>
-    public static class OmdbApi
+    public sealed class OmdbApi
     {
         /// <summary>
         /// The anonymous root of the OMDb API. This carries no credential: an authenticated request
@@ -34,7 +36,22 @@ namespace Tesserafin.Providers.Plugins.Omdb
         /// </summary>
         public const string ApiRoot = "https://www.omdbapi.com";
 
-        private static int _unconfiguredWarningEmitted;
+        private readonly IMetadataProviderSettings _settings;
+        private int _unconfiguredWarningEmitted;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="OmdbApi"/> class.
+        /// </summary>
+        /// <param name="settings">The settings of the metadata providers.</param>
+        public OmdbApi(IMetadataProviderSettings settings)
+        {
+            _settings = settings;
+        }
+
+        /// <summary>
+        /// Gets the settings in use.
+        /// </summary>
+        public OmdbSettings Settings => _settings.Current.Omdb;
 
         /// <summary>
         /// Gets a value indicating whether an operator has supplied an OMDb API key.
@@ -44,8 +61,8 @@ namespace Tesserafin.Providers.Plugins.Omdb
         /// error document rather than the expected payload, so treating them as configured would
         /// trade a clear "not configured" diagnostic for an opaque deserialisation failure.
         /// </remarks>
-        public static bool IsConfigured
-            => !string.IsNullOrWhiteSpace(Plugin.Instance?.Configuration.OmdbApiKey);
+        public bool IsConfigured
+            => !string.IsNullOrWhiteSpace(Settings.ApiKey);
 
         /// <summary>
         /// Builds a credential-bearing OMDb request URL from the operator's configuration.
@@ -60,11 +77,11 @@ namespace Tesserafin.Providers.Plugins.Omdb
         /// <see langword="true"/> when an operator-supplied key exists and a request may be issued;
         /// otherwise <see langword="false"/>, in which case the caller must issue no request.
         /// </returns>
-        public static bool TryGetRequestUrl(string? query, ILogger logger, [NotNullWhen(true)] out string? url)
+        public bool TryGetRequestUrl(string? query, ILogger logger, [NotNullWhen(true)] out string? url)
         {
             ArgumentNullException.ThrowIfNull(logger);
 
-            var apiKey = Plugin.Instance?.Configuration.OmdbApiKey;
+            var apiKey = Settings.ApiKey;
             if (string.IsNullOrWhiteSpace(apiKey))
             {
                 WarnUnconfiguredOnce(logger);
@@ -82,17 +99,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
             return true;
         }
 
-        /// <summary>
-        /// Clears the one-time unconfigured-warning latch.
-        /// </summary>
-        /// <remarks>
-        /// Exists so tests can assert the latch's behaviour more than once in a process. Production
-        /// code never calls it: the warning is meant to be emitted once per server lifetime.
-        /// </remarks>
-        public static void ResetUnconfiguredWarningLatch()
-            => Interlocked.Exchange(ref _unconfiguredWarningEmitted, 0);
-
-        private static void WarnUnconfiguredOnce(ILogger logger)
+        private void WarnUnconfiguredOnce(ILogger logger)
         {
             if (Interlocked.Exchange(ref _unconfiguredWarningEmitted, 1) != 0)
             {
@@ -100,7 +107,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
             }
 
             logger.LogWarning(
-                "No OMDb API key is configured. OMDb metadata and images are unavailable until an API key is set on the OMDb plugin configuration page. Other metadata providers are unaffected.");
+                "No OMDb API key is configured. OMDb metadata and images are unavailable until an administrator sets one. Other metadata providers are unaffected.");
         }
     }
 }

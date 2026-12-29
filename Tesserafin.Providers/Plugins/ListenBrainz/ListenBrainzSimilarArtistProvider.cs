@@ -6,6 +6,7 @@ using System.Threading;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Providers;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Providers.Plugins.ListenBrainz.Api;
@@ -18,18 +19,22 @@ namespace Tesserafin.Providers.Plugins.ListenBrainz;
 public class ListenBrainzSimilarArtistProvider : IRemoteSimilarItemsProvider<MusicArtist>
 {
     private readonly ListenBrainzLabsClient _labsClient;
+    private readonly IMetadataProviderSettings _settings;
     private readonly ILogger<ListenBrainzSimilarArtistProvider> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ListenBrainzSimilarArtistProvider"/> class.
     /// </summary>
     /// <param name="labsClient">The ListenBrainz Labs API client.</param>
+    /// <param name="settings">The settings of the metadata providers.</param>
     /// <param name="logger">The logger.</param>
     public ListenBrainzSimilarArtistProvider(
         ListenBrainzLabsClient labsClient,
+        IMetadataProviderSettings settings,
         ILogger<ListenBrainzSimilarArtistProvider> logger)
     {
         _labsClient = labsClient;
+        _settings = settings;
         _logger = logger;
     }
 
@@ -44,7 +49,7 @@ public class ListenBrainzSimilarArtistProvider : IRemoteSimilarItemsProvider<Mus
     {
         get
         {
-            var days = ListenBrainzPlugin.Instance?.Configuration.SimilarItemsCacheDays ?? 0;
+            var days = _settings.Current.ListenBrainz.SimilarItemsCacheDays;
             return days > 0 ? TimeSpan.FromDays(days) : null;
         }
     }

@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Controller.Providers;
+using Tesserafin.Model.MetadataProviders;
 
 namespace Tesserafin.Providers.Plugins.AudioDb
 {
@@ -12,7 +14,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
     /// <para>
     /// Tesserafin ships no TheAudioDB credential. The key that used to be compiled in here belonged
     /// to another project's account, so it was removed rather than annotated; TheAudioDB is now
-    /// operator-configured only, through <see cref="PluginConfiguration.AudioDbApiKey"/>.
+    /// operator-configured only, through <see cref="AudioDbSettings.ApiKey"/>.
     /// </para>
     /// <para>
     /// TheAudioDB carries its credential as a URL <em>path segment</em> rather than a query
@@ -27,7 +29,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
     /// whole plugin.
     /// </para>
     /// </remarks>
-    public static class AudioDbApi
+    public sealed class AudioDbApi
     {
         /// <summary>
         /// The anonymous root of TheAudioDB JSON API. This carries no credential: an authenticated
@@ -35,7 +37,22 @@ namespace Tesserafin.Providers.Plugins.AudioDb
         /// </summary>
         public const string ApiRoot = "https://www.theaudiodb.com/api/v1/json";
 
-        private static int _unconfiguredWarningEmitted;
+        private readonly IMetadataProviderSettings _settings;
+        private int _unconfiguredWarningEmitted;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="AudioDbApi"/> class.
+        /// </summary>
+        /// <param name="settings">The settings of the metadata providers.</param>
+        public AudioDbApi(IMetadataProviderSettings settings)
+        {
+            _settings = settings;
+        }
+
+        /// <summary>
+        /// Gets the settings in use.
+        /// </summary>
+        public AudioDbSettings Settings => _settings.Current.AudioDb;
 
         /// <summary>
         /// Gets a value indicating whether an operator has supplied a TheAudioDB API key.
@@ -45,8 +62,8 @@ namespace Tesserafin.Providers.Plugins.AudioDb
         /// with an error page rather than JSON, so treating them as configured would trade a clear
         /// "not configured" diagnostic for an opaque deserialisation failure.
         /// </remarks>
-        public static bool IsConfigured
-            => !string.IsNullOrWhiteSpace(Plugin.Instance?.Configuration.AudioDbApiKey);
+        public bool IsConfigured
+            => !string.IsNullOrWhiteSpace(Settings.ApiKey);
 
         /// <summary>
         /// Builds the credential-bearing base URL for TheAudioDB from the operator's configuration.
@@ -60,11 +77,11 @@ namespace Tesserafin.Providers.Plugins.AudioDb
         /// <see langword="true"/> when an operator-supplied key exists and a request may be issued;
         /// otherwise <see langword="false"/>, in which case the caller must issue no request.
         /// </returns>
-        public static bool TryGetBaseUrl(ILogger logger, [NotNullWhen(true)] out string? baseUrl)
+        public bool TryGetBaseUrl(ILogger logger, [NotNullWhen(true)] out string? baseUrl)
         {
             ArgumentNullException.ThrowIfNull(logger);
 
-            var apiKey = Plugin.Instance?.Configuration.AudioDbApiKey;
+            var apiKey = Settings.ApiKey;
             if (string.IsNullOrWhiteSpace(apiKey))
             {
                 WarnUnconfiguredOnce(logger);
@@ -76,17 +93,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
             return true;
         }
 
-        /// <summary>
-        /// Clears the one-time unconfigured-warning latch.
-        /// </summary>
-        /// <remarks>
-        /// Exists so tests can assert the latch's behaviour more than once in a process. Production
-        /// code never calls it: the warning is meant to be emitted once per server lifetime.
-        /// </remarks>
-        public static void ResetUnconfiguredWarningLatch()
-            => Interlocked.Exchange(ref _unconfiguredWarningEmitted, 0);
-
-        private static void WarnUnconfiguredOnce(ILogger logger)
+        private void WarnUnconfiguredOnce(ILogger logger)
         {
             if (Interlocked.Exchange(ref _unconfiguredWarningEmitted, 1) != 0)
             {
@@ -94,7 +101,7 @@ namespace Tesserafin.Providers.Plugins.AudioDb
             }
 
             logger.LogWarning(
-                "No TheAudioDB API key is configured. TheAudioDB artist and album metadata and images are unavailable until an API key is set on the AudioDB plugin configuration page. Other metadata providers are unaffected.");
+                "No TheAudioDB API key is configured. TheAudioDB artist and album metadata and images are unavailable until an administrator sets one. Other metadata providers are unaffected.");
         }
     }
 }

@@ -11,6 +11,17 @@ namespace Tesserafin.Providers.Plugins.MusicBrainz;
 /// </summary>
 public class MusicBrainzAlbumArtistExternalUrlProvider : IExternalUrlProvider
 {
+    private readonly IMetadataProviderSettings _settings;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MusicBrainzAlbumArtistExternalUrlProvider"/> class.
+    /// </summary>
+    /// <param name="settings">The settings of the metadata providers.</param>
+    public MusicBrainzAlbumArtistExternalUrlProvider(IMetadataProviderSettings settings)
+    {
+        _settings = settings;
+    }
+
     /// <inheritdoc/>
     public string Name => "MusicBrainz Album Artist";
 
@@ -21,7 +32,7 @@ public class MusicBrainzAlbumArtistExternalUrlProvider : IExternalUrlProvider
         {
             if (item.TryGetProviderId(MetadataProvider.MusicBrainzAlbumArtist, out var externalId))
             {
-                yield return Plugin.Instance!.Configuration.Server + $"/artist/{externalId}";
+                yield return _settings.Current.MusicBrainz.Server + $"/artist/{externalId}";
             }
         }
     }

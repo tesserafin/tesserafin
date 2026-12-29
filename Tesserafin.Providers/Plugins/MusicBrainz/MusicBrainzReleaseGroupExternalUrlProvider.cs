@@ -11,6 +11,17 @@ namespace Tesserafin.Providers.Plugins.MusicBrainz;
 /// </summary>
 public class MusicBrainzReleaseGroupExternalUrlProvider : IExternalUrlProvider
 {
+    private readonly IMetadataProviderSettings _settings;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MusicBrainzReleaseGroupExternalUrlProvider"/> class.
+    /// </summary>
+    /// <param name="settings">The settings of the metadata providers.</param>
+    public MusicBrainzReleaseGroupExternalUrlProvider(IMetadataProviderSettings settings)
+    {
+        _settings = settings;
+    }
+
     /// <inheritdoc/>
     public string Name => "MusicBrainz Release Group";
 
@@ -21,7 +32,7 @@ public class MusicBrainzReleaseGroupExternalUrlProvider : IExternalUrlProvider
         {
             if (item.TryGetProviderId(MetadataProvider.MusicBrainzReleaseGroup, out var externalId))
             {
-                yield return Plugin.Instance!.Configuration.Server + $"/release-group/{externalId}";
+                yield return _settings.Current.MusicBrainz.Server + $"/release-group/{externalId}";
             }
         }
     }

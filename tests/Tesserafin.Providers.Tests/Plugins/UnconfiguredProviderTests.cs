@@ -13,8 +13,6 @@ using Tesserafin.Model.IO;
 using Tesserafin.Providers.Plugins.AudioDb;
 using Tesserafin.Providers.Plugins.Omdb;
 using Xunit;
-using AudioDbPlugin = Tesserafin.Providers.Plugins.AudioDb.Plugin;
-using OmdbPlugin = Tesserafin.Providers.Plugins.Omdb.Plugin;
 
 namespace Tesserafin.Providers.Tests.Plugins
 {
@@ -29,25 +27,25 @@ namespace Tesserafin.Providers.Tests.Plugins
     /// deserialised object. Every case here asserts both halves: no HTTP request left the process,
     /// and the answer was empty rather than an exception.
     /// </remarks>
-    [Collection(ProviderPluginStaticState.Name)]
+    [Collection(ProviderStaticState.Name)]
     public sealed class UnconfiguredProviderTests : IDisposable
     {
         private readonly TempDirectory _root = new();
         private readonly RecordingLogger _logger = new();
         private readonly RecordingHandler _handler = new();
 
+        private readonly AudioDbApi _audioDbApi;
+        private readonly OmdbApi _omdbApi;
+
         public UnconfiguredProviderTests()
         {
-            AudioDbApi.ResetUnconfiguredWarningLatch();
-            OmdbApi.ResetUnconfiguredWarningLatch();
-            _ = new AudioDbPlugin(ProviderPluginHarness.ApplicationPaths(_root.Path), ProviderPluginHarness.XmlSerializer());
-            _ = new OmdbPlugin(ProviderPluginHarness.ApplicationPaths(_root.Path), ProviderPluginHarness.XmlSerializer());
+            var settings = new TestProviderSettings();
+            _audioDbApi = new AudioDbApi(settings);
+            _omdbApi = new OmdbApi(settings);
         }
 
         public void Dispose()
         {
-            AudioDbApi.ResetUnconfiguredWarningLatch();
-            OmdbApi.ResetUnconfiguredWarningLatch();
             _handler.Dispose();
             _root.Dispose();
         }
@@ -58,7 +56,8 @@ namespace Tesserafin.Providers.Tests.Plugins
             var provider = new AudioDbAlbumProvider(
                 ServerConfiguration(),
                 FileSystem(),
-                ProviderPluginHarness.HttpClientFactory(_handler),
+                ProviderHarness.HttpClientFactory(_handler),
+                _audioDbApi,
                 new RecordingLogger<AudioDbAlbumProvider>(_logger));
 
             var info = new AlbumInfo();
@@ -77,13 +76,14 @@ namespace Tesserafin.Providers.Tests.Plugins
             _ = new AudioDbArtistProvider(
                 ServerConfiguration(),
                 FileSystem(),
-                ProviderPluginHarness.HttpClientFactory(_handler),
+                ProviderHarness.HttpClientFactory(_handler),
+                _audioDbApi,
                 new RecordingLogger<AudioDbArtistProvider>(_logger));
 
             var provider = new AudioDbArtistImageProvider(
                 ServerConfiguration(),
                 FileSystem(),
-                ProviderPluginHarness.HttpClientFactory(_handler));
+                ProviderHarness.HttpClientFactory(_handler));
 
             var artist = new MusicArtist();
             artist.SetProviderId(MetadataProvider.MusicBrainzArtist, Guid.NewGuid().ToString("N"));
@@ -100,13 +100,14 @@ namespace Tesserafin.Providers.Tests.Plugins
             _ = new AudioDbAlbumProvider(
                 ServerConfiguration(),
                 FileSystem(),
-                ProviderPluginHarness.HttpClientFactory(_handler),
+                ProviderHarness.HttpClientFactory(_handler),
+                _audioDbApi,
                 new RecordingLogger<AudioDbAlbumProvider>(_logger));
 
             var provider = new AudioDbAlbumImageProvider(
                 ServerConfiguration(),
                 FileSystem(),
-                ProviderPluginHarness.HttpClientFactory(_handler));
+                ProviderHarness.HttpClientFactory(_handler));
 
             var album = new MusicAlbum();
             album.SetProviderId(MetadataProvider.MusicBrainzReleaseGroup, Guid.NewGuid().ToString("N"));
@@ -121,9 +122,10 @@ namespace Tesserafin.Providers.Tests.Plugins
         public async Task OmdbImageProvider_WithNoConfiguredKey_IssuesNoRequestAndOffersNoImages()
         {
             var provider = new OmdbImageProvider(
-                ProviderPluginHarness.HttpClientFactory(_handler),
+                ProviderHarness.HttpClientFactory(_handler),
                 FileSystem(),
                 ServerConfiguration(),
+                _omdbApi,
                 new RecordingLogger<OmdbImageProvider>(_logger));
 
             var movie = new Movie();
@@ -139,10 +141,11 @@ namespace Tesserafin.Providers.Tests.Plugins
         public async Task OmdbEpisodeProvider_WithNoConfiguredKey_IssuesNoRequestAndReturnsEmptyResult()
         {
             var provider = new OmdbEpisodeProvider(
-                ProviderPluginHarness.HttpClientFactory(_handler),
+                ProviderHarness.HttpClientFactory(_handler),
                 ItemNamingService(),
                 FileSystem(),
                 ServerConfiguration(),
+                _omdbApi,
                 LoggerFactory());
 
             var info = new EpisodeInfo { IndexNumber = 1, ParentIndexNumber = 1 };
@@ -157,10 +160,10 @@ namespace Tesserafin.Providers.Tests.Plugins
         [Fact]
         public void EveryUnconfiguredLookup_EmitsAtMostOneWarningPerProvider()
         {
-            Assert.False(AudioDbApi.TryGetBaseUrl(_logger, out _));
-            Assert.False(AudioDbApi.TryGetBaseUrl(_logger, out _));
-            Assert.False(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out _));
-            Assert.False(OmdbApi.TryGetRequestUrl("i=tt0133093", _logger, out _));
+            Assert.False(_audioDbApi.TryGetBaseUrl(_logger, out _));
+            Assert.False(_audioDbApi.TryGetBaseUrl(_logger, out _));
+            Assert.False(_omdbApi.TryGetRequestUrl("i=tt0133093", _logger, out _));
+            Assert.False(_omdbApi.TryGetRequestUrl("i=tt0133093", _logger, out _));
 
             Assert.Equal(2, _logger.Entries.Count);
         }

@@ -25,29 +25,30 @@ namespace Tesserafin.Providers.Tests.AudioDb
     /// segment, so an unconfigured request is not merely unauthenticated — there is no request to
     /// make at all. That path had no coverage while an inherited key was compiled in.
     /// </remarks>
-    [Collection(ProviderPluginStaticState.Name)]
+    [Collection(ProviderStaticState.Name)]
     public sealed class AudioDbApiTests : IDisposable
     {
         private readonly TempDirectory _root = new();
         private readonly RecordingLogger _logger = new();
 
+        private readonly TestProviderSettings _settings = new();
+        private readonly AudioDbApi _api;
+
         public AudioDbApiTests()
         {
-            AudioDbApi.ResetUnconfiguredWarningLatch();
-            CreatePlugin();
+            _api = new AudioDbApi(_settings);
         }
 
         public void Dispose()
         {
-            AudioDbApi.ResetUnconfiguredWarningLatch();
             _root.Dispose();
         }
 
         [Fact]
         public void TryGetBaseUrl_WithNoConfiguredKey_ReturnsFalseAndNoUrl()
         {
-            Assert.False(AudioDbApi.IsConfigured);
-            Assert.False(AudioDbApi.TryGetBaseUrl(_logger, out var baseUrl));
+            Assert.False(_api.IsConfigured);
+            Assert.False(_api.TryGetBaseUrl(_logger, out var baseUrl));
             Assert.Null(baseUrl);
         }
 
@@ -60,19 +61,19 @@ namespace Tesserafin.Providers.Tests.AudioDb
         {
             Configure(configured);
 
-            Assert.False(AudioDbApi.IsConfigured);
-            Assert.False(AudioDbApi.TryGetBaseUrl(_logger, out var baseUrl));
+            Assert.False(_api.IsConfigured);
+            Assert.False(_api.TryGetBaseUrl(_logger, out var baseUrl));
             Assert.Null(baseUrl);
         }
 
         [Fact]
         public void TryGetBaseUrl_WithConfiguredKey_BuildsTheAuthenticatedRoot()
         {
-            var key = ProviderPluginHarness.SyntheticKey(6);
+            var key = ProviderHarness.SyntheticKey(6);
             Configure(key);
 
-            Assert.True(AudioDbApi.IsConfigured);
-            Assert.True(AudioDbApi.TryGetBaseUrl(_logger, out var baseUrl));
+            Assert.True(_api.IsConfigured);
+            Assert.True(_api.TryGetBaseUrl(_logger, out var baseUrl));
             Assert.Equal(AudioDbApi.ApiRoot + "/" + key, baseUrl);
             Assert.Empty(_logger.Entries);
         }
@@ -80,10 +81,10 @@ namespace Tesserafin.Providers.Tests.AudioDb
         [Fact]
         public void TryGetBaseUrl_WithSurroundingWhitespace_UsesTheTrimmedKey()
         {
-            var key = ProviderPluginHarness.SyntheticKey(6);
+            var key = ProviderHarness.SyntheticKey(6);
             Configure("  " + key + "\n");
 
-            Assert.True(AudioDbApi.TryGetBaseUrl(_logger, out var baseUrl));
+            Assert.True(_api.TryGetBaseUrl(_logger, out var baseUrl));
             Assert.Equal(AudioDbApi.ApiRoot + "/" + key, baseUrl);
         }
 
@@ -92,7 +93,7 @@ namespace Tesserafin.Providers.Tests.AudioDb
         {
             for (var i = 0; i < 5; i++)
             {
-                Assert.False(AudioDbApi.TryGetBaseUrl(_logger, out _));
+                Assert.False(_api.TryGetBaseUrl(_logger, out _));
             }
 
             var warning = Assert.Single(_logger.Entries);
@@ -102,13 +103,13 @@ namespace Tesserafin.Providers.Tests.AudioDb
         [Fact]
         public void TryGetBaseUrl_WithNoConfiguredKey_NamesTheSettingAndNothingElse()
         {
-            Assert.False(AudioDbApi.TryGetBaseUrl(_logger, out _));
+            Assert.False(_api.TryGetBaseUrl(_logger, out _));
 
             var message = Assert.Single(_logger.Entries).Message;
 
-            // Actionable: it says which product surface to use.
+            // Actionable: it says who can set the key.
             Assert.Contains("TheAudioDB API key", message, StringComparison.Ordinal);
-            Assert.Contains("AudioDB plugin configuration page", message, StringComparison.Ordinal);
+            Assert.Contains("until an administrator sets one", message, StringComparison.Ordinal);
             // Bounded: it promises nothing about unrelated providers breaking.
             Assert.Contains("Other metadata providers are unaffected", message, StringComparison.Ordinal);
         }
@@ -116,14 +117,14 @@ namespace Tesserafin.Providers.Tests.AudioDb
         [Fact]
         public void ConfiguredKey_NeverAppearsInTheDiagnostic()
         {
-            var key = ProviderPluginHarness.SyntheticKey(6);
+            var key = ProviderHarness.SyntheticKey(6);
             Configure(key);
 
-            Assert.True(AudioDbApi.TryGetBaseUrl(_logger, out _));
+            Assert.True(_api.TryGetBaseUrl(_logger, out _));
 
             // Force the unconfigured path afterwards: the warning must still not quote a value.
             Configure(string.Empty);
-            Assert.False(AudioDbApi.TryGetBaseUrl(_logger, out _));
+            Assert.False(_api.TryGetBaseUrl(_logger, out _));
 
             Assert.All(_logger.Entries, entry => Assert.DoesNotContain(key, entry.Message, StringComparison.Ordinal));
         }
@@ -135,7 +136,8 @@ namespace Tesserafin.Providers.Tests.AudioDb
             var provider = new AudioDbArtistProvider(
                 ServerConfiguration(),
                 FileSystem(),
-                ProviderPluginHarness.HttpClientFactory(handler),
+                ProviderHarness.HttpClientFactory(handler),
+                _api,
                 new RecordingLogger<AudioDbArtistProvider>(_logger));
 
             var info = new ArtistInfo();
@@ -150,14 +152,15 @@ namespace Tesserafin.Providers.Tests.AudioDb
         [Fact]
         public async Task ArtistProvider_WithConfiguredKey_ReachesTheMockedRequestCarryingThatKey()
         {
-            var key = ProviderPluginHarness.SyntheticKey(6);
+            var key = ProviderHarness.SyntheticKey(6);
             Configure(key);
 
             var handler = new RecordingHandler("{\"artists\":null}");
             var provider = new AudioDbArtistProvider(
                 ServerConfiguration(),
                 FileSystem(),
-                ProviderPluginHarness.HttpClientFactory(handler),
+                ProviderHarness.HttpClientFactory(handler),
+                _api,
                 new RecordingLogger<AudioDbArtistProvider>(_logger));
 
             var musicBrainzId = Guid.NewGuid().ToString("N");
@@ -196,11 +199,8 @@ namespace Tesserafin.Providers.Tests.AudioDb
             Assert.All(constants, value => Assert.DoesNotMatch(@"theaudiodb\.com/api/v1/json/.+", value!));
         }
 
-        private void CreatePlugin()
-            => _ = new Plugin(ProviderPluginHarness.ApplicationPaths(_root.Path), ProviderPluginHarness.XmlSerializer());
-
         private void Configure(string apiKey)
-            => Plugin.Instance.UpdateConfiguration(new PluginConfiguration { AudioDbApiKey = apiKey });
+            => _settings.Current.AudioDb.ApiKey = apiKey;
 
         private IServerConfigurationManager ServerConfiguration()
         {

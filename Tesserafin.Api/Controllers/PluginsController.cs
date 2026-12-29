@@ -48,6 +48,7 @@ public class PluginsController : BaseTesserafinApiController
     /// </summary>
     /// <response code="200">Installed plugins returned.</response>
     /// <returns>List of currently installed plugins.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<IEnumerable<PluginInfo>> GetPlugins()
@@ -65,6 +66,7 @@ public class PluginsController : BaseTesserafinApiController
     /// <response code="204">Plugin enabled.</response>
     /// <response code="404">Plugin not found.</response>
     /// <returns>An <see cref="NoContentResult"/> on success, or a <see cref="NotFoundResult"/> if the plugin could not be found.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpPost("{pluginId}/{version}/Enable")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -88,6 +90,7 @@ public class PluginsController : BaseTesserafinApiController
     /// <response code="204">Plugin disabled.</response>
     /// <response code="404">Plugin not found.</response>
     /// <returns>An <see cref="NoContentResult"/> on success, or a <see cref="NotFoundResult"/> if the plugin could not be found.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpPost("{pluginId}/{version}/Disable")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -111,6 +114,7 @@ public class PluginsController : BaseTesserafinApiController
     /// <response code="204">Plugin uninstalled.</response>
     /// <response code="404">Plugin not found.</response>
     /// <returns>An <see cref="NoContentResult"/> on success, or a <see cref="NotFoundResult"/> if the plugin could not be found.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpDelete("{pluginId}/{version}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -133,6 +137,7 @@ public class PluginsController : BaseTesserafinApiController
     /// <response code="204">Plugin uninstalled.</response>
     /// <response code="404">Plugin not found.</response>
     /// <returns>An <see cref="NoContentResult"/> on success, or a <see cref="NotFoundResult"/> if the plugin could not be found.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpDelete("{pluginId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -160,6 +165,7 @@ public class PluginsController : BaseTesserafinApiController
     /// <response code="200">Plugin configuration returned.</response>
     /// <response code="404">Plugin not found or plugin configuration not found.</response>
     /// <returns>Plugin configuration.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpGet("{pluginId}/Configuration")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -184,6 +190,7 @@ public class PluginsController : BaseTesserafinApiController
     /// <response code="204">Plugin configuration updated.</response>
     /// <response code="404">Plugin not found or plugin does not have configuration.</response>
     /// <returns>An <see cref="NoContentResult"/> on success, or a <see cref="NotFoundResult"/> if the plugin could not be found.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpPost("{pluginId}/Configuration")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -213,6 +220,7 @@ public class PluginsController : BaseTesserafinApiController
     /// <param name="version">Plugin version.</param>
     /// <response code="200">Plugin image returned.</response>
     /// <returns>Plugin's image.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpGet("{pluginId}/{version}/Image")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -261,6 +269,7 @@ public class PluginsController : BaseTesserafinApiController
     /// <response code="204">Plugin manifest returned.</response>
     /// <response code="404">Plugin not found.</response>
     /// <returns>A <see cref="PluginManifest"/> on success, or a <see cref="NotFoundResult"/> if the plugin could not be found.</returns>
+    [Obsolete("Plugins of the first version go away with this route.")]
     [HttpPost("{pluginId}/Manifest")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

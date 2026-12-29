@@ -342,7 +342,7 @@ namespace Tesserafin.Providers.Plugins.Tmdb.TV
 
         private IEnumerable<PersonInfo> GetPersons(TvShow seriesResult)
         {
-            var config = Plugin.Instance.Configuration;
+            var config = _tmdbClientManager.Settings;
 
             if (seriesResult.Credits?.Cast is not null)
             {

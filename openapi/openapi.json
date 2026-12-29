@@ -1456,6 +1456,21 @@
         },
         "type": "object"
       },
+      "AudioDbSettings": {
+        "additionalProperties": false,
+        "description": "The settings of TheAudioDB.",
+        "properties": {
+          "ApiKey": {
+            "description": "Gets or sets the API key. Tesserafin has none of its own: without one, TheAudioDB is not used.",
+            "type": "string"
+          },
+          "ReplaceAlbumName": {
+            "description": "Gets or sets a value indicating whether the name of an album is replaced by the one of TheAudioDB.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "AudioSpatialFormat": {
         "description": "An enum representing formats of spatial audio.",
         "enum": [
@@ -6581,6 +6596,43 @@
         },
         "type": "object"
       },
+      "ListenBrainzSettings": {
+        "additionalProperties": false,
+        "description": "The settings of ListenBrainz.",
+        "properties": {
+          "Algorithm": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SimilarityAlgorithm"
+              }
+            ],
+            "description": "Gets or sets how similar artists are found.",
+            "enum": [
+              "SessionBased1825Days",
+              "SessionBased1800Days",
+              "SessionBased7500Days",
+              "SessionBased7500DaysHighContribution",
+              "SessionBased9000Days",
+              "SessionBased75Days"
+            ]
+          },
+          "LabsServer": {
+            "description": "Gets or sets the address of the Labs server.",
+            "type": "string"
+          },
+          "RateLimit": {
+            "description": "Gets or sets the seconds between two requests. The official server asks for at least one.",
+            "format": "double",
+            "type": "number"
+          },
+          "SimilarItemsCacheDays": {
+            "description": "Gets or sets the cache duration in days for similar artists. A value of 0 disables caching.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ListingsProviderInfo": {
         "additionalProperties": false,
         "properties": {
@@ -8141,6 +8193,61 @@
         },
         "type": "object"
       },
+      "MetadataProviderSettings": {
+        "additionalProperties": false,
+        "description": "The settings of the metadata providers that come with the server.",
+        "properties": {
+          "AudioDb": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AudioDbSettings"
+              }
+            ],
+            "description": "Gets or sets the settings of TheAudioDB."
+          },
+          "ListenBrainz": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ListenBrainzSettings"
+              }
+            ],
+            "description": "Gets or sets the settings of ListenBrainz."
+          },
+          "MusicBrainz": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MusicBrainzSettings"
+              }
+            ],
+            "description": "Gets or sets the settings of MusicBrainz."
+          },
+          "Omdb": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OmdbSettings"
+              }
+            ],
+            "description": "Gets or sets the settings of OMDb."
+          },
+          "StudioImages": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StudioImagesSettings"
+              }
+            ],
+            "description": "Gets or sets the settings of the studio images."
+          },
+          "Tmdb": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TmdbSettings"
+              }
+            ],
+            "description": "Gets or sets the settings of TMDb."
+          }
+        },
+        "type": "object"
+      },
       "MetadataRefreshMode": {
         "enum": [
           "None",
@@ -8236,6 +8343,26 @@
           "SearchProviderName": {
             "description": "Gets or sets the provider name to search within if set.",
             "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MusicBrainzSettings": {
+        "additionalProperties": false,
+        "description": "The settings of MusicBrainz.",
+        "properties": {
+          "RateLimit": {
+            "description": "Gets or sets the seconds between two requests. The official server asks for at least one.",
+            "format": "double",
+            "type": "number"
+          },
+          "ReplaceArtistName": {
+            "description": "Gets or sets a value indicating whether the name of an artist is replaced by the one of MusicBrainz.",
+            "type": "boolean"
+          },
+          "Server": {
+            "description": "Gets or sets the address of the server.",
             "type": "string"
           }
         },
@@ -8503,6 +8630,21 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "OmdbSettings": {
+        "additionalProperties": false,
+        "description": "The settings of OMDb.",
+        "properties": {
+          "ApiKey": {
+            "description": "Gets or sets the API key. Tesserafin has none of its own: without one, OMDb is not used.",
+            "type": "string"
+          },
+          "CastAndCrew": {
+            "description": "Gets or sets a value indicating whether the cast and the crew are fetched.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -14649,6 +14791,18 @@
         ],
         "type": "object"
       },
+      "SimilarityAlgorithm": {
+        "description": "Available similarity algorithms for ListenBrainz Labs API.",
+        "enum": [
+          "SessionBased1825Days",
+          "SessionBased1800Days",
+          "SessionBased7500Days",
+          "SessionBased7500DaysHighContribution",
+          "SessionBased9000Days",
+          "SessionBased75Days"
+        ],
+        "type": "string"
+      },
       "SongInfo": {
         "additionalProperties": false,
         "properties": {
@@ -14830,6 +14984,17 @@
           "Password": {
             "description": "Gets or sets the user\u0027s password.",
             "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StudioImagesSettings": {
+        "additionalProperties": false,
+        "description": "The settings of the studio images.",
+        "properties": {
+          "RepositoryUrl": {
+            "description": "Gets or sets the address of the repository of images.",
             "type": "string"
           }
         },
@@ -15714,6 +15879,81 @@
             "description": "Gets or sets the total number of records available.",
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TmdbSettings": {
+        "additionalProperties": false,
+        "description": "The settings of TMDb.",
+        "properties": {
+          "ApiKey": {
+            "description": "Gets or sets the API key. Tesserafin has none of its own: without one, TMDb is not used.",
+            "type": "string"
+          },
+          "BackdropSize": {
+            "description": "Gets or sets a value indicating the backdrop image size to fetch.",
+            "nullable": true,
+            "type": "string"
+          },
+          "ExcludeTagsMovies": {
+            "description": "Gets or sets a value indicating whether the tags of movies are left out.",
+            "type": "boolean"
+          },
+          "ExcludeTagsSeries": {
+            "description": "Gets or sets a value indicating whether the tags of series are left out.",
+            "type": "boolean"
+          },
+          "HideMissingCastMembers": {
+            "description": "Gets or sets a value indicating whether to hide cast members without profile images.",
+            "type": "boolean"
+          },
+          "HideMissingCrewMembers": {
+            "description": "Gets or sets a value indicating whether to hide crew members without profile images.",
+            "type": "boolean"
+          },
+          "ImportSeasonName": {
+            "description": "Gets or sets a value indicating whether season name should be imported from TMDb.",
+            "type": "boolean"
+          },
+          "IncludeAdult": {
+            "description": "Gets or sets a value indicating whether include adult content when searching with TMDb.",
+            "type": "boolean"
+          },
+          "LogoSize": {
+            "description": "Gets or sets a value indicating the logo image size to fetch.",
+            "nullable": true,
+            "type": "string"
+          },
+          "MaxCastMembers": {
+            "description": "Gets or sets a value indicating the maximum number of cast members to fetch for an item.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "MaxCrewMembers": {
+            "description": "Gets or sets a value indicating the maximum number of crew members to fetch for an item.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "PosterSize": {
+            "description": "Gets or sets a value indicating the poster image size to fetch.",
+            "nullable": true,
+            "type": "string"
+          },
+          "ProfileSize": {
+            "description": "Gets or sets a value indicating the profile image size to fetch.",
+            "nullable": true,
+            "type": "string"
+          },
+          "SimilarItemsCacheDays": {
+            "description": "Gets or sets the cache duration in days for similar item results. A value of 0 disables caching.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "StillSize": {
+            "description": "Gets or sets a value indicating the still image size to fetch.",
+            "nullable": true,
+            "type": "string"
           }
         },
         "type": "object"
@@ -39579,6 +39819,159 @@
         ]
       }
     },
+    "/MetadataProviders/Settings": {
+      "get": {
+        "operationId": "GetMetadataProviderSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataProviderSettings"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataProviderSettings"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataProviderSettings"
+                }
+              }
+            },
+            "description": "Settings returned."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Gets the settings of the metadata providers, their API keys included.",
+        "tags": [
+          "MetadataProviders"
+        ]
+      },
+      "post": {
+        "operationId": "UpdateMetadataProviderSettings",
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MetadataProviderSettings"
+                  }
+                ],
+                "description": "The settings of the metadata providers that come with the server."
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MetadataProviderSettings"
+                  }
+                ],
+                "description": "The settings of the metadata providers that come with the server."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MetadataProviderSettings"
+                  }
+                ],
+                "description": "The settings of the metadata providers that come with the server."
+              }
+            }
+          },
+          "description": "The settings.",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Settings saved."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation"
+            ]
+          }
+        ],
+        "summary": "Replaces the settings of the metadata providers.",
+        "tags": [
+          "MetadataProviders"
+        ]
+      }
+    },
     "/Movies/Recommendations": {
       "get": {
         "operationId": "GetMovieRecommendations",
@@ -40250,6 +40643,7 @@
     },
     "/Packages": {
       "get": {
+        "deprecated": true,
         "operationId": "GetPackages",
         "responses": {
           "200": {
@@ -40327,6 +40721,7 @@
     },
     "/Packages/Installed/{name}": {
       "post": {
+        "deprecated": true,
         "operationId": "InstallPackage",
         "parameters": [
           {
@@ -40434,6 +40829,7 @@
     },
     "/Packages/Installing/{packageId}": {
       "delete": {
+        "deprecated": true,
         "operationId": "CancelPackageInstallation",
         "parameters": [
           {
@@ -40497,6 +40893,7 @@
     },
     "/Packages/{name}": {
       "get": {
+        "deprecated": true,
         "operationId": "GetPackageInfo",
         "parameters": [
           {
@@ -44378,6 +44775,7 @@
     },
     "/Plugins": {
       "get": {
+        "deprecated": true,
         "operationId": "GetPlugins",
         "responses": {
           "200": {
@@ -44455,6 +44853,7 @@
     },
     "/Plugins/{pluginId}": {
       "delete": {
+        "deprecated": true,
         "operationId": "UninstallPlugin",
         "parameters": [
           {
@@ -44538,6 +44937,7 @@
     },
     "/Plugins/{pluginId}/Configuration": {
       "get": {
+        "deprecated": true,
         "operationId": "GetPluginConfiguration",
         "parameters": [
           {
@@ -44636,6 +45036,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "description": "Accepts plugin configuration as JSON body.",
         "operationId": "UpdatePluginConfiguration",
         "parameters": [
@@ -44720,6 +45121,7 @@
     },
     "/Plugins/{pluginId}/Manifest": {
       "post": {
+        "deprecated": true,
         "operationId": "GetPluginManifest",
         "parameters": [
           {
@@ -44803,6 +45205,7 @@
     },
     "/Plugins/{pluginId}/{version}": {
       "delete": {
+        "deprecated": true,
         "operationId": "UninstallPluginByVersion",
         "parameters": [
           {
@@ -44895,6 +45298,7 @@
     },
     "/Plugins/{pluginId}/{version}/Disable": {
       "post": {
+        "deprecated": true,
         "operationId": "DisablePlugin",
         "parameters": [
           {
@@ -44987,6 +45391,7 @@
     },
     "/Plugins/{pluginId}/{version}/Enable": {
       "post": {
+        "deprecated": true,
         "operationId": "EnablePlugin",
         "parameters": [
           {
@@ -45079,6 +45484,7 @@
     },
     "/Plugins/{pluginId}/{version}/Image": {
       "get": {
+        "deprecated": true,
         "operationId": "GetPluginImage",
         "parameters": [
           {
@@ -45828,6 +46234,7 @@
     },
     "/Repositories": {
       "get": {
+        "deprecated": true,
         "operationId": "GetRepositories",
         "responses": {
           "200": {
@@ -45903,6 +46310,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "SetRepositories",
         "requestBody": {
           "content": {
@@ -58753,6 +59161,7 @@
     },
     "/web/ConfigurationPage": {
       "get": {
+        "deprecated": true,
         "operationId": "GetDashboardConfigurationPage",
         "parameters": [
           {
@@ -58835,6 +59244,7 @@
     },
     "/web/ConfigurationPages": {
       "get": {
+        "deprecated": true,
         "operationId": "GetConfigurationPages",
         "parameters": [
           {
@@ -59022,6 +59432,9 @@
     },
     {
       "name": "MediaSegment"
+    },
+    {
+      "name": "MetadataProviders"
     },
     {
       "name": "Movie"

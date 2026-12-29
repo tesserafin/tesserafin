@@ -33,6 +33,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
     {
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IItemNamingService _itemNamingService;
+        private readonly OmdbApi _omdbApi;
         private readonly ILogger<OmdbItemProvider> _logger;
         private readonly JsonSerializerOptions _jsonOptions;
         private readonly OmdbProvider _omdbProvider;
@@ -42,12 +43,14 @@ namespace Tesserafin.Providers.Plugins.Omdb
             IItemNamingService itemNamingService,
             IFileSystem fileSystem,
             IServerConfigurationManager configurationManager,
+            OmdbApi omdbApi,
             ILogger<OmdbItemProvider> logger)
         {
             _httpClientFactory = httpClientFactory;
             _itemNamingService = itemNamingService;
+            _omdbApi = omdbApi;
             _logger = logger;
-            _omdbProvider = new OmdbProvider(_httpClientFactory, fileSystem, configurationManager, logger);
+            _omdbProvider = new OmdbProvider(_httpClientFactory, fileSystem, configurationManager, omdbApi, logger);
 
             _jsonOptions = new JsonSerializerOptions(JsonDefaults.Options);
             _jsonOptions.Converters.Add(new JsonOmdbNotAvailableStringConverter());
@@ -56,7 +59,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
 
         public string Name => "The Open Movie Database";
 
-        public bool IsConfigured => OmdbApi.IsConfigured;
+        public bool IsConfigured => _omdbApi.IsConfigured;
 
         // After primary option
         public int Order => 2;
@@ -143,7 +146,7 @@ namespace Tesserafin.Providers.Plugins.Omdb
 
             // No operator-supplied OMDb key means no request and no results. OMDb has no anonymous
             // tier, so an empty search result is the correct answer rather than a failed call.
-            if (!OmdbApi.TryGetRequestUrl(urlQuery.ToString(), _logger, out var url))
+            if (!_omdbApi.TryGetRequestUrl(urlQuery.ToString(), _logger, out var url))
             {
                 return [];
             }
