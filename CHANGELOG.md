@@ -79,6 +79,8 @@ reasons are under Security and Changed.
 - A new library of series had no poster, even with a TheMovieDb key: its images were left to a source that
   the server does not have. TheMovieDb is now on for series, seasons and episodes, and TVmaze, which needs no
   key, names series and episodes. A library that exists keeps its settings.
+- On a machine without a graphics chip, the server tried those of other machines at each start, and said that
+  they had failed. It now tries the ones that are there.
 - An album or an artist stayed without information when MusicBrainz was busy, which is common. The server
   now asks again, up to ten times.
 - Resuming a film that the server converts failed about one time in two. It now starts each time.

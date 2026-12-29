@@ -100,7 +100,7 @@ $ docker compose logs --no-log-prefix tesserafin | jq 'select(.level=="Warning" 
 
 # what did hardware detection decide this boot? (see A4)
 $ docker compose logs --no-log-prefix tesserafin | jq 'select(.Mode) | {Mode, Backend, Reason}'
-{"Mode":"Software","Backend":"none","Reason":"AllProbesFailed"}
+{"Mode":"Software","Backend":"none","Reason":"NoApplicableBackend"}
 ```
 
 That second query is the point of structured logging here: the [A4] hardware

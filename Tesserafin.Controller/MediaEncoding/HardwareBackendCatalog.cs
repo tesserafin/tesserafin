@@ -26,6 +26,10 @@ namespace Tesserafin.Controller.MediaEncoding;
 ///   require validation on physical devices. Per
 ///   <see cref="HardwareSelectionPlanner"/>'s invariant, a wrong guess here just means that backend
 ///   is never selected - it cannot select a broken one.
+///
+/// A candidate is applicable only when its hardware is there: on Linux the build has the encoders of
+/// hardware the machine does not have, and a trial that cannot work would tell the administrator that
+/// their hardware failed.
 /// </remarks>
 public static class HardwareBackendCatalog
 {
@@ -36,7 +40,7 @@ public static class HardwareBackendCatalog
     [
         new(
             HardwareAccelerationType.nvenc,
-            (options, caps) => !OperatingSystem.IsMacOS() && caps.SupportsEncoder("h264_nvenc"),
+            (options, caps) => !OperatingSystem.IsMacOS() && caps.SupportsEncoder("h264_nvenc") && (OperatingSystem.IsWindows() || HardwareDeviceFiles.HasNvidia()),
             _ => Trial("h264_nvenc", new HardwareDevicePlan.Cuda())),
         new(
             HardwareAccelerationType.qsv,
@@ -64,7 +68,10 @@ public static class HardwareBackendCatalog
             _ => Trial("h264_rkmpp", new HardwareDevicePlan.Rkmpp(false))),
         new(
             HardwareAccelerationType.v4l2m2m,
-            (options, caps) => OperatingSystem.IsLinux() && caps.SupportsEncoder("h264_v4l2m2m"),
+            (options, caps) => OperatingSystem.IsLinux()
+                && RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.X86)
+                && caps.SupportsEncoder("h264_v4l2m2m")
+                && HardwareDeviceFiles.HasVideoNode(),
             _ => Trial("h264_v4l2m2m")),
     ];
 

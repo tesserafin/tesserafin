@@ -43,9 +43,8 @@ container started with no GPU:
 
 ```
 [INF] Tesserafin.MediaEncoding.Encoder.MediaEncoder: Hardware acceleration decision:
-      Mode=software Backend=none Reason=AllProbesFailed ConfiguredBackend=none
-      CandidatesConsidered=["nvenc", "v4l2m2m"] CandidatesProbed=["nvenc", "v4l2m2m"]
-      ProbeFailureCategories=["DeviceInitializationFailed", "Unknown"]
+      Mode=software Backend=none Reason=NoApplicableBackend ConfiguredBackend=none
+      CandidatesConsidered=[] CandidatesProbed=[] ProbeFailureCategories=[]
 ```
 
 Find it with:
@@ -77,27 +76,24 @@ machine-readable. (Rendering the whole log as JSON is [#91], not this change.)
 | `NoApplicableBackend` | Nothing was even worth probing — no backend passed even the cheap platform/build/device checks. |
 | `AllProbesFailed` | Something was worth probing, and every probe failed. |
 
-**On a no-GPU container, `AllProbesFailed` is the normal, healthy result** — it is
-what the example above shows. That is not as alarming as it sounds. Two backends
-in the catalog are applicable without any device file: NVENC (which initialises
-CUDA internally) and V4L2M2M (which has a device-less path). Both are compiled
-into the pinned ffmpeg build, so both get probed and both fail in about a second,
-and the server settles on software. What matters is the `Mode` and `Backend`
-fields, not the reason.
+**On a no-GPU container, `NoApplicableBackend` is the normal result** — it is what the
+example above shows. The pinned ffmpeg build has the encoders of hardware the machine
+does not have; a backend is only considered when its hardware is there.
 
-The reason is only worth acting on when it does not match your setup:
+The reason is worth acting on when it does not match your setup:
 
+- `NoApplicableBackend` on a host that has a GPU means the device never reached the
+  container. Check the override is actually layered in.
 - `AllProbesFailed` **with `vaapi` in `CandidatesProbed`** means you did pass a
-  render node through and it could not encode. That is the case worth
-  investigating — usually a wrong `TESSERAFIN_RENDER_GID`, a driver the image
-  cannot use, or a GPU with no encode engine.
-- `AllProbesFailed` **without `vaapi` in `CandidatesProbed`**, on a host where you
-  expected VAAPI, means the device never reached the container at all. Check the
-  override is actually layered in.
+  render node through and it could not encode — usually a wrong
+  `TESSERAFIN_RENDER_GID`, a driver the image cannot use, or a GPU with no encode
+  engine.
+- `AllProbesFailed` **with only `nvenc` in `CandidatesProbed`** means the host has an
+  NVIDIA card that the container was not given, or cannot use.
 
 `ProbeFailureCategories` is a coarse hint, not a diagnosis. `Unknown` simply means
-the failure did not match a recognised pattern — V4L2M2M's failure lands there
-today — and does not indicate anything worse than the other categories.
+the failure did not match a recognised pattern, and does not indicate anything worse
+than the other categories.
 
 ---
 
