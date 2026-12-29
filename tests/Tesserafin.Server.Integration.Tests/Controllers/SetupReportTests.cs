@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Tesserafin.Api.Models.UserDtos;
 using Tesserafin.Extensions.Json;
+using Tesserafin.Model.Configuration;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.Controllers;
@@ -39,6 +40,24 @@ public sealed class SetupReportTests(TesserafinApplicationFactory factory) : ICl
         Assert.Equal(HttpStatusCode.Forbidden, report.StatusCode);
         using var key = await user.PostAsJsonAsync("MetadataProviders/Tmdb/CheckKey", new { ApiKey = "none" }, JsonDefaults.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, key.StatusCode);
+        using var update = await user.GetAsync("System/Update", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, update.StatusCode);
+    }
+
+    [Fact]
+    public async Task TheCheckForANewerVersion_CanBeTurnedOff()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(client));
+        var configuration = await client.GetFromJsonAsync<ServerConfiguration>("System/Configuration", JsonDefaults.Options, TestContext.Current.CancellationToken);
+        Assert.True(configuration!.EnableUpdateCheck);
+        configuration.EnableUpdateCheck = false;
+        using var saved = await client.PostAsJsonAsync("System/Configuration", configuration, JsonDefaults.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+
+        var update = await client.GetFromJsonAsync<JsonElement>("System/Update", TestContext.Current.CancellationToken);
+
+        Assert.Equal("Off", update.GetProperty("State").GetString());
     }
 
     private async Task<HttpClient> CreateOrdinaryUserAsync(string username)

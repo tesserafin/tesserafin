@@ -18,6 +18,7 @@ using Tesserafin.Common.Extensions;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Setup;
+using Tesserafin.Controller.Updates;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Net;
 using Tesserafin.Model.System;
@@ -101,6 +102,20 @@ public class SystemController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<SetupReport>> GetSetupReport([FromServices] ISetupCheck check)
         => await check.RunAsync(HttpContext.RequestAborted).ConfigureAwait(false);
+
+    /// <summary>
+    /// Tells whether a newer version of the server is published. The server asks GitHub once a day at most.
+    /// </summary>
+    /// <param name="check">Compares the versions.</param>
+    /// <response code="200">What is known.</response>
+    /// <response code="403">User does not have permission to retrieve information.</response>
+    /// <returns>The newer version, if there is one.</returns>
+    [HttpGet("Update")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<UpdateReport>> GetUpdate([FromServices] IUpdateCheck check)
+        => await check.CheckAsync(HttpContext.RequestAborted).ConfigureAwait(false);
 
     /// <summary>
     /// Gets public information about the server.

@@ -67,6 +67,12 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// </summary>
     public bool EnableMetrics { get; set; } = false;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the server asks GitHub, once a day at most, whether a newer
+    /// version is published.
+    /// </summary>
+    public bool EnableUpdateCheck { get; set; } = true;
+
     public bool EnableNormalizedItemByNameIds { get; set; } = true;
 
     /// <summary>

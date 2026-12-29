@@ -105,14 +105,6 @@ public class SystemInfo : PublicSystemInfo
     [Obsolete("Use the newer SystemStorageDto instead")]
     public string TranscodingTempPath { get; set; }
 
-    /// <summary>
-    /// Gets or sets a value indicating whether this instance has update available.
-    /// </summary>
-    /// <value><c>true</c> if this instance has update available; otherwise, <c>false</c>.</value>
-    [Obsolete("This should be handled by the package manager")]
-    [DefaultValue(false)]
-    public bool HasUpdateAvailable { get; set; }
-
     [Obsolete("This isn't set correctly anymore")]
     [DefaultValue("System")]
     public string EncoderLocation { get; set; } = "System";

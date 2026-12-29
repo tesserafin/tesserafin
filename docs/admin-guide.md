@@ -130,6 +130,11 @@ record the current digest, point `.env` at the new immutable reference, `docker 
 then `up -d` to replace only the container, wait for `/health` to report `healthy` — not for
 the container to merely exist — then confirm the version moved and the migration path ran.
 
+The dashboard says when a newer version is published. For this the server asks GitHub for the list of
+releases, once a day at most, and only when an administrator opens the dashboard. GitHub sees the address
+of your server and its version, as for any request; nothing else is sent. You can turn this off in
+**Dashboard → General**. The server never installs anything by itself.
+
 If the server never becomes healthy, **do not start deleting volumes.** Read
 `docker compose logs tesserafin`, then restore the pre-upgrade backup into fresh volumes and
 start the previous image against those.

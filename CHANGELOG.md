@@ -43,6 +43,8 @@ reasons are under Security and Changed.
 - `tesserafin discovery PORT` lets the home network find a server that runs in a container, where the questions
   of the network do not arrive. It runs beside the server, on the network of the machine.
   `TESSERAFIN_AutoDiscovery=false` then tells the server to leave the answers to it.
+- The dashboard says when a newer version is published. The server asks GitHub once a day at most, and only
+  when an administrator opens the dashboard. This can be turned off in Dashboard → General.
 - **Import from Jellyfin.** An administrator can read an existing Jellyfin server, review what would
   be imported, apply it, and undo it. See
   [`docs/adoption/jellyfin-to-tesserafin.md`](./docs/adoption/jellyfin-to-tesserafin.md).
