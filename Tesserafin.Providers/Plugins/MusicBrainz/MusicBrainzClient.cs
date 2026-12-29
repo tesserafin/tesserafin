@@ -1,10 +1,10 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Net.Http.Headers;
+using System.Net.Http;
 using System.Threading;
 using MetaBrainz.MusicBrainz;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Common;
+using Tesserafin.Common.Net;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Model.MetadataProviders;
 
@@ -16,6 +16,7 @@ namespace Tesserafin.Providers.Plugins.MusicBrainz;
 public sealed class MusicBrainzClient : IDisposable
 {
     private readonly IMetadataProviderSettings _settings;
+    private readonly IHttpClientFactory _clients;
     private readonly ILogger<MusicBrainzClient> _logger;
     private readonly Lock _queryLock = new();
     private Query _query;
@@ -24,18 +25,16 @@ public sealed class MusicBrainzClient : IDisposable
     /// Initializes a new instance of the <see cref="MusicBrainzClient"/> class.
     /// </summary>
     /// <param name="settings">The settings of the metadata providers.</param>
-    /// <param name="applicationHost">Names the server in its requests.</param>
+    /// <param name="clients">Gives the HTTP client.</param>
     /// <param name="logger">The logger.</param>
-    public MusicBrainzClient(IMetadataProviderSettings settings, IApplicationHost applicationHost, ILogger<MusicBrainzClient> logger)
+    public MusicBrainzClient(IMetadataProviderSettings settings, IHttpClientFactory clients, ILogger<MusicBrainzClient> logger)
     {
         _settings = settings;
+        _clients = clients;
         _logger = logger;
 
-        Query.DefaultUserAgent.Add(new ProductInfoHeaderValue(applicationHost.Name.Replace(' ', '-'), applicationHost.ApplicationVersionString));
-        Query.DefaultUserAgent.Add(new ProductInfoHeaderValue($"({applicationHost.ApplicationUserAgentAddress})"));
-
         ApplySettings();
-        _query = new Query();
+        _query = CreateQuery();
         _settings.Saved += OnSettingsSaved;
     }
 
@@ -74,8 +73,15 @@ public sealed class MusicBrainzClient : IDisposable
         ApplySettings();
         lock (_queryLock)
         {
-            _query = new Query();
+            _query = CreateQuery();
         }
+    }
+
+    private Query CreateQuery()
+    {
+        var query = new Query();
+        query.ConfigureClientCreation(() => _clients.CreateClient(NamedClient.MusicBrainz));
+        return query;
     }
 
     private void ApplySettings()

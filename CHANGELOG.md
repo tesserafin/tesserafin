@@ -74,6 +74,8 @@ reasons are under Security and Changed.
   replaced in one step, so that a crash or a full disk during a save no longer damages them.
   Recording timers, task triggers, library options and plugin settings that cannot be read are
   copied to `<file>.damaged` before the defaults take over.
+- An album or an artist stayed without information when MusicBrainz was busy, which is common. The server
+  now asks again, up to ten times.
 - Resuming a film that the server converts failed about one time in two. It now starts each time.
 - NVIDIA transcoding stays on the graphics card when its FFmpeg has no CUDA tone mapping.
 - In a large library, "Continue watching", the recommendations and the lists sorted by play date took from

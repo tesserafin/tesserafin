@@ -31,6 +31,7 @@ using Tesserafin.LiveTv.Recordings;
 using Tesserafin.MediaEncoding.Hls.Extensions;
 using Tesserafin.Networking;
 using Tesserafin.Networking.HappyEyeballs;
+using Tesserafin.Providers.Plugins.MusicBrainz;
 using Tesserafin.Server.Core.EntryPoints;
 using Tesserafin.Server.Core.Localization;
 using Tesserafin.Server.Extensions;
@@ -128,9 +129,9 @@ namespace Tesserafin.Server
                 {
                     c.DefaultRequestHeaders.UserAgent.Add(productHeader);
                     c.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue($"({_serverApplicationHost.ApplicationUserAgentAddress})"));
-                    c.DefaultRequestHeaders.Accept.Add(acceptXmlHeader);
-                    c.DefaultRequestHeaders.Accept.Add(acceptAnyHeader);
+                    c.DefaultRequestHeaders.Accept.Add(acceptJsonHeader);
                 })
+                .AddHttpMessageHandler(() => new MusicBrainzBusyHandler(TimeProvider.System))
                 .ConfigurePrimaryHttpMessageHandler(eyeballsHttpClientHandlerDelegate);
 
             services.AddHttpClient(NamedClient.DirectIp, c =>
