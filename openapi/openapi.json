@@ -23625,7 +23625,7 @@
             ]
           }
         ],
-        "summary": "Gets a list of available fallback font files.",
+        "summary": "Gets a list of available fallback font files, which is empty while fallback fonts are off.",
         "tags": [
           "Subtitle"
         ]
@@ -47846,6 +47846,7 @@
         "security": [
           {
             "CustomAuthentication": [
+              "RequiresElevation",
               "DefaultAuthorization"
             ]
           }
@@ -48090,6 +48091,7 @@
         "security": [
           {
             "CustomAuthentication": [
+              "RequiresElevation",
               "DefaultAuthorization"
             ]
           }

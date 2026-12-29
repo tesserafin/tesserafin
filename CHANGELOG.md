@@ -32,6 +32,9 @@ reasons are under Security and Changed.
   existing administrator is not checked until it changes.
 - The server tells an application where it is (port 7359) only when the question comes from the home network. It
   answered any address, so a server open to the Internet could be used to send unwanted messages to others.
+- Any signed-in user could read the configuration of the server, with the password of the TV guide provider
+  and that of the certificate. Only administrators can now, and the keys that open everything
+  ([GHSA-ww98-4fg4-pmcm](https://github.com/tesserafin/tesserafin/security/advisories/GHSA-ww98-4fg4-pmcm)).
 - With every online source turned off, a scan still sent the names of the artists to MusicBrainz and
   TheAudioDB, and the page of an actor sent their name to TheMovieDb. A source now gets a name only if a
   library that holds the media uses it.
