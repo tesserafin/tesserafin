@@ -32,18 +32,22 @@ public sealed class MusicBrainzBusyHandler(TimeProvider clock) : DelegatingHandl
                 return response;
             }
 
-            await WaitAsync(response, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(Release(response), clock, cancellationToken).ConfigureAwait(false);
         }
 
         return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task WaitAsync(HttpResponseMessage refusal, CancellationToken cancellationToken)
+    /// <summary>
+    /// Frees the connection of a refusal and tells how long to wait: the site gives a number of seconds or a time.
+    /// </summary>
+    private TimeSpan Release(HttpResponseMessage refusal)
     {
         using (refusal)
         {
-            var wait = refusal.Headers.RetryAfter?.Delta ?? _shortestWait;
-            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(wait.TotalSeconds, _shortestWait.TotalSeconds, _longestWait.TotalSeconds)), clock, cancellationToken).ConfigureAwait(false);
+            var retryAfter = refusal.Headers.RetryAfter;
+            var wait = retryAfter?.Delta ?? retryAfter?.Date - clock.GetUtcNow() ?? _shortestWait;
+            return TimeSpan.FromSeconds(Math.Clamp(wait.TotalSeconds, _shortestWait.TotalSeconds, _longestWait.TotalSeconds));
         }
     }
 }

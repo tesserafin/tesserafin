@@ -19,14 +19,14 @@ namespace Tesserafin.Providers.Tests.MusicBrainz
         [Fact]
         public async Task ABusyServer_IsAskedAgain_AfterTheTimeItGives()
         {
-            using var server = new Server(Busy(TimeSpan.FromSeconds(3)), Busy(TimeSpan.Zero), Busy(null), Busy(TimeSpan.FromHours(1)));
+            using var server = new Server(Busy(TimeSpan.FromSeconds(3)), Busy(TimeSpan.Zero), Busy((TimeSpan?)null), Busy(TimeSpan.FromHours(1)), Busy(_clock.GetUtcNow().AddSeconds(5)));
             using var client = CreateClient(server);
 
             using var response = await client.GetAsync(_address, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal(5, server.Requests);
-            Assert.Equal([3, 1, 1, 10], _clock.Waits);
+            Assert.Equal(6, server.Requests);
+            Assert.Equal([3, 1, 1, 10, 5], _clock.Waits);
         }
 
         [Fact]
@@ -54,10 +54,16 @@ namespace Tesserafin.Providers.Tests.MusicBrainz
         }
 
         private static Func<HttpResponseMessage> Busy(TimeSpan? retryAfter)
+            => Busy(retryAfter is { } delta ? new RetryConditionHeaderValue(delta) : null);
+
+        private static Func<HttpResponseMessage> Busy(DateTimeOffset retryAt)
+            => Busy(new RetryConditionHeaderValue(retryAt));
+
+        private static Func<HttpResponseMessage> Busy(RetryConditionHeaderValue? retryAfter)
             => () =>
             {
                 var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-                response.Headers.RetryAfter = retryAfter is { } delta ? new RetryConditionHeaderValue(delta) : null;
+                response.Headers.RetryAfter = retryAfter;
                 return response;
             };
 
@@ -85,7 +91,11 @@ namespace Tesserafin.Providers.Tests.MusicBrainz
         /// </summary>
         private sealed class NoWaitClock : TimeProvider
         {
+            private readonly DateTimeOffset _now = new(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
             public List<double> Waits { get; } = [];
+
+            public override DateTimeOffset GetUtcNow() => _now;
 
             public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
             {
