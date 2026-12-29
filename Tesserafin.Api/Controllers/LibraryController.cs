@@ -1091,7 +1091,7 @@ public class LibraryController : BaseTesserafinApiController
                 return !string.Equals(type, "MusicVideo", StringComparison.OrdinalIgnoreCase);
             }
 
-            // TVmaze needs no key: it names the series and their episodes when TheMovieDb has none.
+            // TVmaze needs no key: it names the series and their episodes, and gives the series a poster, when TheMovieDb has none.
             return string.Equals(name, "TVmaze", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "TheAudioDB", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "MusicBrainz", StringComparison.OrdinalIgnoreCase);
@@ -1111,6 +1111,7 @@ public class LibraryController : BaseTesserafinApiController
             }
 
             return string.Equals(name, "Screen Grabber", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, "TVmaze", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "TheAudioDB", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "Image Extractor", StringComparison.OrdinalIgnoreCase);
         }

@@ -88,7 +88,7 @@ public sealed class TvMazeSeriesProvider(TvMazeClient client) : IRemoteMetadataP
 
     /// <inheritdoc />
     public Task<HttpResponseMessage> GetImageResponse(string url, CancellationToken cancellationToken)
-        => throw new NotSupportedException("TVmaze does not provide artwork in this integration.");
+        => client.GetImageAsync(url, cancellationToken);
 
     private static bool IsUsable(TvMazeShow? show) => show is { Id: > 0 } && !string.IsNullOrWhiteSpace(show.Name);
 
@@ -99,7 +99,8 @@ public sealed class TvMazeSeriesProvider(TvMazeClient client) : IRemoteMetadataP
             Name = show.Name,
             PremiereDate = show.Premiered?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
             ProductionYear = show.Premiered?.Year,
-            SearchProviderName = TvMazeClient.ProviderName
+            SearchProviderName = TvMazeClient.ProviderName,
+            ImageUrl = TvMazeImage.IsOfTheCatalogue(show.Image?.Medium) ? show.Image!.Medium : null
         };
         result.SetProviderId(MetadataProvider.TvMaze, show.Id.ToString(CultureInfo.InvariantCulture));
         result.TrySetProviderId(MetadataProvider.Imdb, TvMazeShowIds.ParseImdb(show.Externals?.Imdb));

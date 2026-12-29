@@ -75,7 +75,7 @@ public sealed class LibraryControllerTests : IClassFixture<TesserafinApplication
     /// <param name="posters">The sources of images that are on.</param>
     /// <returns>A task.</returns>
     [Theory]
-    [InlineData("Series", "TheMovieDb,TVmaze", "TheMovieDb")]
+    [InlineData("Series", "TheMovieDb,TVmaze", "TheMovieDb,TVmaze")]
     [InlineData("Season", "TheMovieDb", "TheMovieDb")]
     [InlineData("Episode", "TheMovieDb,TVmaze", "Screen Grabber,TheMovieDb")]
     public async Task ANewLibraryOfSeries_UsesTheSourcesThatComeWithTheServer(string type, string titles, string posters)

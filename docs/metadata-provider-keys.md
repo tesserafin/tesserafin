@@ -35,12 +35,12 @@ use. Project-owned access and the planned paid official clients remain a separat
 [provider-by-provider decision](metadata-provider-decision.md); supplying an
 operator key does not resolve that product decision.
 
-## TVmaze (series metadata without a key)
+## TVmaze (series and their posters without a key)
 
 TVmaze is on in a new library of series, after TheMovieDb. A library made before
 this change keeps its settings: open **Libraries → Manage library** in the dashboard,
-then select **TVmaze** under the metadata downloaders for series and episodes, or
-clear it to send nothing there. The public catalogue works without an account or
+then select **TVmaze** under the metadata downloaders for series and episodes and
+the image fetchers for series, or clear it to send nothing there. The public catalogue works without an account or
 API key.
 
 Use **Identify** on a series to search by title or enter an IMDb title ID or
@@ -49,6 +49,11 @@ catalogue titles and dates for series and individually numbered episodes in
 the original broadcast order. Its coverage and title language depend on the
 catalogue. Use library settings and local metadata when working with a
 different episode order.
+
+A series that TVmaze has identified also gets its poster from there, when
+TheMovieDb gives none. The server keeps the image, which
+[TVmaze recommends](https://www.tvmaze.com/api#images). The licence below is that of
+the catalogue: a poster belongs to its owner, as with the other sources.
 
 The item details link back to TVmaze when a TVmaze ID is recorded. The public
 catalogue is distributed under [CC BY-SA](https://www.tvmaze.com/api#licensing).

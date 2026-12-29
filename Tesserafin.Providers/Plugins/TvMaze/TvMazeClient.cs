@@ -91,6 +91,17 @@ public sealed class TvMazeClient(IHttpClientFactory clients, IMemoryCache cache,
         return show;
     }
 
+    /// <summary>
+    /// Downloads a poster. The posters are not on the server of the catalogue, whose limits do not apply to them.
+    /// </summary>
+    /// <param name="url">The address that the catalogue gave.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The answer, which the caller disposes.</returns>
+    internal Task<HttpResponseMessage> GetImageAsync(string url, CancellationToken cancellationToken)
+        => TvMazeImage.IsOfTheCatalogue(url)
+            ? clients.CreateClient(NamedClient.Default).GetAsync(new Uri(url), HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            : throw new ArgumentException("Not a poster of TVmaze.", nameof(url));
+
     /// <inheritdoc />
     public void Dispose()
     {

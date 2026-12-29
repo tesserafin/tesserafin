@@ -211,6 +211,54 @@ public class TvMazeProviderTests
         Assert.Equal("https://www.tvmaze.com/episodes/10", Assert.Single(provider.GetExternalUrls(episode)));
     }
 
+    [Fact]
+    public async Task Poster_IsGivenToASeriesThatTvMazeIdentified()
+    {
+        using var handler = new RecordingHandler("""
+            {"id":123,"name":"Lost","image":{"medium":"https://static.tvmaze.com/uploads/images/medium_portrait/0/1.jpg","original":"https://static.tvmaze.com/uploads/images/original_untouched/0/1.jpg"}}
+            """);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var client = CreateClient(handler, cache);
+        var series = new Series();
+        series.SetProviderId(MetadataProvider.TvMaze, "123");
+
+        var image = Assert.Single(await new TvMazeImageProvider(client).GetImages(series, CancellationToken.None));
+
+        Assert.Equal(ImageType.Primary, image.Type);
+        Assert.Equal("https://static.tvmaze.com/uploads/images/original_untouched/0/1.jpg", image.Url);
+        Assert.Equal("https://static.tvmaze.com/uploads/images/medium_portrait/0/1.jpg", image.ThumbnailUrl);
+        Assert.Equal("https://api.tvmaze.com/shows/123", Assert.Single(handler.Requests).AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task Poster_IsNotAskedForASeriesThatTvMazeDidNotIdentify()
+    {
+        using var handler = new RecordingHandler(Lost);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var client = CreateClient(handler, cache);
+        var series = new Series { Name = "Lost" };
+        series.SetProviderId(MetadataProvider.Imdb, "tt0411008");
+
+        Assert.Empty(await new TvMazeImageProvider(client).GetImages(series, CancellationToken.None));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{"medium":null,"original":null}""")]
+    [InlineData("""{"original":"http://static.tvmaze.com/1.jpg"}""")]
+    [InlineData("""{"original":"https://192.168.1.1/1.jpg"}""")]
+    public async Task Poster_ComesFromTheImagesOfTvMazeOnly(string image)
+    {
+        using var handler = new RecordingHandler($$"""{"id":123,"name":"Lost","image":{{image}}}""");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var client = CreateClient(handler, cache);
+        var series = new Series();
+        series.SetProviderId(MetadataProvider.TvMaze, "123");
+
+        Assert.Empty(await new TvMazeImageProvider(client).GetImages(series, CancellationToken.None));
+    }
+
     private static EpisodeInfo EpisodeLookup(int number)
         => new() { ParentIndexNumber = 1, IndexNumber = number, SeriesProviderIds = { [nameof(MetadataProvider.TvMaze)] = "123" } };
 
