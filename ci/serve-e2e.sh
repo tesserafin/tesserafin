@@ -448,8 +448,6 @@ cat > "$CONFIG_DIR/encoding.xml" <<XML
 <EncodingOptions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <HardwareAccelerationType>none</HardwareAccelerationType>
   <EnableHardwareEncoding>false</EnableHardwareEncoding>
-  <EnableTonemapping>false</EnableTonemapping>
-  <EnableThrottling>false</EnableThrottling>
 </EncodingOptions>
 XML
 

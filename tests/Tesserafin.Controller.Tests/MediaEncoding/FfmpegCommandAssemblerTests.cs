@@ -29,7 +29,7 @@ public sealed class FfmpegCommandAssemblerTests
         var (assembler, _) = Create(new Version(7, 1));
         var state = CopyState("ts");
 
-        var line = assembler.BuildHls(state, new EncodingOptions { MaxMuxingQueueSize = 64 }, "/transcodes/abc.m3u8", isEventPlaylist: true, startNumber: 0).ArgumentLine;
+        var line = assembler.BuildHls(state, new EncodingOptions(), "/transcodes/abc.m3u8", isEventPlaylist: true, startNumber: 0).ArgumentLine;
 
         AssertInOrder(
             line,
@@ -39,7 +39,7 @@ public sealed class FfmpegCommandAssemblerTests
             " -start_at_zero",
             " -flags -global_header",
             "-codec:a:0 copy",
-            "-copyts -avoid_negative_ts disabled -max_muxing_queue_size 128 -f hls -max_delay 5000000 -hls_time 6 -hls_segment_type mpegts -start_number 0",
+            "-copyts -avoid_negative_ts disabled -max_muxing_queue_size 2048 -f hls -max_delay 5000000 -hls_time 6 -hls_segment_type mpegts -start_number 0",
             " -hls_base_url \"hls/abc/\"",
             " -hls_segment_filename \"/transcodes/abc%d.ts\"",
             "-hls_playlist_type event -hls_list_size 0",
@@ -91,15 +91,14 @@ public sealed class FfmpegCommandAssemblerTests
     }
 
     [Fact]
-    public void BuildHls_UsesTheEncoderPathAndTheConfiguredMuxingQueue()
+    public void BuildHls_UsesTheEncoderPath()
     {
         var (assembler, encoder) = Create(new Version(7, 1));
         encoder.Setup(x => x.EncoderPath).Returns("/usr/lib/tesserafin-ffmpeg/ffmpeg");
 
-        var command = assembler.BuildHls(CopyState("ts"), new EncodingOptions { MaxMuxingQueueSize = 4096 }, "/transcodes/abc.m3u8", false, 0);
+        var command = assembler.BuildHls(CopyState("ts"), new EncodingOptions(), "/transcodes/abc.m3u8", false, 0);
 
         Assert.Equal("/usr/lib/tesserafin-ffmpeg/ffmpeg", command.Executable);
-        Assert.Contains("-max_muxing_queue_size 4096 ", command.ArgumentLine, StringComparison.Ordinal);
     }
 
     [Fact]

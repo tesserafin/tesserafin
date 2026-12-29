@@ -63,17 +63,6 @@ internal static class HardwareDecoderSelector
         };
     }
 
-    internal static string? NamedDecoder(DecoderBackend backend, string codec, bool enhancedNvdec)
-    {
-        var prefix = codec == "mpeg2video" ? "mpeg2" : codec;
-        return backend switch
-        {
-            DecoderBackend.Qsv => prefix + "_qsv",
-            DecoderBackend.Cuda when !enhancedNvdec => prefix + "_cuvid",
-            _ => null
-        };
-    }
-
     internal static HardwareDecoderPlan Select(
         DecoderBackend backend,
         string codec,
@@ -81,10 +70,8 @@ internal static class HardwareDecoderSelector
         bool hardwareSurface,
         bool rotated,
         bool baseline,
-        bool enhancedNvdec,
         bool modernFfmpeg,
-        bool allowAfbc,
-        string? namedDecoder)
+        bool allowAfbc)
     {
         // RKMPP 10-bit frames require a hardware surface.
         if (backend == DecoderBackend.Software || (backend == DecoderBackend.Rkmpp && depth == 10 && !hardwareSurface))
@@ -93,22 +80,18 @@ internal static class HardwareDecoderSelector
         }
 
         var native = backend is DecoderBackend.Vaapi or DecoderBackend.D3d11;
-        var enhanced = backend == DecoderBackend.Cuda && enhancedNvdec;
-        // FFmpeg before 6.0 needs the native AV1 decoder explicitly.
-        if (!modernFfmpeg && codec == "av1" && (native || enhanced))
-        {
-            namedDecoder = "av1";
-        }
+        var cuda = backend == DecoderBackend.Cuda;
 
         return new HardwareDecoderPlan(
             backend,
             hardwareSurface,
             rotated && modernFfmpeg,
             native && codec == "h264" && baseline,
-            enhanced,
-            enhanced && modernFfmpeg,
+            cuda,
+            cuda && modernFfmpeg,
             // AV1 AFBC is broken on RK3588.
             backend == DecoderBackend.Rkmpp && hardwareSurface && allowAfbc && codec is "h264" or "hevc" or "vp9",
-            namedDecoder);
+            // FFmpeg before 6.0 needs the native AV1 decoder explicitly.
+            !modernFfmpeg && codec == "av1" && (native || cuda) ? "av1" : null);
     }
 }

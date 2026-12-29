@@ -8,8 +8,8 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Controller.MediaEncoding;
 
 /// <summary>
-/// Decides, once per server start, whether this run transcodes in hardware or software - and if in
-/// hardware, with which backend.
+/// Decides whether the server transcodes in hardware or software - and if in hardware, with which
+/// backend: at each start, and when the settings of the graphics card change.
 /// </summary>
 /// <remarks>
 /// The contract this implements, and the reasoning behind each rule:

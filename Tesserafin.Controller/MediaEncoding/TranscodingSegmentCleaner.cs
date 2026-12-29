@@ -5,8 +5,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Common.Configuration;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.IO;
 
 namespace Tesserafin.Controller.MediaEncoding;
@@ -16,30 +14,27 @@ namespace Tesserafin.Controller.MediaEncoding;
 /// </summary>
 public class TranscodingSegmentCleaner : IDisposable
 {
+    // Twelve minutes behind the viewer stay on the disk: going back that far starts nothing again.
+    private const int SecondsKept = 720;
+
     private readonly TranscodingJob _job;
     private readonly ILogger<TranscodingSegmentCleaner> _logger;
-    private readonly IConfigurationManager _config;
     private readonly IFileSystem _fileSystem;
-    private readonly IMediaEncoder _mediaEncoder;
+    private readonly int _segmentLength;
     private Timer? _timer;
-    private int _segmentLength;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TranscodingSegmentCleaner"/> class.
     /// </summary>
     /// <param name="job">Transcoding job dto.</param>
     /// <param name="logger">Instance of the <see cref="ILogger{TranscodingSegmentCleaner}"/> interface.</param>
-    /// <param name="config">Instance of the <see cref="IConfigurationManager"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
-    /// <param name="mediaEncoder">Instance of the <see cref="IMediaEncoder"/> interface.</param>
     /// <param name="segmentLength">The segment length of this transcoding job.</param>
-    public TranscodingSegmentCleaner(TranscodingJob job, ILogger<TranscodingSegmentCleaner> logger, IConfigurationManager config, IFileSystem fileSystem, IMediaEncoder mediaEncoder, int segmentLength)
+    public TranscodingSegmentCleaner(TranscodingJob job, ILogger<TranscodingSegmentCleaner> logger, IFileSystem fileSystem, int segmentLength)
     {
         _job = job;
         _logger = logger;
-        _config = config;
         _fileSystem = fileSystem;
-        _mediaEncoder = mediaEncoder;
         _segmentLength = segmentLength;
     }
 
@@ -80,10 +75,10 @@ public class TranscodingSegmentCleaner : IDisposable
         }
     }
 
-    private EncodingOptions GetOptions()
-    {
-        return _config.GetEncodingOptions();
-    }
+    // Counted in segments, not in seconds: a file with rare key frames has longer segments than
+    // asked for, and a time divided by the length asked for would name some that were not sent yet.
+    internal static int LastToDelete(int? downloaded, int segmentLength)
+        => (downloaded ?? 0) - (SecondsKept / Math.Max(segmentLength, 1)) - 1;
 
     private async void TimerCallback(object? state)
     {
@@ -93,24 +88,10 @@ public class TranscodingSegmentCleaner : IDisposable
             return;
         }
 
-        var options = GetOptions();
-        var enableSegmentDeletion = options.EnableSegmentDeletion;
-        var segmentKeepSeconds = Math.Max(options.SegmentKeepSeconds, 20);
-
-        if (enableSegmentDeletion)
+        var last = LastToDelete(_job.DownloadedSegment, _segmentLength);
+        if (last > 0)
         {
-            var downloadPositionTicks = _job.DownloadPositionTicks ?? 0;
-            var downloadPositionSeconds = Convert.ToInt64(TimeSpan.FromTicks(downloadPositionTicks).TotalSeconds);
-
-            if (downloadPositionSeconds > 0 && segmentKeepSeconds > 0 && downloadPositionSeconds > segmentKeepSeconds)
-            {
-                var idxMaxToDelete = (downloadPositionSeconds - segmentKeepSeconds) / _segmentLength;
-
-                if (idxMaxToDelete > 0)
-                {
-                    await DeleteSegmentFiles(_job, 0, idxMaxToDelete, 1500).ConfigureAwait(false);
-                }
-            }
+            await DeleteSegmentFiles(_job, 0, last, 1500).ConfigureAwait(false);
         }
     }
 

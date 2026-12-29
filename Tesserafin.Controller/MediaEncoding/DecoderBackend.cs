@@ -6,7 +6,6 @@ internal enum DecoderBackend
     Software,
     Vaapi,
     D3d11,
-    Qsv,
     Cuda,
     VideoToolbox,
     Rkmpp

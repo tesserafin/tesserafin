@@ -86,7 +86,8 @@ instead.
 
 ### What still constrains it
 
-- Throttling is unaffected: `EnableThrottling` requires `InputProtocol == MediaProtocol.File`, and a
+- Throttling is unaffected: `TranscodeManager.EnableThrottling` requires
+  `InputProtocol == MediaProtocol.File`, and a
   live stream is `Http`, so `TranscodingThrottler` never writes its pause/resume keys into a pipe.
 - `LiveStream.GetStream()` seeks backwards 20000 bytes when the stream has been open more than ten
   seconds. That offset is not a multiple of 188, so a late consumer's first TS packet is partial;

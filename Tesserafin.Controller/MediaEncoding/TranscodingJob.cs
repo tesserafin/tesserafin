@@ -196,6 +196,11 @@ public sealed class TranscodingJob : IDisposable
     public long? DownloadPositionTicks { get; set; }
 
     /// <summary>
+    /// Gets or sets the number of the furthest segment that was sent.
+    /// </summary>
+    public int? DownloadedSegment { get; set; }
+
+    /// <summary>
     /// Gets or sets transcoding throttler.
     /// </summary>
     public TranscodingThrottler? TranscodingThrottler { get; set; }

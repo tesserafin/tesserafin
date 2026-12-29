@@ -4100,14 +4100,6 @@
         },
         "type": "object"
       },
-      "DeinterlaceMethod": {
-        "description": "Enum containing deinterlace methods.",
-        "enum": [
-          "yadif",
-          "bwdif"
-        ],
-        "type": "string"
-      },
       "DeviceInfoDto": {
         "additionalProperties": false,
         "description": "A DTO representing device information.",
@@ -4429,17 +4421,6 @@
         ],
         "type": "string"
       },
-      "DownMixStereoAlgorithms": {
-        "description": "An enum representing an algorithm to downmix surround sound to stereo.",
-        "enum": [
-          "None",
-          "Dave750",
-          "NightmodeDialogue",
-          "Rfc7845",
-          "Ac4"
-        ],
-        "type": "string"
-      },
       "DynamicDayOfWeek": {
         "description": "An enum that represents a day of the week, weekdays, weekends, or all days.",
         "enum": [
@@ -4494,14 +4475,6 @@
         "additionalProperties": false,
         "description": "The transcoding settings of the server.",
         "properties": {
-          "AllowAv1Encoding": {
-            "description": "Gets or sets a value indicating whether AV1 encoding is enabled.",
-            "type": "boolean"
-          },
-          "AllowHevcEncoding": {
-            "description": "Gets or sets a value indicating whether HEVC encoding is enabled.",
-            "type": "boolean"
-          },
           "AllowOnDemandMetadataBasedKeyframeExtractionForExtensions": {
             "description": "Gets or sets the file extensions on-demand metadata based keyframe extraction is enabled for.",
             "items": {
@@ -4510,104 +4483,8 @@
             "nullable": true,
             "type": "array"
           },
-          "DeinterlaceDoubleRate": {
-            "description": "Gets or sets a value indicating whether the framerate is doubled when deinterlacing.",
-            "type": "boolean"
-          },
-          "DeinterlaceMethod": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DeinterlaceMethod"
-              }
-            ],
-            "description": "Gets or sets the deinterlace method.",
-            "enum": [
-              "yadif",
-              "bwdif"
-            ]
-          },
-          "DownMixAudioBoost": {
-            "description": "Gets or sets the audio boost applied when downmixing audio.",
-            "format": "double",
-            "type": "number"
-          },
-          "DownMixStereoAlgorithm": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DownMixStereoAlgorithms"
-              }
-            ],
-            "description": "Gets or sets the algorithm used for downmixing audio to stereo.",
-            "enum": [
-              "None",
-              "Dave750",
-              "NightmodeDialogue",
-              "Rfc7845",
-              "Ac4"
-            ]
-          },
-          "EnableAudioVbr": {
-            "description": "Gets or sets a value indicating whether audio VBR is enabled.",
-            "type": "boolean"
-          },
-          "EnableDecodingColorDepth10Hevc": {
-            "description": "Gets or sets a value indicating whether 10bit HEVC decoding is enabled.",
-            "type": "boolean"
-          },
-          "EnableDecodingColorDepth10HevcRext": {
-            "description": "Gets or sets a value indicating whether 8/10bit HEVC RExt decoding is enabled.",
-            "type": "boolean"
-          },
-          "EnableDecodingColorDepth10Vp9": {
-            "description": "Gets or sets a value indicating whether 10bit VP9 decoding is enabled.",
-            "type": "boolean"
-          },
-          "EnableDecodingColorDepth12HevcRext": {
-            "description": "Gets or sets a value indicating whether 12bit HEVC RExt decoding is enabled.",
-            "type": "boolean"
-          },
-          "EnableEnhancedNvdecDecoder": {
-            "description": "Gets or sets a value indicating whether the enhanced NVDEC is enabled.",
-            "type": "boolean"
-          },
-          "EnableFallbackFont": {
-            "description": "Gets or sets a value indicating whether to use the fallback font.",
-            "type": "boolean"
-          },
           "EnableHardwareEncoding": {
             "description": "Gets or sets a value indicating whether hardware encoding is enabled.",
-            "type": "boolean"
-          },
-          "EnableIntelLowPowerH264HwEncoder": {
-            "description": "Gets or sets a value indicating whether the Intel H264 low-power hardware encoder should be used.",
-            "type": "boolean"
-          },
-          "EnableIntelLowPowerHevcHwEncoder": {
-            "description": "Gets or sets a value indicating whether the Intel HEVC low-power hardware encoder should be used.",
-            "type": "boolean"
-          },
-          "EnableSegmentDeletion": {
-            "description": "Gets or sets a value indicating whether segment deletion is enabled.",
-            "type": "boolean"
-          },
-          "EnableSubtitleExtraction": {
-            "description": "Gets or sets a value indicating whether subtitle extraction is enabled.",
-            "type": "boolean"
-          },
-          "EnableThrottling": {
-            "description": "Gets or sets a value indicating whether throttling is enabled.",
-            "type": "boolean"
-          },
-          "EnableTonemapping": {
-            "description": "Gets or sets a value indicating whether tonemapping is enabled.",
-            "type": "boolean"
-          },
-          "EnableVideoToolboxTonemapping": {
-            "description": "Gets or sets a value indicating whether videotoolbox tonemapping is enabled.",
-            "type": "boolean"
-          },
-          "EnableVppTonemapping": {
-            "description": "Gets or sets a value indicating whether VPP tonemapping is enabled.",
             "type": "boolean"
           },
           "EncoderAppPath": {
@@ -4679,14 +4556,6 @@
               "rkmpp"
             ]
           },
-          "HardwareDecodingCodecs": {
-            "description": "Gets or sets the codecs hardware encoding is used for.",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
           "HlsAudioSeekStrategy": {
             "allOf": [
               {
@@ -4700,95 +4569,15 @@
               "TranscodeAudio"
             ]
           },
-          "MaxMuxingQueueSize": {
-            "description": "Gets or sets the maximum size of the muxing queue.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "PreferSystemNativeHwDecoder": {
-            "description": "Gets or sets a value indicating whether the system native hardware decoder should be used.",
-            "type": "boolean"
-          },
           "QsvDevice": {
             "description": "Gets or sets the QSV device.",
             "nullable": true,
             "type": "string"
           },
-          "SegmentKeepSeconds": {
-            "description": "Gets or sets seconds for which segments should be kept before being deleted.",
-            "format": "int32",
-            "type": "integer"
-          },
           "SubtitleExtractionTimeoutMinutes": {
             "description": "Gets or sets the timeout for subtitle extraction in minutes.",
             "format": "int32",
             "type": "integer"
-          },
-          "ThrottleDelaySeconds": {
-            "description": "Gets or sets the delay after which throttling happens.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "TonemappingAlgorithm": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TonemappingAlgorithm"
-              }
-            ],
-            "description": "Gets or sets the tone-mapping algorithm.",
-            "enum": [
-              "none",
-              "clip",
-              "linear",
-              "gamma",
-              "reinhard",
-              "hable",
-              "mobius",
-              "bt2390"
-            ]
-          },
-          "TonemappingDesat": {
-            "description": "Gets or sets the tone-mapping desaturation.",
-            "format": "double",
-            "type": "number"
-          },
-          "TonemappingMode": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TonemappingMode"
-              }
-            ],
-            "description": "Gets or sets the tone-mapping mode.",
-            "enum": [
-              "auto",
-              "max",
-              "rgb",
-              "lum",
-              "itp"
-            ]
-          },
-          "TonemappingParam": {
-            "description": "Gets or sets the tone-mapping parameters.",
-            "format": "double",
-            "type": "number"
-          },
-          "TonemappingPeak": {
-            "description": "Gets or sets the tone-mapping peak.",
-            "format": "double",
-            "type": "number"
-          },
-          "TonemappingRange": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TonemappingRange"
-              }
-            ],
-            "description": "Gets or sets the tone-mapping range.",
-            "enum": [
-              "auto",
-              "tv",
-              "pc"
-            ]
           },
           "TranscodingTempPath": {
             "description": "Gets or sets the temporary transcoding path.",
@@ -4799,16 +4588,6 @@
             "description": "Gets or sets the VA-API device.",
             "nullable": true,
             "type": "string"
-          },
-          "VppTonemappingBrightness": {
-            "description": "Gets or sets the VPP tone-mapping brightness.",
-            "format": "double",
-            "type": "number"
-          },
-          "VppTonemappingContrast": {
-            "description": "Gets or sets the VPP tone-mapping contrast.",
-            "format": "double",
-            "type": "number"
           }
         },
         "type": "object"
@@ -15357,40 +15136,6 @@
         },
         "type": "object"
       },
-      "TonemappingAlgorithm": {
-        "description": "Enum containing tonemapping algorithms.",
-        "enum": [
-          "none",
-          "clip",
-          "linear",
-          "gamma",
-          "reinhard",
-          "hable",
-          "mobius",
-          "bt2390"
-        ],
-        "type": "string"
-      },
-      "TonemappingMode": {
-        "description": "Enum containing tonemapping modes.",
-        "enum": [
-          "auto",
-          "max",
-          "rgb",
-          "lum",
-          "itp"
-        ],
-        "type": "string"
-      },
-      "TonemappingRange": {
-        "description": "Enum containing tonemapping ranges.",
-        "enum": [
-          "auto",
-          "tv",
-          "pc"
-        ],
-        "type": "string"
-      },
       "TrailerInfo": {
         "additionalProperties": false,
         "properties": {
@@ -15656,11 +15401,6 @@
           "CopyTimestamps": {
             "default": false,
             "description": "Gets or sets a value indicating whether timestamps should be copied.",
-            "type": "boolean"
-          },
-          "EnableAudioVbrEncoding": {
-            "default": true,
-            "description": "Gets or sets a value indicating whether variable bitrate encoding is supported.",
             "type": "boolean"
           },
           "EnableMpegtsM2TsMode": {

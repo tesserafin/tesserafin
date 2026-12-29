@@ -9,8 +9,11 @@ namespace Tesserafin.Controller.MediaEncoding;
 /// Per-stream requirements after startup has selected a device. Read the encoder's current
 /// probes on demand so a refreshed build or driver is visible to the next playback.
 /// </summary>
-internal sealed class VideoPipelineCapabilities(IMediaEncoder encoder, OSPlatform platform, Version osVersion, Architecture architecture)
+internal sealed class VideoPipelineCapabilities(IMediaEncoder encoder, OSPlatform platform, Version osVersion, Architecture architecture, HardwareVideoSupport? assumed = null)
 {
+    /// <summary>Gets what the card was seen to do, or what a trial assumes in order to find out.</summary>
+    internal HardwareVideoSupport Video => assumed ?? encoder.HardwareVideo;
+
     internal bool Linux => platform == OSPlatform.Linux;
 
     internal bool Windows => platform == OSPlatform.Windows;
@@ -93,6 +96,9 @@ internal sealed class VideoPipelineCapabilities(IMediaEncoder encoder, OSPlatfor
         return new VideoPipelineCapabilities(encoder, platform, Environment.OSVersion.Version, RuntimeInformation.OSArchitecture);
     }
 
+    internal VideoPipelineCapabilities Assuming(HardwareVideoSupport video)
+        => new(encoder, platform, osVersion, architecture, video);
+
     // VA-API rejects MPEG-4 Part 2 with an unknown profile.
     internal bool SupportsVaapiInput(string? codec)
         => Vaapi && !string.Equals(codec, "mpeg4", StringComparison.OrdinalIgnoreCase);
@@ -102,11 +108,12 @@ internal sealed class VideoPipelineCapabilities(IMediaEncoder encoder, OSPlatfor
     internal ToneMappingSupport ToneMapping(MediaStream? stream, EncodingOptions options, DecoderBackend decoder)
     {
         var signal = VideoSignal.From(stream);
+        var proven = Video.ToneMapping;
         return new ToneMappingSupport(
-            options.EnableTonemapping && signal.SupportsGpu(decoder, encoder.EncoderVersion),
-            options.EnableTonemapping && signal.SupportsVulkan,
-            options.EnableVppTonemapping && signal.SupportsIntelVpp && (options.HardwareAccelerationType != HardwareAccelerationType.qsv || QsvVppToneMap),
-            options.EnableVideoToolboxTonemapping && signal.SupportsNativeVideoToolbox);
+            proven.Gpu && signal.SupportsGpu(decoder, encoder.EncoderVersion),
+            proven.Vulkan && signal.SupportsVulkan,
+            proven.IntelVpp && signal.SupportsIntelVpp && (options.HardwareAccelerationType != HardwareAccelerationType.qsv || QsvVppToneMap),
+            proven.NativeVideoToolbox && signal.SupportsNativeVideoToolbox);
     }
 
     // A decoder may still run with frames copied back to memory when a filter is missing.
@@ -122,25 +129,38 @@ internal sealed class VideoPipelineCapabilities(IMediaEncoder encoder, OSPlatfor
             _ => false
         };
 
-    // Upstream FFmpeg has every CUDA filter but tonemap_cuda, so it is required per job: a job
-    // that tone maps HDR to SDR without it leaves CUDA surfaces for the software chain (tonemapx).
-    // This must not depend on the selected decoder: decoder selection calls it.
-    internal bool SupportsCudaFrames(MediaStream? stream, EncodingOptions options)
-        => SupportsPipeline(HardwareAccelerationType.nvenc, stream?.Codec)
-            && (encoder.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)
-                || !(options.EnableTonemapping && VideoSignal.From(stream).IsHdr));
-
-    internal bool SupportsSurface(HardwareAccelerationType device, MediaStream? stream, EncodingOptions options) => device switch
+    // HDR that the card does not convert leaves it for the software chain (tonemapx): kept on the
+    // card, it would come out grey. Every CUDA filter but tonemap_cuda is in upstream FFmpeg.
+    internal bool KeepsSurface(HardwareAccelerationType device, MediaStream? stream, EncodingOptions options, DecoderBackend decoder)
     {
-        HardwareAccelerationType.videotoolbox => VideoToolboxSurface && VideoToolboxFilters,
-        HardwareAccelerationType.nvenc => SupportsCudaFrames(stream, options),
-        _ => SupportsPipeline(device, stream?.Codec)
-    };
+        if (!SupportsPipeline(device, stream?.Codec))
+        {
+            return false;
+        }
 
-    internal DecoderBackend Decoder(HardwareAccelerationType device, string codec, bool native, bool scaleSupported) => device switch
+        if (!VideoSignal.From(stream).IsHdr)
+        {
+            return true;
+        }
+
+        var tone = ToneMapping(stream, options, decoder);
+        return device switch
+        {
+            HardwareAccelerationType.vaapi when VaapiDriver == HardwareDevicePlan.VaapiDriver.Amd && AmdVulkanInterop => tone.Vulkan,
+            HardwareAccelerationType.vaapi when VaapiDriver == HardwareDevicePlan.VaapiDriver.IntelIhd => tone.Gpu || (tone.IntelVpp && decoder != DecoderBackend.Software),
+            HardwareAccelerationType.qsv => tone.Gpu || (tone.IntelVpp && decoder != DecoderBackend.Software),
+            HardwareAccelerationType.videotoolbox => tone.Gpu || tone.NativeVideoToolbox,
+            _ => tone.Gpu
+        };
+    }
+
+    internal bool SupportsSurface(HardwareAccelerationType device, MediaStream? stream, EncodingOptions options, DecoderBackend decoder)
+        => KeepsSurface(device, stream, options, decoder)
+            && (device != HardwareAccelerationType.videotoolbox || VideoToolboxSurface);
+
+    internal DecoderBackend Decoder(HardwareAccelerationType device, string codec, bool scaleSupported) => device switch
     {
         HardwareAccelerationType.qsv when !Qsv => DecoderBackend.Software,
-        HardwareAccelerationType.qsv when !native => DecoderBackend.Qsv,
         HardwareAccelerationType.qsv or HardwareAccelerationType.amf when D3d11 => DecoderBackend.D3d11,
         HardwareAccelerationType.qsv or HardwareAccelerationType.vaapi when SupportsVaapiInput(codec) => DecoderBackend.Vaapi,
         HardwareAccelerationType.nvenc when Cuda => DecoderBackend.Cuda,

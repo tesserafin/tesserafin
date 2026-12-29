@@ -2,8 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Common.Configuration;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.IO;
 
 namespace Tesserafin.Controller.MediaEncoding;
@@ -13,11 +11,14 @@ namespace Tesserafin.Controller.MediaEncoding;
 /// </summary>
 public class TranscodingThrottler : IDisposable
 {
+    // Three minutes ready in advance: more is work thrown away when the viewer stops or seeks.
+    private const int SecondsAhead = 180;
+
     private readonly TranscodingJob _job;
     private readonly ILogger<TranscodingThrottler> _logger;
-    private readonly IConfigurationManager _config;
     private readonly IFileSystem _fileSystem;
     private readonly IMediaEncoder _mediaEncoder;
+
     private Timer? _timer;
     private bool _isPaused;
 
@@ -26,14 +27,12 @@ public class TranscodingThrottler : IDisposable
     /// </summary>
     /// <param name="job">Transcoding job dto.</param>
     /// <param name="logger">Instance of the <see cref="ILogger{TranscodingThrottler}"/> interface.</param>
-    /// <param name="config">Instance of the <see cref="IConfigurationManager"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     /// <param name="mediaEncoder">Instance of the <see cref="IMediaEncoder"/> interface.</param>
-    public TranscodingThrottler(TranscodingJob job, ILogger<TranscodingThrottler> logger, IConfigurationManager config, IFileSystem fileSystem, IMediaEncoder mediaEncoder)
+    public TranscodingThrottler(TranscodingJob job, ILogger<TranscodingThrottler> logger, IFileSystem fileSystem, IMediaEncoder mediaEncoder)
     {
         _job = job;
         _logger = logger;
-        _config = config;
         _fileSystem = fileSystem;
         _mediaEncoder = mediaEncoder;
     }
@@ -100,11 +99,6 @@ public class TranscodingThrottler : IDisposable
         }
     }
 
-    private EncodingOptions GetOptions()
-    {
-        return _config.GetEncodingOptions();
-    }
-
     private async void TimerCallback(object? state)
     {
         if (_job.HasExited)
@@ -113,9 +107,7 @@ public class TranscodingThrottler : IDisposable
             return;
         }
 
-        var options = GetOptions();
-
-        if (options.EnableThrottling && IsThrottleAllowed(_job, Math.Max(options.ThrottleDelaySeconds, 60)))
+        if (IsThrottleAllowed(_job, SecondsAhead))
         {
             await PauseTranscoding().ConfigureAwait(false);
         }

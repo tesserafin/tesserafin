@@ -5,7 +5,6 @@ namespace Tesserafin.Controller.MediaEncoding;
 /// <summary>Device and job decisions captured before formatting the video arguments.</summary>
 internal readonly record struct VideoQualityPlan(
     VideoRateControlPlan RateControl,
-    bool LowPower,
     bool LimitAsyncDepth,
     double? FrameRate,
     string Profile,

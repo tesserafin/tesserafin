@@ -11,11 +11,6 @@ internal static class VideoQualityRenderer
     internal static string Render(VideoQualityPlan plan)
     {
         var args = new StringBuilder();
-        if (plan.LowPower)
-        {
-            args.Append(" -low_power 1");
-        }
-
         if (plan.LimitAsyncDepth)
         {
             args.Append(" -async_depth 1");

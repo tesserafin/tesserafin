@@ -37,6 +37,7 @@ public class FFProbeVideoInfoTests
             .Returns(serverConfiguration);
 
         IFixture fixture = new Fixture().Customize(new AutoMoqCustomization { ConfigureMembers = true });
+        fixture.Inject(default(HardwareVideoSupport));
         fixture.Inject(serverConfig);
         _fFProbeVideoInfo = fixture.Create<FFProbeVideoInfo>();
     }
@@ -78,6 +79,7 @@ public class FFProbeVideoInfoTests
         streams.Setup(r => r.SaveMediaStreams(video.Id, It.IsAny<IReadOnlyList<MediaStream>>(), token))
             .Callback<Guid, IReadOnlyList<MediaStream>, CancellationToken>((_, tracks, _) => saved = tracks);
         IFixture fixture = new Fixture().Customize(new AutoMoqCustomization { ConfigureMembers = true });
+        fixture.Inject(default(HardwareVideoSupport));
         fixture.Inject(itemOptions.Object);
         fixture.Inject(encoder.Object);
         fixture.Inject(streams.Object);

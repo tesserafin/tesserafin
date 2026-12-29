@@ -67,11 +67,10 @@ public sealed class VaapiPipelineCharacterizationTests
             yield return new Scenario(driver + "-rotation180-ass", driver, Subtitles: "ass", Rotation: 180);
             yield return new Scenario(driver + "-memory-rotation90-ass", driver, Hardware: false, Subtitles: "ass", Rotation: 90);
             yield return new Scenario(driver + "-deinterlace", driver, Interlaced: true);
-            yield return new Scenario(driver + "-deinterlace-single-rate", driver, Interlaced: true, FrameRate: 60);
             yield return new Scenario(driver + "-ass-high-framerate", driver, Subtitles: "ass", FrameRate: 120);
             yield return new Scenario(driver + "-hdr-rext", driver, Hdr: true, Rext: true);
             yield return new Scenario(driver + "-hdr-opencl", driver, Hdr: true, Vpp: false);
-            yield return new Scenario(driver + "-hdr-no-tone", driver, Hdr: true, ToneMapping: false);
+            yield return new Scenario(driver + "-hdr-no-tone", driver, Hdr: true, ToneMapping: false, Vpp: false);
             yield return new Scenario(driver + "-limited-dimensions", driver, LimitedDimensions: true);
             yield return new Scenario(driver + "-fps-after-deinterlace", driver, Interlaced: true, RequestedFps: 15);
             yield return new Scenario(driver + "-fps-before-filters", driver, RequestedFps: 15);
@@ -88,9 +87,7 @@ public sealed class VaapiPipelineCharacterizationTests
         yield return new Scenario("amd-software-output-ass", "amd", Encoder: "libx264", Subtitles: "ass", Interlaced: true);
         yield return new Scenario("intel-large-graphical-overlay", Subtitles: "pgs", Large: true);
         yield return new Scenario("intel-large-text-overlay", Subtitles: "ass", Large: true);
-        yield return new Scenario("intel-vpp-procamp", Hdr: true, Procamp: true);
         yield return new Scenario("intel-opencl-hdr-ass", Hdr: true, Subtitles: "ass", Vpp: false);
-        yield return new Scenario("intel-opencl-old-mode", Hdr: true, Vpp: false, Version: "4.0");
     }
 
     internal static (EncodingHelper Helper, EncodingJobInfo State, EncodingOptions Options, Mock<IMediaEncoder> Encoder) Create(Scenario scenario)
@@ -105,6 +102,10 @@ public sealed class VaapiPipelineCharacterizationTests
         encoder.Setup(x => x.IsVaapiDeviceAmd).Returns(scenario.Driver == "amd");
         encoder.Setup(x => x.IsVaapiDeviceSupportVulkanDrmInterop).Returns(scenario.Interop);
         encoder.Setup(x => x.IsVaapiDeviceSupportVulkanDrmModifier).Returns(scenario.Modifier);
+        encoder.SetupGet(x => x.HardwareVideo).Returns((scenario.Hardware ? HardwareVideoSupport.Everything : default) with
+        {
+            ToneMapping = new ToneMappingSupport(scenario.ToneMapping, scenario.ToneMapping, scenario.Vpp, false)
+        });
         encoder.Setup(x => x.EscapeSubtitleFilterPath(It.IsAny<string>())).Returns((string value) => value);
         var helper = new EncodingHelper(Mock.Of<IApplicationPaths>(), encoder.Object, Mock.Of<ISubtitleEncoder>(), Mock.Of<IConfiguration>(), Mock.Of<IConfigurationManager>(), Mock.Of<IPathManager>());
         var state = EncodingHelperHevcMain10Tests.State(null, null);
@@ -144,19 +145,6 @@ public sealed class VaapiPipelineCharacterizationTests
         var options = new EncodingOptions
         {
             HardwareAccelerationType = HardwareAccelerationType.vaapi,
-            HardwareDecodingCodecs = scenario.Hardware ? ["hevc"] : [],
-            EnableDecodingColorDepth10Hevc = true,
-            EnableDecodingColorDepth10HevcRext = true,
-            EnableTonemapping = scenario.ToneMapping,
-            EnableVppTonemapping = scenario.Vpp,
-            VppTonemappingBrightness = scenario.Procamp ? 10 : 0,
-            VppTonemappingContrast = scenario.Procamp ? 2 : 1,
-            DeinterlaceMethod = DeinterlaceMethod.bwdif,
-            DeinterlaceDoubleRate = true,
-            TonemappingDesat = 0.5,
-            TonemappingPeak = 100.5,
-            TonemappingParam = 0.25,
-            TonemappingRange = TonemappingRange.tv,
         };
         return (helper, state, options, encoder);
     }
@@ -180,6 +168,5 @@ public sealed class VaapiPipelineCharacterizationTests
         bool Interop = true,
         bool LimitedDimensions = false,
         float? RequestedFps = null,
-        bool Large = false,
-        bool Procamp = false);
+        bool Large = false);
 }

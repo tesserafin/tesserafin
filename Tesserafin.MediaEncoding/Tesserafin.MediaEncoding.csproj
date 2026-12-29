@@ -17,6 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Encoder\Samples\*.mkv" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Tesserafin.Common\Tesserafin.Common.csproj" />
     <ProjectReference Include="..\Tesserafin.Controller\Tesserafin.Controller.csproj" />
     <ProjectReference Include="..\Tesserafin.Model\Tesserafin.Model.csproj" />

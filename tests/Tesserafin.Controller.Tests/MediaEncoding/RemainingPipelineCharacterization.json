@@ -53,7 +53,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
     ],
@@ -69,7 +69,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500'",
@@ -92,7 +92,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500'",
@@ -115,7 +115,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "scale,scale=160:90:fast_bilinear",
@@ -183,7 +183,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
     ],
@@ -199,7 +199,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500'",
@@ -222,7 +222,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500'",
@@ -245,7 +245,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "scale,scale=160:90:fast_bilinear",
@@ -307,7 +307,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
     ],
@@ -323,7 +323,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500'",
@@ -346,7 +346,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500'",
@@ -369,7 +369,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "scale,scale=160:90:fast_bilinear",
@@ -431,7 +431,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
     ],
@@ -447,7 +447,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500'",
@@ -470,7 +470,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500'",
@@ -493,7 +493,7 @@
       "hwupload=derive_device=d3d11va:extra_hw_frames=24",
       "format=d3d11",
       "hwmap=derive_device=opencl:mode=read",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc"
     ],
     "Subtitles": [
       "scale,scale=160:90:fast_bilinear",
@@ -580,7 +580,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
     ],
@@ -593,7 +593,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500'",
@@ -613,7 +613,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500'",
@@ -633,7 +633,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "scale,scale=160:90:fast_bilinear",
@@ -720,7 +720,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
     ],
@@ -733,7 +733,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500'",
@@ -753,7 +753,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500'",
@@ -773,7 +773,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [
       "scale,scale=160:90:fast_bilinear",
@@ -846,7 +846,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=mode=read",
       "format=nv12"
     ],
@@ -859,7 +859,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=mode=read",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
@@ -873,7 +873,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=mode=read",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
@@ -887,7 +887,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
@@ -958,7 +958,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwmap=mode=read",
       "format=nv12"
     ],
@@ -971,7 +971,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwmap=mode=read",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
@@ -985,7 +985,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwmap=mode=read",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
@@ -999,7 +999,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "scale_opencl=w=160:h=90",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12"
     ],
@@ -1067,7 +1067,7 @@
     "Main": [
       "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
       "hwmap=derive_device=opencl:mode=read",
-      "bwdif_opencl=1:-1:0",
+      "yadif_opencl=0:-1:0",
       "scale_opencl=w=160:h=90:format=nv12",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
@@ -1079,7 +1079,7 @@
   "Amf-memory-deinterlace": {
     "Main": [
       "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
-      "bwdif=1:-1:0",
+      "yadif=0:-1:0",
       "scale=trunc(160/2)*2:trunc(90/2)*2",
       "format=yuv420p"
     ],
@@ -1179,7 +1179,7 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "hwmap=derive_device=opencl:mode=read",
       "",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
     ],
@@ -1191,7 +1191,7 @@
     "Main": [
       "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
       "hwmap=derive_device=opencl:mode=read",
-      "bwdif_opencl=1:-1:0",
+      "yadif_opencl=0:-1:0",
       "scale_opencl=w=160:h=90:format=nv12",
       "hwmap=derive_device=d3d11va:mode=write:reverse=1",
       "format=d3d11"
@@ -2226,7 +2226,7 @@
   },
   "VideoToolbox-deinterlace": {
     "Main": [
-      "bwdif_videotoolbox=1:-1:0",
+      "yadif_videotoolbox=0:-1:0",
       "scale_vt=w=160:h=90"
     ],
     "Subtitles": [],
@@ -2237,7 +2237,7 @@
     "Main": [
       "format=nv12|p010le|videotoolbox_vld",
       "hwupload",
-      "bwdif_videotoolbox=1:-1:0",
+      "yadif_videotoolbox=0:-1:0",
       "scale_vt=w=160:h=90"
     ],
     "Subtitles": [],
@@ -2321,7 +2321,7 @@
   },
   "VideoToolbox-fps-after-deint": {
     "Main": [
-      "bwdif_videotoolbox=1:-1:0",
+      "yadif_videotoolbox=0:-1:0",
       "scale_vt=w=160:h=90"
     ],
     "Subtitles": [],
@@ -2396,13 +2396,13 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12\""
   },
   "Rkmpp-False-h264_rkmpp-True-srt": {
     "Main": [
@@ -2410,14 +2410,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
   },
   "Rkmpp-False-h264_rkmpp-True-ass": {
     "Main": [
@@ -2425,14 +2425,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
   },
   "Rkmpp-False-h264_rkmpp-True-pgs": {
     "Main": [
@@ -2440,7 +2440,7 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
@@ -2450,7 +2450,7 @@
     "Overlay": [
       "overlay=eof_action=pass:repeatlast=0"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
   },
   "Rkmpp-False-hevc_rkmpp-False-none": {
     "Main": [
@@ -2504,13 +2504,13 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12\""
   },
   "Rkmpp-False-hevc_rkmpp-True-srt": {
     "Main": [
@@ -2518,14 +2518,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
   },
   "Rkmpp-False-hevc_rkmpp-True-ass": {
     "Main": [
@@ -2533,14 +2533,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
   },
   "Rkmpp-False-hevc_rkmpp-True-pgs": {
     "Main": [
@@ -2548,7 +2548,7 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
@@ -2558,7 +2558,7 @@
     "Overlay": [
       "overlay=eof_action=pass:repeatlast=0"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
   },
   "Rkmpp-False-av1_rkmpp-False-none": {
     "Main": [
@@ -2612,13 +2612,13 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12\""
   },
   "Rkmpp-False-av1_rkmpp-True-srt": {
     "Main": [
@@ -2626,14 +2626,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
   },
   "Rkmpp-False-av1_rkmpp-True-ass": {
     "Main": [
@@ -2641,14 +2641,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
   },
   "Rkmpp-False-av1_rkmpp-True-pgs": {
     "Main": [
@@ -2656,7 +2656,7 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
@@ -2666,7 +2666,7 @@
     "Overlay": [
       "overlay=eof_action=pass:repeatlast=0"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
   },
   "Rkmpp-False-mjpeg_rkmpp-False-none": {
     "Main": [
@@ -2720,13 +2720,13 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwdownload,format=nv12\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwdownload,format=nv12\""
   },
   "Rkmpp-False-mjpeg_rkmpp-True-srt": {
     "Main": [
@@ -2734,14 +2734,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
   },
   "Rkmpp-False-mjpeg_rkmpp-True-ass": {
     "Main": [
@@ -2749,14 +2749,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
   },
   "Rkmpp-False-mjpeg_rkmpp-True-pgs": {
     "Main": [
@@ -2764,7 +2764,7 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12"
     ],
@@ -2774,7 +2774,7 @@
     "Overlay": [
       "overlay=eof_action=pass:repeatlast=0"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=yuv420p10le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
   },
   "Rkmpp-False-libx264-False-none": {
     "Main": [
@@ -2822,13 +2822,13 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p\""
   },
   "Rkmpp-False-libx264-True-srt": {
     "Main": [
@@ -2836,14 +2836,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv,subtitles=f='/media/subtitle.srt'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p,subtitles=f='/media/subtitle.srt'\""
   },
   "Rkmpp-False-libx264-True-ass": {
     "Main": [
@@ -2851,14 +2851,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv,subtitles=f='/media/subtitle.ass'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p,subtitles=f='/media/subtitle.ass'\""
   },
   "Rkmpp-False-libx264-True-pgs": {
     "Main": [
@@ -2866,7 +2866,7 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
@@ -2876,7 +2876,7 @@
     "Overlay": [
       "overlay=eof_action=pass:repeatlast=0"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
   },
   "Rkmpp-False-mjpeg-False-none": {
     "Main": [
@@ -2924,13 +2924,13 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p\""
   },
   "Rkmpp-False-mjpeg-True-srt": {
     "Main": [
@@ -2938,14 +2938,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv,subtitles=f='/media/subtitle.srt'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p,subtitles=f='/media/subtitle.srt'\""
   },
   "Rkmpp-False-mjpeg-True-ass": {
     "Main": [
@@ -2953,14 +2953,14 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv,subtitles=f='/media/subtitle.ass'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p,subtitles=f='/media/subtitle.ass'\""
   },
   "Rkmpp-False-mjpeg-True-pgs": {
     "Main": [
@@ -2968,7 +2968,7 @@
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=yuv420p10le",
       "hwupload=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12"
     ],
@@ -2978,7 +2978,7 @@
     "Overlay": [
       "overlay=eof_action=pass:repeatlast=0"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=trunc(160/2)*2:trunc(90/2)*2,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
   },
   "Rkmpp-True-h264_rkmpp-False-none": {
     "Main": [
@@ -3041,20 +3041,20 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
   },
   "Rkmpp-True-h264_rkmpp-True-srt": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3067,14 +3067,14 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1"
     ],
-    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.srt':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
+    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.srt':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
   },
   "Rkmpp-True-h264_rkmpp-True-ass": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3087,14 +3087,14 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1"
     ],
-    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.ass':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
+    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.ass':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
   },
   "Rkmpp-True-h264_rkmpp-True-pgs": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3106,7 +3106,7 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear,format=bgra,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear,format=bgra,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
   },
   "Rkmpp-True-hevc_rkmpp-False-none": {
     "Main": [
@@ -3169,20 +3169,20 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
   },
   "Rkmpp-True-hevc_rkmpp-True-srt": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3195,14 +3195,14 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1"
     ],
-    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.srt':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
+    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.srt':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
   },
   "Rkmpp-True-hevc_rkmpp-True-ass": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3215,14 +3215,14 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1"
     ],
-    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.ass':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
+    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.ass':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
   },
   "Rkmpp-True-hevc_rkmpp-True-pgs": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3234,7 +3234,7 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear,format=bgra,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear,format=bgra,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12:afbc=1\""
   },
   "Rkmpp-True-av1_rkmpp-False-none": {
     "Main": [
@@ -3297,20 +3297,20 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
   },
   "Rkmpp-True-av1_rkmpp-True-srt": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3323,14 +3323,14 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12"
     ],
-    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.srt':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
+    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.srt':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
   },
   "Rkmpp-True-av1_rkmpp-True-ass": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3343,14 +3343,14 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12"
     ],
-    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.ass':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
+    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.ass':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
   },
   "Rkmpp-True-av1_rkmpp-True-pgs": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3362,7 +3362,7 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear,format=bgra,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear,format=bgra,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
   },
   "Rkmpp-True-mjpeg_rkmpp-False-none": {
     "Main": [
@@ -3429,20 +3429,20 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
   },
   "Rkmpp-True-mjpeg_rkmpp-True-srt": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3455,14 +3455,14 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12"
     ],
-    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.srt':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
+    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=10:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.srt':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
   },
   "Rkmpp-True-mjpeg_rkmpp-True-ass": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3475,14 +3475,14 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12"
     ],
-    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.ass':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
+    "LinuxProduction": " -filter_complex \"alphasrc=s=160x90:r=24:start='00\\:00\\:03\\.500',format=bgra,subtitles=f='/media/subtitle.ass':alpha=1:sub2video=1,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
   },
   "Rkmpp-True-mjpeg_rkmpp-True-pgs": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
@@ -3494,7 +3494,7 @@
     "Overlay": [
       "overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear,format=bgra,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear,format=bgra,hwupload=derive_device=rkmpp[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime[main];[main][sub]overlay_rkrga=eof_action=pass:repeatlast=0:format=nv12\""
   },
   "Rkmpp-True-libx264-False-none": {
     "Main": [
@@ -3551,48 +3551,48 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12\""
   },
   "Rkmpp-True-libx264-True-srt": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
   },
   "Rkmpp-True-libx264-True-ass": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
   },
   "Rkmpp-True-libx264-True-pgs": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwdownload",
       "format=nv12"
     ],
@@ -3602,7 +3602,7 @@
     "Overlay": [
       "overlay=eof_action=pass:repeatlast=0"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
   },
   "Rkmpp-True-mjpeg-False-none": {
     "Main": [
@@ -3663,48 +3663,48 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwdownload,format=nv12\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwdownload,format=nv12\""
   },
   "Rkmpp-True-mjpeg-True-srt": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.srt'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwdownload,format=nv12,subtitles=f='/media/subtitle.srt'\""
   },
   "Rkmpp-True-mjpeg-True-ass": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12",
       "subtitles=f='/media/subtitle.ass'"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwdownload,format=nv12,subtitles=f='/media/subtitle.ass'\""
   },
   "Rkmpp-True-mjpeg-True-pgs": {
     "Main": [
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=w=160:h=90:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc",
       "hwdownload",
       "format=nv12"
     ],
@@ -3714,7 +3714,7 @@
     "Overlay": [
       "overlay=eof_action=pass:repeatlast=0"
     ],
-    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=pc,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
+    "LinuxProduction": " -filter_complex \"[1:0]scale,scale=160:90:fast_bilinear[sub];[0:0]setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=w=160:h=90:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:range=pc,hwdownload,format=nv12[main];[main][sub]overlay=eof_action=pass:repeatlast=0\""
   },
   "Rkmpp-rotate90": {
     "Main": [
@@ -3768,13 +3768,13 @@
   "Rkmpp-memory-deinterlace": {
     "Main": [
       "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
-      "bwdif=1:-1:0",
+      "yadif=0:-1:0",
       "scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear",
       "format=nv12"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,bwdif=1:-1:0,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=nv12\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,yadif=0:-1:0,scale=trunc(160/2)*2:trunc(90/2)*2:flags=fast_bilinear,format=nv12\""
   },
   "Rkmpp-ass120fps": {
     "Main": [
@@ -3854,13 +3854,13 @@
       "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "vpp_rkrga=format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,vpp_rkrga=format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
   },
   "Rkmpp-fps-after-deint": {
     "Main": [
@@ -3923,7 +3923,7 @@
   "VideoToolbox-metal": {
     "Main": [
       "scale_vt=w=160:h=90",
-      "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [],
     "Overlay": [],
@@ -3932,7 +3932,7 @@
   "VideoToolbox-metal-format": {
     "Main": [
       "scale_vt=w=160:h=90:format=p010le",
-      "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [],
     "Overlay": [],
@@ -3941,7 +3941,7 @@
   "VideoToolbox-metal-no-scale": {
     "Main": [
       "",
-      "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [],
     "Overlay": [],
@@ -3967,7 +3967,7 @@
   },
   "VideoToolbox-no-bwdif": {
     "Main": [
-      "yadif_videotoolbox=1:-1:0",
+      "yadif_videotoolbox=0:-1:0",
       "scale_vt=w=160:h=90"
     ],
     "Subtitles": [],
@@ -3977,7 +3977,7 @@
   "VideoToolbox-dovi": {
     "Main": [
       "scale_vt=w=160:h=90",
-      "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv"
+      "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0"
     ],
     "Subtitles": [],
     "Overlay": [],
@@ -3999,13 +3999,13 @@
       "scale_rkrga=w=iw/7.9:h=ih/7.9:format=nv15:force_original_aspect_ratio=increase:force_divisible_by=4:afbc=1",
       "vpp_rkrga=w=320:h=180:format=p010",
       "hwmap=derive_device=opencl",
-      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv",
+      "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0",
       "hwmap=derive_device=rkmpp:reverse=1",
       "format=drm_prime"
     ],
     "Subtitles": [],
     "Overlay": [],
-    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale_rkrga=w=iw/7.9:h=ih/7.9:format=nv15:force_original_aspect_ratio=increase:force_divisible_by=4:afbc=1,vpp_rkrga=w=320:h=180:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100.5:desat=0.5:param=0.25:range=tv,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
+    "LinuxProduction": " -vf \"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale_rkrga=w=iw/7.9:h=ih/7.9:format=nv15:force_original_aspect_ratio=increase:force_divisible_by=4:afbc=1,vpp_rkrga=w=320:h=180:format=p010,hwmap=derive_device=opencl,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0,hwmap=derive_device=rkmpp:reverse=1,format=drm_prime\""
   },
   "Rkmpp-heavy-mjpeg": {
     "Main": [

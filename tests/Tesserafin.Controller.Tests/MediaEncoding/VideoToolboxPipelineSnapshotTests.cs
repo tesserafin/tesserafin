@@ -27,9 +27,6 @@ public sealed class VideoToolboxPipelineSnapshotTests
         state.VideoStream.Rotation = 0;
         state.VideoStream.IsInterlaced = false;
         state.SubtitleStream = null;
-        options.EnableTonemapping = false;
-        options.EnableVideoToolboxTonemapping = false;
-        options.TonemappingDesat = 0.9;
         encoder.Invocations.Clear();
         encoder.Setup(value => value.SupportsFilter(It.IsAny<string>())).Throws(new InvalidOperationException("capability re-read"));
         encoder.Setup(value => value.EncoderVersion).Throws(new InvalidOperationException("version re-read"));

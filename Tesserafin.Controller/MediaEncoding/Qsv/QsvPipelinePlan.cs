@@ -18,9 +18,6 @@ internal abstract record QsvPipelinePlan
         /// <summary>Frames in system memory.</summary>
         Memory,
 
-        /// <summary>Frames on a QSV device.</summary>
-        Qsv,
-
         /// <summary>Frames on a VAAPI device.</summary>
         Vaapi,
 
@@ -67,7 +64,7 @@ internal abstract record QsvPipelinePlan
         internal sealed record VaapiVpp(string Filter) : ToneMapping;
 
         /// <summary>Windows QSV VPP policy and validated optional procamp values.</summary>
-        internal sealed record WindowsVpp(bool SecondPass, double? Brightness, double? Contrast, string OutputColorFilter) : ToneMapping;
+        internal sealed record WindowsVpp(string OutputColorFilter) : ToneMapping;
     }
 
     /// <summary>Exclusive subtitle delivery inputs.</summary>

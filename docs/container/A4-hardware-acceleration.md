@@ -21,7 +21,8 @@ every start, before serving anything, the server:
    build support, or no device node;
 3. runs a **real one-second trial encode** for each remaining candidate;
 4. selects the first candidate whose trial encode actually succeeded;
-5. falls back to software if none did.
+5. falls back to software if none did;
+6. asks the selected card what else it can do ([section 2b](#2b-what-the-card-can-do)).
 
 A backend is never selected because configuration said so, because a device file
 exists, or because ffmpeg reports it as compiled in. It is selected because it
@@ -94,6 +95,23 @@ The reason is worth acting on when it does not match your setup:
 `ProbeFailureCategories` is a coarse hint, not a diagnosis. `Unknown` simply means
 the failure did not match a recognised pattern, and does not indicate anything worse
 than the other categories.
+
+### 2b. What the card can do
+
+A card that encodes H.264 does not necessarily decode AV1, encode HEVC or convert HDR. There is no
+setting for this: right after its choice, the server gives the card about twenty samples of a few
+kilobytes, with the very commands of a playback, and writes down what worked. It takes a few seconds.
+
+```
+[INF] Tesserafin.MediaEncoding.Encoder.HardwareTrialRunner: Graphics card trials:
+      Succeeded=["h264/yuv420p", "hevc/yuv420p", "hevc/yuv420p10le", "mpeg2video/yuv420p", "to hevc", "vp9/yuv420p", "vp9/yuv420p10le"]
+      Failed=["av1/yuv420p", "av1/yuv420p10le", "hevc/yuv420p12le", ..., "to av1", "vp8/yuv420p"]
+[INF] Tesserafin.MediaEncoding.Encoder.HardwareTrialRunner: Graphics card trials:
+      Succeeded=["HDR to SDR with Vulkan"] Failed=[]
+```
+
+`codec/pixel format` is a kind of video to decode, `to codec` an output. A failure is normal: that
+kind of video is left to the processor. What FFmpeg answered is in the log at the `Debug` level.
 
 ---
 
@@ -198,7 +216,8 @@ that means "never use hardware". It short-circuits before any probe runs, so it
 also costs no startup time and never spins the GPU.
 
 It does **not** erase your preferred backend, so switching hardware encoding back
-on reconsiders that backend first.
+on reconsiders that backend first. The change acts at once: the server chooses and tries the card
+again, without a restart.
 
 Setting the acceleration type to `none` is *not* how you force software. `none`
 means "no preference — select automatically", which is the fresh-install default.

@@ -7,7 +7,7 @@ namespace Tesserafin.Controller.MediaEncoding;
 /// <summary>The output encoder and the device it actually uses after software fallback.</summary>
 internal readonly record struct VideoEncoderSelection(string Name, HardwareAccelerationType Device)
 {
-    internal static VideoEncoderSelection Select(EncodingJobInfo state, EncodingOptions options, IMediaEncoder capabilities, bool allowHardwareEncoding)
+    internal static VideoEncoderSelection Select(EncodingJobInfo state, EncodingOptions options, IMediaEncoder capabilities, VideoPipelineCapabilities hardware, bool allowHardwareEncoding)
     {
         var requested = state.OutputVideoCodec;
         if (string.IsNullOrEmpty(requested) || !EncodingHelper.ContainerValidationRegex().IsMatch(requested))
@@ -38,7 +38,7 @@ internal readonly record struct VideoEncoderSelection(string Name, HardwareAccel
             && (codec != "mjpeg" || SupportsMjpeg(device, state.EncoderUsage, capabilities)))
         {
             var candidate = codec + "_" + device;
-            if (capabilities.SupportsEncoder(candidate))
+            if (capabilities.SupportsEncoder(candidate) && hardware.Video.CanEncode(codec))
             {
                 return new(candidate, device);
             }

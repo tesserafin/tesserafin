@@ -86,9 +86,7 @@ public sealed class NvidiaPipelineCharacterizationTests
         yield return new Scenario("cuda-rotation180-ass", Subtitles: "ass", Rotation: 180);
         yield return new Scenario("memory-rotation90-ass", Cuda: false, Subtitles: "ass", Rotation: 90);
         yield return new Scenario("cuda-no-transpose", Rotation: 90, MissingFilter: "transpose_cuda");
-        yield return new Scenario("cuda-deinterlace-bwdif", Interlaced: true);
-        yield return new Scenario("cuda-deinterlace-yadif", Interlaced: true, MissingFilter: "bwdif_cuda");
-        yield return new Scenario("cuda-deinterlace-single-rate", Interlaced: true, FrameRate: 60);
+        yield return new Scenario("cuda-deinterlace", Interlaced: true);
         yield return new Scenario("memory-deinterlace", Cuda: false, Interlaced: true);
         yield return new Scenario("cuda-ass-no-alpha-option", Subtitles: "ass", AlphaOption: false);
         yield return new Scenario("cuda-ass-high-framerate", Subtitles: "ass", FrameRate: 120);
@@ -118,6 +116,10 @@ public sealed class NvidiaPipelineCharacterizationTests
             FilterOptionType.OverlayCudaAlphaFormat => scenario.AlphaOption && !scenario.Upstream,
             FilterOptionType.TonemapCudaName => !scenario.Upstream,
             _ => true,
+        });
+        encoder.SetupGet(x => x.HardwareVideo).Returns((scenario.Cuda ? HardwareVideoSupport.Everything : default) with
+        {
+            ToneMapping = new ToneMappingSupport(scenario.ToneMapping && !scenario.Upstream, false, false, false)
         });
         encoder.Setup(x => x.EscapeSubtitleFilterPath(It.IsAny<string>())).Returns((string value) => value);
         var helper = new EncodingHelper(Mock.Of<IApplicationPaths>(), encoder.Object, Mock.Of<ISubtitleEncoder>(), Mock.Of<IConfiguration>(), Mock.Of<IConfigurationManager>(), Mock.Of<IPathManager>());
@@ -156,16 +158,6 @@ public sealed class NvidiaPipelineCharacterizationTests
         var options = new EncodingOptions
         {
             HardwareAccelerationType = HardwareAccelerationType.nvenc,
-            HardwareDecodingCodecs = scenario.Cuda ? ["hevc"] : [],
-            EnableDecodingColorDepth10Hevc = true,
-            EnableDecodingColorDepth10HevcRext = true,
-            EnableTonemapping = scenario.ToneMapping,
-            DeinterlaceMethod = DeinterlaceMethod.bwdif,
-            DeinterlaceDoubleRate = true,
-            TonemappingDesat = 0.5,
-            TonemappingPeak = 100.5,
-            TonemappingParam = 0.25,
-            TonemappingRange = TonemappingRange.tv,
         };
         return (helper, state, options, encoder);
     }

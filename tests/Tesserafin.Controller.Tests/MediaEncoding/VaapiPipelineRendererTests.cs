@@ -39,9 +39,6 @@ public sealed class VaapiPipelineRendererTests
         state.VideoStream.ColorTransfer = "bt709";
         state.SubtitleStream = null;
         options.HardwareAccelerationType = HardwareAccelerationType.none;
-        options.EnableTonemapping = false;
-        options.EnableVppTonemapping = false;
-        options.TonemappingDesat = 0.9;
         encoder.Invocations.Clear();
         encoder.Setup(x => x.SupportsFilter(It.IsAny<string>())).Throws(new InvalidOperationException("capability re-read"));
         encoder.Setup(x => x.SupportsFilterWithOption(It.IsAny<FilterOptionType>())).Throws(new InvalidOperationException("capability re-read"));

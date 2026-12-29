@@ -1,7 +1,6 @@
 using System;
 using Moq;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Xunit;
 
@@ -144,21 +143,15 @@ namespace Tesserafin.Controller.Tests.MediaEncoding
         }
 
         [Theory]
-        [InlineData(true, true, "libfdk_aac", "aac", 256000, " -vbr:a 5")]
-        [InlineData(false, true, "libfdk_aac", "aac", 256000, " -ab 256000")]
-        [InlineData(true, false, "libfdk_aac", "aac", 256000, " -ab 256000")]
-        [InlineData(true, true, "aac", "aac", 256000, " -ab 256000")] // the native encoder has no VBR mode here
-        [InlineData(true, true, "flac", "flac", 256000, "")]
-        [InlineData(true, true, "libfdk_aac", "aac", null, "")]
-        public void GetRateControl_PicksVbrConstantOrNothing(bool optionsVbr, bool requestVbr, string encoder, string codec, int? bitrate, string expected)
+        [InlineData("aac", 256000, " -ab 256000")]
+        [InlineData("flac", 256000, "")]
+        [InlineData("aac", null, "")]
+        public void GetRateControl_IsConstantAndLeavesLosslessCodecsAlone(string codec, int? bitrate, string expected)
         {
             var state = CreateAudioState(TranscodingJobType.Hls, codec, 2);
             state.OutputAudioBitrate = bitrate;
-            state.OutputAudioChannels = 2;
-            state.BaseRequest.EnableAudioVbrEncoding = requestVbr;
-            var options = new EncodingOptions { EnableAudioVbr = optionsVbr };
 
-            Assert.Equal(expected, AudioEncodingArguments.GetRateControl(state, options, encoder, codec));
+            Assert.Equal(expected, AudioEncodingArguments.GetRateControl(state, codec));
         }
 
         [Fact]
@@ -166,9 +159,8 @@ namespace Tesserafin.Controller.Tests.MediaEncoding
         {
             var state = CreateAudioState(TranscodingJobType.Hls, "aac", 6);
             state.OutputAudioChannels = 2;
-            var options = new EncodingOptions { DownMixAudioBoost = 2 };
 
-            Assert.Equal(" -af \"volume=2\"", AudioEncodingArguments.GetFilters(state, options));
+            Assert.Equal(" -af \"volume=2\"", AudioEncodingArguments.GetFilters(state));
         }
 
         [Fact]
@@ -177,7 +169,7 @@ namespace Tesserafin.Controller.Tests.MediaEncoding
             var state = CreateAudioState(TranscodingJobType.Hls, "aac", 2);
             state.OutputAudioChannels = 2;
 
-            Assert.Equal(string.Empty, AudioEncodingArguments.GetFilters(state, new EncodingOptions()));
+            Assert.Equal(string.Empty, AudioEncodingArguments.GetFilters(state));
         }
 
         [Theory]

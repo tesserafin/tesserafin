@@ -907,7 +907,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
             && (_mediaEncoder.IsPkeyPauseSupported
                 || _mediaEncoder.EncoderVersion <= _maxFFmpegCkeyPauseSupported))
         {
-            transcodingJob.TranscodingThrottler = new TranscodingThrottler(transcodingJob, _loggerFactory.CreateLogger<TranscodingThrottler>(), _serverConfigurationManager, _fileSystem, _mediaEncoder);
+            transcodingJob.TranscodingThrottler = new TranscodingThrottler(transcodingJob, _loggerFactory.CreateLogger<TranscodingThrottler>(), _fileSystem, _mediaEncoder);
             transcodingJob.TranscodingThrottler.Start();
         }
     }
@@ -923,7 +923,7 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
     {
         if (EnableSegmentCleaning(state))
         {
-            transcodingJob.TranscodingSegmentCleaner = new TranscodingSegmentCleaner(transcodingJob, _loggerFactory.CreateLogger<TranscodingSegmentCleaner>(), _serverConfigurationManager, _fileSystem, _mediaEncoder, state.SegmentLength);
+            transcodingJob.TranscodingSegmentCleaner = new TranscodingSegmentCleaner(transcodingJob, _loggerFactory.CreateLogger<TranscodingSegmentCleaner>(), _fileSystem, state.SegmentLength);
             transcodingJob.TranscodingSegmentCleaner.Start();
         }
     }

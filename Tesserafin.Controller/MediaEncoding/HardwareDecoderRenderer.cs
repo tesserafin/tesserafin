@@ -17,7 +17,6 @@ internal static class HardwareDecoderRenderer
         {
             DecoderBackend.Vaapi => ("vaapi", "vaapi"),
             DecoderBackend.D3d11 => ("d3d11va", "d3d11"),
-            DecoderBackend.Qsv => ("qsv", "qsv"),
             DecoderBackend.Cuda => ("cuda", "cuda"),
             DecoderBackend.VideoToolbox => ("videotoolbox", "videotoolbox_vld"),
             DecoderBackend.Rkmpp => ("rkmpp", "drm_prime"),

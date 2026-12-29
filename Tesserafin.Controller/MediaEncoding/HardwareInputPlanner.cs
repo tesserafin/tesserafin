@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using Tesserafin.Controller.MediaEncoding.Filters;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
@@ -29,7 +28,7 @@ internal sealed class HardwareInputPlanner
             return new VideoInputPlan("copy");
         }
 
-        var encoder = VideoEncoderSelection.Select(state, options, _mediaEncoder, allowHardwareEncoding);
+        var encoder = VideoEncoderSelection.Select(state, options, _mediaEncoder, _hardware, allowHardwareEncoding);
         if (EncodingHelper.IsCopyCodec(encoder.Name))
         {
             return new VideoInputPlan(encoder.Name);
@@ -66,7 +65,7 @@ internal sealed class HardwareInputPlanner
         }
 
         var codec = HardwareDecoderSelector.CanonicalCodec(stream.Codec);
-        if (codec is null || !options.HardwareDecodingCodecs.Contains(codec, StringComparer.OrdinalIgnoreCase))
+        if (codec is null || !_hardware.Video.CanDecode(codec, stream.PixelFormat))
         {
             return default;
         }
@@ -79,8 +78,7 @@ internal sealed class HardwareInputPlanner
             depth,
             stream.Profile,
             _hardware.AppleSilicon,
-            _hardware.AppleHi10P)
-            || !AllowsDecoderDepth(state, options, codec, depth))
+            _hardware.AppleHi10P))
         {
             return default;
         }
@@ -89,15 +87,13 @@ internal sealed class HardwareInputPlanner
         var backend = _hardware.Decoder(
             device,
             codec,
-            options.PreferSystemNativeHwDecoder,
             geometry.SupportsRatio(16));
         if (backend == DecoderBackend.Software)
         {
             return default;
         }
 
-        var surface = _hardware.SupportsSurface(device, stream, options);
-        var named = HardwareDecoderSelector.NamedDecoder(backend, codec, options.EnableEnhancedNvdecDecoder);
+        var surface = _hardware.SupportsSurface(device, stream, options, backend);
         return HardwareDecoderSelector.Select(
             backend,
             codec,
@@ -105,32 +101,8 @@ internal sealed class HardwareInputPlanner
             surface,
             rotated: (stream.Rotation ?? 0) != 0,
             baseline: string.Equals(stream.Profile, "baseline", StringComparison.OrdinalIgnoreCase),
-            enhancedNvdec: options.EnableEnhancedNvdecDecoder,
             modernFfmpeg: _mediaEncoder.EncoderVersion >= MinimumImplicitHwaccel,
-            allowAfbc: backend == DecoderBackend.Rkmpp && surface && geometry.SupportsRatio(8),
-            namedDecoder: named is not null && _mediaEncoder.SupportsDecoder(named) ? named : null);
-    }
-
-    private bool AllowsDecoderDepth(EncodingJobInfo state, EncodingOptions options, string codec, int depth)
-    {
-        if (options.HardwareAccelerationType == HardwareAccelerationType.videotoolbox)
-        {
-            return true;
-        }
-
-        if (codec == "hevc" && VideoSignal.IsHevcRangeExtension(state.VideoStream))
-        {
-            return (depth > 10 || options.EnableDecodingColorDepth10HevcRext)
-                && (depth != 12 || options.EnableDecodingColorDepth12HevcRext)
-                && (options.HardwareAccelerationType != HardwareAccelerationType.vaapi || _hardware.VaapiDriver == HardwareDevicePlan.VaapiDriver.IntelIhd);
-        }
-
-        return depth != 10 || codec switch
-        {
-            "hevc" => options.EnableDecodingColorDepth10Hevc,
-            "vp9" => options.EnableDecodingColorDepth10Vp9,
-            _ => true
-        };
+            allowAfbc: backend == DecoderBackend.Rkmpp && surface && geometry.SupportsRatio(8));
     }
 
     private HardwareDevicePlan? CaptureHardwareDevice(EncodingJobInfo state, EncodingOptions options, HardwareDecoderPlan decoder)

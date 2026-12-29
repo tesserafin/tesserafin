@@ -104,10 +104,6 @@ public sealed class FfmpegCommandAssembler
             segmentFormat = "mpegts";
         }
 
-        var maxMuxingQueueSize = encodingOptions.MaxMuxingQueueSize > 128
-            ? encodingOptions.MaxMuxingQueueSize.ToString(CultureInfo.InvariantCulture)
-            : "128";
-
         var baseUrlParam = string.Empty;
         if (isEventPlaylist)
         {
@@ -121,13 +117,12 @@ public sealed class FfmpegCommandAssembler
         var threads = EncodingHelper.GetNumberOfThreads(state, encodingOptions, video.Encoder);
         var arguments = string.Format(
             CultureInfo.InvariantCulture,
-            "{0} -map_metadata -1 -map_chapters -1 -threads {1} {2} {3} {4} -copyts -avoid_negative_ts disabled -max_muxing_queue_size {5} -f hls -max_delay 5000000 -hls_time {6} -hls_segment_type {7} -start_number {8}{9} -hls_segment_filename \"{10}\" {11} -y \"{12}\"",
+            "{0} -map_metadata -1 -map_chapters -1 -threads {1} {2} {3} {4} -copyts -avoid_negative_ts disabled -max_muxing_queue_size 2048 -f hls -max_delay 5000000 -hls_time {5} -hls_segment_type {6} -start_number {7}{8} -hls_segment_filename \"{9}\" {10} -y \"{11}\"",
             input.ArgumentLine,
             threads,
             mapArgs,
             GetHlsVideoArguments(state, encodingOptions, isEventPlaylist, segmentContainer, video),
-            GetHlsAudioArguments(state, encodingOptions),
-            maxMuxingQueueSize,
+            GetHlsAudioArguments(state),
             state.SegmentLength.ToString(CultureInfo.InvariantCulture),
             segmentFormat,
             startNumber.ToString(CultureInfo.InvariantCulture),
@@ -165,7 +160,7 @@ public sealed class FfmpegCommandAssembler
             StreamMapping.Map(state),
             GetProgressiveVideoArguments(state, encodingOptions, video),
             threads,
-            GetProgressiveVideoAudioArguments(state, encodingOptions),
+            GetProgressiveVideoAudioArguments(state),
             GetSubtitleEmbedArguments(state),
             format,
             outputPath).Trim();
@@ -187,7 +182,7 @@ public sealed class FfmpegCommandAssembler
         var outputCodec = state.OutputAudioCodec;
         var audioEncoder = AudioEncodingArguments.SelectEncoder(state, _mediaEncoder);
 
-        var rateControl = AudioEncodingArguments.GetRateControl(state, encodingOptions, audioEncoder, outputCodec);
+        var rateControl = AudioEncodingArguments.GetRateControl(state, outputCodec);
         if (rateControl.Length > 0)
         {
             audioTranscodeParams.Add(rateControl.TrimStart());
@@ -356,7 +351,7 @@ public sealed class FfmpegCommandAssembler
     private static string EscapeQuotes(string path)
         => path.Replace("\"", "\\\"", StringComparison.Ordinal);
 
-    private string GetProgressiveVideoAudioArguments(EncodingJobInfo state, EncodingOptions encodingOptions)
+    private string GetProgressiveVideoAudioArguments(EncodingJobInfo state)
     {
         // If the video doesn't have an audio stream, return a default.
         if (state.AudioStream is null && state.VideoStream is not null)
@@ -376,27 +371,24 @@ public sealed class FfmpegCommandAssembler
 
         var channels = state.OutputAudioChannels;
 
-        var useDownMixAlgorithm = state.AudioStream is not null
-                                  && DownMixAlgorithmsHelper.AlgorithmFilterStrings.ContainsKey((encodingOptions.DownMixStereoAlgorithm, DownMixAlgorithmsHelper.InferChannelLayout(state.AudioStream)));
-
-        if (channels.HasValue && !useDownMixAlgorithm)
+        if (channels.HasValue)
         {
             args += " -ac " + channels.Value;
         }
 
-        args += AudioEncodingArguments.GetRateControl(state, encodingOptions, codec, codec);
+        args += AudioEncodingArguments.GetRateControl(state, codec);
 
         if (state.OutputAudioSampleRate.HasValue)
         {
             args += " -ar " + state.OutputAudioSampleRate.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        args += AudioEncodingArguments.GetFilters(state, encodingOptions);
+        args += AudioEncodingArguments.GetFilters(state);
 
         return args;
     }
 
-    private string GetHlsAudioArguments(StreamState state, EncodingOptions encodingOptions)
+    private string GetHlsAudioArguments(StreamState state)
     {
         if (state.AudioStream is null)
         {
@@ -432,7 +424,7 @@ public sealed class FfmpegCommandAssembler
 
             var audioChannels = state.OutputAudioChannels;
 
-            audioTranscodeParams += AudioEncodingArguments.GetRateControl(state, encodingOptions, audioCodec, actualOutputAudioCodec);
+            audioTranscodeParams += AudioEncodingArguments.GetRateControl(state, actualOutputAudioCodec);
 
             if (audioChannels.HasValue)
             {
@@ -456,16 +448,12 @@ public sealed class FfmpegCommandAssembler
 
         var channels = state.OutputAudioChannels;
 
-        var useDownMixAlgorithm = DownMixAlgorithmsHelper.AlgorithmFilterStrings.ContainsKey((encodingOptions.DownMixStereoAlgorithm, DownMixAlgorithmsHelper.InferChannelLayout(state.AudioStream)));
-
-        if (channels.HasValue
-            && (channels.Value != 2
-                || (state.AudioStream?.Channels is not null && !useDownMixAlgorithm)))
+        if (channels.HasValue && (channels.Value != 2 || state.AudioStream?.Channels is not null))
         {
             args += " -ac " + channels.Value;
         }
 
-        args += AudioEncodingArguments.GetRateControl(state, encodingOptions, audioCodec, actualOutputAudioCodec);
+        args += AudioEncodingArguments.GetRateControl(state, actualOutputAudioCodec);
 
         if (state.OutputAudioSampleRate.HasValue)
         {
@@ -478,7 +466,7 @@ public sealed class FfmpegCommandAssembler
             args += " -ar 48000";
         }
 
-        args += AudioEncodingArguments.GetFilters(state, encodingOptions);
+        args += AudioEncodingArguments.GetFilters(state);
 
         return args;
     }

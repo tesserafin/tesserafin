@@ -157,6 +157,9 @@ namespace Tesserafin.MediaEncoding.Encoder
         /// <inheritdoc />
         public HardwareSelectionDecision HardwareSelection => _hardwareSelection;
 
+        /// <inheritdoc />
+        public HardwareVideoSupport HardwareVideo { get; set; }
+
         [GeneratedRegex(@"[^\/\\]+?(\.[^\/\\\n.]+)?$")]
         private static partial Regex FfprobePathRegex();
 
@@ -231,69 +234,84 @@ namespace Tesserafin.MediaEncoding.Encoder
                 _isLowPriorityHwDecodeSupported = validator.CheckSupportedHwaccelFlag("low_priority");
                 _proberSupportsFirstVideoFrame = validator.CheckSupportedProberOption("only_first_vframe", _ffprobePath);
 
-                // Decide, on every start, whether this run encodes in hardware or software. A
-                // configured backend is treated as a preference and re-verified here rather than
-                // trusted: that is what stops a config directory carried over from a GPU host from
-                // producing an unprobed hardware command on a host that has no device. Probing
-                // costs startup latency and spins the GPU once per applicable candidate, which is
-                // the price of the guarantee. See HardwareSelectionPlanner for the full contract.
-                SelectHardwareAcceleration(options);
-
-                // Check the Vaapi device vendor
-                if (OperatingSystem.IsLinux()
-                    && SupportsHwaccel("vaapi")
-                    && !string.IsNullOrEmpty(options.VaapiDevice)
-                    && options.HardwareAccelerationType == HardwareAccelerationType.vaapi)
-                {
-                    var isVaapiDeviceAmd = validator.CheckVaapiDeviceByDriverName("Mesa Gallium driver", options.VaapiDevice);
-                    var isVaapiDeviceInteliHD = validator.CheckVaapiDeviceByDriverName("Intel iHD driver", options.VaapiDevice);
-                    var isVaapiDeviceInteli965 = validator.CheckVaapiDeviceByDriverName("Intel i965 driver", options.VaapiDevice);
-                    var vendor = isVaapiDeviceAmd ? HardwareDeviceVendor.Amd
-                        : isVaapiDeviceInteliHD ? HardwareDeviceVendor.IntelIHD
-                        : isVaapiDeviceInteli965 ? HardwareDeviceVendor.IntelI965
-                        : HardwareDeviceVendor.Unknown;
-                    var supportsVulkanDrmModifier = validator.CheckVulkanDrmDeviceByExtensionName(options.VaapiDevice, _vulkanImageDrmFmtModifierExts);
-                    var supportsVulkanDrmInterop = validator.CheckVulkanDrmDeviceByExtensionName(options.VaapiDevice, _vulkanExternalMemoryDmaBufExts);
-
-                    _capabilities = _capabilities.WithSingleDevice(new HardwareDeviceCapabilities(
-                        options.VaapiDevice,
-                        vendor,
-                        supportsVulkanDrmModifier,
-                        supportsVulkanDrmInterop));
-
-                    if (isVaapiDeviceAmd)
-                    {
-                        _logger.LogInformation("VAAPI device {RenderNodePath} is AMD GPU", options.VaapiDevice);
-                    }
-                    else if (isVaapiDeviceInteliHD)
-                    {
-                        _logger.LogInformation("VAAPI device {RenderNodePath} is Intel GPU (iHD)", options.VaapiDevice);
-                    }
-                    else if (isVaapiDeviceInteli965)
-                    {
-                        _logger.LogInformation("VAAPI device {RenderNodePath} is Intel GPU (i965)", options.VaapiDevice);
-                    }
-
-                    if (supportsVulkanDrmModifier)
-                    {
-                        _logger.LogInformation("VAAPI device {RenderNodePath} supports Vulkan DRM modifier", options.VaapiDevice);
-                    }
-
-                    if (supportsVulkanDrmInterop)
-                    {
-                        _logger.LogInformation("VAAPI device {RenderNodePath} supports Vulkan DRM interop", options.VaapiDevice);
-                    }
-                }
-
-                // Check if VideoToolbox supports AV1 decode
-                if (OperatingSystem.IsMacOS() && SupportsHwaccel("videotoolbox"))
-                {
-                    _isVideoToolboxAv1DecodeAvailable = validator.CheckIsVideoToolboxAv1DecodeAvailable();
-                }
+                SelectHardware();
             }
 
             _logger.LogInformation("FFmpeg: {FfmpegPath}", _ffmpegPath ?? string.Empty);
             return !string.IsNullOrWhiteSpace(ffmpegPath);
+        }
+
+        /// <inheritdoc />
+        public void SelectHardware()
+        {
+            if (string.IsNullOrEmpty(_ffmpegPath))
+            {
+                return;
+            }
+
+            HardwareVideo = default;
+            var options = _configurationManager.GetEncodingOptions();
+            var validator = new EncoderValidator(_logger, _ffmpegPath, _processRunner);
+
+            // Decide, on every start, whether this run encodes in hardware or software. A
+            // configured backend is treated as a preference and re-verified here rather than
+            // trusted: that is what stops a config directory carried over from a GPU host from
+            // producing an unprobed hardware command on a host that has no device. Probing
+            // costs startup latency and spins the GPU once per applicable candidate, which is
+            // the price of the guarantee. See HardwareSelectionPlanner for the full contract.
+            SelectHardwareAcceleration(options);
+
+            // Check the Vaapi device vendor
+            if (OperatingSystem.IsLinux()
+                && SupportsHwaccel("vaapi")
+                && !string.IsNullOrEmpty(options.VaapiDevice)
+                && options.HardwareAccelerationType == HardwareAccelerationType.vaapi)
+            {
+                var isVaapiDeviceAmd = validator.CheckVaapiDeviceByDriverName("Mesa Gallium driver", options.VaapiDevice);
+                var isVaapiDeviceInteliHD = validator.CheckVaapiDeviceByDriverName("Intel iHD driver", options.VaapiDevice);
+                var isVaapiDeviceInteli965 = validator.CheckVaapiDeviceByDriverName("Intel i965 driver", options.VaapiDevice);
+                var vendor = isVaapiDeviceAmd ? HardwareDeviceVendor.Amd
+                    : isVaapiDeviceInteliHD ? HardwareDeviceVendor.IntelIHD
+                    : isVaapiDeviceInteli965 ? HardwareDeviceVendor.IntelI965
+                    : HardwareDeviceVendor.Unknown;
+                var supportsVulkanDrmModifier = validator.CheckVulkanDrmDeviceByExtensionName(options.VaapiDevice, _vulkanImageDrmFmtModifierExts);
+                var supportsVulkanDrmInterop = validator.CheckVulkanDrmDeviceByExtensionName(options.VaapiDevice, _vulkanExternalMemoryDmaBufExts);
+
+                _capabilities = _capabilities.WithSingleDevice(new HardwareDeviceCapabilities(
+                    options.VaapiDevice,
+                    vendor,
+                    supportsVulkanDrmModifier,
+                    supportsVulkanDrmInterop));
+
+                if (isVaapiDeviceAmd)
+                {
+                    _logger.LogInformation("VAAPI device {RenderNodePath} is AMD GPU", options.VaapiDevice);
+                }
+                else if (isVaapiDeviceInteliHD)
+                {
+                    _logger.LogInformation("VAAPI device {RenderNodePath} is Intel GPU (iHD)", options.VaapiDevice);
+                }
+                else if (isVaapiDeviceInteli965)
+                {
+                    _logger.LogInformation("VAAPI device {RenderNodePath} is Intel GPU (i965)", options.VaapiDevice);
+                }
+
+                if (supportsVulkanDrmModifier)
+                {
+                    _logger.LogInformation("VAAPI device {RenderNodePath} supports Vulkan DRM modifier", options.VaapiDevice);
+                }
+
+                if (supportsVulkanDrmInterop)
+                {
+                    _logger.LogInformation("VAAPI device {RenderNodePath} supports Vulkan DRM interop", options.VaapiDevice);
+                }
+            }
+
+            // Check if VideoToolbox supports AV1 decode
+            if (OperatingSystem.IsMacOS() && SupportsHwaccel("videotoolbox"))
+            {
+                _isVideoToolboxAv1DecodeAvailable = validator.CheckIsVideoToolboxAv1DecodeAvailable();
+            }
         }
 
         /// <summary>
@@ -819,9 +837,9 @@ namespace Tesserafin.MediaEncoding.Encoder
             if (allowHwAccel && enableKeyFrameOnlyExtraction)
             {
                 var hardwareAccelerationType = options.HardwareAccelerationType;
-                var supportsKeyFrameOnly = (hardwareAccelerationType == HardwareAccelerationType.nvenc && options.EnableEnhancedNvdecDecoder)
+                var supportsKeyFrameOnly = hardwareAccelerationType == HardwareAccelerationType.nvenc
                                            || (hardwareAccelerationType == HardwareAccelerationType.amf && OperatingSystem.IsWindows())
-                                           || (hardwareAccelerationType == HardwareAccelerationType.qsv && options.PreferSystemNativeHwDecoder)
+                                           || hardwareAccelerationType == HardwareAccelerationType.qsv
                                            || hardwareAccelerationType == HardwareAccelerationType.vaapi
                                            || hardwareAccelerationType == HardwareAccelerationType.videotoolbox
                                            || hardwareAccelerationType == HardwareAccelerationType.rkmpp;
@@ -839,7 +857,6 @@ namespace Tesserafin.MediaEncoding.Encoder
             {
                 options.EnableHardwareEncoding = false;
                 options.HardwareAccelerationType = HardwareAccelerationType.none;
-                options.EnableTonemapping = false;
             }
 
             if (imageStream.Width is not null && imageStream.Height is not null && !string.IsNullOrEmpty(imageStream.AspectRatio))
@@ -1148,11 +1165,6 @@ namespace Tesserafin.MediaEncoding.Encoder
                 // Add duration stanza to concat configuration
                 sw.WriteLine("duration {0}", duration);
             }
-        }
-
-        public bool CanExtractSubtitles(string codec)
-        {
-            return _configurationManager.GetEncodingOptions().EnableSubtitleExtraction;
         }
     }
 }

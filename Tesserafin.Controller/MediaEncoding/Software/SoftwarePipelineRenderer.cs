@@ -30,7 +30,7 @@ internal static class SoftwarePipelineRenderer
         }
 
         main.Add(RenderScaling(plan.Scaling));
-        main.Add(plan.Tonemap is { } tone ? RenderTonemapping(tone) : "format=" + plan.PixelFormat);
+        main.Add(plan.ToneMappingFilter ?? "format=" + plan.PixelFormat);
         switch (plan.Subtitles)
         {
             case SoftwarePipelinePlan.Subtitle.Text text:
@@ -45,32 +45,6 @@ internal static class SoftwarePipelineRenderer
         }
 
         return (main.ToImmutable(), subtitles.ToImmutable(), overlays.ToImmutable());
-    }
-
-    /// <summary>
-    /// Renders deinterlacing after the caller has resolved the method and frame-rate policy.
-    /// </summary>
-    /// <param name="method">The resolved FFmpeg filter name.</param>
-    /// <param name="doubleRate">Whether the resolved policy doubles the frame rate.</param>
-    /// <returns>The deinterlacing filter.</returns>
-    internal static string RenderDeinterlacing(string method, bool doubleRate)
-        => string.Format(CultureInfo.InvariantCulture, "{0}={1}:-1:0", method, doubleRate ? "1" : "0");
-
-    private static string RenderTonemapping(SoftwarePipelinePlan.ToneMapping tone)
-    {
-        var result = string.Format(
-            CultureInfo.InvariantCulture,
-            "tonemapx=tonemap={0}:desat={1}:peak={2}:t=bt709:m=bt709:p=bt709:format={3}",
-            tone.Algorithm,
-            tone.Desaturation,
-            tone.Peak,
-            tone.PixelFormat);
-        if (tone.Parameter != 0)
-        {
-            result += ":param=" + tone.Parameter.ToString(CultureInfo.InvariantCulture);
-        }
-
-        return tone.Range is null ? result : result + ":range=" + tone.Range;
     }
 
     /// <summary>

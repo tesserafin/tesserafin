@@ -7,7 +7,5 @@ namespace Tesserafin.Model.Dlna
         bool CanEncodeToAudioCodec(string codec);
 
         bool CanEncodeToSubtitleCodec(string codec);
-
-        bool CanExtractSubtitles(string codec);
     }
 }

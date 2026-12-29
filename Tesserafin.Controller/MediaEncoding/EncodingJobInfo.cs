@@ -520,8 +520,6 @@ namespace Tesserafin.Controller.MediaEncoding
             }
         }
 
-        public bool EnableAudioVbrEncoding => BaseRequest.EnableAudioVbrEncoding;
-
         public int HlsListSize => 0;
 
         /// <summary>

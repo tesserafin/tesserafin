@@ -696,7 +696,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
 
                 // Transcoding job is over, so assume all existing files are ready
                 _logger.LogDebug("serving up {0} as transcode is over", segmentPath);
-                return GetSegmentResult(state, segmentPath, transcodingJob);
+                return GetSegmentResult(state, segmentPath, segmentIndex, transcodingJob);
             }
 
             var currentTranscodingIndex = GetCurrentTranscodingIndex(playlistPath, segmentExtension);
@@ -705,7 +705,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
             if (isInitialisation || segmentIndex < currentTranscodingIndex)
             {
                 _logger.LogDebug("serving up {0} as transcode index {1} is past requested point {2}", segmentPath, currentTranscodingIndex, segmentIndex);
-                return GetSegmentResult(state, segmentPath, transcodingJob);
+                return GetSegmentResult(state, segmentPath, segmentIndex, transcodingJob);
             }
         }
 
@@ -720,7 +720,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
                     if (isInitialisation || transcodingJob.HasExited || _fileSystem.FileExists(nextSegmentPath))
                     {
                         _logger.LogDebug("Serving up {SegmentPath} as it deemed ready", segmentPath);
-                        return GetSegmentResult(state, segmentPath, transcodingJob);
+                        return GetSegmentResult(state, segmentPath, segmentIndex, transcodingJob);
                     }
                 }
                 else
@@ -762,7 +762,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
             _logger.LogWarning("cannot serve {0} as it doesn't exist and no transcode is running", segmentPath);
         }
 
-        return GetSegmentResult(state, segmentPath, transcodingJob);
+        return GetSegmentResult(state, segmentPath, segmentIndex, transcodingJob);
     }
 
     /// <summary>
@@ -786,7 +786,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
         return new ObjectResult(new { title = "The transcode for this stream ended with a failure.", recovery }) { StatusCode = StatusCodes.Status410Gone };
     }
 
-    private ActionResult GetSegmentResult(StreamState state, string segmentPath, TranscodingJob? transcodingJob)
+    private ActionResult GetSegmentResult(StreamState state, string segmentPath, int segmentIndex, TranscodingJob? transcodingJob)
     {
         var segmentEndingPositionTicks = state.Request.CurrentRuntimeTicks + state.Request.ActualSegmentLengthTicks;
 
@@ -796,6 +796,7 @@ public partial class DynamicHlsController : BaseTesserafinApiController
             if (transcodingJob is not null)
             {
                 transcodingJob.DownloadPositionTicks = Math.Max(transcodingJob.DownloadPositionTicks ?? segmentEndingPositionTicks, segmentEndingPositionTicks);
+                transcodingJob.DownloadedSegment = Math.Max(transcodingJob.DownloadedSegment ?? segmentIndex, segmentIndex);
                 _transcodeManager.OnTranscodeEndRequest(transcodingJob);
             }
 

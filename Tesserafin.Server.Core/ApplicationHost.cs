@@ -56,6 +56,7 @@ using Tesserafin.Controller.Updates;
 using Tesserafin.Drawing;
 using Tesserafin.LocalMetadata.Savers;
 using Tesserafin.MediaEncoding.BdInfo;
+using Tesserafin.MediaEncoding.Encoder;
 using Tesserafin.MediaEncoding.Hls.Playlist;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.MediaEncoding.Subtitles;
@@ -397,7 +398,7 @@ namespace Tesserafin.Server.Core
         /// Runs the startup tasks.
         /// </summary>
         /// <returns><see cref="Task" />.</returns>
-        public Task RunStartupTasksAsync()
+        public async Task RunStartupTasksAsync()
         {
             Logger.LogInformation("Running startup tasks");
 
@@ -413,11 +414,11 @@ namespace Tesserafin.Server.Core
                 throw new FfmpegException("Failed to find valid ffmpeg");
             }
 
+            await Resolve<HardwareSetup>().StartAsync().ConfigureAwait(false);
+
             Logger.LogInformation("ServerId: {ServerId}", SystemId);
             Logger.LogInformation("Core startup complete");
             CoreStartupHasCompleted = true;
-
-            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>
@@ -544,6 +545,8 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IFfmpegProcessRunner, Tesserafin.MediaEncoding.Encoder.FfmpegProcessRunner>();
             serviceCollection.AddSingleton<IMediaEncoder, Tesserafin.MediaEncoding.Encoder.MediaEncoder>();
             serviceCollection.AddSingleton<EncodingHelper>();
+            serviceCollection.AddSingleton<HardwareTrialRunner>();
+            serviceCollection.AddSingleton<HardwareSetup>();
             serviceCollection.AddSingleton<FfmpegCommandAssembler>();
             serviceCollection.AddSingleton<IPathManager, PathManager>();
             serviceCollection.AddSingleton<IExternalDataManager, ExternalDataManager>();
@@ -695,9 +698,9 @@ namespace Tesserafin.Server.Core
                 provider.GetRequiredService<IPlaybackEngine>(),
                 provider.GetRequiredService<ILogger<PlaybackSessionPlanner>>(),
                 // This server tone-maps with the software tonemapx filter, or with the hardware when
-                // the operator enabled it.
+                // the card was seen to.
                 () => provider.GetRequiredService<IMediaEncoder>().SupportsFilter("tonemapx")
-                    || provider.GetRequiredService<IServerConfigurationManager>().GetEncodingOptions() is { EnableTonemapping: true, HardwareAccelerationType: not Tesserafin.Model.Entities.HardwareAccelerationType.none },
+                    || provider.GetRequiredService<IMediaEncoder>().HardwareVideo.ToneMapping.Any,
                 isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType)));
             serviceCollection.AddSingleton<IPlaybackSessionManager, PlaybackSessionManager>();
 

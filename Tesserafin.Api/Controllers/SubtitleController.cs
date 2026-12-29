@@ -474,7 +474,6 @@ public class SubtitleController : BaseTesserafinApiController
         else
         {
             _logger.LogWarning("The path of fallback font folder has not been set");
-            encodingOptions.EnableFallbackFont = false;
         }
     }
 
@@ -511,7 +510,6 @@ public class SubtitleController : BaseTesserafinApiController
         else
         {
             _logger.LogWarning("The path of fallback font folder has not been set");
-            encodingOptions.EnableFallbackFont = false;
         }
 
         // returning HTTP 204 will break the SubtitlesOctopus

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -52,13 +51,13 @@ public sealed class SoftwarePipelineRendererTests
     {
         var plan = Plan() with
         {
-            DeinterlaceFilter = SoftwarePipelineRenderer.RenderDeinterlacing("bwdif", true),
+            DeinterlaceFilter = "yadif=0:-1:0",
             Scaling = new SoftwareScalingPlan("libx264", null, 160, 90, null, null),
             Subtitles = new SoftwarePipelinePlan.Subtitle.Text("subtitles=f='/media/film.ass':alpha=0"),
         };
         var filters = SoftwarePipelineRenderer.Render(plan);
         Assert.Equal(
-            ["setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709", "bwdif=1:-1:0", "scale=trunc(160/2)*2:trunc(90/2)*2", "format=yuv420p", "subtitles=f='/media/film.ass':alpha=0"],
+            ["setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709", "yadif=0:-1:0", "scale=trunc(160/2)*2:trunc(90/2)*2", "format=yuv420p", "subtitles=f='/media/film.ass':alpha=0"],
             filters.MainFilters);
         Assert.Empty(filters.SubFilters);
         Assert.Empty(filters.OverlayFilters);
@@ -78,23 +77,6 @@ public sealed class SoftwarePipelineRendererTests
     }
 
     [Fact]
-    public void ToneMapping_UsesCapturedValuesAndInvariantNumbers()
-    {
-        var previous = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-BE");
-            var plan = Plan() with { Tonemap = new SoftwarePipelinePlan.ToneMapping("hable", 0.5, 100.5, 0.25, "tv", "yuv420p") };
-            Assert.Equal("tonemapx=tonemap=hable:desat=0.5:peak=100.5:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.25:range=tv", SoftwarePipelineRenderer.Render(plan).MainFilters[^1]);
-            Assert.Equal("tonemapx=tonemap=clip:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=nv12", SoftwarePipelineRenderer.Render(plan with { Tonemap = new SoftwarePipelinePlan.ToneMapping("clip", 0, 100, 0, null, "nv12") }).MainFilters[^1]);
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previous;
-        }
-    }
-
-    [Fact]
     public void CapturedPipeline_IsIndependentOfLaterJobAndConfigurationChanges()
     {
         var helper = EncodingHelperHevcMain10Tests.CreateHelper(true);
@@ -110,7 +92,6 @@ public sealed class SoftwarePipelineRendererTests
         state.BaseRequest.MaxVideoBitDepth = 8;
         state.VideoStream.ColorPrimaries = "bt2020";
         options.HardwareAccelerationType = HardwareAccelerationType.vaapi;
-        options.TonemappingDesat = 0.9;
         var rendered = SoftwarePipelineRenderer.Render(plan);
         Assert.Equal(expected.MainFilters, rendered.MainFilters);
         Assert.Contains("format=yuv420p10le", rendered.MainFilters);
@@ -142,7 +123,7 @@ public sealed class SoftwarePipelineRendererTests
             var plan = Plan() with
             {
                 Scaling = new SoftwareScalingPlan("libx264", null, null, null, width, height),
-                DeinterlaceFilter = deinterlace ? SoftwarePipelineRenderer.RenderDeinterlacing("bwdif", false) : null,
+                DeinterlaceFilter = deinterlace ? "yadif=0:-1:0" : null,
             };
             var filters = string.Join(',', SoftwarePipelineRenderer.Render(plan).MainFilters.Where(filter => !string.IsNullOrEmpty(filter)));
             await RunAsync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10:duration=1", "-vf", filters, "-c:v", "libx264", "-preset", "ultrafast", "-an", "-y", output]);

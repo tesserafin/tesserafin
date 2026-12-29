@@ -170,9 +170,11 @@ public sealed class RemainingPipelineCharacterizationTests
             "VideoToolbox" => HardwareAccelerationType.videotoolbox,
             _ => HardwareAccelerationType.rkmpp,
         };
-        options.EnableVideoToolboxTonemapping = scenario.VtToneMapping;
+        encoder.SetupGet(value => value.HardwareVideo).Returns((scenario.Hardware ? HardwareVideoSupport.Everything : default) with
+        {
+            ToneMapping = new ToneMappingSupport(true, false, false, scenario.VtToneMapping)
+        });
         encoder.Setup(value => value.SupportsHwaccel(It.IsAny<string>())).Returns(true);
-        encoder.Setup(value => value.SupportsDecoder(It.IsAny<string>())).Returns(true);
         encoder.Setup(value => value.SupportsFilterWithOption(It.IsAny<FilterOptionType>())).Returns((FilterOptionType option) => option switch
         {
             FilterOptionType.OverlayOpenclAlphaFormat => scenario.AlphaOption,

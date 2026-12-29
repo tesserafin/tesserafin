@@ -42,7 +42,6 @@ public class TranscodingProfile
         MinSegments = other.MinSegments;
         SegmentLength = other.SegmentLength;
         Conditions = other.Conditions;
-        EnableAudioVbrEncoding = other.EnableAudioVbrEncoding;
     }
 
     /// <summary>
@@ -149,11 +148,4 @@ public class TranscodingProfile
     /// Gets or sets the profile conditions.
     /// </summary>
     public ProfileCondition[] Conditions { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether variable bitrate encoding is supported.
-    /// </summary>
-    [DefaultValue(true)]
-    [XmlAttribute("enableAudioVbrEncoding")]
-    public bool EnableAudioVbrEncoding { get; set; } = true;
 }

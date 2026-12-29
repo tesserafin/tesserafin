@@ -58,6 +58,14 @@ reasons are under Security and Changed.
 
 ### Changed
 
+- **The server decides how to convert a video.** It tries the graphics card when it starts, with short samples:
+  each kind of video, HEVC and AV1 output, and the conversion of HDR to SDR. Whatever works is used, the rest
+  is left to the processor. 34 settings that asked for this are gone: the list of codecs, their depths, tone
+  mapping, deinterlacing, low power, the mix to stereo, and the limits of the conversion ahead of the viewer.
+- HDR is converted to SDR by the graphics card when it can. This was off by default.
+- A conversion pauses three minutes ahead of the viewer, and what they saw more than twelve minutes ago is
+  deleted. Both were off by default, and a long film could fill the disk.
+- Turning the graphics card on or off acts at once, without a restart.
 - After an update that changes the database, the server keeps the database as it was, until the next such
   update. With it, the version before can start again:
   [how to](./docs/container/A6-versioning-and-upgrades.md#return-to-the-previous-version).
@@ -86,6 +94,9 @@ reasons are under Security and Changed.
 
 ### Fixed
 
+- An HDR film came out grey and pale when the graphics card decoded it but could not convert it to SDR.
+- The clean-up of a conversion could delete a part that the viewer had not received yet, in a film with few key
+  frames.
 - **A damaged configuration file no longer resets the server.** A file that was there but could not
   be read was replaced by the default settings, without a word in the case of `system.xml`: the
   server went back to its setup wizard and the previous settings were gone. It now refuses to start,

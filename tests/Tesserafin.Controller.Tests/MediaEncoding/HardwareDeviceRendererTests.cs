@@ -30,9 +30,9 @@ public sealed class HardwareDeviceRendererTests
             options.HardwareAccelerationType = HardwareAccelerationType.qsv;
             options.EnableHardwareEncoding = true;
             options.QsvDevice = node;
-            state.OutputVideoCodec = "h265";
+            state.OutputVideoCodec = "h264";
             encoder.Setup(x => x.SupportsHwaccel("qsv")).Returns(true);
-            encoder.Setup(x => x.SupportsEncoder("hevc_qsv")).Returns(true);
+            encoder.Setup(x => x.SupportsEncoder("h264_qsv")).Returns(true);
             var expected = $"-init_hw_device vaapi=va:{node},driver=iHD -init_hw_device qsv=qs@va";
             var probe = HardwareBackendCatalog.CandidatesInPriorityOrder.Single(c => c.Type == HardwareAccelerationType.qsv);
             Assert.Contains(expected, probe.BuildTrialEncodeArguments(options), StringComparison.Ordinal);

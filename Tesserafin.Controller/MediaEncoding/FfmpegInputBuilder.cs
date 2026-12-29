@@ -174,14 +174,13 @@ internal sealed class FfmpegInputBuilder
             readrate = 1;
             arg.Append(" -re");
         }
-        else if (options.EnableSegmentDeletion
-            && state.VideoStream is not null
+        else if (state.VideoStream is not null
             && state.TranscodingType == TranscodingJobType.Hls
             && EncodingHelper.IsCopyCodec(state.OutputVideoCodec)
             && _mediaEncoder.EncoderVersion >= new Version(5, 0))
         {
-            // Set an input read rate limit 10x for using SegmentDeletion with stream-copy
-            // to prevent ffmpeg from exiting prematurely (due to fast drive)
+            // A copy is read from a fast drive in seconds, and would then have written the whole
+            // film before the first of its segments could be deleted.
             readrate = 10;
             arg.Append(CultureInfo.InvariantCulture, $" -readrate {readrate}");
         }

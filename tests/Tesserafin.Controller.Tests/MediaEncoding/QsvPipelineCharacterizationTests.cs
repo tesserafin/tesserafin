@@ -59,7 +59,6 @@ public sealed class QsvPipelineCharacterizationTests
     internal static DecoderBackend Decoder(Scenario scenario) => scenario.Decoder switch
     {
         "memory" => DecoderBackend.Software,
-        "qsv" => DecoderBackend.Qsv,
         _ => scenario.Vaapi ? DecoderBackend.Vaapi : DecoderBackend.D3d11,
     };
 
@@ -68,7 +67,7 @@ public sealed class QsvPipelineCharacterizationTests
         foreach (var vaapi in new[] { true, false })
         {
             var backend = vaapi ? "vaapi" : "d3d11";
-            foreach (var decoder in new[] { "memory", "native", "qsv" })
+            foreach (var decoder in new[] { "memory", "native" })
             {
                 foreach (var encoder in new[] { "h264_qsv", "libx264", "mjpeg", "mjpeg_qsv" })
                 {
@@ -83,16 +82,11 @@ public sealed class QsvPipelineCharacterizationTests
             }
 
             yield return new Scenario(backend + "-rotation90", vaapi, Rotation: 90);
-            yield return new Scenario(backend + "-qsv-rotationMinus90", vaapi, "qsv", Rotation: -90);
+            yield return new Scenario(backend + "-rotationMinus90", vaapi, Rotation: -90);
             yield return new Scenario(backend + "-rotation180-ass", vaapi, Subtitles: "ass", Rotation: 180);
             yield return new Scenario(backend + "-deinterlace", vaapi, Interlaced: true);
-            yield return new Scenario(backend + "-deinterlace-60fps", vaapi, Interlaced: true, FrameRate: 60);
             yield return new Scenario(backend + "-hdr-opencl", vaapi, Hdr: true, Vpp: false);
             yield return new Scenario(backend + "-hdr-rext", vaapi, Hdr: true, Rext: true);
-            yield return new Scenario(backend + "-procamp-brightness", vaapi, Hdr: true, Brightness: 10.5);
-            yield return new Scenario(backend + "-procamp-contrast", vaapi, Hdr: true, Contrast: 2.5);
-            yield return new Scenario(backend + "-procamp-both", vaapi, Hdr: true, Brightness: -10.5, Contrast: 2.5);
-            yield return new Scenario(backend + "-procamp-outside-range", vaapi, Hdr: true, Brightness: 101, Contrast: 11);
             yield return new Scenario(backend + "-old-range-scale-options", vaapi, Encoder: "mjpeg_qsv", Vpp: false, Version: "5.1.3");
             yield return new Scenario(backend + "-fps", vaapi, Interlaced: true, RequestedFps: 15);
             yield return new Scenario(backend + "-large-text-overlay", vaapi, Subtitles: "ass", Large: true);
@@ -101,7 +95,7 @@ public sealed class QsvPipelineCharacterizationTests
             yield return new Scenario(backend + "-copyback-no-opencl", vaapi, MissingFilter: "scale_opencl");
             yield return new Scenario(backend + "-no-resize", vaapi, NoResize: true);
             yield return new Scenario(backend + "-no-resize-opencl", vaapi, Hdr: true, Vpp: false, NoResize: true);
-            yield return new Scenario(backend + "-no-resize-procamp", vaapi, Hdr: true, Brightness: 10.5, NoResize: true);
+            yield return new Scenario(backend + "-no-resize-hdr", vaapi, Hdr: true, NoResize: true);
             yield return new Scenario(backend + "-ass-high-framerate", vaapi, Subtitles: "ass", FrameRate: 120);
         }
     }
@@ -125,11 +119,7 @@ public sealed class QsvPipelineCharacterizationTests
             Large: scenario.Large);
         var (helper, state, options, encoder) = VaapiPipelineCharacterizationTests.Create(source);
         options.HardwareAccelerationType = HardwareAccelerationType.qsv;
-        options.PreferSystemNativeHwDecoder = scenario.Decoder == "native";
-        options.VppTonemappingBrightness = scenario.Brightness;
-        options.VppTonemappingContrast = scenario.Contrast;
         encoder.Setup(value => value.SupportsHwaccel(It.IsAny<string>())).Returns(true);
-        encoder.Setup(value => value.SupportsDecoder(It.IsAny<string>())).Returns(true);
         if (scenario.NoResize)
         {
             state.BaseRequest.Width = null;
@@ -154,8 +144,6 @@ public sealed class QsvPipelineCharacterizationTests
         bool Vpp = true,
         bool Rext = false,
         string Version = "7.1.1",
-        double Brightness = 0,
-        double Contrast = 1,
         string? MissingFilter = null,
         float? RequestedFps = null,
         bool Large = false,

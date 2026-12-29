@@ -67,25 +67,33 @@ public class EncodingHelperVideoEncoderSelectionTests
 
     [Theory]
     [MemberData(nameof(H265HwBackends))]
-    public void GetH265Encoder_HwSupportedOnVideoFile_ReturnsHwEncoder(HardwareAccelerationType hwType, string expected)
+    public void GetH265Encoder_HwSupportedOnVideoFile_ReturnsHwEncoderOnceTheCardWasSeenToEncode(HardwareAccelerationType hwType, string expected)
     {
         var helper = CreateHelper(out var mediaEncoder);
         mediaEncoder.Setup(m => m.SupportsEncoder(expected)).Returns(true);
         var state = BuildVideoFileState();
         var options = new EncodingOptions { HardwareAccelerationType = hwType, EnableHardwareEncoding = true };
 
+        // FFmpeg offers an encoder that the card may not have.
+        Assert.Equal("libx265", helper.GetVideoEncoder(WithCodec(state, "hevc"), options));
+
+        mediaEncoder.SetupGet(m => m.HardwareVideo).Returns(new HardwareVideoSupport { Outputs = ["hevc"] });
         Assert.Equal(expected, helper.GetVideoEncoder(WithCodec(state, "hevc"), options));
     }
 
     [Theory]
     [MemberData(nameof(Av1HwBackends))]
-    public void GetAv1Encoder_HwSupportedOnVideoFile_ReturnsHwEncoder(HardwareAccelerationType hwType, string expected)
+    public void GetAv1Encoder_HwSupportedOnVideoFile_ReturnsHwEncoderOnceTheCardWasSeenToEncode(HardwareAccelerationType hwType, string expected)
     {
         var helper = CreateHelper(out var mediaEncoder);
         mediaEncoder.Setup(m => m.SupportsEncoder(expected)).Returns(true);
         var state = BuildVideoFileState();
         var options = new EncodingOptions { HardwareAccelerationType = hwType, EnableHardwareEncoding = true };
 
+        // FFmpeg offers an encoder that the card may not have.
+        Assert.Equal("libsvtav1", helper.GetVideoEncoder(WithCodec(state, "av1"), options));
+
+        mediaEncoder.SetupGet(m => m.HardwareVideo).Returns(new HardwareVideoSupport { Outputs = ["av1"] });
         Assert.Equal(expected, helper.GetVideoEncoder(WithCodec(state, "av1"), options));
     }
 

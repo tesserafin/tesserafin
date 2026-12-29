@@ -58,21 +58,20 @@ public sealed class HardwareInputPlannerTests
     public void Qsv_FilterAndQualityStagesReuseTheDecoderSelectedForInput()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsWindows(), "QSV requires Linux or Windows.");
-        var (helper, state, options, encoder) = QsvPipelineCharacterizationTests.Create(new("retained", Decoder: "qsv"));
+        var (helper, state, options, encoder) = QsvPipelineCharacterizationTests.Create(new("retained"));
         state.OutputVideoCodec = "h264";
         options.EnableHardwareEncoding = true;
         encoder.Setup(x => x.SupportsEncoder("h264_qsv")).Returns(true);
         var (input, video) = helper.BuildInput(state, options);
 
-        Assert.Equal(DecoderBackend.Qsv, video.Decoder.Backend);
-        Assert.Contains("-hwaccel qsv", input.ArgumentLine, StringComparison.Ordinal);
+        Assert.False(video.Decoder.IsSoftware);
+        Assert.Contains("-hwaccel ", input.ArgumentLine, StringComparison.Ordinal);
         var before = helper.GetVideoProcessingFilterParam(state, options, video);
         Assert.NotEmpty(before);
 
-        options.HardwareDecodingCodecs = [];
+        encoder.SetupGet(x => x.HardwareVideo).Returns(default(HardwareVideoSupport));
         Assert.Equal(before, helper.GetVideoProcessingFilterParam(state, options, video));
         _ = helper.GetVideoQualityParam(state, video, options);
-        encoder.Verify(x => x.SupportsDecoder("hevc_qsv"), Times.Once);
         Assert.True(helper.Hardware.Plan(state, options).Decoder.IsSoftware);
     }
 
@@ -111,8 +110,7 @@ public sealed class HardwareInputPlannerTests
         var options = new EncodingOptions
         {
             HardwareAccelerationType = backend,
-            EnableHardwareEncoding = true,
-            HardwareDecodingCodecs = []
+            EnableHardwareEncoding = true
         };
         return (new HardwareInputPlanner(encoder.Object, capabilities), state, options);
     }

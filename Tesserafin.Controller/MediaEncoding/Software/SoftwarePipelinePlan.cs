@@ -9,20 +9,9 @@ internal sealed record SoftwarePipelinePlan(
     string? ColorFilter,
     string? DeinterlaceFilter,
     SoftwareScalingPlan Scaling,
-    SoftwarePipelinePlan.ToneMapping? Tonemap,
+    string? ToneMappingFilter,
     SoftwarePipelinePlan.Subtitle? Subtitles)
 {
-    /// <summary>
-    /// Resolved tone-mapping arguments, including the output surface required for DV reshaping.
-    /// </summary>
-    internal sealed record ToneMapping(
-        string Algorithm,
-        double Desaturation,
-        double Peak,
-        double Parameter,
-        string? Range,
-        string PixelFormat);
-
     /// <summary>
     /// A selected subtitle delivery pipeline. Text and graphical overlay are exclusive.
     /// </summary>

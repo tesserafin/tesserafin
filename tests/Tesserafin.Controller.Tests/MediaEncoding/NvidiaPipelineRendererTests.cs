@@ -32,8 +32,6 @@ public sealed class NvidiaPipelineRendererTests
         state.VideoStream.ColorTransfer = "bt709";
         state.SubtitleStream = null;
         options.HardwareAccelerationType = HardwareAccelerationType.none;
-        options.EnableTonemapping = false;
-        options.TonemappingDesat = 0.9;
         encoder.Invocations.Clear();
         encoder.Setup(x => x.SupportsFilter(It.IsAny<string>())).Throws(new InvalidOperationException("capability re-read"));
         encoder.Setup(x => x.SupportsFilterWithOption(It.IsAny<FilterOptionType>())).Throws(new InvalidOperationException("capability re-read"));
@@ -46,7 +44,7 @@ public sealed class NvidiaPipelineRendererTests
             Assert.Equal(expected.MainFilters, actual.MainFilters);
             Assert.Equal(expected.SubFilters, actual.SubFilters);
             Assert.Equal(expected.OverlayFilters, actual.OverlayFilters);
-            Assert.Contains(actual.MainFilters, filter => filter.Contains("peak=100.5:desat=0.5", StringComparison.Ordinal));
+            Assert.Contains(actual.MainFilters, filter => filter.Contains("peak=100:desat=0", StringComparison.Ordinal));
             encoder.VerifyNoOtherCalls();
         }
         finally
@@ -54,14 +52,6 @@ public sealed class NvidiaPipelineRendererTests
             CultureInfo.CurrentCulture = previous;
         }
     }
-
-    [Theory]
-    [InlineData(false, false, "yadif_cuda=0:-1:0")]
-    [InlineData(false, true, "yadif_cuda=1:-1:0")]
-    [InlineData(true, false, "bwdif_cuda=0:-1:0")]
-    [InlineData(true, true, "bwdif_cuda=1:-1:0")]
-    public void Deinterlacing_UsesTheResolvedMethodAndFieldRate(bool bwdif, bool doubleRate, string expected)
-        => Assert.Equal(expected, NvidiaPipelineRenderer.RenderDeinterlacing(bwdif, doubleRate));
 
     [Fact]
     public void RenderedGraphs_DoNotShareMutableCollectionsWithCommandAssembly()

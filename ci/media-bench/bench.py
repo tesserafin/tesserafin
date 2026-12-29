@@ -332,14 +332,6 @@ class Bench:
         code, body, _ = self.http("POST", "/Users/AuthenticateByName", {"Username": ADMIN_USER, "Pw": ADMIN_PASS})
         d = json.loads(body)
         self.token, self.user_id = d["AccessToken"], d["User"]["Id"]
-        enc = self.jget("/System/Configuration/encoding")
-        # Tone-mapping on, HEVC 10-bit hardware decode allowed. The hardware TYPE is
-        # left to the server's own startup decision — that decision is under test.
-        enc.update({"EnableTonemapping": True, "EnableDecodingColorDepth10Hevc": True,
-                    "HardwareDecodingCodecs": ["h264", "hevc", "mpeg2video", "vc1", "vp9", "av1"]})
-        code, body, _ = self.http("POST", "/System/Configuration/encoding", enc)
-        if code not in (200, 204):
-            raise RuntimeError(f"encoding config -> {code} {body[:200]!r}")
         self.http("POST", "/Library/VirtualFolders?name=Movies&collectionType=movies&paths=%2Fmedia&refreshLibrary=true",
                   {"LibraryOptions": {"PathInfos": [{"Path": "/media"}]}})
         deadline = time.monotonic() + 180

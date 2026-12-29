@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Immutable;
-using System.Globalization;
 using Tesserafin.Controller.MediaEncoding.Software;
 
 namespace Tesserafin.Controller.MediaEncoding.Nvidia;
@@ -98,13 +97,4 @@ internal static class NvidiaPipelineRenderer
 
         return (main.ToImmutable(), subtitles.ToImmutable(), overlays.ToImmutable());
     }
-
-    /// <summary>
-    /// Formats CUDA deinterlacing after method support and frame-rate policy were resolved.
-    /// </summary>
-    /// <param name="useBwdif">Whether supported bwdif was selected instead of yadif.</param>
-    /// <param name="doubleRate">Whether each field produces an output frame.</param>
-    /// <returns>The CUDA deinterlacing filter.</returns>
-    internal static string RenderDeinterlacing(bool useBwdif, bool doubleRate)
-        => string.Format(CultureInfo.InvariantCulture, "{0}_cuda={1}:-1:0", useBwdif ? "bwdif" : "yadif", doubleRate ? "1" : "0");
 }

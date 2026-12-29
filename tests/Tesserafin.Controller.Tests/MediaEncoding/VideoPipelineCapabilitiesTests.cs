@@ -2,7 +2,6 @@ using System;
 using System.Runtime.InteropServices;
 using Moq;
 using Tesserafin.Controller.MediaEncoding;
-using Tesserafin.Controller.MediaEncoding.Qsv;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
@@ -20,6 +19,7 @@ public sealed class VideoPipelineCapabilitiesTests
         _encoder.Setup(x => x.SupportsHwaccel(It.IsAny<string>())).Returns(true);
         _encoder.Setup(x => x.SupportsFilter(It.IsAny<string>())).Returns(true);
         _encoder.Setup(x => x.SupportsFilterWithOption(It.IsAny<FilterOptionType>())).Returns(true);
+        _encoder.SetupGet(x => x.HardwareVideo).Returns(HardwareVideoSupport.Everything);
     }
 
     [Fact]
@@ -29,12 +29,11 @@ public sealed class VideoPipelineCapabilitiesTests
         var windows = Host(OSPlatform.Windows);
         const HardwareAccelerationType device = HardwareAccelerationType.qsv;
 
-        Assert.Equal(DecoderBackend.Vaapi, linux.Decoder(device, "hevc", true, false));
-        Assert.Equal(DecoderBackend.D3d11, windows.Decoder(device, "hevc", true, false));
-        Assert.Equal(DecoderBackend.Qsv, linux.Decoder(device, "hevc", false, false));
-        Assert.Equal(DecoderBackend.Software, Host(OSPlatform.OSX).Decoder(device, "hevc", false, false));
+        Assert.Equal(DecoderBackend.Vaapi, linux.Decoder(device, "hevc", false));
+        Assert.Equal(DecoderBackend.D3d11, windows.Decoder(device, "hevc", false));
+        Assert.Equal(DecoderBackend.Software, Host(OSPlatform.OSX).Decoder(device, "hevc", false));
         _encoder.Setup(x => x.SupportsHwaccel("qsv")).Returns(false);
-        Assert.Equal(DecoderBackend.Software, windows.Decoder(device, "hevc", true, false));
+        Assert.Equal(DecoderBackend.Software, windows.Decoder(device, "hevc", false));
         Assert.False(linux.SupportsPipeline(device, "hevc"));
     }
 
@@ -46,37 +45,48 @@ public sealed class VideoPipelineCapabilitiesTests
     public void MissingFilter_AllowsDecodeWithCopyBack(HardwareAccelerationType device, string missing)
     {
         var linux = Host(OSPlatform.Linux);
-        var decoder = linux.Decoder(device, "hevc", true, true);
+        var decoder = linux.Decoder(device, "hevc", true);
         Assert.NotEqual(DecoderBackend.Software, decoder);
-        Assert.True(linux.SupportsSurface(device, Stream("hevc"), new EncodingOptions()));
+        Assert.True(linux.SupportsSurface(device, Stream("hevc"), new EncodingOptions(), DecoderBackend.Vaapi));
 
         _encoder.Setup(x => x.SupportsFilter(missing)).Returns(false);
 
-        Assert.Equal(decoder, linux.Decoder(device, "hevc", true, true));
-        Assert.False(linux.SupportsSurface(device, Stream("hevc"), new EncodingOptions()));
+        Assert.Equal(decoder, linux.Decoder(device, "hevc", true));
+        Assert.False(linux.SupportsSurface(device, Stream("hevc"), new EncodingOptions(), DecoderBackend.Vaapi));
         Assert.False(linux.SupportsPipeline(device, "hevc"));
     }
 
     [Theory]
-    [InlineData(false, true, true)]
-    [InlineData(true, true, true)]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, false)]
-    public void Cuda_KeepsSurfacesWithoutTonemapCudaUnlessHdrIsToneMapped(bool hdr, bool tonemapCuda, bool expected)
+    [InlineData(HardwareAccelerationType.nvenc, nameof(DecoderBackend.Cuda), true, false, true)]
+    [InlineData(HardwareAccelerationType.nvenc, nameof(DecoderBackend.Cuda), false, true, false)]
+    [InlineData(HardwareAccelerationType.vaapi, nameof(DecoderBackend.Vaapi), true, false, true)]
+    [InlineData(HardwareAccelerationType.vaapi, nameof(DecoderBackend.Vaapi), false, true, false)] // no Intel driver here
+    [InlineData(HardwareAccelerationType.qsv, nameof(DecoderBackend.Vaapi), false, true, true)]
+    [InlineData(HardwareAccelerationType.qsv, nameof(DecoderBackend.Software), false, true, false)] // the video processor reads the card
+    [InlineData(HardwareAccelerationType.rkmpp, nameof(DecoderBackend.Rkmpp), false, true, false)]
+    public void HdrLeavesACardThatWasNotSeenToConvertIt(HardwareAccelerationType device, string decoderName, bool gpu, bool intelVpp, bool stays)
     {
-        _encoder.Setup(x => x.SupportsFilterWithOption(FilterOptionType.TonemapCudaName)).Returns(tonemapCuda);
+        _encoder.SetupGet(x => x.HardwareVideo).Returns(HardwareVideoSupport.Everything with { ToneMapping = new ToneMappingSupport(gpu, false, intelVpp, false) });
         var linux = Host(OSPlatform.Linux);
-        var stream = Stream("hevc", hdr);
-        var options = new EncodingOptions { EnableTonemapping = true };
+        var decoder = Enum.Parse<DecoderBackend>(decoderName);
+        var options = new EncodingOptions { HardwareAccelerationType = device };
 
-        Assert.True(linux.Cuda);
-        Assert.True(linux.SupportsPipeline(HardwareAccelerationType.nvenc, "hevc"));
-        Assert.Equal(DecoderBackend.Cuda, linux.Decoder(HardwareAccelerationType.nvenc, "hevc", true, true));
-        Assert.Equal(expected, linux.SupportsCudaFrames(stream, options));
-        Assert.Equal(expected, linux.SupportsSurface(HardwareAccelerationType.nvenc, stream, options));
+        Assert.True(linux.KeepsSurface(device, Stream("hevc"), options, decoder));
+        Assert.Equal(stays, linux.KeepsSurface(device, Stream("hevc", hdr: true), options, decoder));
+        Assert.Equal(stays, linux.SupportsSurface(device, Stream("hevc", hdr: true), options, decoder));
+    }
 
-        options.EnableTonemapping = false;
-        Assert.True(linux.SupportsCudaFrames(stream, options));
+    [Fact]
+    public void HdrOnAmdNeedsVulkanOnceItIsShared()
+    {
+        _encoder.SetupGet(x => x.IsVaapiDeviceAmd).Returns(true);
+        _encoder.SetupGet(x => x.HardwareVideo).Returns(HardwareVideoSupport.Everything with { ToneMapping = new ToneMappingSupport(true, false, false, false) });
+        var linux = Host(OSPlatform.Linux);
+        var options = new EncodingOptions { HardwareAccelerationType = HardwareAccelerationType.vaapi };
+        Assert.True(linux.KeepsSurface(options.HardwareAccelerationType, Stream("hevc", hdr: true), options, DecoderBackend.Vaapi));
+
+        _encoder.SetupGet(x => x.IsVaapiDeviceSupportVulkanDrmInterop).Returns(true);
+        Assert.False(linux.KeepsSurface(options.HardwareAccelerationType, Stream("hevc", hdr: true), options, DecoderBackend.Vaapi));
     }
 
     [Fact]
@@ -110,12 +120,12 @@ public sealed class VideoPipelineCapabilitiesTests
     {
         const HardwareAccelerationType device = HardwareAccelerationType.videotoolbox;
         var mac = Host(OSPlatform.OSX, "14.6");
-        Assert.Equal(DecoderBackend.Software, mac.Decoder(device, "av1", true, false));
+        Assert.Equal(DecoderBackend.Software, mac.Decoder(device, "av1", false));
         _encoder.SetupGet(x => x.IsVideoToolboxAv1DecodeAvailable).Returns(true);
-        Assert.Equal(DecoderBackend.VideoToolbox, mac.Decoder(device, "av1", true, false));
-        Assert.True(mac.SupportsSurface(device, Stream("av1"), new EncodingOptions()));
+        Assert.Equal(DecoderBackend.VideoToolbox, mac.Decoder(device, "av1", false));
+        Assert.True(mac.SupportsSurface(device, Stream("av1"), new EncodingOptions(), DecoderBackend.VideoToolbox));
         _encoder.SetupGet(x => x.EncoderVersion).Returns(new Version(7, 0, 0));
-        Assert.False(mac.SupportsSurface(device, Stream("av1"), new EncodingOptions()));
+        Assert.False(mac.SupportsSurface(device, Stream("av1"), new EncodingOptions(), DecoderBackend.VideoToolbox));
         Assert.True(mac.SupportsPipeline(device, "av1"));
         Assert.False(Host(OSPlatform.Linux).SupportsPipeline(device, "av1"));
     }
@@ -124,7 +134,7 @@ public sealed class VideoPipelineCapabilitiesTests
     public void Qsv_VppIsIndependentOfGpuToneMappingAndUsesTheWindowsVersionGate()
     {
         var (_, state, options, _) = QsvPipelineCharacterizationTests.Create(new("vpp", Hdr: true));
-        options.EnableTonemapping = false;
+        _encoder.SetupGet(x => x.HardwareVideo).Returns(new HardwareVideoSupport { ToneMapping = new ToneMappingSupport(false, false, true, false) });
         var windows = Host(OSPlatform.Windows);
         _encoder.SetupGet(x => x.EncoderVersion).Returns(new Version(7, 0, 0));
         var old = windows.ToneMapping(state.VideoStream, options, DecoderBackend.D3d11);
@@ -133,22 +143,6 @@ public sealed class VideoPipelineCapabilitiesTests
         Assert.True(Host(OSPlatform.Linux).ToneMapping(state.VideoStream, options, DecoderBackend.Vaapi).IntelVpp);
         _encoder.SetupGet(x => x.EncoderVersion).Returns(new Version(7, 0, 1));
         Assert.True(windows.ToneMapping(state.VideoStream, options, DecoderBackend.D3d11).IntelVpp);
-    }
-
-    [Fact]
-    public void DolbyVision_UsesTheRetainedDecoderWithoutReselectingIt()
-    {
-        var (helper, state, options, encoder) = QsvPipelineCharacterizationTests.Create(new("dovi", Hdr: true));
-        state.VideoStream.CodecTag = "dvhe";
-        state.VideoStream.DvProfile = 5;
-        options.EnableTonemapping = true;
-
-        var qsv = Assert.IsType<QsvPipelinePlan.Vaapi>(helper.CaptureQsvHardwarePipeline(state, options, DecoderBackend.Qsv, "h264_qsv", true));
-        var vaapi = Assert.IsType<QsvPipelinePlan.Vaapi>(helper.CaptureQsvHardwarePipeline(state, options, DecoderBackend.Vaapi, "h264_qsv", true));
-
-        Assert.Null(qsv.Tone);
-        Assert.IsType<QsvPipelinePlan.ToneMapping.OpenCl>(vaapi.Tone);
-        encoder.Verify(x => x.SupportsHwaccel(It.IsAny<string>()), Times.Never);
     }
 
     [Fact]

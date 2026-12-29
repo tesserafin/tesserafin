@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Controller.MediaEncoding;
@@ -268,26 +267,18 @@ public static class AudioEncodingArguments
     }
 
     /// <summary>
-    /// Renders the rate control of an encoded audio stream: the encoder's VBR mode when the job
-    /// and the options allow it, a constant bitrate otherwise, nothing for a lossless codec.
+    /// Renders the rate control of an encoded audio stream: a constant bitrate, nothing for a
+    /// lossless codec.
     /// </summary>
     /// <param name="state">The encoding job.</param>
-    /// <param name="encodingOptions">The encoding options.</param>
-    /// <param name="encoder">The audio encoder.</param>
     /// <param name="losslessCheckCodec">The codec compared against <see cref="LosslessCodecs"/>.</param>
     /// <returns>The arguments with a leading space, or an empty string.</returns>
-    public static string GetRateControl(EncodingJobInfo state, EncodingOptions encodingOptions, string encoder, string losslessCheckCodec)
+    public static string GetRateControl(EncodingJobInfo state, string losslessCheckCodec)
     {
         var bitrate = state.OutputAudioBitrate;
         if (!bitrate.HasValue || LosslessCodecs.Contains(losslessCheckCodec, StringComparison.OrdinalIgnoreCase))
         {
             return string.Empty;
-        }
-
-        var vbrParam = GetVbrMode(encoder, bitrate.Value, state.OutputAudioChannels ?? 2);
-        if (encodingOptions.EnableAudioVbr && state.EnableAudioVbrEncoding && vbrParam is not null)
-        {
-            return vbrParam;
         }
 
         return " -ab " + bitrate.Value.ToString(CultureInfo.InvariantCulture);
@@ -298,9 +289,8 @@ public static class AudioEncodingArguments
     /// burnt-in text subtitle needs.
     /// </summary>
     /// <param name="state">The encoding job.</param>
-    /// <param name="encodingOptions">The encoding options.</param>
     /// <returns>The <c>-af</c> argument with a leading space, or an empty string.</returns>
-    public static string GetFilters(EncodingJobInfo state, EncodingOptions encodingOptions)
+    public static string GetFilters(EncodingJobInfo state)
     {
         var channels = state.OutputAudioChannels;
 
@@ -308,16 +298,8 @@ public static class AudioEncodingArguments
 
         if (channels is 2 && state.AudioStream?.Channels is > 2)
         {
-            var hasDownMixFilter = DownMixAlgorithmsHelper.AlgorithmFilterStrings.TryGetValue((encodingOptions.DownMixStereoAlgorithm, DownMixAlgorithmsHelper.InferChannelLayout(state.AudioStream)), out var downMixFilterString);
-            if (hasDownMixFilter)
-            {
-                filters.Add(downMixFilterString);
-            }
-
-            if (!encodingOptions.DownMixAudioBoost.Equals(1))
-            {
-                filters.Add("volume=" + encodingOptions.DownMixAudioBoost.ToString(CultureInfo.InvariantCulture));
-            }
+            // FFmpeg lowers every channel to be sure that their sum does not clip, which is too quiet.
+            filters.Add("volume=2");
         }
 
         var isCopyingTimestamps = state.CopyTimestamps || state.TranscodingType != TranscodingJobType.Progressive;
@@ -373,60 +355,6 @@ public static class AudioEncodingArguments
         return filters.Count == 0
             ? string.Empty
             : " -bsf:a " + string.Join(',', filters);
-    }
-
-    internal static string GetVbrMode(string encoder, int bitrate, int channels)
-    {
-        var bitratePerChannel = bitrate / Math.Max(channels, 1);
-        if (string.Equals(encoder, "libfdk_aac", StringComparison.OrdinalIgnoreCase))
-        {
-            return " -vbr:a " + bitratePerChannel switch
-            {
-                < 32000 => "1",
-                < 48000 => "2",
-                < 64000 => "3",
-                < 96000 => "4",
-                _ => "5"
-            };
-        }
-
-        if (string.Equals(encoder, "libmp3lame", StringComparison.OrdinalIgnoreCase))
-        {
-            // lame's VBR is only good for a certain bitrate range
-            // For very low and very high bitrate, use abr mode
-            if (bitratePerChannel is < 122500 and > 48000)
-            {
-                return " -qscale:a " + bitratePerChannel switch
-                {
-                    < 64000 => "6",
-                    < 88000 => "4",
-                    < 112000 => "2",
-                    _ => "0"
-                };
-            }
-
-            return " -abr:a 1" + " -b:a " + bitrate;
-        }
-
-        if (string.Equals(encoder, "aac_at", StringComparison.OrdinalIgnoreCase))
-        {
-            // aac_at's CVBR mode
-            return " -aac_at_mode:a 2" + " -b:a " + bitrate;
-        }
-
-        if (string.Equals(encoder, "libvorbis", StringComparison.OrdinalIgnoreCase))
-        {
-            return " -qscale:a " + bitratePerChannel switch
-            {
-                < 40000 => "0",
-                < 56000 => "2",
-                < 80000 => "4",
-                < 112000 => "6",
-                _ => "8"
-            };
-        }
-
-        return null;
     }
 
     // When video is transcoded, accurate_seek (the default) trims video to the

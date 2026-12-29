@@ -54,11 +54,11 @@ public sealed class VideoQualityRendererTests
     }
 
     [Fact]
-    public void IntelVaapi_OrdersLowPowerAndDriverFlagsAroundQuality()
+    public void IntelVaapi_OrdersDriverFlagsAroundQuality()
     {
         var rate = new VideoRateControlPlan("H264_VAAPI", EncoderPreset.medium, 0, null, false, false, true);
-        var plan = new VideoQualityPlan(rate, true, false, 24, "main", "41", false, true);
-        Assert.Equal(" -low_power 1 -r 24 -profile:v:0 main -level 41 -sei -a53_cc", VideoQualityRenderer.Render(plan));
+        var plan = new VideoQualityPlan(rate, false, 24, "main", "41", false, true);
+        Assert.Equal(" -r 24 -profile:v:0 main -level 41 -sei -a53_cc", VideoQualityRenderer.Render(plan));
     }
 
     [Fact]

@@ -87,6 +87,11 @@ namespace Tesserafin.Controller.MediaEncoding
         HardwareSelectionDecision HardwareSelection { get; }
 
         /// <summary>
+        /// Gets or sets what the chosen card was seen to do when the server started.
+        /// </summary>
+        HardwareVideoSupport HardwareVideo { get; set; }
+
+        /// <summary>
         /// Whether given encoder codec is supported.
         /// </summary>
         /// <param name="encoder">The encoder.</param>
@@ -266,6 +271,12 @@ namespace Tesserafin.Controller.MediaEncoding
         /// </summary>
         /// <returns>bool indicates whether a valid ffmpeg is found.</returns>
         bool SetFFmpegPath();
+
+        /// <summary>
+        /// Chooses the graphics card again, after its settings have changed. It has proven nothing
+        /// yet: <see cref="HardwareVideo"/> starts over.
+        /// </summary>
+        void SelectHardware();
 
         /// <summary>
         /// Gets the primary playlist of .vob files.

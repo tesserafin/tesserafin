@@ -195,8 +195,6 @@ namespace Tesserafin.Controller.MediaEncoding
 
         public Dictionary<string, string> StreamOptions { get; set; }
 
-        public bool EnableAudioVbrEncoding { get; set; }
-
         public bool AlwaysBurnInSubtitleWhenTranscoding { get; set; }
 
         public string GetOption(string qualifier, string name)

@@ -8,6 +8,7 @@ using Moq;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Data.Entities;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
@@ -34,6 +35,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library
         public MediaSourceManagerTests()
         {
             IFixture fixture = new Fixture().Customize(new AutoMoqCustomization { ConfigureMembers = true });
+            fixture.Inject(default(HardwareVideoSupport));
             fixture.Inject<IFileSystem>(fixture.Create<ManagedFileSystem>());
 
             _mockUserDataManager = fixture.Freeze<Mock<IUserDataManager>>();
@@ -60,6 +62,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library
                 PathSubstitutions = [new PathSubstitution { From = "/library", To = "/share" }]
             };
             var fixture = new Fixture().Customize(new AutoMoqCustomization { ConfigureMembers = true });
+            fixture.Inject(default(HardwareVideoSupport));
             fixture.Inject(Mock.Of<IServerConfigurationManager>(manager => manager.Configuration == configuration));
             using var manager = fixture.Create<MediaSourceManager>();
 

@@ -76,7 +76,7 @@ internal static class QsvPipelineRenderer
         var memoryOutput = (hardwareInput && !input.QsvOutput) || (!hardwareInput && opencl);
         if (memoryOutput)
         {
-            var map = !input.QsvOutput && (opencl || (vaapi && input.Decoder == QsvPipelinePlan.Surface.Vaapi));
+            var map = !input.QsvOutput && (opencl || vaapi);
             main.Add(map ? "hwmap=mode=read" : "hwdownload");
             main.Add("format=nv12");
         }
@@ -96,7 +96,7 @@ internal static class QsvPipelineRenderer
                     : "hwmap=derive_device=qsv:mode=write:reverse=1");
                 main.Add("format=qsv");
             }
-            else if (vaapi && input.Decoder == QsvPipelinePlan.Surface.Vaapi)
+            else if (vaapi)
             {
                 main.Add("hwmap=derive_device=qsv");
                 main.Add("format=qsv");
@@ -136,14 +136,12 @@ internal static class QsvPipelineRenderer
 
     private static void RenderVaapiInput(ImmutableArray<string>.Builder main, QsvPipelinePlan.Inputs input, QsvPipelinePlan.ToneMapping? tone)
     {
-        var native = input.Decoder == QsvPipelinePlan.Surface.Vaapi;
-        var opencl = tone is QsvPipelinePlan.ToneMapping.OpenCl;
         if (input.DeinterlaceFilter is not null)
         {
             main.Add(input.DeinterlaceFilter);
         }
 
-        if (native && input.TransposeDirection is not null)
+        if (input.TransposeDirection is not null)
         {
             main.Add("transpose_vaapi=dir=" + input.TransposeDirection);
         }
@@ -151,54 +149,30 @@ internal static class QsvPipelineRenderer
         var scale = input.HardwareScalingFilter;
         if (!string.IsNullOrEmpty(scale))
         {
-            if (!native && input.TransposeDirection is not null)
-            {
-                scale += ":transpose=" + input.TransposeDirection;
-            }
-
             if (input.MjpegOutput)
             {
-                scale += ((!native && !input.FullRangeSupported) || opencl) ? string.Empty : ":out_range=pc";
-                scale += native ? ":mode=hq" : input.HqScalingSupported ? ":scale_mode=hq" : string.Empty;
+                scale += tone is QsvPipelinePlan.ToneMapping.OpenCl ? ":mode=hq" : ":out_range=pc:mode=hq";
             }
 
-            if (native)
-            {
-                scale += ":extra_hw_frames=24";
-            }
+            scale += ":extra_hw_frames=24";
         }
 
         main.Add(scale);
         if (tone is QsvPipelinePlan.ToneMapping.VaapiVpp vpp)
         {
-            if (!native)
-            {
-                main.Add("hwmap=derive_device=vaapi");
-                main.Add("format=vaapi");
-            }
-
             main.Add(vpp.Filter);
-            if (!native)
-            {
-                main.Add("hwmap=derive_device=qsv");
-                main.Add("format=qsv");
-            }
         }
     }
 
     private static void RenderD3d11Input(ImmutableArray<string>.Builder main, QsvPipelinePlan.Inputs input, QsvPipelinePlan.ToneMapping? tone)
     {
-        var native = input.Decoder == QsvPipelinePlan.Surface.D3d11;
         var opencl = tone is QsvPipelinePlan.ToneMapping.OpenCl;
+        var windowsVpp = tone as QsvPipelinePlan.ToneMapping.WindowsVpp;
         var scale = input.HardwareScalingFilter;
         if (!string.IsNullOrEmpty(scale))
         {
-            if (native)
-            {
-                // D3D11 has a fixed decoder pool: relay via VPP before asynchronous encoding.
-                scale += ":passthrough=0";
-            }
-
+            // D3D11 has a fixed decoder pool: relay via VPP before asynchronous encoding.
+            scale += ":passthrough=0";
             if (input.TransposeDirection is not null)
             {
                 scale += ":transpose=" + input.TransposeDirection;
@@ -210,14 +184,13 @@ internal static class QsvPipelineRenderer
                 scale += input.HqScalingSupported ? ":scale_mode=hq" : string.Empty;
             }
 
-            if (tone is QsvPipelinePlan.ToneMapping.WindowsVpp vpp)
+            if (windowsVpp is not null)
             {
-                var procamp = RenderProcamp(vpp);
-                scale += procamp.Length > 0 ? procamp : vpp.SecondPass ? string.Empty : ":tonemap=1";
+                scale += ":brightness=16:procamp=1:async_depth=2";
             }
         }
 
-        if (native && (!string.IsNullOrEmpty(scale) || input.DeinterlaceFilter is not null))
+        if (!string.IsNullOrEmpty(scale) || input.DeinterlaceFilter is not null)
         {
             main.Add("hwmap=derive_device=qsv");
         }
@@ -228,30 +201,11 @@ internal static class QsvPipelineRenderer
         }
 
         main.Add(scale);
-        if (tone is QsvPipelinePlan.ToneMapping.WindowsVpp windowsVpp)
+        if (windowsVpp is not null)
         {
-            if (windowsVpp.SecondPass)
-            {
-                main.Add("vpp_qsv=tonemap=1:format=nv12:async_depth=2");
-            }
-
+            // The brightness and the tone mapping cannot share one pass.
+            main.Add("vpp_qsv=tonemap=1:format=nv12:async_depth=2");
             main.Add(windowsVpp.OutputColorFilter);
         }
-    }
-
-    private static string RenderProcamp(QsvPipelinePlan.ToneMapping.WindowsVpp tone)
-    {
-        var result = string.Empty;
-        if (tone.Brightness is { } brightness)
-        {
-            result += ":brightness=" + brightness.ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (tone.Contrast is { } contrast)
-        {
-            result += ":contrast=" + contrast.ToString(CultureInfo.InvariantCulture);
-        }
-
-        return result.Length > 0 ? result + ":procamp=1:async_depth=2" : string.Empty;
     }
 }
