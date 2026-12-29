@@ -50,6 +50,9 @@ home_address() {
 # A value of `.env` between single quotes is taken as it is, whatever it holds.
 quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/\\\\'/g")"; }
 
+# The same for a command to type: a shell ends the quotes at an apostrophe, whatever is before it.
+typed() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
 ask_media() {
   say '' 'Where are your films and series? Write the full path of the folder.' \
     'The server only reads it. Leave this empty to choose later.'
@@ -109,8 +112,8 @@ main() {
   case "${media}" in *:*) die "Docker takes no folder with a colon in its path: ${media}" ;; esac
 
   # Written under other names until the server runs, so that a failure can simply be started again.
-  fetch docker-compose.yml docker-compose.yml
   trap 'rm -f docker-compose.yml docker-compose.override.yml .env' EXIT
+  fetch docker-compose.yml docker-compose.yml
 
   image="$(docker compose config --images)"
   say '' "Downloading ${image}..."
@@ -154,9 +157,9 @@ main() {
     say '' 'From another device, put the address of this machine in place of localhost.'
   fi
   if ! docker compose exec -T tesserafin ls /media >/dev/null 2>&1; then
-    say '' "The server may not read ${media}. To let it:" '' "    chmod -R o+rX $(quoted "${media}")"
+    say '' "The server may not read ${media}. To let it:" '' "    chmod -R o+rX $(typed "${media}")"
   fi
-  say '' "To stop it: cd $(quoted "${dir}") && docker compose down" \
+  say '' "To stop it: cd $(typed "${dir}") && docker compose down" \
     "To change a setting: ${dir}/.env, then docker compose up -d"
 }
 

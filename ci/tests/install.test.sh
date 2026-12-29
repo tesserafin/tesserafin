@@ -40,8 +40,8 @@ chmod o+rX . "it's \$HOME films" "it's \$HOME films/Dune"
 install --dir home --media "it's \$HOME films" || fail 'it failed'
 address="$(sed -n 's/^    \(http:.*\)$/\1/p' said)"
 [[ "${address}" == http://*:8097 ]] || fail "the address is '${address}'"
-curl -fsSL "${address}" | grep -qi '<title>Tesserafin' || fail "${address} is not the web client"
-curl -fsS "${address}/System/Info/Public" | grep -qF "\"LocalAddress\":\"${address}\"" || fail 'the server gives another address as its own'
+grep -qi '<title>Tesserafin' <<<"$(curl -fsSL "${address}")" || fail "${address} is not the web client"
+grep -qF "\"LocalAddress\":\"${address}\"" <<<"$(curl -fsS "${address}/System/Info/Public")" || fail 'the server gives another address as its own'
 [ "$(docker compose --project-directory home exec -T tesserafin ls /media)" = 'Dune' ] || fail 'the server does not see the films'
 ! grep -qF 'may not read' said || fail 'it says that the films cannot be read'
 
@@ -78,9 +78,11 @@ says 'no folder with a colon'
 [ -z "$(ls -A colon)" ] || fail 'files are left'
 
 echo 'films that the server may not read are said, with the way to mend it'
-mkdir closed
-chmod 700 closed
-install --dir private --media closed || fail 'it failed'
+mkdir "it's closed"
+chmod 700 "it's closed"
+install --dir private --media "it's closed" || fail 'it failed'
 says 'The server may not read'
+bash -c "$(grep -F 'chmod -R' said)" || fail 'the command that it gives does not work'
+docker compose --project-directory private exec -T tesserafin ls /media >/dev/null || fail 'the server still cannot read them'
 
 echo PASS
