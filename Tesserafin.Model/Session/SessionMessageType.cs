@@ -26,11 +26,6 @@ namespace Tesserafin.Model.Session
         TimerCancelled,
         RefreshProgress,
         ScheduledTaskEnded,
-        PackageInstallationCancelled,
-        PackageInstallationFailed,
-        PackageInstallationCompleted,
-        PackageInstalling,
-        PackageUninstalled,
         ActivityLogEntry,
         ScheduledTasksInfo,
 

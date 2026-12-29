@@ -73,19 +73,11 @@ across two immutable builds. That property is about the harness and the
 persistence layer, and it does not stop being true because the version numbers
 changed.
 
-### 1.3 Consequence for plugins
+### 1.3 No plugins
 
-`ApplicationVersion` is read from the assembly version
-(`Tesserafin.Server.Core/ApplicationHost.cs`), and the plugin manager admits a
-plugin only when `ApplicationVersion >= targetAbi`
-(`Tesserafin.Server.Core/Plugins/PluginManager.cs`,
-`Tesserafin.Server.Core/Updates/InstallationManager.cs`). At `1.0.0`, any plugin
-declaring a `targetAbi` in the upstream `10.x` or the inherited `12.x` range is
-reported as not supported.
-
-This is intended. A Tesserafin plugin targets a Tesserafin ABI, and the
-Tesserafin ABI starts at `1.0.0`. The policy does not create a compatibility
-claim over upstream plugin binaries, and it does not silently accept them either.
+The server loads no plugin, from Jellyfin or for an earlier Tesserafin. Extensions will
+run in their own process, with a contract that has its own version
+([RFC-0011](https://github.com/tesserafin/tesserafin-web/blob/main/docs/tesserafin/RFC-0011-extension-platform-v2.md)).
 
 ---
 

@@ -64,7 +64,6 @@ public sealed class BaseApplicationPathsMarkerTests : IDisposable
                 ".tesserafin-data",
                 ".tesserafin-data",
                 ".tesserafin-log",
-                ".tesserafin-plugin",
                 ".tesserafin-root"
             },
             MarkersUnder(_root).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray());
@@ -110,7 +109,6 @@ public sealed class BaseApplicationPathsMarkerTests : IDisposable
         Assert.Empty(LegacyMarkersUnder(_root));
         Assert.True(File.Exists(Path.Combine(paths.ConfigurationDirectoryPath, ".tesserafin-config")));
         Assert.True(File.Exists(Path.Combine(paths.LogDirectoryPath, ".tesserafin-log")));
-        Assert.True(File.Exists(Path.Combine(paths.PluginsPath, ".tesserafin-plugin")));
         Assert.True(File.Exists(Path.Combine(paths.ProgramDataPath, ".tesserafin-data")));
         Assert.True(File.Exists(Path.Combine(paths.CachePath, ".tesserafin-cache")));
         Assert.True(File.Exists(Path.Combine(paths.DataPath, ".tesserafin-data")));

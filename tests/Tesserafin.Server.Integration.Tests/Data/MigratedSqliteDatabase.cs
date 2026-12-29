@@ -38,8 +38,6 @@ public sealed class MigratedSqliteDatabase : IDisposable
                 DatabaseType = "Tesserafin-SQLite",
                 CustomProviderOptions = new CustomDatabaseOptions
                 {
-                    PluginName = "Tesserafin-SQLite",
-                    PluginAssembly = string.Empty,
                     ConnectionString = string.Empty,
                     Options = { new CustomDatabaseOption { Key = "path", Value = Path.Combine(_directory, "tesserafin.db") } },
                 },

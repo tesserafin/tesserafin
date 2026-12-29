@@ -38,18 +38,6 @@ namespace Tesserafin.Common.Configuration
         string ImageCachePath { get; }
 
         /// <summary>
-        /// Gets the path to the plugin directory.
-        /// </summary>
-        /// <value>The plugins path.</value>
-        string PluginsPath { get; }
-
-        /// <summary>
-        /// Gets the path to the plugin configurations directory.
-        /// </summary>
-        /// <value>The plugin configurations path.</value>
-        string PluginConfigurationsPath { get; }
-
-        /// <summary>
         /// Gets the path to the log directory.
         /// </summary>
         /// <value>The log directory path.</value>

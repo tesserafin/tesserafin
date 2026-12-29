@@ -60,14 +60,6 @@ namespace Tesserafin.Providers.Tests.Tmdb
         }
 
         [Fact]
-        public async Task GetClientConfiguration_WithoutConfiguredApiKey_ReturnsNull()
-        {
-            using var manager = CreateUnconfiguredManager();
-
-            Assert.Null(await manager.GetClientConfiguration());
-        }
-
-        [Fact]
         public void IsConfigured_FollowsTheConfiguredApiKey()
         {
             var settings = new TestProviderSettings();

@@ -49,7 +49,7 @@ namespace Tesserafin.Server.Integration.Tests
                 yield return a;
             }
 
-            yield return typeof(TestPlugin).Assembly;
+            yield return typeof(TestAppHost).Assembly;
         }
     }
 }

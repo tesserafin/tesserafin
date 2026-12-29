@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Tesserafin.Common.Configuration;
-using Tesserafin.Common.Updates;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
@@ -22,7 +21,6 @@ public class SystemManager : ISystemManager
     private readonly IServerApplicationPaths _applicationPaths;
     private readonly IServerConfigurationManager _configurationManager;
     private readonly IStartupOptions _startupOptions;
-    private readonly IInstallationManager _installationManager;
     private readonly ILibraryStructureReader _libraryStructure;
 
     /// <summary>
@@ -33,7 +31,6 @@ public class SystemManager : ISystemManager
     /// <param name="applicationPaths">Instance of <see cref="IServerApplicationPaths"/>.</param>
     /// <param name="configurationManager">Instance of <see cref="IServerConfigurationManager"/>.</param>
     /// <param name="startupOptions">Instance of <see cref="IStartupOptions"/>.</param>
-    /// <param name="installationManager">Instance of <see cref="IInstallationManager"/>.</param>
     /// <param name="libraryStructure">Instance of <see cref="ILibraryStructureReader"/>.</param>
     public SystemManager(
         IHostApplicationLifetime applicationLifetime,
@@ -41,7 +38,6 @@ public class SystemManager : ISystemManager
         IServerApplicationPaths applicationPaths,
         IServerConfigurationManager configurationManager,
         IStartupOptions startupOptions,
-        IInstallationManager installationManager,
         ILibraryStructureReader libraryStructure)
     {
         _applicationLifetime = applicationLifetime;
@@ -49,7 +45,6 @@ public class SystemManager : ISystemManager
         _applicationPaths = applicationPaths;
         _configurationManager = configurationManager;
         _startupOptions = startupOptions;
-        _installationManager = installationManager;
         _libraryStructure = libraryStructure;
     }
 
@@ -63,7 +58,6 @@ public class SystemManager : ISystemManager
             Version = _applicationHost.ApplicationVersionString,
             ProductName = _applicationHost.Name,
             WebSocketPortNumber = _applicationHost.HttpPort,
-            CompletedInstallations = _installationManager.CompletedInstallations.ToArray(),
             Id = _applicationHost.SystemId,
 #pragma warning disable CS0618 // Type or member is obsolete
             ProgramDataPath = _applicationPaths.ProgramDataPath,

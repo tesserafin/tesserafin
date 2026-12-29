@@ -336,11 +336,12 @@ has none of it. A playback session is a resource, and one engine plans it:
 - **Composition:** `CoreAppHost` extends `ApplicationHost`
   (`Tesserafin.Server.Core`) on the generic .NET host. The executable registers the
   image encoder, users, devices, authentication and the HTTP services; the base
-  class registers the core services; plugins come last. `Server.Core` does not
-  depend on `Api`: only the executable references both.
-- **Plugins** are loaded **in-process** by `PluginManager`. The online providers
-  (TMDb, TVmaze, OMDb, MusicBrainz, TheAudioDB, ListenBrainz, Studio Images) are
-  compiled in. The proposed replacement runs extensions out of process:
+  class registers the core services. `Server.Core` does not depend on `Api`: only
+  the executable references both.
+- **No third-party code runs in the server.** The online providers (TMDb, TVmaze,
+  OMDb, MusicBrainz, TheAudioDB, ListenBrainz, Studio Images) are a part of it, with
+  their settings in one file (`IMetadataProviderSettings`). Extensions will run in
+  their own process:
   [RFC-0011](https://github.com/tesserafin/tesserafin-web/blob/main/docs/tesserafin/RFC-0011-extension-platform-v2.md).
 - **API:** MVC controllers in `Tesserafin.Api`. Authentication is a **custom
   scheme** (`CustomAuthenticationHandler`, a token in the `Authorization` header),

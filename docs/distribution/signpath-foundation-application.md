@@ -25,7 +25,7 @@ download for 1.0. The sequence needs an owner decision as recorded in
 | **MFA for every team member, on SignPath and GitHub** | **to verify** | GitHub reported `two_factor_requirement_enabled: false` on 2026-11-30. Organization enforcement and each member's MFA status are separate. Verify member coverage on both services and confirm the organization setting before submission. |
 | **Roles: authors, reviewers, approvers** | to declare | Today one maintainer holds all three roles (org has 1 member, team `core`). That is allowed as long as it is stated; see §2. |
 | **Code signing policy on home + download pages** | **gap** | Text drafted in §2; goes on `tesserafin-website` and the GitHub Release notes. |
-| **Privacy and outbound requests** | **gap** | The source audit below identifies a catalog request that can run automatically. Confirm actual fresh-install behavior and record any data transfer to services the operator has not selected. For such transfers, SignPath requires disclosure, install-time display and an install-time opt-out. |
+| **Privacy and outbound requests** | **gap** | The server no longer has a plugin catalog. The source audit below lists what is left. Confirm actual fresh-install behavior and record any data transfer to services the operator has not selected. For such transfers, SignPath requires disclosure, install-time display and an install-time opt-out. |
 | **Announce system changes** | met | MSI installs a Windows service and sets ProgramData ACLs, as documented in `install-windows.md`. Re-check that the installer UI says so. |
 | **Provide uninstallation** | met | `install-windows.md` §3.3 (`msiexec /x`, Add/Remove Programs). ZIP: document "stop the service and delete the folder" next to it. |
 | **Verifiable automated build; manual approval per release** | **production integration pending** | The [hosted rehearsal](https://github.com/tesserafin/tesserafin/actions/runs/47104852656/job/144247816572) verified synthetic EXE and MSI signatures. Production also needs the [GitHub connector](https://docs.signpath.io/trusted-build-systems/github), the accepted candidate's provenance and manual approval per signing request. |
@@ -33,15 +33,6 @@ download for 1.0. The sequence needs an owner decision as recorded in
 
 ### Outbound requests found in source
 
-- The [setup migration](../../Tesserafin.Server/Migrations/Routines/20250420110000_ReaddDefaultPluginRepository.cs)
-  adds the plugin repository when the list is empty. The
-  [follow-up migration](../../Tesserafin.Server/Migrations/Routines/20250420170000_UpdateDefaultPluginRepository.cs)
-  points it at `https://repo.jellyfin.org/files/plugin/manifest.json`.
-  [Repository entries](../../Tesserafin.Model/Updates/RepositoryInfo.cs) default to enabled.
-  The [plugin update task](../../Tesserafin.Server.Core/ScheduledTasks/Tasks/PluginUpdateTask.cs)
-  runs at startup and every 24 hours. It calls
-  [InstallationManager](../../Tesserafin.Server.Core/Updates/InstallationManager.cs),
-  which loads enabled catalogs before filtering for available updates.
 - The [library defaults](../../Tesserafin.Api/Controllers/LibraryController.cs) select remote
   metadata and image providers for some new libraries when those providers are available.
   TVmaze has a separate per-library opt-in. The [provider setup guide](../metadata-provider-keys.md)

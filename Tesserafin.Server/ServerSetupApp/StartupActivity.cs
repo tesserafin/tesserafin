@@ -5,7 +5,7 @@ namespace Tesserafin.Server.ServerSetupApp;
 /// <summary>
 /// A curated vocabulary of generic, non-identifying descriptions of what the server is doing during startup.
 /// These are shown in the always-visible header of the startup UI to <b>unauthenticated</b> clients, so every
-/// value must stay generic and must never contain server specific details (paths, names, plugin or migration ids, counts of items, etc.).
+/// value must stay generic and must never contain server specific details (paths, names, migration ids, counts of items, etc.).
 /// </summary>
 public static class StartupActivity
 {
@@ -24,7 +24,7 @@ public static class StartupActivity
     /// <summary>Restoring from a backup.</summary>
     public const string RestoringBackup = "Restoring backup";
 
-    /// <summary>Bringing up core services and plugins.</summary>
+    /// <summary>Bringing up core services.</summary>
     public const string InitializingServices = "Initializing services";
 
     /// <summary>Running the final startup tasks.</summary>

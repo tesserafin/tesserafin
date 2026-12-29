@@ -14,7 +14,6 @@ using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -24,8 +23,6 @@ using Tesserafin.Common;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Events;
 using Tesserafin.Common.Net;
-using Tesserafin.Common.Plugins;
-using Tesserafin.Common.Updates;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Chapters;
@@ -106,7 +103,6 @@ using Tesserafin.Server.Core.Library.Validators;
 using Tesserafin.Server.Core.Localization;
 using Tesserafin.Server.Core.Passkeys;
 using Tesserafin.Server.Core.Playlists;
-using Tesserafin.Server.Core.Plugins;
 using Tesserafin.Server.Core.QuickConnect;
 using Tesserafin.Server.Core.ScheduledTasks;
 using Tesserafin.Server.Core.Serialization;
@@ -114,7 +110,6 @@ using Tesserafin.Server.Core.Session;
 using Tesserafin.Server.Core.Session.PlayOn;
 using Tesserafin.Server.Core.Sorting;
 using Tesserafin.Server.Core.TV;
-using Tesserafin.Server.Core.Updates;
 using Tesserafin.Server.Implementations.ContentPacks;
 using Tesserafin.Server.Implementations.FullSystemBackup;
 using Tesserafin.Server.Implementations.Item;
@@ -140,7 +135,6 @@ namespace Tesserafin.Server.Core
         private readonly IConfiguration _startupConfig;
         private readonly IXmlSerializer _xmlSerializer;
         private readonly IStartupOptions _startupOptions;
-        private readonly PluginManager _pluginManager;
 
         private List<Type> _creatingInstances;
 
@@ -179,12 +173,6 @@ namespace Tesserafin.Server.Core
 
             _xmlSerializer = new MyXmlSerializer();
             ConfigurationManager = new ServerConfigurationManager(ApplicationPaths, LoggerFactory, _xmlSerializer);
-            _pluginManager = new PluginManager(
-                LoggerFactory.CreateLogger<PluginManager>(),
-                this,
-                ConfigurationManager.Configuration,
-                ApplicationPaths.PluginsPath,
-                ApplicationVersion);
         }
 
         /// <summary>
@@ -315,8 +303,6 @@ namespace Tesserafin.Server.Core
                     Logger.LogError("Called from: {TypeName}", entry.FullName);
                 }
 
-                _pluginManager.FailPlugin(type.Assembly);
-
                 throw new TypeLoadException("DI Loop detected");
             }
 
@@ -331,8 +317,6 @@ namespace Tesserafin.Server.Core
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Error creating {Type}", type);
-                // If this is a plugin fail it.
-                _pluginManager.FailPlugin(type.Assembly);
                 return null;
             }
             finally
@@ -462,8 +446,6 @@ namespace Tesserafin.Server.Core
             Certificate = GetCertificate(CertificatePath, networkConfiguration.CertificatePassword);
 
             RegisterServices(serviceCollection);
-
-            _pluginManager.RegisterServices(serviceCollection);
         }
 
         /// <summary>
@@ -479,7 +461,6 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IServerConfigurationManager>(ConfigurationManager);
             serviceCollection.AddSingleton<IConfigurationManager>(ConfigurationManager);
             serviceCollection.AddSingleton<IApplicationHost>(this);
-            serviceCollection.AddSingleton<IPluginManager>(_pluginManager);
             serviceCollection.AddSingleton<IApplicationPaths>(ApplicationPaths);
             serviceCollection.AddSingleton<IBackupService, BackupService>();
 
@@ -517,8 +498,6 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<ICryptoProvider, CryptographyProvider>();
 
             serviceCollection.AddSingleton<ISocketFactory, SocketFactory>();
-
-            serviceCollection.AddSingleton<IInstallationManager, InstallationManager>();
 
             serviceCollection.AddSingleton<IServerApplicationHost>(this);
             serviceCollection.AddSingleton(ApplicationPaths);
@@ -768,7 +747,7 @@ namespace Tesserafin.Server.Core
         }
 
         /// <summary>
-        /// Finds plugin components and register them with the appropriate services.
+        /// Finds the parts of the server and gives them to the services that use them.
         /// </summary>
         private void FindParts()
         {
@@ -777,8 +756,6 @@ namespace Tesserafin.Server.Core
                 ConfigurationManager.Configuration.IsPortAuthorized = true;
                 ConfigurationManager.SaveConfiguration();
             }
-
-            _pluginManager.CreatePlugins();
 
             Resolve<ILibraryManager>().AddParts(
                 GetExports<IResolverIgnoreRule>(),
@@ -816,25 +793,7 @@ namespace Tesserafin.Server.Core
         {
             foreach (var ass in assemblies)
             {
-                Type[] exportedTypes;
-                try
-                {
-                    exportedTypes = ass.GetExportedTypes();
-                }
-                catch (FileNotFoundException ex)
-                {
-                    Logger.LogError(ex, "Error getting exported types from {Assembly}", ass.FullName);
-                    _pluginManager.FailPlugin(ass);
-                    continue;
-                }
-                catch (TypeLoadException ex)
-                {
-                    Logger.LogError(ex, "Error loading types from {Assembly}.", ass.FullName);
-                    _pluginManager.FailPlugin(ass);
-                    continue;
-                }
-
-                foreach (Type type in exportedTypes)
+                foreach (Type type in ass.GetExportedTypes())
                 {
                     if (type.IsClass && !type.IsAbstract && !type.IsInterface && !type.IsGenericType)
                     {
@@ -934,11 +893,6 @@ namespace Tesserafin.Server.Core
         /// <returns>IEnumerable{Assembly}.</returns>
         protected IEnumerable<Assembly> GetComposablePartAssemblies()
         {
-            foreach (var p in _pluginManager.LoadAssemblies())
-            {
-                yield return p;
-            }
-
             // Include composable parts in the Model assembly
             yield return typeof(SystemInfo).Assembly;
 
@@ -954,8 +908,8 @@ namespace Tesserafin.Server.Core
             // Include composable parts in the Photos assembly
             yield return typeof(PhotoProvider).Assembly;
 
-            // Emby.Server implementations
-            yield return typeof(InstallationManager).Assembly;
+            // Include composable parts in this assembly
+            yield return typeof(ApplicationHost).Assembly;
 
             // MediaEncoding
             yield return typeof(Tesserafin.MediaEncoding.Encoder.MediaEncoder).Assembly;
@@ -1060,20 +1014,6 @@ namespace Tesserafin.Server.Core
             }.ToString().TrimEnd('/');
         }
 
-        public IEnumerable<Assembly> GetApiPluginAssemblies()
-        {
-            var assemblies = _allConcreteTypes
-                .Where(i => typeof(ControllerBase).IsAssignableFrom(i))
-                .Select(i => i.Assembly)
-                .Distinct();
-
-            foreach (var assembly in assemblies)
-            {
-                Logger.LogDebug("Found API endpoints in plugin {Name}", assembly.FullName);
-                yield return assembly;
-            }
-        }
-
         /// <inheritdoc />
         public void Dispose()
         {
@@ -1119,8 +1059,6 @@ namespace Tesserafin.Server.Core
                 }
 
                 _disposableParts.Clear();
-
-                _pluginManager?.Dispose();
             }
 
             _disposed = true;

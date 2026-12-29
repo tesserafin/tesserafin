@@ -51,7 +51,11 @@ reasons are under Security and Changed.
   faster.
 - The online sources of metadata are part of the server and no longer plugins. Their settings moved to
   one file, `metadataproviders.xml`, and to one route, `/MetadataProviders/Settings`. The settings of
-  0.3.0 are taken over at the first start. The routes for plugins are deprecated and will be removed.
+  0.3.0 are taken over at the first start.
+- **The server loads no plugin any more.** A plugin ran inside the server with all its rights, and those of
+  Jellyfin did not work. The plugin catalogue, its routes, its settings and the task that updated the
+  plugins are gone; nothing is asked from a plugin repository. What is left in the folder `plugins` can be
+  deleted. Extensions will come back in a process of their own.
 - A database can come from 0.3.0 or later. The server refuses an older one, and one that a newer server
   already changed, instead of damaging it. The first start is several seconds shorter.
 - The interface is in English only. The other translations missed 14 to 89 % of the texts, which showed in

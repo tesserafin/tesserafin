@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
-using Tesserafin.Common.Plugins;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Net;
 using Tesserafin.Controller.Net.WebSocketMessages;
@@ -36,8 +35,6 @@ namespace Tesserafin.Server.Filters
         /// <inheritdoc />
         public void Apply(OpenApiDocument swaggerDoc, DocumentFilterContext context)
         {
-            context.SchemaGenerator.GenerateSchema(typeof(IPlugin), context.SchemaRepository);
-
             var webSocketTypes = typeof(WebSocketMessage).Assembly.GetTypes()
                 .Where(t => t.IsSubclassOf(typeof(WebSocketMessage))
                             && !t.IsGenericType

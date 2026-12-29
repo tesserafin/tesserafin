@@ -8,7 +8,6 @@
     "MusicVideos": "Danodisgisgi didanidisgosgi",
     "NotificationOptionAudioPlayback": "Didanidigwe diganuyisgisgi anigadi",
     "NotificationOptionInstallationFailed": "Diudvdi anadvnatisgisgi",
-    "NotificationOptionPluginUninstalled": "Ditsigvhnidv anawvdisgisgi",
     "Artists": "Dinidaniyi",
     "AuthenticationSucceededWithUserName": "{0} Sesoquonisdi nagadani",
     "Books": "Didanedi",
@@ -32,7 +31,5 @@
     "NotificationOptionApplicationUpdateInstalled": "Disisdi tsadanidigwe digawvdi",
     "NotificationOptionAudioPlaybackStopped": "Didanidigwe diganuyisgisgi digawvdi",
     "NotificationOptionCameraImageUploaded": "Asdayi adininisgisgi diganuyisgisgi",
-    "NotificationOptionNewLibraryContent": "Danodisgisgi anigadi digawvdi",
-    "NotificationOptionPluginError": "Ditsigvhnidv anadvnatisgisgi",
-    "NotificationOptionPluginInstalled": "Ditsigvhnidv digawvdi"
+    "NotificationOptionNewLibraryContent": "Danodisgisgi anigadi digawvdi"
 }

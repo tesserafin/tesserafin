@@ -176,5 +176,4 @@ Stated rather than omitted:
 * **No upgrade between two published versions exists yet.** `0.3.0` is the first supported one, and
   there is no path to it from the builds published earlier as `1.0.0` and `1.1.0`.
 * **Tesserafin is not a Jellyfin drop-in.** Client, plugin and protocol compatibility is
-  deliberately given up; a plugin declaring an upstream `10.x` or an inherited `12.x`
-  `targetAbi` is reported as not supported.
+  deliberately given up, and the server loads no plugin.

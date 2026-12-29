@@ -80,7 +80,7 @@ namespace Tesserafin.Server
                 options.HttpsPort = _serverApplicationHost.HttpsPort;
             });
 
-            services.AddTesserafinApi(_serverApplicationHost.GetApiPluginAssemblies(), _serverConfigurationManager.GetNetworkConfiguration());
+            services.AddTesserafinApi(_serverConfigurationManager.GetNetworkConfiguration());
             services.AddTesserafinDbContext(_serverApplicationHost.ConfigurationManager, _configuration);
             services.AddTesserafinApiSwagger();
 

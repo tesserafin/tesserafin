@@ -885,23 +885,6 @@ namespace Tesserafin.Providers.Plugins.Tmdb
             }
         }
 
-        /// <summary>
-        /// Gets the <see cref="TMDbClient"/> configuration.
-        /// </summary>
-        /// <returns>The configuration, or <c>null</c> when no TheMovieDb API key is configured.</returns>
-        public async Task<TMDbConfig?> GetClientConfiguration()
-        {
-            var client = GetClient();
-            if (client is null)
-            {
-                return null;
-            }
-
-            await EnsureClientConfigAsync(client).ConfigureAwait(false);
-
-            return client.Config;
-        }
-
         /// <inheritdoc />
         public void Dispose()
         {

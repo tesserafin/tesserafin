@@ -1,9 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using Tesserafin.Common.Updates;
 using Tesserafin.Controller.Events;
 using Tesserafin.Controller.Events.Authentication;
 using Tesserafin.Controller.Events.Session;
-using Tesserafin.Controller.Events.Updates;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Lyrics;
 using Tesserafin.Controller.Subtitles;
@@ -14,7 +12,6 @@ using Tesserafin.Server.Implementations.Events.Consumers.Library;
 using Tesserafin.Server.Implementations.Events.Consumers.Security;
 using Tesserafin.Server.Implementations.Events.Consumers.Session;
 using Tesserafin.Server.Implementations.Events.Consumers.System;
-using Tesserafin.Server.Implementations.Events.Consumers.Updates;
 using Tesserafin.Server.Implementations.Events.Consumers.Users;
 
 namespace Tesserafin.Server.Implementations.Events
@@ -50,15 +47,6 @@ namespace Tesserafin.Server.Implementations.Events
             collection.AddScoped<IEventConsumer<TaskCompletionEventArgs>, TaskCompletedNotifier>();
 
             // Update consumers
-            collection.AddScoped<IEventConsumer<PluginInstallationCancelledEventArgs>, PluginInstallationCancelledNotifier>();
-            collection.AddScoped<IEventConsumer<InstallationFailedEventArgs>, PluginInstallationFailedLogger>();
-            collection.AddScoped<IEventConsumer<InstallationFailedEventArgs>, PluginInstallationFailedNotifier>();
-            collection.AddScoped<IEventConsumer<PluginInstalledEventArgs>, PluginInstalledLogger>();
-            collection.AddScoped<IEventConsumer<PluginInstalledEventArgs>, PluginInstalledNotifier>();
-            collection.AddScoped<IEventConsumer<PluginInstallingEventArgs>, PluginInstallingNotifier>();
-            collection.AddScoped<IEventConsumer<PluginUninstalledEventArgs>, PluginUninstalledLogger>();
-            collection.AddScoped<IEventConsumer<PluginUninstalledEventArgs>, PluginUninstalledNotifier>();
-            collection.AddScoped<IEventConsumer<PluginUpdatedEventArgs>, PluginUpdatedLogger>();
 
             // User consumers
             collection.AddScoped<IEventConsumer<UserCreatedEventArgs>, UserCreatedLogger>();

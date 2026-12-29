@@ -113,7 +113,11 @@ namespace Tesserafin.Server.Integration.Tests
                 .ConfigureServices(e => e
                     .AddSingleton<IStartupLogger, NullStartupLogger<object>>()
                     .AddTransient(typeof(IStartupLogger<>), typeof(NullStartupLogger<>))
-                    .AddSingleton(e));
+                    .AddSingleton(e)
+                    .AddMvcCore()
+                    // The controllers of the tests themselves.
+                    .AddApplicationPart(typeof(TestAppHost).Assembly)
+                    .AddControllersAsServices());
         }
 
         /// <inheritdoc/>

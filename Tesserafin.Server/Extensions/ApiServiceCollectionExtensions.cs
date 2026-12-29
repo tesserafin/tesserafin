@@ -119,10 +119,9 @@ namespace Tesserafin.Server.Extensions
         /// Extension method for adding the Tesserafin API to the service collection.
         /// </summary>
         /// <param name="serviceCollection">The service collection.</param>
-        /// <param name="pluginAssemblies">An IEnumerable containing all plugin assemblies with API controllers.</param>
         /// <param name="config">The <see cref="NetworkConfiguration"/>.</param>
         /// <returns>The MVC builder.</returns>
-        public static IMvcBuilder AddTesserafinApi(this IServiceCollection serviceCollection, IEnumerable<Assembly> pluginAssemblies, NetworkConfiguration config)
+        public static IMvcBuilder AddTesserafinApi(this IServiceCollection serviceCollection, NetworkConfiguration config)
         {
             IMvcBuilder mvcBuilder = serviceCollection
                 .AddCors()
@@ -153,9 +152,8 @@ namespace Tesserafin.Server.Extensions
                 // not in Tesserafin.Api. The reference direction is
                 // Tesserafin.Server -> Tesserafin.Server.Core -> Tesserafin.Api, and the R1-A
                 // engine it calls lives here, so a controller in Tesserafin.Api would have to
-                // reference back and close a cycle. Registering this assembly as an application
-                // part is the same mechanism the plugin loop below already uses, and it is
-                // required because ApplicationParts.Clear() above removes everything.
+                // reference back and close a cycle. It is registered here because
+                // ApplicationParts.Clear() above removes everything.
                 .AddApplicationPart(typeof(RemoteAccessDiagnosticsController).Assembly)
                 .AddJsonOptions(options =>
                 {
@@ -177,11 +175,6 @@ namespace Tesserafin.Server.Extensions
                     // From JsonDefaults.PascalCase
                     options.JsonSerializerOptions.PropertyNamingPolicy = jsonOptions.PropertyNamingPolicy;
                 });
-
-            foreach (Assembly pluginAssembly in pluginAssemblies)
-            {
-                mvcBuilder.AddApplicationPart(pluginAssembly);
-            }
 
             return mvcBuilder.AddControllersAsServices();
         }

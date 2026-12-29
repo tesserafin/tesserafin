@@ -14,6 +14,5 @@
     "NotificationOptionAudioPlaybackStopped": "Audio oxutma dayandırıldı",
     "NotificationOptionCameraImageUploaded": "Kamera şəkli yükləndi",
     "NotificationOptionInstallationFailed": "Quraşdırma uğursuzluğu",
-    "NotificationOptionNewLibraryContent": "Yeni məzmun əlavə edildi",
-    "NotificationOptionPluginError": "Plugin uğursuzluğu"
+    "NotificationOptionNewLibraryContent": "Yeni məzmun əlavə edildi"
 }

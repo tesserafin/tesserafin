@@ -161,11 +161,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -241,11 +236,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -292,11 +282,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -3093,11 +3078,6 @@
         },
         "type": "object"
       },
-      "BasePluginConfiguration": {
-        "additionalProperties": false,
-        "description": "The settings of a plugin.",
-        "type": "object"
-      },
       "BookInfo": {
         "additionalProperties": false,
         "properties": {
@@ -3640,42 +3620,6 @@
         ],
         "type": "string"
       },
-      "ConfigurationPageInfo": {
-        "additionalProperties": false,
-        "description": "The configuration page info.",
-        "properties": {
-          "DisplayName": {
-            "description": "Gets or sets the display name.",
-            "nullable": true,
-            "type": "string"
-          },
-          "EnableInMainMenu": {
-            "description": "Gets or sets a value indicating whether the configurations page is enabled in the main menu.",
-            "type": "boolean"
-          },
-          "MenuIcon": {
-            "description": "Gets or sets the menu icon.",
-            "nullable": true,
-            "type": "string"
-          },
-          "MenuSection": {
-            "description": "Gets or sets the menu section.",
-            "nullable": true,
-            "type": "string"
-          },
-          "Name": {
-            "description": "Gets or sets the name.",
-            "type": "string"
-          },
-          "PluginId": {
-            "description": "Gets or sets the plugin id.",
-            "format": "uuid",
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "ContainerProfile": {
         "additionalProperties": false,
         "description": "The limits of a device for some containers.",
@@ -4039,20 +3983,10 @@
               "$ref": "#/components/schemas/CustomDatabaseOption"
             },
             "type": "array"
-          },
-          "PluginAssembly": {
-            "description": "Gets or sets the plugin assembly to search for providers.",
-            "type": "string"
-          },
-          "PluginName": {
-            "description": "Gets or sets the Plugin name to search for database providers.",
-            "type": "string"
           }
         },
         "required": [
-          "ConnectionString",
-          "PluginAssembly",
-          "PluginName"
+          "ConnectionString"
         ],
         "type": "object"
       },
@@ -5092,11 +5026,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -5294,11 +5223,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -5575,54 +5499,6 @@
         ],
         "type": "string"
       },
-      "IPlugin": {
-        "additionalProperties": false,
-        "description": "A plugin.",
-        "properties": {
-          "AssemblyFilePath": {
-            "description": "Gets the path to the assembly file.",
-            "nullable": true,
-            "readOnly": true,
-            "type": "string"
-          },
-          "CanUninstall": {
-            "description": "Gets a value indicating whether the plugin can be uninstalled.",
-            "readOnly": true,
-            "type": "boolean"
-          },
-          "DataFolderPath": {
-            "description": "Gets the full path to the data folder, where the plugin can store any miscellaneous files needed.",
-            "nullable": true,
-            "readOnly": true,
-            "type": "string"
-          },
-          "Description": {
-            "description": "Gets the Description.",
-            "nullable": true,
-            "readOnly": true,
-            "type": "string"
-          },
-          "Id": {
-            "description": "Gets the unique id.",
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          },
-          "Name": {
-            "description": "Gets the name of the plugin.",
-            "nullable": true,
-            "readOnly": true,
-            "type": "string"
-          },
-          "Version": {
-            "description": "Gets the plugin version.",
-            "nullable": true,
-            "readOnly": true,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "ImageFormat": {
         "description": "Enum ImageOutputFormat.",
         "enum": [
@@ -5845,11 +5721,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -5902,52 +5773,6 @@
             "$ref": "#/components/schemas/SessionsStopMessage"
           }
         ],
-        "type": "object"
-      },
-      "InstallationInfo": {
-        "additionalProperties": false,
-        "description": "The version of a plugin to install.",
-        "properties": {
-          "Changelog": {
-            "description": "Gets or sets the changelog for this version.",
-            "nullable": true,
-            "type": "string"
-          },
-          "Checksum": {
-            "description": "Gets or sets a checksum for the binary.",
-            "nullable": true,
-            "type": "string"
-          },
-          "Guid": {
-            "description": "Gets or sets the Id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "Name": {
-            "description": "Gets or sets the name.",
-            "nullable": true,
-            "type": "string"
-          },
-          "PackageInfo": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PackageInfo"
-              }
-            ],
-            "description": "Gets or sets package information for the installation.",
-            "nullable": true
-          },
-          "SourceUrl": {
-            "description": "Gets or sets the source URL.",
-            "nullable": true,
-            "type": "string"
-          },
-          "Version": {
-            "description": "Gets or sets the version.",
-            "nullable": true,
-            "type": "string"
-          }
-        },
         "type": "object"
       },
       "IsoType": {
@@ -6186,11 +6011,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -8685,11 +8505,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -8714,11 +8529,6 @@
             "GeneralCommand": "#/components/schemas/GeneralCommandMessage",
             "KeepAlive": "#/components/schemas/OutboundKeepAliveMessage",
             "LibraryChanged": "#/components/schemas/LibraryChangedMessage",
-            "PackageInstallationCancelled": "#/components/schemas/PluginInstallationCancelledMessage",
-            "PackageInstallationCompleted": "#/components/schemas/PluginInstallationCompletedMessage",
-            "PackageInstallationFailed": "#/components/schemas/PluginInstallationFailedMessage",
-            "PackageInstalling": "#/components/schemas/PluginInstallingMessage",
-            "PackageUninstalled": "#/components/schemas/PluginUninstalledMessage",
             "Play": "#/components/schemas/PlayMessage",
             "Playstate": "#/components/schemas/PlaystateMessage",
             "RefreshProgress": "#/components/schemas/RefreshProgressMessage",
@@ -8759,21 +8569,6 @@
           },
           {
             "$ref": "#/components/schemas/PlaystateMessage"
-          },
-          {
-            "$ref": "#/components/schemas/PluginInstallationCancelledMessage"
-          },
-          {
-            "$ref": "#/components/schemas/PluginInstallationCompletedMessage"
-          },
-          {
-            "$ref": "#/components/schemas/PluginInstallationFailedMessage"
-          },
-          {
-            "$ref": "#/components/schemas/PluginInstallingMessage"
-          },
-          {
-            "$ref": "#/components/schemas/PluginUninstalledMessage"
           },
           {
             "$ref": "#/components/schemas/RefreshProgressMessage"
@@ -8818,50 +8613,6 @@
             "$ref": "#/components/schemas/UserUpdatedMessage"
           }
         ],
-        "type": "object"
-      },
-      "PackageInfo": {
-        "additionalProperties": false,
-        "description": "A plugin a repository offers, with its versions.",
-        "properties": {
-          "category": {
-            "description": "Gets or sets the category.",
-            "type": "string"
-          },
-          "description": {
-            "description": "Gets or sets a long description of the plugin containing features or helpful explanations.",
-            "type": "string"
-          },
-          "guid": {
-            "description": "Gets or sets the guid of the assembly associated with this plugin.\nThis is used to identify the proper item for automatic updates.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "imageUrl": {
-            "description": "Gets or sets the image url for the package.",
-            "nullable": true,
-            "type": "string"
-          },
-          "name": {
-            "description": "Gets or sets the name.",
-            "type": "string"
-          },
-          "overview": {
-            "description": "Gets or sets a short overview of what the plugin does.",
-            "type": "string"
-          },
-          "owner": {
-            "description": "Gets or sets the owner.",
-            "type": "string"
-          },
-          "versions": {
-            "description": "Gets or sets the versions.",
-            "items": {
-              "$ref": "#/components/schemas/VersionInfo"
-            },
-            "type": "array"
-          }
-        },
         "type": "object"
       },
       "ParentalRating": {
@@ -9182,11 +8933,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -10877,11 +10623,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -10928,400 +10669,6 @@
             "format": "int64",
             "nullable": true,
             "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "PluginInfo": {
-        "additionalProperties": false,
-        "description": "An installed plugin.",
-        "properties": {
-          "CanUninstall": {
-            "description": "Gets or sets a value indicating whether the plugin can be uninstalled.",
-            "type": "boolean"
-          },
-          "ConfigurationFileName": {
-            "description": "Gets or sets the name of the configuration file.",
-            "nullable": true,
-            "type": "string"
-          },
-          "Description": {
-            "description": "Gets or sets the description.",
-            "type": "string"
-          },
-          "HasImage": {
-            "description": "Gets or sets a value indicating whether this plugin has a valid image.",
-            "type": "boolean"
-          },
-          "Id": {
-            "description": "Gets or sets the unique id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "Name": {
-            "description": "Gets or sets the name.",
-            "type": "string"
-          },
-          "Status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PluginStatus"
-              }
-            ],
-            "description": "Gets or sets a value indicating the status of the plugin.",
-            "enum": [
-              "Active",
-              "Restart",
-              "Deleted",
-              "Superseded",
-              "Superceded",
-              "Malfunctioned",
-              "NotSupported",
-              "Disabled"
-            ]
-          },
-          "Version": {
-            "description": "Gets or sets the version.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "PluginInstallationCancelledMessage": {
-        "additionalProperties": false,
-        "description": "Plugin installation cancelled message.",
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InstallationInfo"
-              }
-            ],
-            "description": "The version of a plugin to install.",
-            "nullable": true
-          },
-          "MessageId": {
-            "description": "Gets or sets the message id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "MessageType": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionMessageType"
-              }
-            ],
-            "default": "PackageInstallationCancelled",
-            "description": "The different kinds of messages that are used in the WebSocket api.",
-            "enum": [
-              "ForceKeepAlive",
-              "GeneralCommand",
-              "UserDataChanged",
-              "Sessions",
-              "Play",
-              "Playstate",
-              "RestartRequired",
-              "ServerShuttingDown",
-              "ServerRestarting",
-              "LibraryChanged",
-              "UserDeleted",
-              "UserUpdated",
-              "SeriesTimerCreated",
-              "TimerCreated",
-              "SeriesTimerCancelled",
-              "TimerCancelled",
-              "RefreshProgress",
-              "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
-              "ActivityLogEntry",
-              "ScheduledTasksInfo",
-              "ActivityLogEntryStart",
-              "ActivityLogEntryStop",
-              "SessionsStart",
-              "SessionsStop",
-              "ScheduledTasksInfoStart",
-              "ScheduledTasksInfoStop",
-              "KeepAlive"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "PluginInstallationCompletedMessage": {
-        "additionalProperties": false,
-        "description": "Plugin installation completed message.",
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InstallationInfo"
-              }
-            ],
-            "description": "The version of a plugin to install.",
-            "nullable": true
-          },
-          "MessageId": {
-            "description": "Gets or sets the message id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "MessageType": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionMessageType"
-              }
-            ],
-            "default": "PackageInstallationCompleted",
-            "description": "The different kinds of messages that are used in the WebSocket api.",
-            "enum": [
-              "ForceKeepAlive",
-              "GeneralCommand",
-              "UserDataChanged",
-              "Sessions",
-              "Play",
-              "Playstate",
-              "RestartRequired",
-              "ServerShuttingDown",
-              "ServerRestarting",
-              "LibraryChanged",
-              "UserDeleted",
-              "UserUpdated",
-              "SeriesTimerCreated",
-              "TimerCreated",
-              "SeriesTimerCancelled",
-              "TimerCancelled",
-              "RefreshProgress",
-              "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
-              "ActivityLogEntry",
-              "ScheduledTasksInfo",
-              "ActivityLogEntryStart",
-              "ActivityLogEntryStop",
-              "SessionsStart",
-              "SessionsStop",
-              "ScheduledTasksInfoStart",
-              "ScheduledTasksInfoStop",
-              "KeepAlive"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "PluginInstallationFailedMessage": {
-        "additionalProperties": false,
-        "description": "Plugin installation failed message.",
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InstallationInfo"
-              }
-            ],
-            "description": "The version of a plugin to install.",
-            "nullable": true
-          },
-          "MessageId": {
-            "description": "Gets or sets the message id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "MessageType": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionMessageType"
-              }
-            ],
-            "default": "PackageInstallationFailed",
-            "description": "The different kinds of messages that are used in the WebSocket api.",
-            "enum": [
-              "ForceKeepAlive",
-              "GeneralCommand",
-              "UserDataChanged",
-              "Sessions",
-              "Play",
-              "Playstate",
-              "RestartRequired",
-              "ServerShuttingDown",
-              "ServerRestarting",
-              "LibraryChanged",
-              "UserDeleted",
-              "UserUpdated",
-              "SeriesTimerCreated",
-              "TimerCreated",
-              "SeriesTimerCancelled",
-              "TimerCancelled",
-              "RefreshProgress",
-              "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
-              "ActivityLogEntry",
-              "ScheduledTasksInfo",
-              "ActivityLogEntryStart",
-              "ActivityLogEntryStop",
-              "SessionsStart",
-              "SessionsStop",
-              "ScheduledTasksInfoStart",
-              "ScheduledTasksInfoStop",
-              "KeepAlive"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "PluginInstallingMessage": {
-        "additionalProperties": false,
-        "description": "Package installing message.",
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InstallationInfo"
-              }
-            ],
-            "description": "The version of a plugin to install.",
-            "nullable": true
-          },
-          "MessageId": {
-            "description": "Gets or sets the message id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "MessageType": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionMessageType"
-              }
-            ],
-            "default": "PackageInstalling",
-            "description": "The different kinds of messages that are used in the WebSocket api.",
-            "enum": [
-              "ForceKeepAlive",
-              "GeneralCommand",
-              "UserDataChanged",
-              "Sessions",
-              "Play",
-              "Playstate",
-              "RestartRequired",
-              "ServerShuttingDown",
-              "ServerRestarting",
-              "LibraryChanged",
-              "UserDeleted",
-              "UserUpdated",
-              "SeriesTimerCreated",
-              "TimerCreated",
-              "SeriesTimerCancelled",
-              "TimerCancelled",
-              "RefreshProgress",
-              "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
-              "ActivityLogEntry",
-              "ScheduledTasksInfo",
-              "ActivityLogEntryStart",
-              "ActivityLogEntryStop",
-              "SessionsStart",
-              "SessionsStop",
-              "ScheduledTasksInfoStart",
-              "ScheduledTasksInfoStop",
-              "KeepAlive"
-            ],
-            "readOnly": true
-          }
-        },
-        "type": "object"
-      },
-      "PluginStatus": {
-        "description": "Plugin load status.",
-        "enum": [
-          "Active",
-          "Restart",
-          "Deleted",
-          "Superseded",
-          "Superceded",
-          "Malfunctioned",
-          "NotSupported",
-          "Disabled"
-        ],
-        "type": "string"
-      },
-      "PluginUninstalledMessage": {
-        "additionalProperties": false,
-        "description": "Plugin uninstalled message.",
-        "properties": {
-          "Data": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PluginInfo"
-              }
-            ],
-            "description": "An installed plugin.",
-            "nullable": true
-          },
-          "MessageId": {
-            "description": "Gets or sets the message id.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "MessageType": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionMessageType"
-              }
-            ],
-            "default": "PackageUninstalled",
-            "description": "The different kinds of messages that are used in the WebSocket api.",
-            "enum": [
-              "ForceKeepAlive",
-              "GeneralCommand",
-              "UserDataChanged",
-              "Sessions",
-              "Play",
-              "Playstate",
-              "RestartRequired",
-              "ServerShuttingDown",
-              "ServerRestarting",
-              "LibraryChanged",
-              "UserDeleted",
-              "UserUpdated",
-              "SeriesTimerCreated",
-              "TimerCreated",
-              "SeriesTimerCancelled",
-              "TimerCancelled",
-              "RefreshProgress",
-              "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
-              "ActivityLogEntry",
-              "ScheduledTasksInfo",
-              "ActivityLogEntryStart",
-              "ActivityLogEntryStop",
-              "SessionsStart",
-              "SessionsStop",
-              "ScheduledTasksInfoStart",
-              "ScheduledTasksInfoStop",
-              "KeepAlive"
-            ],
-            "readOnly": true
           }
         },
         "type": "object"
@@ -11807,11 +11154,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -12834,27 +12176,6 @@
         },
         "type": "object"
       },
-      "RepositoryInfo": {
-        "additionalProperties": false,
-        "description": "A repository plugins are installed from.",
-        "properties": {
-          "Enabled": {
-            "description": "Gets or sets a value indicating whether the repository is enabled.",
-            "type": "boolean"
-          },
-          "Name": {
-            "description": "Gets or sets the name.",
-            "nullable": true,
-            "type": "string"
-          },
-          "Url": {
-            "description": "Gets or sets the URL.",
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "RestartRequiredMessage": {
         "additionalProperties": false,
         "description": "Restart required.",
@@ -12891,11 +12212,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -12956,11 +12272,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -13020,11 +12331,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -13076,11 +12382,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -13127,11 +12428,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -13622,11 +12918,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -13687,11 +12978,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -14151,12 +13437,6 @@
             },
             "type": "array"
           },
-          "PluginRepositories": {
-            "items": {
-              "$ref": "#/components/schemas/RepositoryInfo"
-            },
-            "type": "array"
-          },
           "PreferredMetadataLanguage": {
             "description": "Gets or sets the preferred metadata language.",
             "type": "string"
@@ -14288,11 +13568,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -14344,11 +13619,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -14559,11 +13829,6 @@
           "TimerCancelled",
           "RefreshProgress",
           "ScheduledTaskEnded",
-          "PackageInstallationCancelled",
-          "PackageInstallationFailed",
-          "PackageInstallationCompleted",
-          "PackageInstalling",
-          "PackageUninstalled",
           "ActivityLogEntry",
           "ScheduledTasksInfo",
           "ActivityLogEntryStart",
@@ -14637,11 +13902,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -14693,11 +13953,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -14744,11 +13999,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -15084,14 +14334,6 @@
             "deprecated": true,
             "description": "Gets or sets a value indicating whether this instance can self restart.",
             "type": "boolean"
-          },
-          "CompletedInstallations": {
-            "description": "Gets or sets the completed installations.",
-            "items": {
-              "$ref": "#/components/schemas/InstallationInfo"
-            },
-            "nullable": true,
-            "type": "array"
           },
           "EncoderLocation": {
             "default": "System",
@@ -15590,11 +14832,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -15655,11 +14892,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -17067,11 +16299,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -17128,11 +16355,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -17571,11 +16793,6 @@
               "TimerCancelled",
               "RefreshProgress",
               "ScheduledTaskEnded",
-              "PackageInstallationCancelled",
-              "PackageInstallationFailed",
-              "PackageInstallationCompleted",
-              "PackageInstalling",
-              "PackageUninstalled",
               "ActivityLogEntry",
               "ScheduledTasksInfo",
               "ActivityLogEntryStart",
@@ -17608,55 +16825,6 @@
           "ValidateWritable": {
             "description": "Gets or sets a value indicating whether validate if path is writable.",
             "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "VersionInfo": {
-        "additionalProperties": false,
-        "description": "A version of a plugin.",
-        "properties": {
-          "VersionNumber": {
-            "description": "Gets the version as a \u0060Version\u0060.",
-            "readOnly": true,
-            "type": "string"
-          },
-          "changelog": {
-            "description": "Gets or sets the changelog for this version.",
-            "nullable": true,
-            "type": "string"
-          },
-          "checksum": {
-            "description": "Gets or sets a checksum for the binary.",
-            "nullable": true,
-            "type": "string"
-          },
-          "repositoryName": {
-            "description": "Gets or sets the repository name.",
-            "type": "string"
-          },
-          "repositoryUrl": {
-            "description": "Gets or sets the repository url.",
-            "type": "string"
-          },
-          "sourceUrl": {
-            "description": "Gets or sets the source URL.",
-            "nullable": true,
-            "type": "string"
-          },
-          "targetAbi": {
-            "description": "Gets or sets the ABI that this version was built against.",
-            "nullable": true,
-            "type": "string"
-          },
-          "timestamp": {
-            "description": "Gets or sets a timestamp of when the binary was built.",
-            "nullable": true,
-            "type": "string"
-          },
-          "version": {
-            "description": "Gets or sets the version.",
-            "type": "string"
           }
         },
         "type": "object"
@@ -40641,345 +39809,6 @@
         ]
       }
     },
-    "/Packages": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetPackages",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PackageInfo"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PackageInfo"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PackageInfo"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Available packages returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Gets available packages.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Packages/Installed/{name}": {
-      "post": {
-        "deprecated": true,
-        "operationId": "InstallPackage",
-        "parameters": [
-          {
-            "description": "Package name.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "GUID of the associated assembly.",
-            "in": "query",
-            "name": "assemblyGuid",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Optional version. Defaults to latest version.",
-            "in": "query",
-            "name": "version",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Optional. Specify the repository to install from.",
-            "in": "query",
-            "name": "repositoryUrl",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Package found."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Package not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Installs a package.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Packages/Installing/{packageId}": {
-      "delete": {
-        "deprecated": true,
-        "operationId": "CancelPackageInstallation",
-        "parameters": [
-          {
-            "description": "Installation Id.",
-            "in": "path",
-            "name": "packageId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Installation cancelled."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Cancels a package installation.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Packages/{name}": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetPackageInfo",
-        "parameters": [
-          {
-            "description": "The name of the package.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The GUID of the associated assembly.",
-            "in": "query",
-            "name": "assemblyGuid",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackageInfo"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackageInfo"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackageInfo"
-                }
-              }
-            },
-            "description": "Package retrieved."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Gets a package by name or assembly GUID.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
     "/Persons": {
       "get": {
         "operationId": "GetPersons",
@@ -44773,816 +43602,6 @@
         ]
       }
     },
-    "/Plugins": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetPlugins",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PluginInfo"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PluginInfo"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PluginInfo"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Installed plugins returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Gets a list of currently installed plugins.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Plugins/{pluginId}": {
-      "delete": {
-        "deprecated": true,
-        "operationId": "UninstallPlugin",
-        "parameters": [
-          {
-            "description": "Plugin id.",
-            "in": "path",
-            "name": "pluginId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Plugin uninstalled."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Plugin not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Uninstalls a plugin.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Plugins/{pluginId}/Configuration": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetPluginConfiguration",
-        "parameters": [
-          {
-            "description": "Plugin id.",
-            "in": "path",
-            "name": "pluginId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BasePluginConfiguration"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/BasePluginConfiguration"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/BasePluginConfiguration"
-                }
-              }
-            },
-            "description": "Plugin configuration returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Plugin not found or plugin configuration not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Gets plugin configuration.",
-        "tags": [
-          "Plugin"
-        ]
-      },
-      "post": {
-        "deprecated": true,
-        "description": "Accepts plugin configuration as JSON body.",
-        "operationId": "UpdatePluginConfiguration",
-        "parameters": [
-          {
-            "description": "Plugin id.",
-            "in": "path",
-            "name": "pluginId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Plugin configuration updated."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Plugin not found or plugin does not have configuration."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Updates plugin configuration.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Plugins/{pluginId}/Manifest": {
-      "post": {
-        "deprecated": true,
-        "operationId": "GetPluginManifest",
-        "parameters": [
-          {
-            "description": "Plugin id.",
-            "in": "path",
-            "name": "pluginId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Plugin manifest returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Plugin not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Gets a plugin\u0027s manifest.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Plugins/{pluginId}/{version}": {
-      "delete": {
-        "deprecated": true,
-        "operationId": "UninstallPluginByVersion",
-        "parameters": [
-          {
-            "description": "Plugin id.",
-            "in": "path",
-            "name": "pluginId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Plugin version.",
-            "in": "path",
-            "name": "version",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Plugin uninstalled."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Plugin not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Uninstalls a plugin by version.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Plugins/{pluginId}/{version}/Disable": {
-      "post": {
-        "deprecated": true,
-        "operationId": "DisablePlugin",
-        "parameters": [
-          {
-            "description": "Plugin id.",
-            "in": "path",
-            "name": "pluginId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Plugin version.",
-            "in": "path",
-            "name": "version",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Plugin disabled."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Plugin not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Disable a plugin.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Plugins/{pluginId}/{version}/Enable": {
-      "post": {
-        "deprecated": true,
-        "operationId": "EnablePlugin",
-        "parameters": [
-          {
-            "description": "Plugin id.",
-            "in": "path",
-            "name": "pluginId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Plugin version.",
-            "in": "path",
-            "name": "version",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Plugin enabled."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Plugin not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Enables a disabled plugin.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/Plugins/{pluginId}/{version}/Image": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetPluginImage",
-        "parameters": [
-          {
-            "description": "Plugin id.",
-            "in": "path",
-            "name": "pluginId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Plugin version.",
-            "in": "path",
-            "name": "version",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/*": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Plugin image returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Gets a plugin\u0027s image.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
     "/Providers/Lyrics/{lyricId}": {
       "get": {
         "operationId": "GetRemoteLyrics",
@@ -46229,164 +44248,6 @@
         "summary": "Gets the device behind a Quick Connect code that is waiting for approval.",
         "tags": [
           "Authentication"
-        ]
-      }
-    },
-    "/Repositories": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetRepositories",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RepositoryInfo"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RepositoryInfo"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RepositoryInfo"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Package repositories returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Gets all package repositories.",
-        "tags": [
-          "Plugin"
-        ]
-      },
-      "post": {
-        "deprecated": true,
-        "operationId": "SetRepositories",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "items": {
-                  "$ref": "#/components/schemas/RepositoryInfo"
-                },
-                "type": "array"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "items": {
-                  "$ref": "#/components/schemas/RepositoryInfo"
-                },
-                "type": "array"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "items": {
-                  "$ref": "#/components/schemas/RepositoryInfo"
-                },
-                "type": "array"
-              }
-            }
-          },
-          "description": "The list of package repositories.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Package repositories saved."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Sets the enabled and existing package repositories.",
-        "tags": [
-          "Plugin"
         ]
       }
     },
@@ -59158,197 +57019,6 @@
           "Year"
         ]
       }
-    },
-    "/web/ConfigurationPage": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetDashboardConfigurationPage",
-        "parameters": [
-          {
-            "description": "The name of the page.",
-            "in": "query",
-            "name": "name",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/x-javascript": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "ConfigurationPage returned."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Plugin configuration page not found."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Gets a dashboard configuration page.",
-        "tags": [
-          "Plugin"
-        ]
-      }
-    },
-    "/web/ConfigurationPages": {
-      "get": {
-        "deprecated": true,
-        "operationId": "GetConfigurationPages",
-        "parameters": [
-          {
-            "description": "Whether to enable in the main menu.",
-            "in": "query",
-            "name": "enableInMainMenu",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ConfigurationPageInfo"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ConfigurationPageInfo"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ConfigurationPageInfo"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "ConfigurationPages returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Server still loading."
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Gets the configuration pages.",
-        "tags": [
-          "Plugin"
-        ]
-      }
     }
   },
   "tags": [
@@ -59375,9 +57045,6 @@
     },
     {
       "name": "ContentPacks"
-    },
-    {
-      "name": "Plugin"
     },
     {
       "name": "Device"

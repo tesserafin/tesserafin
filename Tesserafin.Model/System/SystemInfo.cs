@@ -3,7 +3,6 @@
 
 using System;
 using System.ComponentModel;
-using Tesserafin.Model.Updates;
 
 namespace Tesserafin.Model.System;
 
@@ -12,14 +11,6 @@ namespace Tesserafin.Model.System;
 /// </summary>
 public class SystemInfo : PublicSystemInfo
 {
-    /// <summary>
-    /// Initializes a new instance of the <see cref="SystemInfo" /> class.
-    /// </summary>
-    public SystemInfo()
-    {
-        CompletedInstallations = Array.Empty<InstallationInfo>();
-    }
-
     /// <summary>
     /// Gets or sets the display name of the operating system.
     /// </summary>
@@ -52,12 +43,6 @@ public class SystemInfo : PublicSystemInfo
     /// </summary>
     /// <value>The web socket port number.</value>
     public int WebSocketPortNumber { get; set; }
-
-    /// <summary>
-    /// Gets or sets the completed installations.
-    /// </summary>
-    /// <value>The completed installations.</value>
-    public InstallationInfo[] CompletedInstallations { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether this instance can self restart.

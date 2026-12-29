@@ -4,7 +4,6 @@
 using System;
 using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Dto;
-using Tesserafin.Model.Updates;
 
 namespace Tesserafin.Model.Configuration;
 
@@ -210,8 +209,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public bool DisplaySpecialsWithinSeasons { get; set; } = true;
 
     public string[] CodecsUsed { get; set; } = Array.Empty<string>();
-
-    public RepositoryInfo[] PluginRepositories { get; set; } = Array.Empty<RepositoryInfo>();
 
     public bool EnableExternalContentInSuggestions { get; set; } = true;
 

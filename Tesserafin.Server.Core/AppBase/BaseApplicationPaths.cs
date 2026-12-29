@@ -74,12 +74,6 @@ namespace Tesserafin.Server.Core.AppBase
         public string ImageCachePath => Path.Combine(CachePath, "images");
 
         /// <inheritdoc/>
-        public string PluginsPath => Path.Combine(ProgramDataPath, "plugins");
-
-        /// <inheritdoc/>
-        public string PluginConfigurationsPath => Path.Combine(PluginsPath, "configurations");
-
-        /// <inheritdoc/>
         public string LogDirectoryPath { get; }
 
         /// <inheritdoc/>
@@ -105,7 +99,6 @@ namespace Tesserafin.Server.Core.AppBase
         {
             CreateAndCheckMarker(ConfigurationDirectoryPath, "config");
             CreateAndCheckMarker(LogDirectoryPath, "log");
-            CreateAndCheckMarker(PluginsPath, "plugin");
             CreateAndCheckMarker(ProgramDataPath, "data");
             CreateAndCheckMarker(CachePath, "cache");
             CreateAndCheckMarker(DataPath, "data");

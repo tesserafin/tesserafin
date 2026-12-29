@@ -45,8 +45,6 @@ public sealed class SaveFailureTests : IDisposable
                 DatabaseType = "Tesserafin-SQLite",
                 CustomProviderOptions = new CustomDatabaseOptions
                 {
-                    PluginName = "Tesserafin-SQLite",
-                    PluginAssembly = string.Empty,
                     ConnectionString = string.Empty,
                     Options =
                     {
