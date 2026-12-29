@@ -79,8 +79,13 @@ public sealed class PlaybackEngine : IPlaybackEngine
     /// re-encodes the forbidden axis only. Decision-affecting for every transcode whose request
     /// forbids a copy the media alone would have kept.
     /// </para>
+    /// <para>
+    /// The settings clean-up bumped 9→10: <see cref="PlaybackConstraints.MaxAudioChannels"/> holds for
+    /// an audio codec the client cannot decode too, not only for one it can. Decision-affecting for
+    /// every converted surround track whose request sets a limit.
+    /// </para>
     /// </remarks>
-    public const int EngineVersion = 9;
+    public const int EngineVersion = 10;
 
     /// <summary>
     /// The transcoding target video codec used when the client declares no
@@ -278,16 +283,19 @@ public sealed class PlaybackEngine : IPlaybackEngine
                 needAudioTranscode = true;
                 audioReasons.Add(ReasonNode.Leaf(ReasonCode.AudioCodecNotSupported, ReasonOutcome.Rejected, ReasonSubject.AudioStream(selectedAudio.Index)));
             }
-            else
-            {
-                effMaxChannels = MinIgnoringNulls(audioCap.MaxChannels, constraints.MaxAudioChannels);
-                if (effMaxChannels is not null && selectedAudio.Channels is not null && selectedAudio.Channels > effMaxChannels)
-                {
-                    needDownmix = true;
-                    needAudioTranscode = true;
-                    audioReasons.Add(ReasonNode.Leaf(ReasonCode.AudioChannelsNotSupported, ReasonOutcome.Rejected, ReasonSubject.AudioStream(selectedAudio.Index)));
-                }
 
+            // The request's own limit holds for a codec the client cannot decode too: that is where
+            // most surround sound comes from (AC-3, DTS, TrueHD).
+            effMaxChannels = MinIgnoringNulls(audioCap?.MaxChannels, constraints.MaxAudioChannels);
+            if (effMaxChannels is not null && selectedAudio.Channels is not null && selectedAudio.Channels > effMaxChannels)
+            {
+                needDownmix = true;
+                needAudioTranscode = true;
+                audioReasons.Add(ReasonNode.Leaf(ReasonCode.AudioChannelsNotSupported, ReasonOutcome.Rejected, ReasonSubject.AudioStream(selectedAudio.Index)));
+            }
+
+            if (audioCap is not null)
+            {
                 if (audioCap.MaxSampleRate is not null && selectedAudio.SampleRate is not null && selectedAudio.SampleRate > audioCap.MaxSampleRate)
                 {
                     needAudioTranscode = true;

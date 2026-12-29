@@ -78,7 +78,18 @@ public static class PlaybackEnginePhase2Tests
         Assert.Equal(2, decision.Output.AudioChannels);
     }
 
-    private static PlaybackDecision DecideWithAudioChannels(int channels)
+    [Fact]
+    public static void Decide_AudioChannelLimit_HoldsForACodecTheClientCannotDecode()
+    {
+        var decision = DecideWithAudioChannels(channels: 6, codec: "ac3");
+
+        Assert.True(decision.IsViable);
+        Assert.Contains(TransformKind.TranscodeAudio, decision.Transforms);
+        Assert.Contains(TransformKind.Downmix, decision.Transforms);
+        Assert.Equal(2, decision.Output.AudioChannels);
+    }
+
+    private static PlaybackDecision DecideWithAudioChannels(int channels, string codec = "aac")
     {
         // effMaxChannels = min(cap.MaxChannels=6, constraints.MaxAudioChannels=2) = 2.
         var capabilities = new ClientCapabilities(
@@ -94,7 +105,7 @@ public static class PlaybackEnginePhase2Tests
         var source = EngineTestFixtures.Source(
             "source-1",
             "mp4",
-            audioStreams: [EngineTestFixtures.AudioStream(0, "aac", isDefault: true, channels: channels)]);
+            audioStreams: [EngineTestFixtures.AudioStream(0, codec, isDefault: true, channels: channels)]);
 
         var engine = new PlaybackEngine();
         return engine.Decide(
@@ -495,7 +506,7 @@ public static class PlaybackEnginePhase2Tests
     }
 
     [Fact]
-    public static void EngineVersion_IsNine()
+    public static void EngineVersion_IsTen()
     {
         // PR111e bumped 5->6: CSV-aware container comparisons, Direct Play container resolution,
         // and the HDR10-or-SDR tonemap-target policy are all decision-affecting changes to Decide.
@@ -505,7 +516,9 @@ public static class PlaybackEnginePhase2Tests
         // that can carry the copied streams (PlaybackEngineRemuxDeliveryTests).
         // Consolidation step 1 bumped 8->9: a forbidden stream copy is re-encoded inside a transcode
         // too, and only the forbidden axis on a demotion (PlaybackEngineCopyProhibitionTests).
-        Assert.Equal(9, PlaybackEngine.EngineVersion);
+        // The settings clean-up bumped 9->10: the request's audio channel limit holds for a codec that
+        // the client cannot decode too.
+        Assert.Equal(10, PlaybackEngine.EngineVersion);
     }
 
     // ---------------------------------------------------------------------------------------

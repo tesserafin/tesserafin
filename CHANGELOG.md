@@ -97,6 +97,8 @@ reasons are under Security and Changed.
 ### Fixed
 
 - An HDR film came out grey and pale when the graphics card decoded it but could not convert it to SDR.
+- The limit of audio channels that a viewer sets did nothing for a sound that their device cannot play, such as
+  AC-3 or DTS: it was still converted in 5.1.
 - The clean-up of a conversion could delete a part that the viewer had not received yet, in a film with few key
   frames.
 - **A damaged configuration file no longer resets the server.** A file that was there but could not
