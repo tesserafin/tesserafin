@@ -20,6 +20,7 @@ define what is published.
 | Read health and logs | [A5 observability](container/A5-observability.md) |
 | Configure container hardware acceleration | [A4 hardware acceleration](container/A4-hardware-acceleration.md) |
 | Configure provider credentials | [Provider keys](metadata-provider-keys.md), [secret configuration](secret-configuration.md) |
+| Connect Sonarr or Radarr | [Sonarr and Radarr](sonarr-radarr.md) |
 | Configure XMLTV input | [XMLTV path](xmltv-listings-path.md) |
 | Report an ordinary problem | [Support](support.md) |
 | Share an independent installation result | [Installation reports](installation-reports.md) |

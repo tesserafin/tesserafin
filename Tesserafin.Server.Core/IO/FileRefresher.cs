@@ -146,7 +146,7 @@ namespace Tesserafin.Server.Core.IO
         {
             IEnumerable<BaseItem> itemsToRefresh = paths
                 .Distinct()
-                .Select(GetAffectedBaseItem)
+                .Select(path => GetAffectedBaseItem(path) ?? ReportUnknown(path))
                 .Where(item => item is not null)
                 .DistinctBy(x => x!.Id)!;  // Removed null values in the previous .Where()
 
@@ -168,6 +168,13 @@ namespace Tesserafin.Server.Core.IO
                     _logger.LogError(ex, "Error refreshing {Name}", item.Name);
                 }
             }
+        }
+
+        // Sonarr or Radarr in a container names the folders as it sees them, which may not be how this server does.
+        private BaseItem? ReportUnknown(string path)
+        {
+            _logger.LogWarning("A change was reported in {Path}, which is in no library", path.ReplaceLineEndings(string.Empty));
+            return null;
         }
 
         /// <summary>

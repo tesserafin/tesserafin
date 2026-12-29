@@ -57,9 +57,15 @@ internal sealed class FolderChildReconciler(IItemLookupService lookup, IItemDele
                     || (!string.IsNullOrEmpty(child.Path) && currentChildrenByPath.TryGetValue(child.Path, out childrenToKeep)))
                 {
                     validChildren.Add(childrenToKeep);
+                    continue;
                 }
 
-                continue;
+                // A folder that is there and empty is known from the start: the first change reported in it is
+                // looked up by its path.
+                if (directoryService.GetDirectory(child.ContainingFolderPath) is null)
+                {
+                    continue;
+                }
             }
 
             if (currentChildren.TryGetValue(child.Id, out var currentChild))
