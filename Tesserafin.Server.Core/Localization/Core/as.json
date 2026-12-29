@@ -9,8 +9,6 @@
     "HeaderFavoriteShows": "প্রিয় শোসমূহ",
     "Latest": "শেহতীয়া",
     "MixedContent": "মিশ্ৰিত সমগ্ৰতা",
-    "NewVersionIsAvailable": "ডাউনলোড কৰিবলৈ জেলিফিন চাইভাৰৰ এটা নতুন সংস্কৰণ উপলব্ধ আছে.",
-    "NotificationOptionCameraImageUploaded": "কেমেৰাৰ চিত্ৰ আপল'ড কৰা হ'ল",
     "External": "বাহ্যিক",
     "Favorites": "পছন্দসই",
     "Folders": "ফোল্ডাৰ",
@@ -23,10 +21,5 @@
     "HeaderNextUp": "পৰৱৰ্তী অংশ",
     "HearingImpaired": "শ্ৰবণ অক্ষম",
     "HomeVideos": "ঘৰৰ ভিডিঅ'সমূহ",
-    "Inherit": "উত্তপ্ত কৰা",
-    "NotificationOptionApplicationUpdateAvailable": "অ্যাপ্লিকেশ্যন আপডেট উপলব্ধ",
-    "NotificationOptionApplicationUpdateInstalled": "অ্যাপ্লিকেশ্যন আপডেট ইনষ্টল কৰা হ'ল",
-    "NotificationOptionAudioPlayback": "অডিঅ' প্লেবেক আৰম্ভ হ'ল",
-    "NotificationOptionAudioPlaybackStopped": "অডিঅ' প্লেবেক আঁতৰ হ'ল",
-    "NotificationOptionInstallationFailed": "ইনষ্টলেশ্যন ব্যৰ্থতা"
+    "Inherit": "উত্তপ্ত কৰা"
 }

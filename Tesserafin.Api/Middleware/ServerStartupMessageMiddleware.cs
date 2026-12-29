@@ -50,7 +50,7 @@ public class ServerStartupMessageMiddleware
             return;
         }
 
-        var message = localizationManager.GetLocalizedString("StartupEmbyServerIsLoading");
+        var message = localizationManager.GetLocalizedString("StartupServerIsLoading");
         httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         httpContext.Response.ContentType = MediaTypeNames.Text.Html;
         await httpContext.Response.WriteAsync(message, httpContext.RequestAborted).ConfigureAwait(false);

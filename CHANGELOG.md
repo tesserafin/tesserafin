@@ -70,8 +70,11 @@ reasons are under Security and Changed.
   deleted. Extensions will come back in a process of their own.
 - A database can come from 0.3.0 or later. The server refuses an older one, and one that a newer server
   already changed, instead of damaging it. The first start is several seconds shorter.
-- The interface is in English only. The other translations missed 14 to 89 % of the texts, which showed in
-  English among them. A language comes back once it is complete.
+- The interface is offered in the ten languages that have all its texts: English, French, German, Spanish,
+  Italian, Polish, Brazilian Portuguese, Japanese, Korean and simplified Chinese. The others missed 14 to 89 %
+  of them, which showed in English. One comes back once it is complete.
+- The setup gives the server the language of the browser: its tasks, its activity, and the names that it stores,
+  such as those of the seasons, are written in it. Some could follow the browser whose request made them.
 - An account that was given a temporary password has to choose its own before doing anything else.
 - One address can try to sign in 20 times a minute, all methods together. Beyond that the server
   answers `429`.

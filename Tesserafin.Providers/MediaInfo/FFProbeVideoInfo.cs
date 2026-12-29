@@ -309,7 +309,7 @@ namespace Tesserafin.Providers.MediaInfo
                 {
                     chapters[i].Name = string.Format(
                         CultureInfo.InvariantCulture,
-                        _localization.GetLocalizedString("ChapterNameValue"),
+                        _localization.GetServerLocalizedString("ChapterNameValue"),
                         (i + 1).ToString(CultureInfo.InvariantCulture));
                 }
             }

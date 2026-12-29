@@ -467,9 +467,9 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
         {
             seasonName = seasonNumber switch
             {
-                null => _localizationManager.GetLocalizedString("NameSeasonUnknown"),
+                null => _localizationManager.GetServerLocalizedString("NameSeasonUnknown"),
                 0 => ItemOptions.GetLibraryOptions(series).SeasonZeroDisplayName,
-                _ => string.Format(CultureInfo.InvariantCulture, _localizationManager.GetLocalizedString("NameSeasonNumber"), seasonNumber.Value)
+                _ => string.Format(CultureInfo.InvariantCulture, _localizationManager.GetServerLocalizedString("NameSeasonNumber"), seasonNumber.Value)
             };
         }
 

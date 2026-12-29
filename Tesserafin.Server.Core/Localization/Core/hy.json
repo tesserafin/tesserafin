@@ -1,6 +1,5 @@
 {
     "TasksLibraryCategory": "Գրադարան",
-    "TasksApplicationCategory": "Հավելված",
     "TaskCleanActivityLog": "Մաքրել ակտիվության մատյանը",
     "AuthenticationSucceededWithUserName": "{0} հաջողությամբ վավերականացվել են",
     "Books": "Գրքեր",
@@ -15,7 +14,6 @@
     "NameSeasonNumber": "Սեզոն {0}",
     "Photos": "Լուսանկարներ",
     "TvShows": "Հեռուստասերիալներ",
-    "VersionNumber": "Տարբերակ {0}",
     "TasksMaintenanceCategory": "Սպասարկում",
     "TasksChannelsCategory": "Ինտերնետային ալիքներ",
     "TaskRefreshPeople": "Թարմացնել մարդկանց",

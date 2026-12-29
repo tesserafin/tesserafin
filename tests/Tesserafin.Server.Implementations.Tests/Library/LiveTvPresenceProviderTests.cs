@@ -163,7 +163,7 @@ public sealed class LiveTvPresenceProviderTests
     public void GetLiveTvFolder_DelegatesToUserViewFactoryWithLocalizedNameAndLiveTvViewType()
     {
         var localizationMock = new Mock<ILocalizationManager>();
-        localizationMock.Setup(l => l.GetLocalizedString("HeaderLiveTV")).Returns("Live TV");
+        localizationMock.Setup(l => l.GetServerLocalizedString("HeaderLiveTV")).Returns("Live TV");
 
         var expected = new UserView { Id = Guid.NewGuid() };
         var userViewFactoryMock = new Mock<IUserViewFactory>();

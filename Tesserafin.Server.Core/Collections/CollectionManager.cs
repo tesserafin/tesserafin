@@ -129,7 +129,7 @@ namespace Tesserafin.Server.Core.Collections
                 SaveLocalMetadata = true
             };
 
-            var name = _localizationManager.GetLocalizedString("Collections");
+            var name = _localizationManager.GetServerLocalizedString("Collections");
 
             await _structure.AddVirtualFolderAsync(name, CollectionTypeOptions.boxsets, libraryOptions, true, CancellationToken.None).ConfigureAwait(false);
 

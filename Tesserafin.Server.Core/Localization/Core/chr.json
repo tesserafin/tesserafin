@@ -6,8 +6,6 @@
     "MixedContent": "Ganinidi dininoladisgisgi",
     "Movies": "Anidvnisgisgi",
     "MusicVideos": "Danodisgisgi didanidisgosgi",
-    "NotificationOptionAudioPlayback": "Didanidigwe diganuyisgisgi anigadi",
-    "NotificationOptionInstallationFailed": "Diudvdi anadvnatisgisgi",
     "Artists": "Dinidaniyi",
     "AuthenticationSucceededWithUserName": "{0} Sesoquonisdi nagadani",
     "Books": "Didanedi",
@@ -25,11 +23,5 @@
     "HearingImpaired": "Anitsunidi talunidisgisgi",
     "Latest": "Uwodoli",
     "Music": "Danodisgisgi",
-    "NameSeasonUnknown": "Tsunita anidvdisgi",
-    "NewVersionIsAvailable": "Danodigwe anigadi Reefin Server tsadanidigwe adisdi uwodvdi diganidinonvhi.",
-    "NotificationOptionApplicationUpdateAvailable": "Disisdi tsadanidigwe udvdi",
-    "NotificationOptionApplicationUpdateInstalled": "Disisdi tsadanidigwe digawvdi",
-    "NotificationOptionAudioPlaybackStopped": "Didanidigwe diganuyisgisgi digawvdi",
-    "NotificationOptionCameraImageUploaded": "Asdayi adininisgisgi diganuyisgisgi",
-    "NotificationOptionNewLibraryContent": "Danodisgisgi anigadi digawvdi"
+    "NameSeasonUnknown": "Tsunita anidvdisgi"
 }

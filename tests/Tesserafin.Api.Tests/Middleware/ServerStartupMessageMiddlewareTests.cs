@@ -82,7 +82,7 @@ public sealed class ServerStartupMessageMiddlewareTests
         host.SetupGet(h => h.CoreStartupHasCompleted).Returns(coreStartupHasCompleted);
 
         var localization = new Mock<ILocalizationManager>();
-        localization.Setup(l => l.GetLocalizedString("StartupEmbyServerIsLoading")).Returns(LoadingMessage);
+        localization.Setup(l => l.GetLocalizedString("StartupServerIsLoading")).Returns(LoadingMessage);
 
         return (middleware, new Fixture(httpContext, host.Object, localization.Object), () => called);
     }

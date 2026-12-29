@@ -321,8 +321,7 @@ namespace Tesserafin.Server.Implementations.Tests.Localization
         }
 
         [Theory]
-        [InlineData("fr")]
-        [InlineData("de-DE")]
+        [InlineData("sv")]
         [InlineData("he-IL")]
         public void Languages_that_the_interface_does_not_offer_get_English(string culture)
         {

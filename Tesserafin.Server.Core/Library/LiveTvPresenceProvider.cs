@@ -69,7 +69,7 @@ namespace Tesserafin.Server.Core.Library
         /// <inheritdoc />
         public Folder GetLiveTvFolder(CancellationToken cancellationToken)
         {
-            var name = _localization.GetLocalizedString("HeaderLiveTV");
+            var name = _localization.GetServerLocalizedString("HeaderLiveTV");
             return _userViewFactory.GetNamedView(name, CollectionType.livetv, name);
         }
 

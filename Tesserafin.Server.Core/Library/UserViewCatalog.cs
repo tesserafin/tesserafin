@@ -136,7 +136,7 @@ namespace Tesserafin.Server.Core.Library
 
             if (_config.Configuration.EnableFolderView)
             {
-                var name = _localizationManager.GetLocalizedString("Folders");
+                var name = _localizationManager.GetServerLocalizedString("Folders");
                 list.Add(_userViewFactory.GetNamedView(name, CollectionType.folders, string.Empty));
             }
 
@@ -205,7 +205,7 @@ namespace Tesserafin.Server.Core.Library
                 return GetUserView((Folder)parents[0], viewType, string.Empty);
             }
 
-            var name = _localizationManager.GetLocalizedString(localizationKey);
+            var name = _localizationManager.GetServerLocalizedString(localizationKey);
             return _userViewFactory.GetNamedView(user, name, viewType, sortName);
         }
 

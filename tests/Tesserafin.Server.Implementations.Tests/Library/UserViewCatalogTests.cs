@@ -112,7 +112,7 @@ public sealed class UserViewCatalogTests
         userViewFactoryMock.Setup(f => f.GetNamedView("Folders label", CollectionType.folders, string.Empty)).Returns(foldersView);
 
         var localizationMock = new Mock<ILocalizationManager>();
-        localizationMock.Setup(l => l.GetLocalizedString("Folders")).Returns("Folders label");
+        localizationMock.Setup(l => l.GetServerLocalizedString("Folders")).Returns("Folders label");
 
         var catalog = Build(
             userRootFolderProvider: rootFolderProviderMock.Object,
@@ -211,7 +211,7 @@ public sealed class UserViewCatalogTests
             .Returns(mergedView);
 
         var localizationMock = new Mock<ILocalizationManager>();
-        localizationMock.Setup(l => l.GetLocalizedString("Movies")).Returns("Movies label");
+        localizationMock.Setup(l => l.GetServerLocalizedString("Movies")).Returns("Movies label");
 
         var rootFolderProviderMock = new Mock<IUserRootFolderProvider>();
         rootFolderProviderMock.Setup(p => p.GetUserRootFolder()).Returns(MakeRoot(moviesA, moviesB));

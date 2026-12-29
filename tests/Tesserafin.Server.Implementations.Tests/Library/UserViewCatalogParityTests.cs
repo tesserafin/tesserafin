@@ -347,9 +347,9 @@ public sealed class UserViewCatalogParityTests
             // remarks and LibraryManagerUserViewFactoryTests' identical setup for the same overload).
 
             var localizationMock = new Mock<ILocalizationManager>();
-            localizationMock.Setup(l => l.GetLocalizedString("Movies")).Returns("Movies");
-            localizationMock.Setup(l => l.GetLocalizedString("TvShows")).Returns("TV Shows");
-            localizationMock.Setup(l => l.GetLocalizedString("Folders")).Returns("Folders");
+            localizationMock.Setup(l => l.GetServerLocalizedString("Movies")).Returns("Movies");
+            localizationMock.Setup(l => l.GetServerLocalizedString("TvShows")).Returns("TV Shows");
+            localizationMock.Setup(l => l.GetServerLocalizedString("Folders")).Returns("Folders");
             Localization = localizationMock.Object;
 
             CollectionManager = Mock.Of<ICollectionManager>();

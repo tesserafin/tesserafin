@@ -128,7 +128,7 @@ public sealed class LiveTvPresenceProviderParityTests
         var sharedFolder = new UserView { Id = Guid.NewGuid(), Name = "Live TV", ViewType = CollectionType.livetv };
 
         var localizationMock = new Mock<ILocalizationManager>();
-        localizationMock.Setup(l => l.GetLocalizedString("HeaderLiveTV")).Returns("Live TV");
+        localizationMock.Setup(l => l.GetServerLocalizedString("HeaderLiveTV")).Returns("Live TV");
 
         var userViewFactoryMock = new Mock<IUserViewFactory>();
         userViewFactoryMock.Setup(f => f.GetNamedView("Live TV", CollectionType.livetv, "Live TV")).Returns(sharedFolder);

@@ -43,9 +43,21 @@ namespace Tesserafin.Server.Core.Localization
         private readonly ConcurrentDictionary<string, CultureDto?> _cultureCache = new(StringComparer.OrdinalIgnoreCase);
         private List<CultureDto> _cultures = [];
 
-        // The languages that the interface of the web client offers: the complete ones. The server speaks no
-        // other, or a page would mix its words with those of the client.
-        private static readonly IReadOnlyList<LocalizationOption> _localizationOptions = [new LocalizationOption("English", DefaultCulture)];
+        // The complete languages, which are those of the interface of the web client. The server speaks no other,
+        // or a page would mix its words with those of the client.
+        private static readonly IReadOnlyList<LocalizationOption> _localizationOptions =
+        [
+            new LocalizationOption("Deutsch", "de"),
+            new LocalizationOption("English", DefaultCulture),
+            new LocalizationOption("Español", "es"),
+            new LocalizationOption("Français", "fr"),
+            new LocalizationOption("Italiano", "it"),
+            new LocalizationOption("Polski", "pl"),
+            new LocalizationOption("Português (Brasil)", "pt-BR"),
+            new LocalizationOption("日本語", "ja"),
+            new LocalizationOption("한국어", "ko"),
+            new LocalizationOption("简体中文", "zh-CN")
+        ];
 
         private FrozenDictionary<string, string> _iso6392BtoT = null!;
 
