@@ -99,13 +99,16 @@ public sealed class ExecutablePlanTests
     }
 
     [Fact]
-    public void A_transcode_encodes_the_video_the_audio_or_both_to_h264_and_aac()
+    public void A_transcode_encodes_the_video_the_audio_or_both_to_the_codecs_it_writes()
     {
         Assert.True(ExecutablePlan.IsTranscode(_audioTranscode));
         Assert.True(ExecutablePlan.IsTranscode(_videoTranscode));
         Assert.True(ExecutablePlan.IsTranscode(_videoTranscode with { Container = "ts" }));
         Assert.True(ExecutablePlan.IsTranscode(_videoTranscode with { Transforms = [TransformKind.TranscodeVideo, TransformKind.TranscodeAudio, TransformKind.Downmix] }));
-        Assert.False(ExecutablePlan.IsTranscode(_videoTranscode with { VideoCodec = "hevc" }));
+        Assert.True(ExecutablePlan.IsTranscode(_videoTranscode with { VideoCodec = "hevc" }));
+        Assert.True(ExecutablePlan.IsTranscode(_videoTranscode with { VideoCodec = "av1" }));
+        Assert.False(ExecutablePlan.IsTranscode(_videoTranscode with { VideoCodec = "hevc", Container = "ts" }));
+        Assert.False(ExecutablePlan.IsTranscode(_videoTranscode with { VideoCodec = "vp9" }));
         Assert.False(ExecutablePlan.IsTranscode(_audioTranscode with { AudioCodec = "mp3" }));
         Assert.False(ExecutablePlan.IsTranscode(_audioTranscode with { Container = "mkv" }));
         Assert.False(ExecutablePlan.IsTranscode(_audioTranscode with { Protocol = StreamingProtocol.Http }));

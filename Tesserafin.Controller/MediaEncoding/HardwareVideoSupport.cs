@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Immutable;
+using Tesserafin.Model.Configuration;
+using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Controller.MediaEncoding;
 
@@ -67,6 +69,25 @@ public readonly record struct HardwareVideoSupport
     /// <returns><c>true</c> if it was seen to.</returns>
     public bool CanEncode(string codec)
         => codec.ToUpperInvariant() is not ("HEVC" or "AV1") || Outputs?.Contains(codec) == true;
+
+    /// <summary>
+    /// Tells whether an encode to a codec goes through the card: it is switched on, FFmpeg has its
+    /// encoder, and it was seen to work.
+    /// </summary>
+    /// <param name="codec">The canonical codec name.</param>
+    /// <param name="options">The encoding options.</param>
+    /// <param name="mediaEncoder">The media encoder.</param>
+    /// <returns><c>true</c> if the card does it.</returns>
+    public bool EncodesOnCard(string codec, EncodingOptions options, IMediaEncoder mediaEncoder)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(mediaEncoder);
+
+        return options.EnableHardwareEncoding
+            && options.HardwareAccelerationType != HardwareAccelerationType.none
+            && CanEncode(codec)
+            && mediaEncoder.SupportsEncoder(codec + "_" + options.HardwareAccelerationType);
+    }
 
     /// <summary>
     /// Adds what another trial has proven.

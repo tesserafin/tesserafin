@@ -20,6 +20,7 @@ public sealed class PlaybackSessionPlanner : IPlaybackSessionPlanner
     private readonly ILogger<PlaybackSessionPlanner> _logger;
     private readonly Func<bool> _canTonemap;
     private readonly Func<IsoType, bool> _canReadDiscImage;
+    private readonly Func<string, string?, bool> _encodesOnCard;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlaybackSessionPlanner"/> class.
@@ -28,16 +29,19 @@ public sealed class PlaybackSessionPlanner : IPlaybackSessionPlanner
     /// <param name="logger">The logger.</param>
     /// <param name="canTonemap">Whether this server tone-maps HDR to SDR, in software or with its hardware.</param>
     /// <param name="canReadDiscImage">Whether this server's FFmpeg opens a disc image of the given kind.</param>
+    /// <param name="encodesOnCard">Whether the graphics card encodes to the given codec, for the given media source.</param>
     public PlaybackSessionPlanner(
         IPlaybackEngine engine,
         ILogger<PlaybackSessionPlanner> logger,
         Func<bool> canTonemap,
-        Func<IsoType, bool> canReadDiscImage)
+        Func<IsoType, bool> canReadDiscImage,
+        Func<string, string?, bool> encodesOnCard)
     {
         _engine = engine;
         _logger = logger;
         _canTonemap = canTonemap;
         _canReadDiscImage = canReadDiscImage;
+        _encodesOnCard = encodesOnCard;
     }
 
     /// <inheritdoc/>
@@ -106,7 +110,10 @@ public sealed class PlaybackSessionPlanner : IPlaybackSessionPlanner
             return null;
         }
 
-        var capabilities = request.Capabilities.WithExecutableTargetsFirst();
+        // A disc is always encoded by the processor (VideoEncoderSelection).
+        bool EncodesOnCard(string codec) => source.VideoType is null or VideoType.VideoFile && _encodesOnCard(codec, source.Id);
+
+        var capabilities = request.Capabilities.WithExecutableTargetsFirst(EncodesOnCard);
         var plan = Decide(request, source, capabilities);
         if (plan is not null && ExecutablePlan.WritesSubtitleIntoOutput(plan.Execution))
         {
@@ -134,9 +141,10 @@ public sealed class PlaybackSessionPlanner : IPlaybackSessionPlanner
             return plan;
         }
 
-        if (!ExecutablePlan.IsSessionOutput(plan.Execution))
+        var tooSlow = ExecutablePlan.IsForTheCard(plan.Execution) && !EncodesOnCard(plan.Execution.VideoCodec!);
+        if (tooSlow || !ExecutablePlan.IsSessionOutput(plan.Execution))
         {
-            if (ExecutablePlan.EncodesToAnotherCodec(plan.Execution))
+            if (tooSlow || ExecutablePlan.EncodesToAnotherCodec(plan.Execution))
             {
                 refusal = PlaybackSessionRefusal.TranscodeTargetNotExecuted;
             }

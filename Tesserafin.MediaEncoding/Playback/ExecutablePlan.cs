@@ -12,6 +12,11 @@ namespace Tesserafin.MediaEncoding.Playback;
 public static class ExecutablePlan
 {
     /// <summary>
+    /// The codecs only a graphics card encodes as fast as the film plays, the best one first.
+    /// </summary>
+    internal static readonly string[] CodecsForTheCard = ["av1", "hevc"];
+
+    /// <summary>
     /// Determines whether the HLS route or the progressive route of a session produces a plan.
     /// </summary>
     /// <param name="plan">The execution plan.</param>
@@ -144,13 +149,22 @@ public static class ExecutablePlan
         };
 
     /// <summary>
-    /// Determines whether a plan encodes a stream to another codec than H.264 or AAC.
+    /// Determines whether a plan encodes a stream to a codec the executor does not write: it writes AAC,
+    /// H.264, and HEVC or AV1 in fMP4 segments.
     /// </summary>
     /// <param name="plan">The execution plan.</param>
     /// <returns><see langword="true"/> if the plan encodes to a codec the executor does not write.</returns>
     internal static bool EncodesToAnotherCodec(PlaybackExecutionPlan plan)
-        => (plan.Transforms.Contains(TransformKind.TranscodeVideo) && !Is(plan.VideoCodec, "h264"))
+        => (plan.Transforms.Contains(TransformKind.TranscodeVideo) && !Is(plan.VideoCodec, "h264") && !(IsForTheCard(plan) && Is(plan.Container, "mp4")))
             || (plan.Transforms.Contains(TransformKind.TranscodeAudio) && !Is(plan.AudioCodec, "aac"));
+
+    /// <summary>
+    /// Determines whether a plan encodes its video to a codec that only a graphics card encodes fast enough.
+    /// </summary>
+    /// <param name="plan">The execution plan.</param>
+    /// <returns><see langword="true"/> if the plan needs the card.</returns>
+    internal static bool IsForTheCard(PlaybackExecutionPlan plan)
+        => plan.Transforms.Contains(TransformKind.TranscodeVideo) && CodecsForTheCard.Any(codec => Is(plan.VideoCodec, codec));
 
     private static bool IsInHlsSegments(PlaybackExecutionPlan plan)
         => plan.Protocol == StreamingProtocol.Hls && (Is(plan.Container, "mp4") || Is(plan.Container, "ts"));

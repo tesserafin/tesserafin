@@ -701,7 +701,14 @@ namespace Tesserafin.Server.Core
                 // the card was seen to.
                 () => provider.GetRequiredService<IMediaEncoder>().SupportsFilter("tonemapx")
                     || provider.GetRequiredService<IMediaEncoder>().HardwareVideo.ToneMapping.Any,
-                isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType)));
+                isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType),
+                // Without the card for a source it failed on: HEVC by the processor would not follow.
+                (codec, mediaSourceId) =>
+                {
+                    var encoder = provider.GetRequiredService<IMediaEncoder>();
+                    var options = provider.GetRequiredService<ITranscodeManager>().GetEffectiveEncodingOptions(mediaSourceId);
+                    return encoder.HardwareVideo.EncodesOnCard(codec, options, encoder);
+                }));
             serviceCollection.AddSingleton<IPlaybackSessionManager, PlaybackSessionManager>();
 
             serviceCollection.AddScoped<IClientEventLogger, ClientEventLogger>();

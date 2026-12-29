@@ -1352,10 +1352,7 @@ namespace Tesserafin.Controller.MediaEncoding
         }
 
         private bool EncodesOnCard(string codec, EncodingOptions options)
-            => options.EnableHardwareEncoding
-                && options.HardwareAccelerationType != HardwareAccelerationType.none
-                && _hardware.Video.CanEncode(codec)
-                && _mediaEncoder.SupportsEncoder(codec + "_" + options.HardwareAccelerationType);
+            => _hardware.Video.EncodesOnCard(codec, options, _mediaEncoder);
 
         private void NormalizeSubtitleEmbed(EncodingJobInfo state)
         {

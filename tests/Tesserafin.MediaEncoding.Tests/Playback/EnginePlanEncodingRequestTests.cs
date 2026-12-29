@@ -80,7 +80,7 @@ public sealed class EnginePlanEncodingRequestTests
             OutputProfiles = [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, "mp4", ["av1", "hevc", "h264"], ["aac"], null, null, null)],
         };
 
-        var executable = chrome.WithExecutableTargetsFirst();
+        var executable = chrome.WithExecutableTargetsFirst(static _ => false);
 
         Assert.Equal(["h264", "av1", "hevc"], executable.OutputProfiles[0].VideoCodecs);
         Assert.Equal(["aac"], executable.OutputProfiles[0].AudioCodecs);
@@ -239,7 +239,7 @@ public sealed class EnginePlanEncodingRequestTests
 
     private static PlaybackPlan Plan(ClientCapabilities capabilities, MediaSourceInfo source)
     {
-        var planner = new PlaybackSessionPlanner(new PlaybackEngine(), NullLogger<PlaybackSessionPlanner>.Instance, static () => false, static _ => false);
+        var planner = new PlaybackSessionPlanner(new PlaybackEngine(), NullLogger<PlaybackSessionPlanner>.Instance, static () => false, static _ => false, static (_, _) => false);
         var plan = planner.Plan(Request(capabilities, source), out _);
         Assert.NotNull(plan);
         return plan;

@@ -190,7 +190,8 @@ public sealed class ToneMappingRefusalEndToEndTests : IClassFixture<ToneMappingR
                     provider.GetRequiredService<IPlaybackEngine>(),
                     provider.GetRequiredService<ILogger<PlaybackSessionPlanner>>(),
                     canTonemap: () => false,
-                    canReadDiscImage: isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType))));
+                    canReadDiscImage: isoType => provider.GetRequiredService<IMediaEncoder>().SupportsDiscImage(isoType),
+                    encodesOnCard: static (_, _) => false)));
         }
     }
 #pragma warning restore CA1034

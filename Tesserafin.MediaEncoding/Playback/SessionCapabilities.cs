@@ -13,20 +13,22 @@ namespace Tesserafin.MediaEncoding.Playback;
 internal static class SessionCapabilities
 {
     /// <summary>
-    /// Puts the codecs a session encodes to first in each output profile. The engine encodes to the first
-    /// codec of a profile, and a browser declares its fMP4 profile as <c>av1, hevc, h264</c>. The others
-    /// stay behind: a profile also says which streams it carries as they are.
+    /// Puts the codec a session encodes to first in each output profile. The engine encodes to the first
+    /// codec of a profile, and a browser declares its fMP4 profile as <c>av1, hevc, h264</c> whatever this
+    /// server encodes fast enough. The others stay behind: a profile also says which streams it carries as
+    /// they are.
     /// </summary>
     /// <param name="declared">The capabilities the client declared.</param>
+    /// <param name="encodesOnCard">Whether the graphics card encodes to a codec.</param>
     /// <returns>The capabilities the engine decides with.</returns>
-    public static ClientCapabilities WithExecutableTargetsFirst(this ClientCapabilities declared)
+    public static ClientCapabilities WithExecutableTargetsFirst(this ClientCapabilities declared, Func<string, bool> encodesOnCard)
         => declared with
         {
             OutputProfiles =
             [
                 .. declared.OutputProfiles.Select(profile => profile with
                 {
-                    VideoCodecs = First("h264", profile.VideoCodecs, declared.Decode.VideoCodecs.Any(codec => Is(codec.Codec, "h264"))),
+                    VideoCodecs = VideoTargetFirst(profile, declared.Decode, encodesOnCard),
                     AudioCodecs = First("aac", profile.AudioCodecs, declared.Decode.AudioCodecs.Any(codec => Is(codec.Codec, "aac"))),
                 })
             ],
@@ -68,6 +70,26 @@ internal static class SessionCapabilities
                 VideoCodecs = [.. declared.Decode.VideoCodecs.Select(codec => ReferenceEquals(codec, target) ? codec with { VideoRangeTypes = ["SDR"] } : codec)],
             },
         };
+    }
+
+    /// <summary>
+    /// AV1 and HEVC give a better picture than H.264 for the same connection, but only a graphics card
+    /// encodes them as fast as the film plays. They go out in fMP4 segments, and in SDR.
+    /// </summary>
+    private static string[] VideoTargetFirst(PlaybackOutputProfile profile, DecodeCapabilities decode, Func<string, bool> encodesOnCard)
+    {
+        var codecs = First("h264", profile.VideoCodecs, decode.VideoCodecs.Any(codec => Is(codec.Codec, "h264")));
+        if (profile.Protocol != StreamingProtocol.Hls || !Is(profile.Container, "mp4"))
+        {
+            return codecs;
+        }
+
+        var better = ExecutablePlan.CodecsForTheCard.FirstOrDefault(codec
+            => codecs.Contains(codec, StringComparer.OrdinalIgnoreCase)
+                && decode.VideoCodecs.Any(accepted => Is(accepted.Codec, codec)
+                    && (accepted.VideoRangeTypes.Count == 0 || accepted.VideoRangeTypes.Contains("SDR", StringComparer.OrdinalIgnoreCase)))
+                && encodesOnCard(codec));
+        return better is null ? codecs : First(better, codecs, true);
     }
 
     /// <summary>

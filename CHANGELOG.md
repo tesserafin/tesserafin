@@ -62,6 +62,8 @@ reasons are under Security and Changed.
   each kind of video, HEVC and AV1 output, and the conversion of HDR to SDR. Whatever works is used, the rest
   is left to the processor. 34 settings that asked for this are gone: the list of codecs, their depths, tone
   mapping, deinterlacing, low power, the mix to stereo, and the limits of the conversion ahead of the viewer.
+- A converted video goes out in AV1 or HEVC when the device plays it and the graphics card encodes it: a better
+  picture for the same connection. It was always H.264.
 - HDR is converted to SDR by the graphics card when it can. This was off by default.
 - A conversion pauses three minutes ahead of the viewer, and what they saw more than twelve minutes ago is
   deleted. Both were off by default, and a long film could fill the disk.

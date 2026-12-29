@@ -227,6 +227,36 @@ public sealed class PlaybackSessionPlannerTests
         Assert.Equal(PlaybackSessionRefusal.TranscodeTargetNotExecuted, refusal);
     }
 
+    [Theory]
+    [InlineData("h264")]
+    [InlineData("hevc", "hevc")]
+    [InlineData("av1", "hevc", "av1")]
+    public void A_video_is_encoded_to_the_best_codec_the_client_and_the_card_share(string expected, params string[] onCard)
+    {
+        var plan = Planner(onCard: onCard).Plan(Video(ModernBrowser("mp4"), Source("film", "mpeg4", 1, 2, "avi")), out _);
+
+        Assert.Equal(expected, plan?.Execution.VideoCodec);
+        Assert.True(ExecutablePlan.IsHls(plan?.Execution));
+    }
+
+    [Fact]
+    public void A_video_is_encoded_to_h264_where_hevc_does_not_go()
+    {
+        var film = Source("film", "mpeg4", 1, 2, "avi");
+        var planner = Planner(onCard: ["hevc", "av1"]);
+
+        // Few players read them in MPEG-TS segments.
+        Assert.Equal("h264", planner.Plan(Video(ModernBrowser("ts"), film), out _)?.Execution.VideoCodec);
+
+        // The card is not used for a disc.
+        film.VideoType = VideoType.Dvd;
+        Assert.Equal("h264", planner.Plan(Video(ModernBrowser("mp4"), film), out _)?.Execution.VideoCodec);
+
+        // A client that takes them in HDR only gets no SDR encode.
+        film.VideoType = VideoType.VideoFile;
+        Assert.Equal("h264", planner.Plan(Video(ModernBrowser("mp4", "HDR10"), film), out _)?.Execution.VideoCodec);
+    }
+
     [Fact]
     public void A_remux_of_a_codec_the_session_does_not_encode_stays_allowed()
     {
@@ -546,8 +576,8 @@ public sealed class PlaybackSessionPlannerTests
         Assert.Equal(PlaybackSessionRefusal.NoSessionProvider, refusal);
     }
 
-    private static PlaybackSessionPlanner Planner(bool canTonemap = false, Func<IsoType, bool>? canReadDiscImage = null)
-        => new(new PlaybackEngine(), NullLogger<PlaybackSessionPlanner>.Instance, () => canTonemap, canReadDiscImage ?? (static _ => false));
+    private static PlaybackSessionPlanner Planner(bool canTonemap = false, Func<IsoType, bool>? canReadDiscImage = null, params string[] onCard)
+        => new(new PlaybackEngine(), NullLogger<PlaybackSessionPlanner>.Instance, () => canTonemap, canReadDiscImage ?? (static _ => false), (codec, _) => onCard.Contains(codec));
 
     private static PlaybackSessionRequest Video(ClientCapabilities capabilities, params MediaSourceInfo[] sources)
         => new(MediaKind.Video, Guid.NewGuid(), Guid.NewGuid(), null, sources, null, capabilities, _declared);
@@ -575,6 +605,27 @@ public sealed class PlaybackSessionPlannerTests
                 true,
                 false),
             hlsOutput ? [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, "mp4", ["h264"], ["aac"], null, null, null)] : []);
+
+    /// <summary>
+    /// A browser that decodes H.264, HEVC and AV1, and declares the best one first.
+    /// </summary>
+    private static ClientCapabilities ModernBrowser(string container, params string[] ranges)
+    {
+        var browser = Browser(hlsOutput: true);
+        return browser with
+        {
+            Decode = browser.Decode with
+            {
+                VideoCodecs =
+                [
+                    .. browser.Decode.VideoCodecs,
+                    new VideoCodecCapability("hevc", [], null, null, ranges, null, null),
+                    new VideoCodecCapability("av1", [], null, null, ranges, null, null),
+                ],
+            },
+            OutputProfiles = [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, container, ["av1", "hevc", "h264"], ["aac"], null, null, null)],
+        };
+    }
 
     /// <summary>
     /// A browser that decodes HEVC in SDR only, and H.264 in the given ranges.
