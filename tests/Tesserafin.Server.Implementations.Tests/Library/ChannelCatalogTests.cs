@@ -38,11 +38,11 @@ public sealed class ChannelCatalogTests
     /// A user with the <c>EnableAllChannels</c> permission - <c>Channel.IsVisible</c> (an override
     /// this leaf inherits unchanged, since it calls the item's own virtual method rather than
     /// reimplementing visibility) otherwise hides every channel from a user with no
-    /// <c>BlockedChannels</c>/<c>EnabledChannels</c> preference at all.
+    /// <c>EnabledChannels</c> preference at all.
     /// </summary>
     private static User MakeUserWithChannelAccess()
     {
-        var user = new User("user-" + Guid.NewGuid().ToString("N"), "auth", "reset");
+        var user = new User("user-" + Guid.NewGuid().ToString("N"));
         user.SetPermission(PermissionKind.EnableAllChannels, true);
         return user;
     }
@@ -147,47 +147,6 @@ public sealed class ChannelCatalogTests
 
         var returned = Assert.Single(result.Items);
         Assert.Same(enabledItem, returned);
-    }
-
-    /// <summary>
-    /// <c>BlockedChannels</c>, now stored by the user policy: a non-empty list hides exactly the
-    /// blocked channels and wins over <c>EnableAllChannels</c> and an <c>EnabledChannels</c> list
-    /// naming the blocked one; an empty list defers to them again.
-    /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
-    [Fact]
-    public async Task GetChannelsAsync_UserSet_BlockedChannelsWinOverEnabledChannels()
-    {
-        var keptId = Guid.NewGuid();
-        var blockedId = Guid.NewGuid();
-        var keptItem = MakeChannelItem(keptId, "Kept");
-        var blockedItem = MakeChannelItem(blockedId, "Blocked");
-
-        var itemStoreMock = new Mock<IItemStore>();
-        itemStoreMock.Setup(s => s.GetNewItemId("Channel Kept", typeof(Channel))).Returns(keptId);
-        itemStoreMock.Setup(s => s.GetNewItemId("Channel Blocked", typeof(Channel))).Returns(blockedId);
-
-        var itemLookupServiceMock = new Mock<IItemLookupService>();
-        itemLookupServiceMock.Setup(l => l.GetItemById<Channel>(keptId)).Returns(keptItem);
-        itemLookupServiceMock.Setup(l => l.GetItemById<Channel>(blockedId)).Returns(blockedItem);
-
-        var user = MakeUserWithChannelAccess();
-        var userManagerMock = new Mock<IUserManager>();
-        userManagerMock.Setup(u => u.GetUserById(user.Id)).Returns(user);
-
-        var catalog = new ChannelCatalog(new[] { MakeChannel("Kept"), MakeChannel("Blocked") }, itemLookupServiceMock.Object, itemStoreMock.Object, userManagerMock.Object, Mock.Of<IStandaloneVisibilityService>(v => v.IsVisibleViaTags(It.IsAny<BaseItem>(), It.IsAny<User>(), It.IsAny<bool>())));
-
-        async Task<BaseItem[]> VisibleAsync() => (await catalog.GetChannelsAsync(new ChannelQuery { UserId = user.Id })).Items.ToArray();
-
-        user.SetPreference(PreferenceKind.BlockedChannels, [blockedId]);
-        Assert.Same(keptItem, Assert.Single(await VisibleAsync()));
-
-        user.SetPermission(PermissionKind.EnableAllChannels, false);
-        user.SetPreference(PreferenceKind.EnabledChannels, [blockedId]);
-        Assert.Same(keptItem, Assert.Single(await VisibleAsync()));
-
-        user.SetPreference(PreferenceKind.BlockedChannels, []);
-        Assert.Same(blockedItem, Assert.Single(await VisibleAsync()));
     }
 
     [Fact]

@@ -123,7 +123,7 @@ public sealed class BaseItemRepositoryGroupingTests : IDisposable
     {
         // IncludeOwnedItems keeps the alternate version rows in the query so the
         // grouping collapse is what picks the group representative.
-        return new InternalItemsQuery(new global::Tesserafin.Data.Entities.User("test", "auth", "reset"))
+        return new InternalItemsQuery(new global::Tesserafin.Data.Entities.User("test"))
         {
             IncludeItemTypes = [BaseItemKind.Movie],
             IncludeOwnedItems = true

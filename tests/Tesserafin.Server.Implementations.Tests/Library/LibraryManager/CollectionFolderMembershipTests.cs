@@ -224,17 +224,6 @@ public sealed class CollectionFolderMembershipTests
     }
 
     [Fact]
-    public void Visibility_BlockedFolders_ExcludeTheirLibraries()
-    {
-        var movies = AddLibrary("Movies", "/media/movies");
-        var shows = AddLibrary("Shows", "/media/shows");
-        var movie = AddMovie(Add(new Folder { Path = "/media/movies" }), "/media/movies/l.mkv");
-
-        Assert.False(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.BlockedMediaFolders, movies.Id), _scope));
-        Assert.True(movie.IsVisibleStandalone(UserWithFolders(PreferenceKind.BlockedMediaFolders, shows.Id), _scope));
-    }
-
-    [Fact]
     public void Visibility_ItemOutsideEveryLibrary_IsNotFolderRestricted()
     {
         var shows = AddLibrary("Shows", "/media/shows");
@@ -260,7 +249,7 @@ public sealed class CollectionFolderMembershipTests
 
     private static User UserWithFolders(PreferenceKind kind, Guid folderId)
     {
-        var user = new User("u", "auth", "reset") { Id = Guid.NewGuid() };
+        var user = new User("u") { Id = Guid.NewGuid() };
         user.SetPermission(PermissionKind.EnableAllFolders, false);
         user.SetPermission(PermissionKind.EnableContentDeletion, false);
         user.SetPreference(kind, [folderId]);

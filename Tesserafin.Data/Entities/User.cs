@@ -17,18 +17,12 @@ namespace Tesserafin.Data.Entities
         /// Public constructor with required data.
         /// </summary>
         /// <param name="username">The username for the new user.</param>
-        /// <param name="authenticationProviderId">The Id of the user's authentication provider.</param>
-        /// <param name="passwordResetProviderId">The Id of the user's password reset provider.</param>
-        public User(string username, string authenticationProviderId, string passwordResetProviderId)
+        public User(string username)
         {
             ArgumentException.ThrowIfNullOrEmpty(username);
-            ArgumentException.ThrowIfNullOrEmpty(authenticationProviderId);
-            ArgumentException.ThrowIfNullOrEmpty(passwordResetProviderId);
 
             Username = username;
             NormalizedUsername = username.ToUpperInvariant();
-            AuthenticationProviderId = authenticationProviderId;
-            PasswordResetProviderId = passwordResetProviderId;
 
             AccessSchedules = new HashSet<AccessSchedule>();
             DisplayPreferences = new HashSet<DisplayPreferences>();
@@ -39,7 +33,6 @@ namespace Tesserafin.Data.Entities
             // Set default values
             Id = Guid.NewGuid();
             InvalidLoginAttemptCount = 0;
-            EnableUserPreferenceAccess = true;
             MustUpdatePassword = false;
             DisplayMissingEpisodes = false;
             DisplayCollectionsView = false;
@@ -108,26 +101,6 @@ namespace Tesserafin.Data.Entities
         [MaxLength(255)]
         [StringLength(255)]
         public string? AudioLanguagePreference { get; set; }
-
-        /// <summary>
-        /// Gets or sets the authentication provider id.
-        /// </summary>
-        /// <remarks>
-        /// Required, Max length = 255.
-        /// </remarks>
-        [MaxLength(255)]
-        [StringLength(255)]
-        public string AuthenticationProviderId { get; set; }
-
-        /// <summary>
-        /// Gets or sets the password reset provider id.
-        /// </summary>
-        /// <remarks>
-        /// Required, Max length = 255.
-        /// </remarks>
-        [MaxLength(255)]
-        [StringLength(255)]
-        public string PasswordResetProviderId { get; set; }
 
         /// <summary>
         /// Gets or sets the invalid login attempt count.
@@ -246,14 +219,6 @@ namespace Tesserafin.Data.Entities
         /// Required.
         /// </remarks>
         public bool EnableAutoLogin { get; set; }
-
-        /// <summary>
-        /// Gets or sets a value indicating whether the user can change their preferences.
-        /// </summary>
-        /// <remarks>
-        /// Required.
-        /// </remarks>
-        public bool EnableUserPreferenceAccess { get; set; }
 
         /// <summary>
         /// Gets or sets the maximum parental rating score.

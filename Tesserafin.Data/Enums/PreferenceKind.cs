@@ -11,16 +11,6 @@ public enum PreferenceKind
     BlockedTags = 0,
 
     /// <summary>
-    /// A list of blocked channels.
-    /// </summary>
-    BlockedChannels = 1,
-
-    /// <summary>
-    /// A list of blocked media folders.
-    /// </summary>
-    BlockedMediaFolders = 2,
-
-    /// <summary>
     /// A list of enabled devices.
     /// </summary>
     EnabledDevices = 3,

@@ -83,7 +83,7 @@ public sealed class LatestItemsTests : IDisposable
             context.SaveChanges();
         }
 
-        var films = _repository.GetLatestItemList(new InternalItemsQuery(new User("user", "auth", "reset")) { IsFolder = false, MediaTypes = [MediaType.Video], Limit = 2 }, CollectionType.movies);
+        var films = _repository.GetLatestItemList(new InternalItemsQuery(new User("user")) { IsFolder = false, MediaTypes = [MediaType.Video], Limit = 2 }, CollectionType.movies);
 
         Assert.Equal(["Last", "Recent"], films.Select(film => film.Name));
     }

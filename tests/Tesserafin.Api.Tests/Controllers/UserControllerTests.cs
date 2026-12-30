@@ -1,13 +1,10 @@
 using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Threading.Tasks;
 using AutoFixture.Xunit3;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Moq;
-using Nikse.SubtitleEdit.Core.Common;
 using Tesserafin.Api.Controllers;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
@@ -70,51 +67,5 @@ public class UserControllerTests
             .Returns(nullUser);
 
         Assert.IsType<NotFoundResult>(await _subject.UpdateUserPolicy(userId, userPolicy));
-    }
-
-    [Theory]
-    [InlineAutoData(null)]
-    [InlineAutoData("")]
-    [InlineAutoData("   ")]
-    public void UpdateUserPolicy_WhenPasswordResetProviderIdNotSupplied_ReturnsBadRequest(string? passwordResetProviderId)
-    {
-        var userPolicy = new UserPolicy
-        {
-            PasswordResetProviderId = passwordResetProviderId,
-            AuthenticationProviderId = "AuthenticationProviderId"
-        };
-
-        Assert.Contains(
-            Validate(userPolicy), v =>
-                v.MemberNames.Contains("PasswordResetProviderId") &&
-                v.ErrorMessage is not null &&
-                v.ErrorMessage.Contains("required", StringComparison.CurrentCultureIgnoreCase));
-    }
-
-    [Theory]
-    [InlineAutoData(null)]
-    [InlineAutoData("")]
-    [InlineAutoData("   ")]
-    public void UpdateUserPolicy_WhenAuthenticationProviderIdNotSupplied_ReturnsBadRequest(string? authenticationProviderId)
-    {
-        var userPolicy = new UserPolicy
-        {
-            AuthenticationProviderId = authenticationProviderId,
-            PasswordResetProviderId = "PasswordResetProviderId"
-        };
-
-        Assert.Contains(Validate(userPolicy), v =>
-            v.MemberNames.Contains("AuthenticationProviderId") &&
-            v.ErrorMessage is not null &&
-            v.ErrorMessage.Contains("required", StringComparison.CurrentCultureIgnoreCase));
-    }
-
-    private List<ValidationResult> Validate(object model)
-    {
-        var result = new List<ValidationResult>();
-        var context = new ValidationContext(model, null, null);
-        Validator.TryValidateObject(model, context, result, true);
-
-        return result;
     }
 }

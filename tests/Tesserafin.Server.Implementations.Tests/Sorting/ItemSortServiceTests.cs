@@ -121,7 +121,7 @@ public class ItemSortServiceTests
         var service = CreateService(out var userDataManager);
         service.AddParts([new FakeUserComparer()]);
 
-        var user = new User("test-user", "Tesserafin.Server.Implementations.Tests", "Tesserafin.Server.Implementations.Tests");
+        var user = new User("test-user");
         var items = new[] { CreateItem("a"), CreateItem("b") };
 
         _ = service.Sort(items, user, [UserSortBy], SortOrder.Ascending).ToArray();

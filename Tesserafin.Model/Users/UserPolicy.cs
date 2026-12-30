@@ -3,8 +3,6 @@
 
 using System;
 using System.ComponentModel;
-using System.ComponentModel.DataAnnotations;
-using System.Xml.Serialization;
 using Tesserafin.Data.Enums;
 using AccessSchedule = Tesserafin.Data.Entities.AccessSchedule;
 
@@ -22,14 +20,6 @@ namespace Tesserafin.Model.Users
             EnableContentDeletion = false;
             EnableContentDeletionFromFolders = Array.Empty<string>();
 
-            EnableSyncTranscoding = true;
-            EnableMediaConversion = true;
-
-            EnableMediaPlayback = true;
-            EnableAudioPlaybackTranscoding = true;
-            EnableVideoPlaybackTranscoding = true;
-            EnablePlaybackRemuxing = true;
-            ForceRemoteSourceTranscoding = false;
             EnableLiveTvManagement = true;
             EnableLiveTvAccess = true;
 
@@ -42,8 +32,6 @@ namespace Tesserafin.Model.Users
             BlockedTags = Array.Empty<string>();
             AllowedTags = Array.Empty<string>();
             BlockUnratedItems = Array.Empty<UnratedItem>();
-
-            EnableUserPreferenceAccess = true;
 
             AccessSchedules = Array.Empty<AccessSchedule>();
 
@@ -62,7 +50,6 @@ namespace Tesserafin.Model.Users
             EnableAllDevices = true;
 
             EnableContentDownloading = true;
-            EnablePublicSharing = true;
             EnableRemoteAccess = true;
         }
 
@@ -123,8 +110,6 @@ namespace Tesserafin.Model.Users
 
         public string[] AllowedTags { get; set; }
 
-        public bool EnableUserPreferenceAccess { get; set; }
-
         public AccessSchedule[] AccessSchedules { get; set; }
 
         public UnratedItem[] BlockUnratedItems { get; set; }
@@ -139,29 +124,11 @@ namespace Tesserafin.Model.Users
 
         public bool EnableLiveTvAccess { get; set; }
 
-        public bool EnableMediaPlayback { get; set; }
-
-        public bool EnableAudioPlaybackTranscoding { get; set; }
-
-        public bool EnableVideoPlaybackTranscoding { get; set; }
-
-        public bool EnablePlaybackRemuxing { get; set; }
-
-        public bool ForceRemoteSourceTranscoding { get; set; }
-
         public bool EnableContentDeletion { get; set; }
 
         public string[] EnableContentDeletionFromFolders { get; set; }
 
         public bool EnableContentDownloading { get; set; }
-
-        /// <summary>
-        /// Gets or sets a value indicating whether [enable synchronize].
-        /// </summary>
-        /// <value><c>true</c> if [enable synchronize]; otherwise, <c>false</c>.</value>
-        public bool EnableSyncTranscoding { get; set; }
-
-        public bool EnableMediaConversion { get; set; }
 
         public string[] EnabledDevices { get; set; }
 
@@ -181,19 +148,6 @@ namespace Tesserafin.Model.Users
 
         public int MaxActiveSessions { get; set; }
 
-        public bool EnablePublicSharing { get; set; }
-
-        public Guid[] BlockedMediaFolders { get; set; }
-
-        public Guid[] BlockedChannels { get; set; }
-
         public int RemoteClientBitrateLimit { get; set; }
-
-        [XmlElement(ElementName = "AuthenticationProviderId")]
-        [Required(AllowEmptyStrings = false)]
-        public string AuthenticationProviderId { get; set; }
-
-        [Required(AllowEmptyStrings = false)]
-        public string PasswordResetProviderId { get; set; }
     }
 }

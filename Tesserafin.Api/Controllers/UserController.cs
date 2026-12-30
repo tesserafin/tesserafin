@@ -258,13 +258,12 @@ public class UserController : BaseTesserafinApiController
             return NotFound();
         }
 
-        // A mandatory credential change must also work for viewers without preference access.
-        var requiredChange = User.HasClaim("MustUpdatePassword", "true");
-        if (!RequestHelpers.AssertCanUpdateUser(User, user, !requiredChange))
+        if (!RequestHelpers.AssertCanUpdateUser(User, user))
         {
             return StatusCode(StatusCodes.Status403Forbidden, "User is not allowed to update the password.");
         }
 
+        var requiredChange = User.HasClaim("MustUpdatePassword", "true");
         var changingOwnPassword = requestUserId.Equals(User.GetUserId());
         if (requiredChange
             && (!changingOwnPassword || request.ResetPassword || string.IsNullOrWhiteSpace(request.NewPw)
@@ -355,7 +354,7 @@ public class UserController : BaseTesserafinApiController
             return NotFound();
         }
 
-        if (!RequestHelpers.AssertCanUpdateUser(User, user, true))
+        if (!RequestHelpers.AssertCanUpdateUser(User, user))
         {
             return StatusCode(StatusCodes.Status403Forbidden, "User update not allowed.");
         }
@@ -449,7 +448,7 @@ public class UserController : BaseTesserafinApiController
             return NotFound();
         }
 
-        if (!RequestHelpers.AssertCanUpdateUser(User, user, true))
+        if (!RequestHelpers.AssertCanUpdateUser(User, user))
         {
             return StatusCode(StatusCodes.Status403Forbidden, "User configuration update not allowed");
         }

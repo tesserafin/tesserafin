@@ -28,7 +28,6 @@ using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
-using Tesserafin.Model.Library;
 using Tesserafin.Model.LiveTv;
 using Tesserafin.Model.MediaInfo;
 
@@ -1058,26 +1057,6 @@ namespace Tesserafin.Controller.Entities
             return null;
         }
 
-        /// <summary>
-        /// Gets the play access.
-        /// </summary>
-        /// <param name="user">The user.</param>
-        /// <returns>PlayAccess.</returns>
-        public PlayAccess GetPlayAccess(User user)
-        {
-            if (!user.HasPermission(PermissionKind.EnableMediaPlayback))
-            {
-                return PlayAccess.None;
-            }
-
-            // if (!user.IsParentalScheduleAllowed())
-            // {
-            //    return PlayAccess.None;
-            // }
-
-            return PlayAccess.Full;
-        }
-
         public virtual IReadOnlyList<MediaStream> GetMediaStreams(IMediaSourceManager mediaSourceManager)
         {
             return mediaSourceManager.GetMediaStreams(new MediaStreamQuery
@@ -1271,25 +1250,12 @@ namespace Tesserafin.Controller.Entities
 
                 if (itemCollectionFolders.Count > 0)
                 {
-                    var blockedMediaFolders = user.GetPreferenceValues<Guid>(PreferenceKind.BlockedMediaFolders);
-                    IEnumerable<Guid> userCollectionFolderIds;
-                    if (blockedMediaFolders.Length > 0)
+                    if (user.HasPermission(PermissionKind.EnableAllFolders))
                     {
-                        // User has blocked folders - get all library folders and exclude blocked ones
-                        userCollectionFolderIds = scope.GetLibraryIds()
-                            .Where(id => !blockedMediaFolders.Contains(id));
-                    }
-                    else if (user.HasPermission(PermissionKind.EnableAllFolders))
-                    {
-                        // User can access all folders - no need to filter
                         return true;
                     }
-                    else
-                    {
-                        // User has specific enabled folders
-                        userCollectionFolderIds = user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders);
-                    }
 
+                    var userCollectionFolderIds = user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders);
                     if (!itemCollectionFolders.Any(userCollectionFolderIds.Contains))
                     {
                         return false;

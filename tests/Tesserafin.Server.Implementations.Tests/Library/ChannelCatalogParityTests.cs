@@ -91,9 +91,9 @@ public sealed class ChannelCatalogParityTests
         fixture.AddMaterializedChannel("Disabled");
 
         // Channel.IsVisible (an override this leaf inherits unchanged) hides every channel from a
-        // user with no BlockedChannels/EnabledChannels preference and no EnableAllChannels
+        // user with no EnabledChannels preference and no EnableAllChannels
         // permission - grant it so the "Enabled" channel is actually reachable for both sides.
-        var user = new User("bob", "auth", "reset");
+        var user = new User("bob");
         user.SetPermission(PermissionKind.EnableAllChannels, true);
         var userManagerMock = new Mock<IUserManager>();
         userManagerMock.Setup(u => u.GetUserById(user.Id)).Returns(user);

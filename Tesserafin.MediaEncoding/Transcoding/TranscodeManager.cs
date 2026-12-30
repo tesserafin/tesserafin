@@ -19,8 +19,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Streaming;
-using Tesserafin.Data;
-using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dlna;
@@ -674,18 +672,6 @@ public sealed class TranscodeManager : ITranscodeManager, IHlsSegmentBindingRegi
         RemoveFailedOutput(outputPath, null);
 
         await AcquireResources(state, cancellationTokenSource).ConfigureAwait(false);
-
-        if (state.VideoRequest is not null && !EncodingHelper.IsCopyCodec(state.OutputVideoCodec))
-        {
-            var user = userId.IsEmpty() ? null : _userManager.GetUserById(userId);
-            if (user is not null && !user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding))
-            {
-                // No job is registered for this start yet: there is none to stop.
-                OnTranscodeFailedToStart(null, userId, state);
-
-                throw new ArgumentException("User does not have access to video transcoding.");
-            }
-        }
 
         ArgumentNullException.ThrowIfNull(command);
 

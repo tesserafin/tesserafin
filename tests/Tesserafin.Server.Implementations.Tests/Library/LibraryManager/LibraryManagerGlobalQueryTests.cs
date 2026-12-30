@@ -119,7 +119,7 @@ public class LibraryManagerGlobalQueryTests
     [Fact]
     public void GetItemsResult_UserQueryWithoutScope_ResolvesUserViewsIntoTopParentIds()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var physicalFolderId = Guid.NewGuid();
         var userView = new CollectionFolder { Id = Guid.NewGuid(), Name = "Movies", PhysicalFolderIds = [physicalFolderId] };
 
@@ -247,7 +247,7 @@ public class LibraryManagerGlobalQueryTests
     [Fact]
     public void GetItemList_AllowExternalContentFalse_PropagatesIncludeExternalContentFalseToUserViewQuery()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         UserViewQuery? capturedQuery = null;
         _userViewCatalogMock.Setup(m => m.GetUserViews(It.IsAny<UserViewQuery>()))
             .Callback<UserViewQuery>(q => capturedQuery = q)

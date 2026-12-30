@@ -7,7 +7,6 @@ using System.ComponentModel;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Entities;
-using Tesserafin.Model.Library;
 using Tesserafin.Model.LiveTv;
 using Tesserafin.Model.Providers;
 
@@ -190,12 +189,6 @@ namespace Tesserafin.Model.Dto
         /// </summary>
         /// <value>The run time ticks.</value>
         public long? RunTimeTicks { get; set; }
-
-        /// <summary>
-        /// Gets or sets the play access.
-        /// </summary>
-        /// <value>The play access.</value>
-        public PlayAccess? PlayAccess { get; set; }
 
         /// <summary>
         /// Gets or sets the aspect ratio.

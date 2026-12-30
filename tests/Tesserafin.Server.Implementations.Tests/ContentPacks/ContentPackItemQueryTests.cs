@@ -213,7 +213,7 @@ public sealed class ContentPackItemQueryTests : IDisposable
         // TopParentIds is what the library manager fills in from the caller's accessible views
         // before the repository ever sees the query. Setting only the allowed library here is the
         // same restriction a user denied the second library would arrive with.
-        return new InternalItemsQuery(new User("test", "auth", "reset"))
+        return new InternalItemsQuery(new User("test"))
         {
             ContentPackId = packId,
             TopParentIds = [_allowedLibraryId],

@@ -158,7 +158,7 @@ public class ContentPacksControllerQueryShapeTests
     {
         public Harness()
         {
-            User = new User("harness", "auth", "reset") { Id = _userId };
+            User = new User("harness") { Id = _userId };
 
             Packs = [MakePack(_packId, "Populated", 0)];
             NonEmptyPackIds = [];

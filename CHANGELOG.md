@@ -102,6 +102,14 @@ reasons are under Security and Changed.
 - 26 settings of the server are gone, and most had no page: among them the words that a sort leaves out, the limits
   of what runs at the same time, the sites that may call the server, the mapping of paths, and the names of the
   images. The server uses the value that suits everybody.
+- **A user has 8 rights fewer.** Everybody may play, have a video converted, and change their own preferences: these
+  could be refused, one by one, and the film then failed without a reason. The rights to convert the media and to
+  share an item did nothing. To stop a user, disable the account.
+- The libraries and the channels of a user are chosen. The lists of blocked ones, which won over the choice, are gone.
+  **A user who had such a list sees no library, or no channel, after the update**, until an administrator chooses
+  them again: nothing that was hidden shows up.
+- The server checks the passwords and resets them by itself. No other program could do it since the plugins are gone,
+  so the choice of who does it is gone too. An account that had no password of its own is disabled by the update.
 - The images saved next to the media are named `poster` and `fanart`, the names that Kodi reads. The images that are
   there already are still read.
 - The activity log is cleaned each day of what is older than 30 days. It was never cleaned.
@@ -137,6 +145,9 @@ reasons are under Security and Changed.
 ### Fixed
 
 - An HDR film came out grey and pale when the graphics card decoded it but could not convert it to SDR.
+- Saving the settings of a user took away their right to manage the lyrics.
+- A password stored with an old method was meant to be stored again with the current one when its user signs in. The new
+  form was never saved.
 - The limit of audio channels that a viewer sets did nothing for a sound that their device cannot play, such as
   AC-3 or DTS: it was still converted in 5.1.
 - The clean-up of a conversion could delete a part that the viewer had not received yet, in a film with few key

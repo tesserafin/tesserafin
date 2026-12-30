@@ -121,11 +121,6 @@ namespace Tesserafin.Model.Querying
         People,
 
         /// <summary>
-        /// Value indicating whether playback access is granted.
-        /// </summary>
-        PlayAccess,
-
-        /// <summary>
         /// The production locations.
         /// </summary>
         ProductionLocations,

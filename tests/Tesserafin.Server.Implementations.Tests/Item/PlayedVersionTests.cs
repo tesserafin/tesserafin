@@ -26,8 +26,8 @@ public sealed class PlayedVersionTests : IDisposable
     private readonly MigratedSqliteDatabase _database = new();
     private readonly QueryPlans _plans = new();
     private readonly BaseItemRepository _repository;
-    private readonly User _user = new("viewer", "auth", "reset");
-    private readonly User _other = new("other", "auth", "reset");
+    private readonly User _user = new("viewer");
+    private readonly User _other = new("other");
     private readonly BaseItemEntity _film = Film("A film");
     private readonly BaseItemEntity _version;
     private readonly BaseItemEntity _later = Film("Another film");

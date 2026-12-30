@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
@@ -9,16 +11,14 @@ using Moq;
 using Tesserafin.Common;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Authentication;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Events;
 using Tesserafin.Data;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Providers.Sqlite;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Cryptography;
+using Tesserafin.Server.Core.Cryptography;
 using Tesserafin.Server.Implementations.Users;
 using Xunit;
 
@@ -28,6 +28,7 @@ namespace Tesserafin.Server.Implementations.Tests.Users
     {
         private readonly SqliteConnection _connection;
         private readonly DbContextOptions<TesserafinDbContext> _dbOptions;
+        private readonly UserPasswords _passwords = new(new CryptographyProvider());
         private readonly UserManager _userManager;
 
         public UserManagerLockoutTests()
@@ -48,22 +49,10 @@ namespace Tesserafin.Server.Implementations.Tests.Users
             factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(CreateDbContext);
 
-            var cryptoProvider = new Mock<ICryptoProvider>();
-            var configManager = new Mock<IServerConfigurationManager>();
             var appPaths = new Mock<IServerApplicationPaths>();
             appPaths.Setup(x => x.ProgramDataPath).Returns(Path.GetTempPath());
-            configManager.Setup(x => x.ApplicationPaths).Returns(appPaths.Object);
-            configManager.Setup(x => x.Configuration).Returns(new ServerConfiguration());
 
             var appHost = new Mock<IApplicationHost>();
-
-            var defaultAuthProvider = new DefaultAuthenticationProvider(
-                NullLogger<DefaultAuthenticationProvider>.Instance,
-                cryptoProvider.Object);
-            var invalidAuthProvider = new InvalidAuthProvider();
-            var defaultPasswordResetProvider = new DefaultPasswordResetProvider(
-                configManager.Object,
-                appHost.Object);
 
             _userManager = new UserManager(
                 factory.Object,
@@ -72,9 +61,8 @@ namespace Tesserafin.Server.Implementations.Tests.Users
                 appHost.Object,
                 new Mock<IImageProcessor>().Object,
                 NullLogger<UserManager>.Instance,
-                configManager.Object,
-                new IPasswordResetProvider[] { defaultPasswordResetProvider },
-                new IAuthenticationProvider[] { defaultAuthProvider, invalidAuthProvider });
+                _passwords,
+                new PasswordResetPins(appPaths.Object));
         }
 
         public void Dispose()
@@ -108,6 +96,44 @@ namespace Tesserafin.Server.Implementations.Tests.Users
             Assert.NotNull(stored);
             Assert.Equal(3, stored.InvalidLoginAttemptCount);
             Assert.True(stored.HasPermission(PermissionKind.IsDisabled));
+        }
+
+        [Fact]
+        public async Task SignIn_ReplacesAHashMadeInAnOlderWay()
+        {
+            const string Password = "a long password";
+            var user = await _userManager.CreateUserAsync("old-hash");
+            var salt = new byte[16];
+            var old = new PasswordHash("PBKDF2", Rfc2898DeriveBytes.Pbkdf2(Password, salt, 1000, HashAlgorithmName.SHA1, 32), salt, new Dictionary<string, string> { ["iterations"] = "1000" }).ToString();
+            await using (var context = CreateDbContext())
+            {
+                await context.Users.ExecuteUpdateAsync(e => e.SetProperty(u => u.Password, old), TestContext.Current.CancellationToken);
+            }
+
+            Assert.Null(await _userManager.AuthenticateUser("old-hash", "wrong", "192.168.1.10", true));
+            Assert.Equal(old, _userManager.GetUserById(user.Id)!.Password);
+
+            Assert.NotNull(await _userManager.AuthenticateUser("old-hash", Password, "192.168.1.10", true));
+            var stored = _userManager.GetUserById(user.Id)!;
+            Assert.False(_passwords.IsOutdated(stored));
+            Assert.NotNull(await _userManager.AuthenticateUser("old-hash", Password, "192.168.1.10", true));
+        }
+
+        [Fact]
+        public async Task SavingAPolicyAsItWasRead_ChangesNothing()
+        {
+            var user = await _userManager.CreateUserAsync("same");
+            var policy = _userManager.GetUserDto(user).Policy!;
+            policy.EnableLyricManagement = true;
+            policy.EnableContentPackManagement = true;
+            await _userManager.UpdatePolicyAsync(user.Id, policy);
+
+            var read = _userManager.GetUserDto(_userManager.GetUserById(user.Id)!).Policy!;
+            await _userManager.UpdatePolicyAsync(user.Id, read);
+
+            var stored = _userManager.GetUserDto(_userManager.GetUserById(user.Id)!).Policy!;
+            Assert.True(stored.EnableLyricManagement);
+            Assert.Equivalent(policy, stored, strict: true);
         }
 
         private static INetworkManager LocalNetwork()

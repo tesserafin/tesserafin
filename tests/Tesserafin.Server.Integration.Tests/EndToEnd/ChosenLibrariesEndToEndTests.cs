@@ -23,7 +23,7 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
 /// <summary>
-/// <c>BlockedMediaFolders</c>, over HTTP: a library blocked through <c>POST /Users/{id}/Policy</c> is
+/// The libraries chosen for a user, over HTTP: the choice made through <c>POST /Users/{id}/Policy</c> is
 /// stored, read back, and applies to the next decision in the process that saved it and after a
 /// restart.
 /// </summary>
@@ -31,18 +31,11 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// Two libraries, one holding the other's directory too, so an item can belong to both: Films
 /// (films/) and Vault (vault/ and films/). bea's policy changes; cleo's never does.
 ///
-/// The existing semantics are kept: a non-empty block list hides exactly the blocked libraries
-/// and takes precedence over <c>EnableAllFolders</c>/<c>EnabledFolders</c>; an empty one defers
-/// to them; an item of a blocked library stays visible through another library that holds it;
-/// a null list, which the web library-access page sends, clears it like an empty one.
+/// An item stays visible when one of the libraries that hold it is chosen.
 /// </remarks>
-public sealed class BlockedLibraryPolicyEndToEndTests : IDisposable
+public sealed class ChosenLibrariesEndToEndTests : IDisposable
 {
-    private const string Password = "blocked-password";
-
-    // BlockedChannels takes the same path; no channel is installed, so only storage and read-back
-    // are asserted here. Its access decision is covered by ChannelCatalogTests.
-    private static readonly Guid BlockedChannel = Guid.Parse("6d1c58f4-4bd5-4c39-9a37-31a8d2c6a0e1");
+    private const string Password = "chosen-password";
 
     private readonly string _dataRoot = Path.Combine(Path.GetTempPath(), "reefin-e2e-test-data", "blk-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly string _mediaRoot = Directory.CreateTempSubdirectory("tesserafin-blk-media-").FullName;
@@ -66,16 +59,14 @@ public sealed class BlockedLibraryPolicyEndToEndTests : IDisposable
     }
 
     /// <summary>
-    /// Blocking Vault refuses bea the Vault-only item, the Vault library and its listing on every
+    /// Without Vault, bea is refused the Vault-only item, the Vault library and its listing on every
     /// covered route, including a capability minted before the change, while the item Films also
-    /// holds stays hers; the stored list is what the policy reads back; the web library-access save
-    /// (block list null) clears it; it wins over an enabled-folders list naming Vault; clearing it
-    /// with an empty list gives everything
-    /// back; a restart decides the same as the process that saved it.
+    /// holds stays hers; the stored list is what the policy reads back; choosing all libraries gives
+    /// everything back; a restart decides the same as the process that saved it.
     /// </summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
     [Fact(Timeout = 300_000)]
-    public async Task BlockedLibrary_IsStored_ReadBack_AndAppliesToTheNextDecision()
+    public async Task ChosenLibraries_AreStored_ReadBack_AndApplyToTheNextDecision()
     {
         Seeded seeded;
         using (var first = new Boot(_dataRoot))
@@ -105,77 +96,18 @@ public sealed class BlockedLibraryPolicyEndToEndTests : IDisposable
                 await AssertDecisionsAsync(state + ", cleo", cleo, anonymous, seeded.CleoId, seeded, capabilities, "cleo", vaultAllowed: true);
             }
 
-            await AssertAsync("before any block", vaultAllowed: true);
+            await AssertAsync("with all libraries", vaultAllowed: true);
 
-            await UpdatePolicyAsync(
-                admin,
-                seeded.BeaId,
-                p =>
-                {
-                    p["BlockedMediaFolders"] = Ids(seeded.Vault);
-                    p["BlockedChannels"] = Ids(BlockedChannel);
-                },
-                TestContext.Current.CancellationToken);
-            await AssertBlockedAsync(admin, "after blocking Vault", seeded.BeaId, TestContext.Current.CancellationToken, seeded.Vault);
-            await AssertBlockedAsync(admin, "after blocking a channel", seeded.BeaId, "BlockedChannels", TestContext.Current.CancellationToken, BlockedChannel);
-            await AssertAsync("after blocking Vault", vaultAllowed: false);
+            await ChooseAsync(admin, seeded.BeaId, seeded.Films);
+            await AssertChosenAsync(admin, "with Films alone", seeded.BeaId, seeded.Films);
+            await AssertAsync("with Films alone", vaultAllowed: false);
 
-            // What the web library-access page saves (Access.tsx): all libraries, the block list null.
-            // The libraries it shows are the whole of the user's access, so null clears the block.
-            await UpdatePolicyAsync(
-                admin,
-                seeded.BeaId,
-                p =>
-                {
-                    p["EnableAllFolders"] = true;
-                    p["EnabledFolders"] = Ids();
-                    p["BlockedMediaFolders"] = null;
-                    p["BlockedChannels"] = null;
-                },
-                TestContext.Current.CancellationToken);
-            await AssertBlockedAsync(admin, "after the library-access page saved", seeded.BeaId, TestContext.Current.CancellationToken);
-            await AssertBlockedAsync(admin, "after the library-access page saved", seeded.BeaId, "BlockedChannels", TestContext.Current.CancellationToken);
-            await AssertAsync("after the library-access page saved", vaultAllowed: true);
+            await ChooseAsync(admin, seeded.BeaId);
+            await AssertChosenAsync(admin, "with all libraries again", seeded.BeaId);
+            await AssertAsync("with all libraries again", vaultAllowed: true);
 
-            await UpdatePolicyAsync(admin, seeded.BeaId, p => p["BlockedMediaFolders"] = Ids(seeded.Vault), TestContext.Current.CancellationToken);
-            await AssertAsync("after blocking Vault again", vaultAllowed: false);
-
-            // The block list wins over an enabled-folders list that names the blocked library.
-            await UpdatePolicyAsync(
-                admin,
-                seeded.BeaId,
-                p =>
-                {
-                    p["EnableAllFolders"] = false;
-                    p["EnabledFolders"] = Ids(seeded.Vault);
-                },
-                TestContext.Current.CancellationToken);
-            await AssertBlockedAsync(admin, "with Vault both blocked and enabled", seeded.BeaId, TestContext.Current.CancellationToken, seeded.Vault);
-            await AssertAsync("with Vault both blocked and enabled", vaultAllowed: false);
-
-            await UpdatePolicyAsync(
-                admin,
-                seeded.BeaId,
-                p =>
-                {
-                    p["EnableAllFolders"] = true;
-                    p["EnabledFolders"] = Ids();
-                    p["BlockedMediaFolders"] = Ids();
-                },
-                TestContext.Current.CancellationToken);
-            await AssertBlockedAsync(admin, "after clearing the block", seeded.BeaId, TestContext.Current.CancellationToken);
-            await AssertAsync("after clearing the block", vaultAllowed: true);
-
-            await UpdatePolicyAsync(
-                admin,
-                seeded.BeaId,
-                p =>
-                {
-                    p["BlockedMediaFolders"] = Ids(seeded.Vault);
-                    p["BlockedChannels"] = Ids(BlockedChannel);
-                },
-                TestContext.Current.CancellationToken);
-            await AssertAsync("after blocking Vault once more", vaultAllowed: false);
+            await ChooseAsync(admin, seeded.BeaId, seeded.Films);
+            await AssertAsync("with Films alone once more", vaultAllowed: false);
         }
 
         using (var restarted = new Boot(_dataRoot))
@@ -186,13 +118,12 @@ public sealed class BlockedLibraryPolicyEndToEndTests : IDisposable
             using var anonymous = restarted.CreateClient();
             var none = new Dictionary<(string User, Guid Item), (string Capability, string Url)>();
 
-            await AssertBlockedAsync(admin, "after a restart", seeded.BeaId, TestContext.Current.CancellationToken, seeded.Vault);
-            await AssertBlockedAsync(admin, "after a restart", seeded.BeaId, "BlockedChannels", TestContext.Current.CancellationToken, BlockedChannel);
+            await AssertChosenAsync(admin, "after a restart", seeded.BeaId, seeded.Films);
             await AssertDecisionsAsync("after a restart, bea", bea, anonymous, seeded.BeaId, seeded, none, "bea", vaultAllowed: false);
             await AssertDecisionsAsync("after a restart, cleo", cleo, anonymous, seeded.CleoId, seeded, none, "cleo", vaultAllowed: true);
 
-            await UpdatePolicyAsync(admin, seeded.BeaId, p => p["BlockedMediaFolders"] = Ids(), TestContext.Current.CancellationToken);
-            await AssertDecisionsAsync("after clearing the block a restart loaded, bea", bea, anonymous, seeded.BeaId, seeded, none, "bea", vaultAllowed: true);
+            await ChooseAsync(admin, seeded.BeaId);
+            await AssertDecisionsAsync("with all libraries after a restart, bea", bea, anonymous, seeded.BeaId, seeded, none, "bea", vaultAllowed: true);
         }
 
         Assert.True(_wrong.Count == 0, string.Join(Environment.NewLine, _wrong));
@@ -201,27 +132,24 @@ public sealed class BlockedLibraryPolicyEndToEndTests : IDisposable
     private static JsonArray Ids(params Guid[] ids) => new(ids.Select(i => (JsonNode)i.ToString()).ToArray());
 
     /// <summary>
-    /// What the user editor does: reads the user's policy, changes it, posts it back.
+    /// What the user editor does: reads the user's policy, changes it, posts it back. No library named means all of them.
     /// </summary>
-    private static async Task UpdatePolicyAsync(HttpClient admin, Guid userId, Action<JsonObject> change, CancellationToken cancellationToken)
+    private static async Task ChooseAsync(HttpClient admin, Guid userId, params Guid[] libraries)
     {
-        var policy = JsonNode.Parse(await admin.GetStringAsync(FormattableString.Invariant($"Users/{userId}"), cancellationToken))!["Policy"]!.AsObject();
-        change(policy);
+        var policy = JsonNode.Parse(await admin.GetStringAsync(FormattableString.Invariant($"Users/{userId}"), TestContext.Current.CancellationToken))!["Policy"]!.AsObject();
+        policy["EnableAllFolders"] = libraries.Length == 0;
+        policy["EnabledFolders"] = Ids(libraries);
         using var content = new StringContent(policy.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
-        using var saved = await admin.PostAsync(FormattableString.Invariant($"Users/{userId}/Policy"), content, cancellationToken);
+        using var saved = await admin.PostAsync(FormattableString.Invariant($"Users/{userId}/Policy"), content, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
     }
 
-    private Task AssertBlockedAsync(HttpClient admin, string what, Guid userId, CancellationToken cancellationToken, params Guid[] expected) =>
-        AssertBlockedAsync(admin, what, userId, "BlockedMediaFolders", cancellationToken, expected);
-
-    private async Task AssertBlockedAsync(HttpClient admin, string what, Guid userId, string field, CancellationToken cancellationToken, params Guid[] expected)
+    private async Task AssertChosenAsync(HttpClient admin, string what, Guid userId, params Guid[] expected)
     {
-        var user = (await admin.GetFromJsonAsync<UserDto>(FormattableString.Invariant($"Users/{userId}"), JsonDefaults.Options, cancellationToken))!;
-        var actual = (field == "BlockedChannels" ? user.Policy!.BlockedChannels : user.Policy!.BlockedMediaFolders) ?? [];
-        if (!actual.Order().SequenceEqual(expected.Order()))
+        var user = (await admin.GetFromJsonAsync<UserDto>(FormattableString.Invariant($"Users/{userId}"), JsonDefaults.Options, TestContext.Current.CancellationToken))!;
+        if (user.Policy!.EnableAllFolders != (expected.Length == 0) || !user.Policy.EnabledFolders.Order().SequenceEqual(expected.Order()))
         {
-            _wrong.Add(FormattableString.Invariant($"{what}: policy reads back {field} [{string.Join(", ", actual)}], expected [{string.Join(", ", expected)}]"));
+            _wrong.Add(FormattableString.Invariant($"{what}: policy reads back all={user.Policy.EnableAllFolders} [{string.Join(", ", user.Policy.EnabledFolders)}], expected [{string.Join(", ", expected)}]"));
         }
     }
 

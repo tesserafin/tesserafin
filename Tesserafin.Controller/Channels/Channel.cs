@@ -30,21 +30,10 @@ namespace Tesserafin.Controller.Channels
 
         public override bool IsVisible(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService tagVisibility)
         {
-            var blockedChannelsPreference = user.GetPreferenceValues<Guid>(PreferenceKind.BlockedChannels);
-            if (blockedChannelsPreference.Length != 0)
+            if (!user.HasPermission(PermissionKind.EnableAllChannels)
+                && !user.GetPreferenceValues<Guid>(PreferenceKind.EnabledChannels).Contains(Id))
             {
-                if (blockedChannelsPreference.Contains(Id))
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                if (!user.HasPermission(PermissionKind.EnableAllChannels)
-                    && !user.GetPreferenceValues<Guid>(PreferenceKind.EnabledChannels).Contains(Id))
-                {
-                    return false;
-                }
+                return false;
             }
 
             return base.IsVisible(user, skipAllowedTagsCheck, tagVisibility);

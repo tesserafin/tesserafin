@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
@@ -11,6 +12,7 @@ using Tesserafin.Common.Configuration;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Implementations.DbConfiguration;
 using Tesserafin.Database.Providers.Sqlite;
+using Tesserafin.Server.Implementations.Tests.Data;
 using Tesserafin.Server.ServerSetupApp;
 using Xunit;
 
@@ -110,6 +112,26 @@ public sealed class DatabaseMigratorTests : IDisposable
     }
 
     [Fact]
+    public async Task UsersOf030_SeeNothingThatWasBlocked_AndNoAccountOpensWithoutAPassword()
+    {
+        const string Default = "Tesserafin.Server.Implementations.Users.DefaultAuthenticationProvider";
+        await CreateDatabaseOf030Async();
+        AddUserOf030("free", Default, null, blocked: string.Empty);
+        AddUserOf030("child", Default, "hash", blocked: "a-library");
+        AddUserOf030("directory", "Somewhere.Else", null, blocked: string.Empty);
+        AddUserOf030("directory-with-password", "Somewhere.Else", "hash", blocked: string.Empty);
+
+        await MigrateAsync();
+
+        // Disabled, all libraries, all channels, then the chosen libraries.
+        const string Rights = "SELECT (SELECT group_concat(Value, '') FROM (SELECT Value FROM Permissions WHERE UserId = u.Id ORDER BY Kind)) || (SELECT group_concat(Value, ',') FROM Preferences WHERE UserId = u.Id) FROM Users u WHERE Username = ";
+        Assert.Equal("011chosen", Scalar(Rights + "'free'"));
+        Assert.Equal("010", Scalar(Rights + "'child'"));
+        Assert.Equal("111chosen", Scalar(Rights + "'directory'"));
+        Assert.Equal("011chosen", Scalar(Rights + "'directory-with-password'"));
+    }
+
+    [Fact]
     public async Task ServerKilledDuringAMigration_TheNextStartDoesNotWaitForItsLock()
     {
         await CreateDatabaseOf030Async();
@@ -178,6 +200,30 @@ public sealed class DatabaseMigratorTests : IDisposable
         Execute("INSERT INTO __EFMigrationsHistory VALUES ('20250420050000_DisableTranscodingThrottling', '0.3.0'), ('20261205193111_DropUserSyncPlayAccess', '10.0.9')");
         Execute("INSERT INTO DeviceOptions (DeviceId, CustomName) VALUES ('d', 'kept')");
         Execute("INSERT INTO BaseItemImageInfos (Id, ItemId, ImageType, Path, Width, Height) SELECT 'b', Id, 2, 'first', 0, 0 FROM BaseItems UNION ALL SELECT 'a', Id, 2, 'second', 0, 0 FROM BaseItems");
+    }
+
+    private void AddUserOf030(string name, string authenticationProvider, string? password, string blocked)
+    {
+        var id = Guid.NewGuid().ToString().ToUpperInvariant();
+        LegacySchemaRows.Insert(DatabasePath, "Users", new Dictionary<string, object>
+        {
+            ["Id"] = id,
+            ["Username"] = name,
+            ["NormalizedUsername"] = name.ToUpperInvariant(),
+            ["AuthenticationProviderId"] = authenticationProvider,
+            ["Password"] = (object?)password ?? DBNull.Value
+        });
+
+        // Disabled, may play (gone since), all channels, all libraries.
+        foreach (var (kind, value) in new[] { (2, 0), (7, 1), (15, 1), (16, 1) })
+        {
+            LegacySchemaRows.Insert(DatabasePath, "Permissions", new Dictionary<string, object> { ["UserId"] = id, ["Kind"] = kind, ["Value"] = value });
+        }
+
+        foreach (var (kind, value) in new[] { (2, blocked), (5, "chosen") })
+        {
+            LegacySchemaRows.Insert(DatabasePath, "Preferences", new Dictionary<string, object> { ["UserId"] = id, ["Kind"] = kind, ["Value"] = value });
+        }
     }
 
     private Task MigrateAsync()

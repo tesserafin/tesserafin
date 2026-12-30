@@ -158,7 +158,7 @@ public class ItemQueryServiceTests
         var folder = new Folder { Id = Guid.NewGuid() };
         var child = new Movie { Id = Guid.NewGuid(), Name = "Alpha" };
         folder.Children = new BaseItem[] { child };
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
 
         InternalItemsQuery MakeQuery() => new() { Visibility = PermissiveVisibility.Scope, User = user, CollapseBoxSetItems = false };
 
@@ -184,7 +184,7 @@ public class ItemQueryServiceTests
         var folder = new Folder { Id = Guid.NewGuid() };
         var child = new Movie { Id = Guid.NewGuid(), Name = "Alpha" };
         folder.Children = new BaseItem[] { child };
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
 
         collectionManager
             .Setup(x => x.CollapseItemsWithinBoxSets(It.IsAny<IEnumerable<BaseItem>>(), user))
@@ -221,7 +221,7 @@ public class ItemQueryServiceTests
         var alpha = new Movie { Id = Guid.NewGuid(), Name = "Alpha" };
         var beta = new Movie { Id = Guid.NewGuid(), Name = "Beta" };
         folder.Children = new BaseItem[] { alpha, beta };
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
 
         collectionManager
             .Setup(x => x.CollapseItemsWithinBoxSets(It.IsAny<IEnumerable<BaseItem>>(), user))
@@ -359,7 +359,7 @@ public class ItemQueryServiceTests
     [Fact]
     public void GetItems_BoxSetNonRecursive_UsesItemSortServiceInsteadOfStaticSort()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var alpha = new Movie { Id = Guid.NewGuid(), Name = "Alpha" };
         var zulu = new Movie { Id = Guid.NewGuid(), Name = "Zulu" };
         var boxSet = new BoxSet { Id = Guid.NewGuid(), DisplayOrder = nameof(ItemSortBy.SortName), Children = new BaseItem[] { zulu, alpha } };
@@ -386,7 +386,7 @@ public class ItemQueryServiceTests
     [Fact]
     public void GetItemList_BoxSetNonRecursive_UsesItemSortServiceInsteadOfStaticSort()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var alpha = new Movie { Id = Guid.NewGuid(), Name = "Alpha" };
         var zulu = new Movie { Id = Guid.NewGuid(), Name = "Zulu" };
         var boxSet = new BoxSet { Id = Guid.NewGuid(), DisplayOrder = nameof(ItemSortBy.SortName), Children = new BaseItem[] { zulu, alpha } };
@@ -456,7 +456,7 @@ public class ItemQueryServiceTests
     {
         var service = CreateService(out _, out _, out _, out _, out var itemLookupService, out var itemRepository, out var scopeService);
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, User = user, IncludeItemTypes = [BaseItemKind.Movie] };
         var expected = new BaseItem[] { new Movie { Id = Guid.NewGuid() } };
 
@@ -472,7 +472,7 @@ public class ItemQueryServiceTests
     [Fact]
     public void GetItems_ExcludesRefusedCollectionsBeforeComputingThePage()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var refused = new BoxSet { Id = Guid.NewGuid() };
         var allowed = new BoxSet { Id = Guid.NewGuid() };
         var access = Mock.Of<IItemAccessService>(a => a.IsVisibleStandalone(allowed, user));
@@ -547,7 +547,7 @@ public class ItemQueryServiceTests
     {
         var service = CreateService(out _, out _, out _, out _, out _, out var itemRepository, out var scopeService);
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var query = new InternalItemsQuery { Visibility = PermissiveVisibility.Scope, User = user, EnableTotalRecordCount = true, IncludeItemTypes = [BaseItemKind.Movie] };
         var expected = new QueryResult<BaseItem>(0, 0, Array.Empty<BaseItem>());
 

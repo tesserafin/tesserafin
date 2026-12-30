@@ -19,7 +19,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library;
 
 public sealed class UserDataPlayedStateTests
 {
-    private readonly User _user = new("u", "auth", "reset") { Id = Guid.NewGuid() };
+    private readonly User _user = new("u") { Id = Guid.NewGuid() };
     private readonly Mock<IItemCountService> _counts = new(MockBehavior.Strict);
 
     [Theory]

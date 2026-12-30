@@ -2546,19 +2546,6 @@
             "nullable": true,
             "type": "array"
           },
-          "PlayAccess": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PlayAccess"
-              }
-            ],
-            "description": "Gets or sets the play access.",
-            "enum": [
-              "Full",
-              "None"
-            ],
-            "nullable": true
-          },
           "PlaylistItemId": {
             "description": "Gets or sets the playlist item identifier.",
             "nullable": true,
@@ -5628,7 +5615,6 @@
           "ParentId",
           "Path",
           "People",
-          "PlayAccess",
           "ProductionLocations",
           "ProviderIds",
           "PrimaryImageAspectRatio",
@@ -8216,13 +8202,6 @@
           }
         },
         "type": "object"
-      },
-      "PlayAccess": {
-        "enum": [
-          "Full",
-          "None"
-        ],
-        "type": "string"
       },
       "PlayCommand": {
         "description": "Enum PlayCommand.",
@@ -15136,29 +15115,9 @@
             "nullable": true,
             "type": "array"
           },
-          "AuthenticationProviderId": {
-            "minLength": 1,
-            "type": "string"
-          },
           "BlockUnratedItems": {
             "items": {
               "$ref": "#/components/schemas/UnratedItem"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "BlockedChannels": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "BlockedMediaFolders": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
             },
             "nullable": true,
             "type": "array"
@@ -15177,9 +15136,6 @@
             "type": "boolean"
           },
           "EnableAllFolders": {
-            "type": "boolean"
-          },
-          "EnableAudioPlaybackTranscoding": {
             "type": "boolean"
           },
           "EnableCollectionManagement": {
@@ -15216,18 +15172,6 @@
             "description": "Gets or sets a value indicating whether this user can manage lyrics.",
             "type": "boolean"
           },
-          "EnableMediaConversion": {
-            "type": "boolean"
-          },
-          "EnableMediaPlayback": {
-            "type": "boolean"
-          },
-          "EnablePlaybackRemuxing": {
-            "type": "boolean"
-          },
-          "EnablePublicSharing": {
-            "type": "boolean"
-          },
           "EnableRemoteAccess": {
             "type": "boolean"
           },
@@ -15240,16 +15184,6 @@
           "EnableSubtitleManagement": {
             "default": false,
             "description": "Gets or sets a value indicating whether this instance can manage subtitles.",
-            "type": "boolean"
-          },
-          "EnableSyncTranscoding": {
-            "description": "Gets or sets a value indicating whether [enable synchronize].",
-            "type": "boolean"
-          },
-          "EnableUserPreferenceAccess": {
-            "type": "boolean"
-          },
-          "EnableVideoPlaybackTranscoding": {
             "type": "boolean"
           },
           "EnabledChannels": {
@@ -15274,9 +15208,6 @@
             },
             "nullable": true,
             "type": "array"
-          },
-          "ForceRemoteSourceTranscoding": {
-            "type": "boolean"
           },
           "InvalidLoginAttemptCount": {
             "format": "int32",
@@ -15313,19 +15244,11 @@
             "nullable": true,
             "type": "integer"
           },
-          "PasswordResetProviderId": {
-            "minLength": 1,
-            "type": "string"
-          },
           "RemoteClientBitrateLimit": {
             "format": "int32",
             "type": "integer"
           }
         },
-        "required": [
-          "AuthenticationProviderId",
-          "PasswordResetProviderId"
-        ],
         "type": "object"
       },
       "UserUpdatedMessage": {
@@ -19067,160 +18990,6 @@
           }
         ],
         "summary": "Remove an api key.",
-        "tags": [
-          "Authentication"
-        ]
-      }
-    },
-    "/Auth/PasswordResetProviders": {
-      "get": {
-        "operationId": "GetPasswordResetProviders",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NameIdPair"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NameIdPair"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NameIdPair"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Password reset providers retrieved."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Get all password reset providers.",
-        "tags": [
-          "Authentication"
-        ]
-      }
-    },
-    "/Auth/Providers": {
-      "get": {
-        "operationId": "GetAuthProviders",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NameIdPair"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NameIdPair"
-                  },
-                  "type": "array"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NameIdPair"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Auth providers retrieved."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation"
-            ]
-          }
-        ],
-        "summary": "Get all auth providers.",
         "tags": [
           "Authentication"
         ]

@@ -41,21 +41,6 @@ public enum PermissionKind
     EnableLiveTvAccess = 6,
 
     /// <summary>
-    /// Whether the user can play media.
-    /// </summary>
-    EnableMediaPlayback = 7,
-
-    /// <summary>
-    /// Whether the server should transcode audio for the user if requested.
-    /// </summary>
-    EnableAudioPlaybackTranscoding = 8,
-
-    /// <summary>
-    /// Whether the server should transcode video for the user if requested.
-    /// </summary>
-    EnableVideoPlaybackTranscoding = 9,
-
-    /// <summary>
     /// Whether the user can delete content.
     /// </summary>
     EnableContentDeletion = 10,
@@ -64,16 +49,6 @@ public enum PermissionKind
     /// Whether the user can download content.
     /// </summary>
     EnableContentDownloading = 11,
-
-    /// <summary>
-    /// Whether to enable sync transcoding for the user.
-    /// </summary>
-    EnableSyncTranscoding = 12,
-
-    /// <summary>
-    /// Whether the user can do media conversion.
-    /// </summary>
-    EnableMediaConversion = 13,
 
     /// <summary>
     /// Whether the user has access to all devices.
@@ -91,24 +66,9 @@ public enum PermissionKind
     EnableAllFolders = 16,
 
     /// <summary>
-    /// Whether to enable public sharing for the user.
-    /// </summary>
-    EnablePublicSharing = 17,
-
-    /// <summary>
     /// Whether the user can remotely control other users.
     /// </summary>
     EnableRemoteControlOfOtherUsers = 18,
-
-    /// <summary>
-    /// Whether the user is permitted to do playback remuxing.
-    /// </summary>
-    EnablePlaybackRemuxing = 19,
-
-    /// <summary>
-    /// Whether the server should force transcoding on remote connections for the user.
-    /// </summary>
-    ForceRemoteSourceTranscoding = 20,
 
     /// <summary>
     /// Whether the user can create, modify and delete collections.

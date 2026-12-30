@@ -35,7 +35,7 @@ public sealed class ItemPlayedStateServiceTests
     private readonly Mock<IItemAccessService> _access = new();
     private readonly Mock<IItemLookupService> _lookup = new();
     private readonly Mock<ILinkedChildrenService> _links = new();
-    private readonly User _user = new("alice", "default", "default");
+    private readonly User _user = new("alice");
     private readonly ItemPlayedStateService _service;
 
     public ItemPlayedStateServiceTests()
@@ -125,7 +125,7 @@ public sealed class ItemPlayedStateServiceTests
     public void Commands_WriteOnlyTheGivenUsersState()
     {
         var film = new Movie { Id = Guid.NewGuid() };
-        var bob = new User("bob", "default", "default");
+        var bob = new User("bob");
 
         _service.MarkPlayed(_user, film, null);
         _service.MarkUnplayed(bob, film);

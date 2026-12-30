@@ -45,7 +45,7 @@ public class SessionManagerTests
             Mock.Of<IItemListingServices>());
 
         await Assert.ThrowsAsync(exceptionType, () => sessionManager.GetAuthorizationToken(
-            new User("test", "default", "default"),
+            new User("test"),
             deviceId,
             "app_name",
             "0.0.0",

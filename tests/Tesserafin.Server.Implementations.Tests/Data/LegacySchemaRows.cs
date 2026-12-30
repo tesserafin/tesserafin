@@ -7,7 +7,7 @@ namespace Tesserafin.Server.Implementations.Tests.Data;
 
 /// <summary>
 /// Seeds rows into a SQLite file migrated to an OLD schema. The current EF model cannot do it: a
-/// column a later migration drops (e.g. <c>Users.SyncPlayAccess</c>, NOT NULL without default) is
+/// column a later migration drops (e.g. <c>Users.AuthenticationProviderId</c>, NOT NULL without default) is
 /// unknown to the model, so an EF insert at that schema fails.
 /// </summary>
 internal static class LegacySchemaRows

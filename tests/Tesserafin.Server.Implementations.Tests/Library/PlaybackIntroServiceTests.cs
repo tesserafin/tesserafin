@@ -193,7 +193,7 @@ public sealed class PlaybackIntroServiceTests
 
         public Movie Item { get; } = new() { Id = Guid.NewGuid() };
 
-        public User User { get; } = new("viewer", "authentication", "password-reset");
+        public User User { get; } = new("viewer");
 
         public Mock<IItemAccessService> Access { get; } = new();
 

@@ -9,7 +9,6 @@ using Tesserafin.Api.Helpers;
 using Tesserafin.Api.WebSocketListeners;
 using Tesserafin.Api.WebSockets;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Authentication;
 using Tesserafin.Controller.BaseItemManager;
 using Tesserafin.Controller.Devices;
 using Tesserafin.Controller.Drawing;
@@ -82,9 +81,8 @@ namespace Tesserafin.Server
 
             serviceCollection.AddSingleton<IActivityManager, ActivityManager>();
             serviceCollection.AddSingleton<IUserManager, UserManager>();
-            serviceCollection.AddSingleton<IAuthenticationProvider, DefaultAuthenticationProvider>();
-            serviceCollection.AddSingleton<IAuthenticationProvider, InvalidAuthProvider>();
-            serviceCollection.AddSingleton<IPasswordResetProvider, DefaultPasswordResetProvider>();
+            serviceCollection.AddSingleton<UserPasswords>();
+            serviceCollection.AddSingleton<PasswordResetPins>();
             serviceCollection.AddSingleton<IDisplayPreferencesManager, DisplayPreferencesManager>();
             serviceCollection.AddSingleton<IDeviceManager, DeviceManager>();
             serviceCollection.AddSingleton<ITrickplayManager, TrickplayManager>();

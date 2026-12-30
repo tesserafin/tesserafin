@@ -3,8 +3,6 @@ using Moq;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Streaming;
-using Tesserafin.Data;
-using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
@@ -80,22 +78,6 @@ public sealed class StreamCopyDeciderTests
 
         Assert.Equal("hevc", state.OutputVideoCodec);
         Assert.Equal("aac", state.OutputAudioCodec);
-    }
-
-    [Fact]
-    public void Apply_UserWhoMayNotTranscode_CopiesEvenAnIncompatibleSource()
-    {
-        var user = new User("viewer", "provider", "reset");
-        user.AddDefaultPermissions();
-        user.SetPermission(PermissionKind.EnableVideoPlaybackTranscoding, false);
-        user.SetPermission(PermissionKind.EnableAudioPlaybackTranscoding, false);
-        var state = State(Hevc(), "opus", rangeTypes: "SDR");
-        state.User = user;
-
-        StreamCopyDecider.Apply(state, new EncodingOptions(), Encoder().Object);
-
-        Assert.Equal("copy", state.OutputVideoCodec);
-        Assert.Equal("copy", state.OutputAudioCodec);
     }
 
     private static MediaStream Hevc()

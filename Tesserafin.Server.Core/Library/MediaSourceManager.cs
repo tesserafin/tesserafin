@@ -231,16 +231,6 @@ namespace Tesserafin.Server.Core.Library
                 if (user is not null)
                 {
                     SetDefaultAudioAndSubtitleStreamIndices(item, source, user);
-
-                    if (item.MediaType == MediaType.Audio)
-                    {
-                        source.SupportsTranscoding = user.HasPermission(PermissionKind.EnableAudioPlaybackTranscoding);
-                    }
-                    else if (item.MediaType == MediaType.Video)
-                    {
-                        source.SupportsTranscoding = user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding);
-                        source.SupportsDirectStream = user.HasPermission(PermissionKind.EnablePlaybackRemuxing);
-                    }
                 }
 
                 list.Add(source);
@@ -373,16 +363,6 @@ namespace Tesserafin.Server.Core.Library
                 foreach (var source in sources)
                 {
                     SetDefaultAudioAndSubtitleStreamIndices(item, source, user);
-
-                    if (item.MediaType == MediaType.Audio)
-                    {
-                        source.SupportsTranscoding = user.HasPermission(PermissionKind.EnableAudioPlaybackTranscoding);
-                    }
-                    else if (item.MediaType == MediaType.Video)
-                    {
-                        source.SupportsTranscoding = user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding);
-                        source.SupportsDirectStream = user.HasPermission(PermissionKind.EnablePlaybackRemuxing);
-                    }
                 }
 
                 sources = SetAlternateVersionResumeStates(item, sources, user);

@@ -11,7 +11,6 @@ using System.Threading.Tasks;
 using Tesserafin.Api.Models.UserDtos;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Dto;
-using Tesserafin.Model.Users;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.Controllers
@@ -132,24 +131,6 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
             // is then rejected for lack of credential proof.
             Assert.Equal(HttpStatusCode.Forbidden, statuses[0]);
             Assert.Equal(HttpStatusCode.Forbidden, statuses[1]);
-        }
-
-        [Fact]
-        public async Task Reset_OrdinaryUserWithoutPreferenceAccess_Forbidden()
-        {
-            var user = await CreateUserAsync();
-            var client = await AuthenticatedClientAsync(user);
-
-            await SetPreferenceAccessAsync(user.Id, enabled: false);
-
-            using var response = await client.PostAsJsonAsync(
-                "Users/Password",
-                new UpdateUserPassword { ResetPassword = true },
-                _jsonOptions,
-                TestContext.Current.CancellationToken);
-
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-            await AssertPasswordIntactAsync(user);
         }
 
         [Fact]
@@ -321,29 +302,6 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
             Assert.NotNull(dto);
 
             return new TestUser(dto!.Id, name, password);
-        }
-
-        private async Task SetPreferenceAccessAsync(Guid userId, bool enabled)
-        {
-            var client = _factory.CreateClient();
-            client.DefaultRequestHeaders.AddAuthHeader(await AdminTokenAsync());
-
-            using var getResponse = await client.GetAsync(
-                "Users/" + userId.ToString("D", CultureInfo.InvariantCulture),
-                TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
-            var dto = await getResponse.Content.ReadFromJsonAsync<UserDto>(_jsonOptions, TestContext.Current.CancellationToken);
-            Assert.NotNull(dto);
-
-            var policy = dto!.Policy ?? new UserPolicy();
-            policy.EnableUserPreferenceAccess = enabled;
-
-            using var policyResponse = await client.PostAsJsonAsync(
-                "Users/" + userId.ToString("D", CultureInfo.InvariantCulture) + "/Policy",
-                policy,
-                _jsonOptions,
-                TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.NoContent, policyResponse.StatusCode);
         }
 
         private async Task<HttpClient> AuthenticatedClientAsync(TestUser user)

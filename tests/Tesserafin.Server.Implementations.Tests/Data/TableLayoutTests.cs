@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
-using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Server.Integration.Tests.Data;
 using Xunit;
@@ -51,9 +50,8 @@ public class TableLayoutTests
         List<Dictionary<string, string>>[] before;
         using (var context = database.CreateDbContext())
         {
-            var user = new User("user", "authentication", "reset");
-            context.Users.Add(user);
-            context.SaveChanges();
+            var user = Guid.NewGuid().ToString().ToUpperInvariant();
+            LegacySchemaRows.Insert(context.Database.GetDbConnection().DataSource, "Users", new Dictionary<string, object> { ["Id"] = user });
             context.Database.ExecuteSql(
                 $"""
                 INSERT INTO BaseItems (Id, Type, ChannelId, SeasonId, SeriesId, IsFolder, IsInMixedFolder, IsLocked, IsMovie, IsRepeat, IsSeries, IsVirtualItem) VALUES
@@ -66,7 +64,7 @@ public class TableLayoutTests
                 INSERT INTO ItemValuesMap (ItemId, ItemValueId) VALUES ('film', 'v'), ('episode', 'v');
                 INSERT INTO LinkedChildren (ParentId, ChildId, ChildType, SortOrder) VALUES ('film', 'program', 1, 3), ('film', 'episode', 0, NULL);
                 INSERT INTO UserData (ItemId, UserId, CustomDataKey, AudioStreamIndex, IsFavorite, IsInWatchlist, LastPlayedDate, Likes, PlayCount, PlaybackPositionTicks, Played, Rating, ResumeDismissedAt, RetentionDate, SubtitleStreamIndex)
-                VALUES ('film', {user.Id}, 'key', 1, 1, 0, '2026-01-02', 0, 5, 77, 1, 8.5, '2026-01-03', '2026-01-04', 2), ('film', {user.Id}, 'other', NULL, 0, 1, NULL, NULL, 0, 0, 0, NULL, NULL, NULL, NULL);
+                VALUES ('film', {user}, 'key', 1, 1, 0, '2026-01-02', 0, 5, 77, 1, 8.5, '2026-01-03', '2026-01-04', 2), ('film', {user}, 'other', NULL, 0, 1, NULL, NULL, 0, 0, 0, NULL, NULL, NULL, NULL);
                 """);
             before = [.. tables.Select(table => Rows(context, $"SELECT * FROM {table} ORDER BY 1, 2"))];
             context.Database.Migrate();

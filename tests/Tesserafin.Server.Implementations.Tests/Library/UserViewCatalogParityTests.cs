@@ -60,7 +60,7 @@ public sealed class UserViewCatalogParityTests
 {
     private static User MakeUser(string name = "alice")
     {
-        return new User(name, "auth", "reset") { Id = Guid.NewGuid() };
+        return new User(name) { Id = Guid.NewGuid() };
     }
 
     [Fact]

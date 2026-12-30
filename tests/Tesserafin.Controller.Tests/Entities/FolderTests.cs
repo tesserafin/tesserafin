@@ -95,7 +95,7 @@ public class FolderTests
         var child = new Movie { Id = Guid.NewGuid() };
         folder.Children = new BaseItem[] { child };
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
 
         var (channelManager, collectionManager, userViewManager, tvSeriesManager) = StrictManagers();
 
@@ -119,7 +119,7 @@ public class FolderTests
         var playedFavorite = new Movie { Id = Guid.NewGuid() };
         var unplayedFavorite = new Movie { Id = Guid.NewGuid() };
         var folder = new Folder { Id = Guid.NewGuid(), Children = [playedFavorite, unplayedFavorite] };
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var userData = new Mock<IUserDataManager>(MockBehavior.Strict);
         userData.Setup(manager => manager.GetUserData(user, playedFavorite))
             .Returns(new UserItemData { Key = "played", IsFavorite = true, Played = true });
@@ -151,7 +151,7 @@ public class FolderTests
         var child = new Movie { Id = Guid.NewGuid() };
         folder.Children = new BaseItem[] { child };
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
 
         var visibility = PermissiveVisibility.Create(groupsIntoCollections: true);
 

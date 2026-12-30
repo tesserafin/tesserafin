@@ -51,7 +51,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library;
 [Collection(Tesserafin.Server.Implementations.Tests.Library.LibraryManager.LibraryManagerStaticStateFixture.Name)]
 public sealed class VisibleContentProbeTests
 {
-    private static User MakeUser(string name) => new(name, "auth", "reset") { Id = Guid.NewGuid() };
+    private static User MakeUser(string name) => new(name) { Id = Guid.NewGuid() };
 
     [Fact]
     public void BoxsetsLibrary_NoPhysicalFolder_Hidden()

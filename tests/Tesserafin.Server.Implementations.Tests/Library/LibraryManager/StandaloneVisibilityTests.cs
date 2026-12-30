@@ -139,47 +139,6 @@ public sealed class StandaloneVisibilityTests
     }
 
     [Fact]
-    public void BlockedFolders_ExcludeTheirLibraries()
-    {
-        var movies = AddLibrary("Movies", "/media/movies");
-        var shows = AddLibrary("Shows", "/media/shows");
-        var movie = MovieIn(movies);
-
-        AssertVisible(movie, User(blocked: [movies.Id]), false);
-        AssertVisible(movie, User(blocked: [shows.Id]), true);
-    }
-
-    [Fact]
-    public void NonEmptyBlockedFolders_SelectTheirOwnBranch_EnabledFoldersAreIgnored()
-    {
-        // Not two cumulative filters: with any blocked library, the enabled list is never read.
-        var movies = AddLibrary("Movies", "/media/movies");
-        var shows = AddLibrary("Shows", "/media/shows");
-        var movie = MovieIn(movies);
-
-        AssertVisible(movie, User(blocked: [shows.Id], enabled: [shows.Id]), true);
-        AssertVisible(movie, User(blocked: [shows.Id]), true);
-    }
-
-    [Fact]
-    public void NonEmptyBlockedFolders_SelectTheirOwnBranch_EnableAllFoldersIsIgnored()
-    {
-        var movies = AddLibrary("Movies", "/media/movies");
-        var movie = MovieIn(movies);
-
-        AssertVisible(movie, User(all: true, blocked: [movies.Id]), false);
-        AssertVisible(movie, User(all: true, blocked: [movies.Id], enabled: [movies.Id]), false);
-    }
-
-    [Fact]
-    public void BlockedFolders_AnUnknownIdOnly_AdmitsEveryLibrary()
-    {
-        var movie = MovieIn(AddLibrary("Movies", "/media/movies"));
-
-        AssertVisible(movie, User(blocked: [Guid.NewGuid()]), true);
-    }
-
-    [Fact]
     public void SeveralMemberLibraries_OneAdmittedIsEnough()
     {
         var movies = AddLibrary("Movies", "/media/movies");
@@ -188,8 +147,8 @@ public sealed class StandaloneVisibilityTests
 
         AssertVisible(movie, User(enabled: [vault.Id]), true);
         AssertVisible(movie, User(enabled: [movies.Id]), true);
-        AssertVisible(movie, User(blocked: [vault.Id]), true);
-        AssertVisible(movie, User(blocked: [movies.Id, vault.Id]), false);
+        AssertVisible(movie, AllBut(vault), true);
+        AssertVisible(movie, AllBut(movies, vault), false);
     }
 
     [Fact]
@@ -199,7 +158,6 @@ public sealed class StandaloneVisibilityTests
         var movie = AddMovie(Add(new Folder { Path = "/media/other" }), "/media/other/a.mkv");
 
         AssertVisible(movie, User(), true);
-        AssertVisible(movie, User(blocked: [Guid.NewGuid()]), true);
     }
 
     [Fact]
@@ -228,7 +186,7 @@ public sealed class StandaloneVisibilityTests
     }
 
     [Fact]
-    public void LibraryRequestedDirectly_FollowsItsOwnEnabledAndBlockedState()
+    public void LibraryRequestedDirectly_FollowsItsOwnChoice()
     {
         var root = Add(new AggregateFolder { Path = "/config/root" });
         var movies = AddLibrary("Movies", "/media/movies");
@@ -238,8 +196,8 @@ public sealed class StandaloneVisibilityTests
         AssertVisible(movies, User(all: true), true);
         AssertVisible(movies, User(enabled: [movies.Id]), true);
         AssertVisible(movies, User(enabled: [shows.Id]), false);
-        AssertVisible(movies, User(blocked: [movies.Id]), false);
-        AssertVisible(movies, User(blocked: [shows.Id], enabled: [shows.Id]), true);
+        AssertVisible(movies, AllBut(movies), false);
+        AssertVisible(movies, AllBut(shows), true);
     }
 
     [Fact]
@@ -253,7 +211,7 @@ public sealed class StandaloneVisibilityTests
         blockedParent.ParentId = top.Id;
         var movie = AddMovie(blockedParent, "/media/movies/a.mkv");
 
-        AssertVisible(movie, User(blocked: [blockedParent.Id]), false);
+        AssertVisible(movie, AllBut(blockedParent), false);
         AssertVisible(movie, User(enabled: [movies.Id]), false);
         AssertVisible(movie, User(enabled: [movies.Id, blockedParent.Id]), true);
     }
@@ -280,7 +238,7 @@ public sealed class StandaloneVisibilityTests
 
         AssertVisible(extra, User(enabled: [movies.Id]), true);
         AssertVisible(extra, User(enabled: [shows.Id]), false);
-        AssertVisible(extra, User(blocked: [movies.Id]), false);
+        AssertVisible(extra, AllBut(movies), false);
     }
 
     [Fact]
@@ -294,8 +252,8 @@ public sealed class StandaloneVisibilityTests
         var movie = AddMovie(blockedParent, "/media/movies/a.mkv");
         var extra = Add(new Movie { Path = "/media/movies/a-trailer.mkv", OwnerId = movie.Id });
 
-        AssertVisible(movie, User(blocked: [blockedParent.Id]), false);
-        AssertVisible(extra, User(blocked: [blockedParent.Id]), true);
+        AssertVisible(movie, AllBut(blockedParent), false);
+        AssertVisible(extra, AllBut(blockedParent), true);
     }
 
     [Fact]
@@ -331,7 +289,7 @@ public sealed class StandaloneVisibilityTests
         AssertVisible(empty, User(), false);
         AssertVisible(empty, User(enabled: [movies.Id]), false);
         AssertVisible(empty, User(enabled: [Sets().Id]), true);
-        AssertVisible(empty, User(blocked: [Sets().Id]), false);
+        AssertVisible(empty, AllBut(Sets()), false);
     }
 
     [Fact]
@@ -366,7 +324,7 @@ public sealed class StandaloneVisibilityTests
         var cartoon = MovieIn(kids);
 
         var admin = User(all: true);
-        var child = User(blocked: [vault.Id]);
+        var child = AllBut(vault);
         var guest = User(enabled: [kids.Id]);
 
         var all = new[] { inBoth, vaultOnly, cartoon };
@@ -380,7 +338,7 @@ public sealed class StandaloneVisibilityTests
     {
         var (saga, movies, vault, kids) = ProductionLikeGraph();
         var users = Users(movies, vault, kids);
-        var expected = new[] { true, false, false, true, false, false, true, false, false, false, true };
+        var expected = new[] { true, false, false, true, false, true, false, false, false, true };
 
         // Control: the static-backed path reads the throwing static.
         Assert.Equal(expected, users.Select(u => _access.IsVisibleStandalone(saga, u)));
@@ -558,7 +516,7 @@ public sealed class StandaloneVisibilityTests
     [Fact]
     public void AccessPath_SameProcess_RightsAndTagChangesApplyWithoutRebuildingAnything()
     {
-        var (saga, movies, vault, _) = ProductionLikeGraph();
+        var (saga, movies, _, _) = ProductionLikeGraph();
         var bea = User(enabled: [movies.Id]);
         var alex = User(all: true);
 
@@ -567,13 +525,13 @@ public sealed class StandaloneVisibilityTests
         bea.SetPreference(PreferenceKind.EnabledFolders, [Guid.NewGuid()]);
         Assert.Equal([false, true], Decisions(saga, bea, alex));
 
-        bea.SetPreference(PreferenceKind.BlockedMediaFolders, [vault.Id]);
+        bea.SetPreference(PreferenceKind.EnabledFolders, [movies.Id]);
         Assert.Equal([true, true], Decisions(saga, bea, alex));
 
-        alex.SetPreference(PreferenceKind.BlockedMediaFolders, [movies.Id, vault.Id]);
+        alex.SetPermission(PermissionKind.EnableAllFolders, false);
         Assert.Equal([true, false], Decisions(saga, bea, alex));
 
-        alex.SetPreference(PreferenceKind.BlockedMediaFolders, []);
+        alex.SetPermission(PermissionKind.EnableAllFolders, true);
         bea.SetPreference(PreferenceKind.BlockedTags, ["vault only"]);
         movies.Tags = ["Vault Only"];
         Assert.Equal([false, true], Decisions(saga, bea, alex));
@@ -589,8 +547,8 @@ public sealed class StandaloneVisibilityTests
     [Fact]
     public void BoxSet_LinkedChildren_AdmittedWhenOneOfTheirLibrariesIsTheUsers()
     {
-        // The hosting library first, like any item's; then the user's visible libraries (enabled/blocked,
-        // then options and tags), matched against its children's libraries.
+        // The hosting library first, like any item's; then the user's visible libraries (the chosen
+        // ones, then options and tags), matched against its children's libraries.
         var movies = AddLibrary("Movies", "/media/movies");
         var vault = AddLibrary("Vault", "/media/vault", "/media/movies");
         var kids = AddLibrary("Kids", "/media/kids");
@@ -599,18 +557,16 @@ public sealed class StandaloneVisibilityTests
         AssertVisible(boxSet, User(all: true), true);
         AssertVisible(boxSet, User(enabled: [vault.Id, Sets().Id]), true);
         AssertVisible(boxSet, User(enabled: [kids.Id, Sets().Id]), false);
-        AssertVisible(boxSet, User(blocked: [movies.Id]), true);
-        AssertVisible(boxSet, User(blocked: [movies.Id, vault.Id]), false);
-        AssertVisible(boxSet, User(blocked: [kids.Id], enabled: [kids.Id]), true);
+        AssertVisible(boxSet, AllBut(movies), true);
+        AssertVisible(boxSet, AllBut(movies, vault), false);
+        AssertVisible(boxSet, AllBut(kids), true);
         AssertVisible(boxSet, User(), false);
 
         // The hosting library is required, and grants nothing on the children by itself (#320).
         AssertVisible(boxSet, User(enabled: [vault.Id]), false);
         AssertVisible(boxSet, User(enabled: [movies.Id, vault.Id]), false);
         AssertVisible(boxSet, User(enabled: [Sets().Id]), false);
-        AssertVisible(boxSet, User(blocked: [Sets().Id]), false);
-        AssertVisible(boxSet, User(all: true, blocked: [Sets().Id]), false);
-        AssertVisible(boxSet, User(blocked: [Sets().Id], enabled: [movies.Id, Sets().Id]), false);
+        AssertVisible(boxSet, AllBut(Sets()), false);
     }
 
     [Fact]
@@ -660,7 +616,7 @@ public sealed class StandaloneVisibilityTests
 
         AssertVisible(boxSet, User(enabled: [Sets().Id]), true);
         AssertVisible(boxSet, User(enabled: [movies.Id]), false);
-        AssertVisible(boxSet, User(all: true, blocked: [Sets().Id]), false);
+        AssertVisible(boxSet, AllBut(Sets()), false);
     }
 
 #pragma warning disable CS0618 // the legacy LinkedChild path and library item id are the data under test
@@ -785,8 +741,8 @@ public sealed class StandaloneVisibilityTests
         // The rated children make the parental step read them, the nested box set the flattening. Saga
         // belongs to Movies only (its parent chain), so Vault alone does not admit the box set; and no
         // enabled-libraries list here names the hosting library, so none admits a box set (#320).
-        var expectedRated = new[] { true, false, false, true, true, true, true, false, true, false, false };
-        var expectedNested = new[] { true, false, false, true, true, true, false, false, true, false, false };
+        var expectedRated = new[] { true, false, false, true, true, true, false, true, false, false };
+        var expectedNested = new[] { true, false, false, true, true, false, false, true, false, false };
         Assert.Equal(expectedRated, users.Select(u => _access.IsVisibleStandalone(rated, u)));
         Assert.Equal(expectedNested, users.Select(u => _access.IsVisibleStandalone(nested, u)));
         family.OfficialRating = "R";
@@ -840,7 +796,7 @@ public sealed class StandaloneVisibilityTests
 
         // Saga is above the maximum, the family movie (PG, US: 10) is not, so the box set is not hidden for
         // its rating; the children's libraries (Movies and Vault, Kids) decide, the hosting library first.
-        var expected = new[] { true, false, false, true, true, true, true, false, true, false, false };
+        var expected = new[] { true, false, false, true, true, true, false, true, false, false };
         Assert.Equal(expected, users.Select(Static));
 
         Assert.Equal(expected, users.Select(Access));
@@ -870,31 +826,28 @@ public sealed class StandaloneVisibilityTests
         Assert.Equal([false, true], Decisions(boxSet, bea, alex));
 
         bea.SetPermission(PermissionKind.EnableAllFolders, true);
-        alex.SetPreference(PreferenceKind.BlockedMediaFolders, [Sets().Id]);
+        alex.SetPermission(PermissionKind.EnableAllFolders, false);
+        alex.SetPreference(PreferenceKind.EnabledFolders, [movies.Id, kids.Id]);
         Assert.Equal([true, false], Decisions(boxSet, bea, alex));
 
-        alex.SetPreference(PreferenceKind.BlockedMediaFolders, []);
+        alex.SetPermission(PermissionKind.EnableAllFolders, true);
         Assert.Equal([true, true], Decisions(boxSet, bea, alex));
     }
 
     [Fact]
-    public void ChannelContent_EnabledAndBlockedChannels_DecideTheItemAndTheChannel()
+    public void ChannelContent_ChosenChannels_DecideTheItemAndTheChannel()
     {
         var (channel, item) = ChannelWithItem();
         var other = Guid.NewGuid();
 
-        // A blocked-channels list, when the user has one, replaces both the enable-all permission and the enabled list.
         var users = new[]
         {
             ChannelUser(all: true),
             ChannelUser(enabled: [channel.Id]),
             ChannelUser(enabled: [other]),
             ChannelUser(),
-            ChannelUser(all: true, blocked: [channel.Id]),
-            ChannelUser(blocked: [other]),
-            ChannelUser(enabled: [channel.Id], blocked: [channel.Id]),
         };
-        var expected = new[] { true, true, false, false, false, true, false };
+        var expected = new[] { true, true, false, false };
 
         Assert.Equal(expected, users.Select(u => Decide(item, u)));
         Assert.Equal(expected, users.Select(u => Decide(channel, u)));
@@ -1029,12 +982,11 @@ public sealed class StandaloneVisibilityTests
             ChannelUser(all: true),
             ChannelUser(enabled: [channel.Id]),
             ChannelUser(),
-            ChannelUser(all: true, blocked: [channel.Id]),
             ChannelUser(all: true, blockedTags: ["kids"]),
             ChannelUser(all: true, allowedTags: ["kids"]),
         };
         // The item inherits the channel's tags (its parent), so the allowed tag on the channel admits it.
-        var expected = new[] { true, true, false, false, false, true };
+        var expected = new[] { true, true, false, false, true };
         Assert.Equal(expected, users.Select(u => _access.IsVisibleStandalone(item, u)));
 
         // Both statics of the channel branch throw on any call: the channel lookup and the library manager.
@@ -1045,7 +997,7 @@ public sealed class StandaloneVisibilityTests
         // Same process, nothing rebuilt: rights and tags apply on the next decision.
         users[2].SetPreference(PreferenceKind.EnabledChannels, [channel.Id]);
         item.Tags = ["kids"];
-        Assert.Equal([true, true, true, false, false, true], Decisions(item, users));
+        Assert.Equal([true, true, true, false, true], Decisions(item, users));
     }
 
     /// <summary>
@@ -1111,27 +1063,29 @@ public sealed class StandaloneVisibilityTests
         return (AddMovie(middle, "/media/movies/saga/a.mkv"), movies, vault, kids);
     }
 
-    private static User[] Users(CollectionFolder movies, CollectionFolder vault, CollectionFolder kids) =>
+    private User[] Users(CollectionFolder movies, CollectionFolder vault, CollectionFolder kids) =>
     [
         User(all: true),
         User(enabled: [vault.Id]),
         User(enabled: [kids.Id]),
-        User(blocked: [vault.Id]),
-        User(blocked: [movies.Id, vault.Id]),
-        User(all: true, blocked: [movies.Id, vault.Id], enabled: [movies.Id]),
-        User(blocked: [kids.Id], enabled: [kids.Id]),
+        AllBut(vault),
+        AllBut(movies, vault),
+        AllBut(kids),
         User(),
         User(all: true, blockedTags: ["saga"]),
         User(all: true, allowedTags: ["other"], blockedTags: ["x"]),
         User(enabled: [movies.Id]),
     ];
 
-    private static User User(bool all = false, Guid[]? enabled = null, Guid[]? blocked = null, string[]? blockedTags = null, string[]? allowedTags = null)
+    /// <summary>A user who was given every library there is now, except these.</summary>
+    private User AllBut(params CollectionFolder[] excluded) =>
+        User(enabled: _libraries.Except(excluded).Select(library => library.Id).ToArray());
+
+    private static User User(bool all = false, Guid[]? enabled = null, string[]? blockedTags = null, string[]? allowedTags = null)
     {
-        var user = new User("u", "auth", "reset") { Id = Guid.NewGuid() };
+        var user = new User("u") { Id = Guid.NewGuid() };
         user.SetPermission(PermissionKind.EnableAllFolders, all);
         user.SetPreference(PreferenceKind.EnabledFolders, enabled ?? []);
-        user.SetPreference(PreferenceKind.BlockedMediaFolders, blocked ?? []);
         user.SetPreference(PreferenceKind.BlockedTags, blockedTags ?? []);
         user.SetPreference(PreferenceKind.AllowedTags, allowedTags ?? []);
         return user;
@@ -1162,12 +1116,11 @@ public sealed class StandaloneVisibilityTests
         return user;
     }
 
-    private static User ChannelUser(bool all = false, Guid[]? enabled = null, Guid[]? blocked = null, string[]? blockedTags = null, string[]? allowedTags = null)
+    private static User ChannelUser(bool all = false, Guid[]? enabled = null, string[]? blockedTags = null, string[]? allowedTags = null)
     {
         var user = User(all: true, blockedTags: blockedTags, allowedTags: allowedTags);
         user.SetPermission(PermissionKind.EnableAllChannels, all);
         user.SetPreference(PreferenceKind.EnabledChannels, enabled ?? []);
-        user.SetPreference(PreferenceKind.BlockedChannels, blocked ?? []);
         return user;
     }
 

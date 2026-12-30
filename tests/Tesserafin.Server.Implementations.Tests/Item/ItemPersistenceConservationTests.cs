@@ -50,8 +50,8 @@ public sealed class ItemPersistenceConservationTests : IDisposable
             .Options;
         using var context = CreateContext();
         context.Database.Migrate();
-        var user = new User("viewer", "auth", "reset");
-        var otherUser = new User("other-viewer", "auth", "reset");
+        var user = new User("viewer");
+        var otherUser = new User("other-viewer");
         _userId = user.Id;
         _otherUserId = otherUser.Id;
         _packId = Guid.NewGuid();

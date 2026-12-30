@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Mvc;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
 using Tesserafin.Api.ModelBinders;
-using Tesserafin.Common.Api;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Session;
 using Tesserafin.Data.Enums;
@@ -426,34 +425,6 @@ public class SessionController : BaseTesserafinApiController
     {
         await _sessionManager.Logout(User.GetToken()).ConfigureAwait(false);
         return NoContent();
-    }
-
-    /// <summary>
-    /// Get all auth providers.
-    /// </summary>
-    /// <response code="200">Auth providers retrieved.</response>
-    /// <returns>An <see cref="IEnumerable{NameIdPair}"/> with the auth providers.</returns>
-    [HttpGet("Auth/Providers")]
-    [Authorize(Policy = Policies.RequiresElevation)]
-    [Tags("Authentication")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<IEnumerable<NameIdPair>> GetAuthProviders()
-    {
-        return _userManager.GetAuthenticationProviders();
-    }
-
-    /// <summary>
-    /// Get all password reset providers.
-    /// </summary>
-    /// <response code="200">Password reset providers retrieved.</response>
-    /// <returns>An <see cref="IEnumerable{NameIdPair}"/> with the password reset providers.</returns>
-    [HttpGet("Auth/PasswordResetProviders")]
-    [Tags("Authentication")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [Authorize(Policy = Policies.RequiresElevation)]
-    public ActionResult<IEnumerable<NameIdPair>> GetPasswordResetProviders()
-    {
-        return _userManager.GetPasswordResetProviders();
     }
 
     private SessionCaller GetCaller() => new(User.GetUserId(), User.GetIsApiKey());

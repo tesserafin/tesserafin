@@ -12,7 +12,6 @@ using Tesserafin.Data;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Configuration;
-using Tesserafin.Server.Implementations.Users;
 using AccessSchedule = Tesserafin.Data.Entities.AccessSchedule;
 
 namespace Tesserafin.Api.Tests
@@ -25,7 +24,7 @@ namespace Tesserafin.Api.Tests
         /// <returns>The user manager.</returns>
         public static IUserManager AnyUser()
         {
-            var user = new User("caller", typeof(DefaultAuthenticationProvider).FullName!, typeof(DefaultPasswordResetProvider).FullName!);
+            var user = new User("caller");
             user.AddDefaultPermissions();
             user.AddDefaultPreferences();
             return Mock.Of<IUserManager>(m => m.GetUserById(It.IsAny<Guid>()) == user);
@@ -37,10 +36,7 @@ namespace Tesserafin.Api.Tests
             string role,
             IEnumerable<AccessSchedule>? accessSchedules = null)
         {
-            var user = new User(
-                "tesserafin",
-                typeof(DefaultAuthenticationProvider).FullName!,
-                typeof(DefaultPasswordResetProvider).FullName!);
+            var user = new User("tesserafin");
 
             user.AddDefaultPermissions();
             user.AddDefaultPreferences();

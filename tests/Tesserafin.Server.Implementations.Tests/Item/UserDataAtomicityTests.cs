@@ -37,8 +37,8 @@ public sealed class UserDataAtomicityTests : IDisposable
         _database = new MigratedSqliteDatabase();
         using (var context = _database.CreateDbContext())
         {
-            var user = new User("viewer", "auth", "reset");
-            var otherUser = new User("other-viewer", "auth", "reset");
+            var user = new User("viewer");
+            var otherUser = new User("other-viewer");
             context.Users.AddRange(user, otherUser);
             context.SaveChanges();
             _userId = user.Id;

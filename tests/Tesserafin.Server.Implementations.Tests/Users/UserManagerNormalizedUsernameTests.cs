@@ -9,8 +9,6 @@ using Moq;
 using Tesserafin.Common;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Authentication;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Events;
 using Tesserafin.Database.Implementations;
@@ -46,20 +44,10 @@ namespace Tesserafin.Server.Implementations.Tests.Users
                 .ReturnsAsync(CreateDbContext);
 
             var cryptoProvider = new Mock<ICryptoProvider>();
-            var configManager = new Mock<IServerConfigurationManager>();
             var appPaths = new Mock<IServerApplicationPaths>();
             appPaths.Setup(x => x.ProgramDataPath).Returns(Path.GetTempPath());
-            configManager.Setup(x => x.ApplicationPaths).Returns(appPaths.Object);
 
             var appHost = new Mock<IApplicationHost>();
-
-            var defaultAuthProvider = new DefaultAuthenticationProvider(
-                NullLogger<DefaultAuthenticationProvider>.Instance,
-                cryptoProvider.Object);
-            var invalidAuthProvider = new InvalidAuthProvider();
-            var defaultPasswordResetProvider = new DefaultPasswordResetProvider(
-                configManager.Object,
-                appHost.Object);
 
             _userManager = new UserManager(
                 factory.Object,
@@ -68,9 +56,8 @@ namespace Tesserafin.Server.Implementations.Tests.Users
                 appHost.Object,
                 new Mock<IImageProcessor>().Object,
                 NullLogger<UserManager>.Instance,
-                configManager.Object,
-                new IPasswordResetProvider[] { defaultPasswordResetProvider },
-                new IAuthenticationProvider[] { defaultAuthProvider, invalidAuthProvider });
+                new UserPasswords(cryptoProvider.Object),
+                new PasswordResetPins(appPaths.Object));
         }
 
         public void Dispose()

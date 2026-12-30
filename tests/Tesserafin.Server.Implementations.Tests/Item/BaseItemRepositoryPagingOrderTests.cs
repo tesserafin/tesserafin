@@ -68,7 +68,7 @@ public sealed class BaseItemRepositoryPagingOrderTests : IDisposable
             NullLogger<BaseItemRepository>.Instance,
             Mock.Of<IItemReadServices>());
 
-        _user = new User("paging", "auth", "reset");
+        _user = new User("paging");
         using (var ctx = CreateDbContext())
         {
             ctx.Users.Add(_user);
@@ -494,7 +494,7 @@ public sealed class BaseItemRepositoryPagingOrderTests : IDisposable
         var other = ctx.Users.Local.FirstOrDefault(u => u.Username == "other");
         if (other is null)
         {
-            other = new User("other", "auth", "reset");
+            other = new User("other");
             ctx.Users.Add(other);
         }
 

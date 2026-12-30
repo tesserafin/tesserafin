@@ -93,7 +93,7 @@ public sealed class ItemIndexTests : IDisposable
             Add(version);
         }
 
-        var page = _repository.GetItems(new InternalItemsQuery(new User("user", "auth", "reset"))
+        var page = _repository.GetItems(new InternalItemsQuery(new User("user"))
         {
             IncludeItemTypes = [BaseItemKind.Movie],
             TopParentIds = [library],

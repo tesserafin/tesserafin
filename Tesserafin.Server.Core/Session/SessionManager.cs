@@ -35,7 +35,6 @@ using Tesserafin.Data.Queries;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
-using Tesserafin.Model.Library;
 using Tesserafin.Model.Querying;
 using Tesserafin.Model.Session;
 using Tesserafin.Server.Core.Library;
@@ -1338,15 +1337,6 @@ namespace Tesserafin.Server.Core.Session
 
             command.ItemIds = items.Select(i => i.Id).ToArray();
 
-            if (user is not null)
-            {
-                if (items.Any(i => i.GetPlayAccess(user) != PlayAccess.Full))
-                {
-                    throw new ArgumentException(
-                        string.Format(CultureInfo.InvariantCulture, "{0} is not allowed to play media.", user.Username));
-                }
-            }
-
             if (user is not null
                 && command.ItemIds.Length == 1
                 && user.EnableNextEpisodeAutoPlay
@@ -1934,7 +1924,6 @@ namespace Tesserafin.Server.Core.Session
                 fields.Remove(ItemFields.MediaStreams);
                 fields.Remove(ItemFields.MediaSources);
                 fields.Remove(ItemFields.People);
-                fields.Remove(ItemFields.PlayAccess);
                 fields.Remove(ItemFields.People);
                 fields.Remove(ItemFields.ProductionLocations);
                 fields.Remove(ItemFields.RecursiveItemCount);

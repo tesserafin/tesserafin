@@ -32,16 +32,6 @@ public static class StreamCopyDecider
         {
             state.OutputVideoCodec = "copy";
         }
-        else
-        {
-            var user = state.User;
-
-            // If the user doesn't have access to transcoding, then force stream copy, regardless of whether it will be compatible or not
-            if (user is not null && !user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding))
-            {
-                state.OutputVideoCodec = "copy";
-            }
-        }
 
         var preventHlsAudioCopy = state.TranscodingType is TranscodingJobType.Hls
             && state.VideoStream is not null
@@ -55,22 +45,12 @@ public static class StreamCopyDecider
         {
             state.OutputAudioCodec = "copy";
         }
-        else
+        else if (state.AudioStream is not null && !EncodingHelper.IsCopyCodec(state.OutputAudioCodec))
         {
-            var user = state.User;
-
-            // If the user doesn't have access to transcoding, then force stream copy, regardless of whether it will be compatible or not
-            if (user is not null && !user.HasPermission(PermissionKind.EnableAudioPlaybackTranscoding))
-            {
-                state.OutputAudioCodec = "copy";
-            }
-            else if (state.AudioStream is not null && !EncodingHelper.IsCopyCodec(state.OutputAudioCodec))
-            {
-                // Audio is actually being re-encoded although the playback determination may have considered the source copyable.
-                // Only carry the primary "cannot be passed through" cause - the codec mismatch.
-                // Bitrate/channels/sample-rate/bit-depth copy refusals are consequences of the chosen transcode target.
-                state.AddTranscodeReason(audioCopyFailureReasons & TranscodeReason.AudioCodecNotSupported);
-            }
+            // Audio is actually being re-encoded although the playback determination may have considered the source copyable.
+            // Only carry the primary "cannot be passed through" cause - the codec mismatch.
+            // Bitrate/channels/sample-rate/bit-depth copy refusals are consequences of the chosen transcode target.
+            state.AddTranscodeReason(audioCopyFailureReasons & TranscodeReason.AudioCodecNotSupported);
         }
     }
 

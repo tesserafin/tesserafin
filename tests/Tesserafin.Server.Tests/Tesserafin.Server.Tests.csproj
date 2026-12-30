@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Compile Include="../Tesserafin.MediaEncoding.Tests/Playback/SampleSessions.cs" Link="SampleSessions.cs" />
+    <Compile Include="../Tesserafin.Server.Implementations.Tests/Data/LegacySchemaRows.cs" Link="LegacySchemaRows.cs" />
   </ItemGroup>
 
 </Project>

@@ -60,7 +60,7 @@ public class ItemAccessServiceTests
         var id = Guid.NewGuid();
         _itemRepositoryMock.Setup(r => r.RetrieveItem(id)).Returns((BaseItem)null!);
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var result = _itemAccessService.GetVisibleItemById<Movie>(id, user);
 
         Assert.Null(result);
@@ -76,7 +76,7 @@ public class ItemAccessServiceTests
         var audio = new Audio { Id = Guid.NewGuid(), Name = "Track" };
         _itemRepositoryMock.Setup(r => r.RetrieveItem(audio.Id)).Returns(audio);
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
 
         var result = _itemAccessService.GetVisibleItemById<Audio>(audio.Id, user);
 
@@ -94,7 +94,7 @@ public class ItemAccessServiceTests
         var audio = new Audio { Id = Guid.NewGuid(), Name = "Track", Tags = new[] { "blocked" } };
         _itemRepositoryMock.Setup(r => r.RetrieveItem(audio.Id)).Returns(audio);
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         user.SetPreference(PreferenceKind.BlockedTags, new[] { "blocked" });
 
         var result = _itemAccessService.GetVisibleItemById<Audio>(audio.Id, user);
@@ -110,7 +110,7 @@ public class ItemAccessServiceTests
         var rootFolder = new UserRootFolder { Id = Guid.NewGuid(), Name = "root", Tags = new[] { "blocked" } };
         _itemRepositoryMock.Setup(r => r.RetrieveItem(rootFolder.Id)).Returns(rootFolder);
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         user.SetPreference(PreferenceKind.BlockedTags, new[] { "blocked" });
 
         var result = _itemAccessService.GetVisibleItemById<UserRootFolder>(rootFolder.Id, user);
@@ -156,7 +156,7 @@ public class ItemAccessServiceTests
         var folder = new Folder { Id = Guid.NewGuid(), Name = "Cached folder" };
         cacheStore.Register(folder);
 
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var result = accessService.GetVisibleItemById<Folder>(folder.Id, user);
 
         Assert.Same(folder, result);

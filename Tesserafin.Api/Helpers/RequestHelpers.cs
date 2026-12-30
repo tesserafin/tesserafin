@@ -123,26 +123,11 @@ public static class RequestHelpers
     /// </summary>
     /// <param name="claimsPrincipal">The <see cref="ClaimsPrincipal"/> for the current request.</param>
     /// <param name="user">The user id.</param>
-    /// <param name="restrictUserPreferences">Whether to restrict the user preferences.</param>
     /// <returns>A <see cref="bool"/> whether the user can update the entry.</returns>
-    internal static bool AssertCanUpdateUser(ClaimsPrincipal claimsPrincipal, User user, bool restrictUserPreferences)
+    internal static bool AssertCanUpdateUser(ClaimsPrincipal claimsPrincipal, User user)
     {
-        var authenticatedUserId = claimsPrincipal.GetUserId();
-        var isAdministrator = claimsPrincipal.IsInRole(UserRoles.Administrator);
-
-        // If they're going to update the record of another user, they must be an administrator
-        if (!user.Id.Equals(authenticatedUserId) && !isAdministrator)
-        {
-            return false;
-        }
-
-        // TODO the EnableUserPreferenceAccess policy does not seem to be used elsewhere
-        if (!restrictUserPreferences || isAdministrator)
-        {
-            return true;
-        }
-
-        return user.EnableUserPreferenceAccess;
+        // Everyone may change their own record; the record of someone else takes an administrator.
+        return user.Id.Equals(claimsPrincipal.GetUserId()) || claimsPrincipal.IsInRole(UserRoles.Administrator);
     }
 
     /// <summary>

@@ -45,7 +45,7 @@ public class ItemQueryScopeServiceTests
         var physical = new[] { Guid.NewGuid(), Guid.NewGuid() };
         var library = new CollectionFolder { Id = Guid.NewGuid(), PhysicalFolderIds = physical };
         var view = new UserView { Id = Guid.NewGuid(), DisplayParentId = library.Id };
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         _itemLookupServiceMock.Setup(l => l.GetItemById(library.Id)).Returns(library);
         _itemLookupServiceMock.Setup(l => l.GetItemById(view.Id)).Returns(view);
         _itemAccessServiceMock.Setup(a => a.GetVisibleItemById<BaseItem>(view.Id, user)).Returns(view);
@@ -64,7 +64,7 @@ public class ItemQueryScopeServiceTests
     {
         BaseItem parent = aggregate ? new AggregateFolder { Id = Guid.NewGuid() } : new CollectionFolder { Id = Guid.NewGuid(), PhysicalFolderIds = [Guid.NewGuid()] };
         _itemLookupServiceMock.Setup(l => l.GetItemById(parent.Id)).Returns(parent);
-        var query = new InternalItemsQuery(new User("test-user", "provider", "provider")) { AncestorIds = [parent.Id] };
+        var query = new InternalItemsQuery(new User("test-user")) { AncestorIds = [parent.Id] };
 
         _scopeService.SetTopParentOrAncestorIds(query);
 
@@ -151,7 +151,7 @@ public class ItemQueryScopeServiceTests
     [Fact]
     public void AddUserToQuery_UnscopedQuery_ResolvesUserViewsIntoTopParentIds()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var physicalFolderId = Guid.NewGuid();
         var userView = new CollectionFolder { Id = Guid.NewGuid(), Name = "Movies", PhysicalFolderIds = [physicalFolderId] };
 
@@ -244,7 +244,7 @@ public class ItemQueryScopeServiceTests
     [Fact]
     public void AddUserToQuery_AllowExternalContentFalse_PropagatesIncludeExternalContentFalseToUserViewQuery()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         UserViewQuery? capturedQuery = null;
         _userViewCatalogMock.Setup(m => m.GetUserViews(It.IsAny<UserViewQuery>()))
             .Callback<UserViewQuery>(q => capturedQuery = q)
@@ -266,7 +266,7 @@ public class ItemQueryScopeServiceTests
     [Fact]
     public void AddUserToQuery_AlreadyScopedQuery_DoesNotResolveUserViews()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var query = new InternalItemsQuery(user) { AncestorIds = [Guid.NewGuid()] };
 
         _scopeService.AddUserToQuery(query, user);
@@ -283,7 +283,7 @@ public class ItemQueryScopeServiceTests
     [Fact]
     public void AddUserToQuery_QueryWithoutUser_SetsUserOnQuery()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         _userViewCatalogMock.Setup(m => m.GetUserViews(It.IsAny<UserViewQuery>())).Returns([]);
 
         var query = new InternalItemsQuery();
@@ -304,7 +304,7 @@ public class ItemQueryScopeServiceTests
     public void AddUserToQuery_PlainViewResolvesTopParent_StaysOffStaticLibraryManager()
     {
         // Strict: any call to the static BaseItem.LibraryManager throws, failing the test.
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
 
         // Aggregate root: makes its direct child a top parent (IsTopParentVia -> GetParent(lookup) is AggregateFolder).
         var aggregate = new AggregateFolder { Id = Guid.NewGuid(), Name = "Root" };
@@ -333,7 +333,7 @@ public class ItemQueryScopeServiceTests
     [Fact]
     public void SetTopParentIdsOrAncestors_ParentTheUserMayNotSee_ScopesToNothing()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var folder = new Folder { Id = Guid.NewGuid(), Name = "Withheld" };
         var query = new InternalItemsQuery(user) { Recursive = true };
 
@@ -348,7 +348,7 @@ public class ItemQueryScopeServiceTests
     [Fact]
     public void SetTopParentIdsOrAncestors_AncestorTheUserMaySee_IsScopedToTheUsersViewsToo()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var physicalFolderId = Guid.NewGuid();
         var view = new CollectionFolder { Id = Guid.NewGuid(), Name = "Movies", PhysicalFolderIds = [physicalFolderId] };
         var root = new AggregateFolder { Id = Guid.NewGuid(), Name = "Root" };
@@ -365,7 +365,7 @@ public class ItemQueryScopeServiceTests
     [Fact]
     public void SetTopParentIdsOrAncestors_PlaylistWithAUser_KeepsTheLinkedChildrenThatUserMaySee()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var seen = new Folder { Id = Guid.NewGuid(), Name = "Seen" };
         var withheldId = Guid.NewGuid();
         var playlist = new Playlist
@@ -386,7 +386,7 @@ public class ItemQueryScopeServiceTests
     [Fact]
     public void SetTopParentIdsOrAncestors_PlaylistWhoseEveryChildIsWithheld_ScopesToNothing()
     {
-        var user = new User("test-user", "provider", "provider");
+        var user = new User("test-user");
         var withheldId = Guid.NewGuid();
         var playlist = new Playlist { Id = Guid.NewGuid(), Name = "Playlist", LinkedChildren = [new LinkedChild { ItemId = withheldId }] };
         _itemAccessServiceMock.Setup(m => m.GetVisibleItemById<BaseItem>(playlist.Id, user)).Returns(playlist);

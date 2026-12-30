@@ -531,11 +531,6 @@ namespace Tesserafin.Server.Core.Dto
                     dto.DateLastMediaAdded = folder.DateLastMediaAdded;
                 }
             }
-
-            if (options.ContainsField(ItemFields.PlayAccess))
-            {
-                dto.PlayAccess = item.GetPlayAccess(user);
-            }
         }
 
         private static void SetBookProperties(BaseItemDto dto, Book item)

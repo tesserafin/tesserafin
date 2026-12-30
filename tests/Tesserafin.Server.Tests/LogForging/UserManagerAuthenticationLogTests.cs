@@ -11,7 +11,6 @@ using Tesserafin.Common;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Authentication;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Events;
 using Tesserafin.Controller.Net;
@@ -266,19 +265,10 @@ namespace Tesserafin.Server.Tests.LogForging
             factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(CreateDbContext);
 
-            var configManager = new Mock<IServerConfigurationManager>();
             var appPaths = new Mock<IServerApplicationPaths>();
             appPaths.Setup(x => x.ProgramDataPath).Returns(Path.GetTempPath());
-            configManager.Setup(x => x.ApplicationPaths).Returns(appPaths.Object);
 
             var appHost = new Mock<IApplicationHost>();
-
-            var defaultAuthProvider = new DefaultAuthenticationProvider(
-                NullLogger<DefaultAuthenticationProvider>.Instance,
-                new Mock<ICryptoProvider>().Object);
-            var defaultPasswordResetProvider = new DefaultPasswordResetProvider(
-                configManager.Object,
-                appHost.Object);
 
             return new UserManager(
                 factory.Object,
@@ -287,9 +277,8 @@ namespace Tesserafin.Server.Tests.LogForging
                 appHost.Object,
                 new Mock<IImageProcessor>().Object,
                 probe.LoggerFor<UserManager>(),
-                configManager.Object,
-                new IPasswordResetProvider[] { defaultPasswordResetProvider },
-                new IAuthenticationProvider[] { defaultAuthProvider, new InvalidAuthProvider() });
+                new UserPasswords(new Mock<ICryptoProvider>().Object),
+                new PasswordResetPins(appPaths.Object));
         }
 
         private sealed class NoopEventManager : IEventManager

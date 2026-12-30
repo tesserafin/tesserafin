@@ -171,10 +171,6 @@ namespace Tesserafin.Controller.Library
         /// <returns><c>true</c> if XXXX, <c>false</c> otherwise.</returns>
         Task<PinRedeemResult> RedeemPasswordResetPin(string pin);
 
-        NameIdPair[] GetAuthenticationProviders();
-
-        NameIdPair[] GetPasswordResetProviders();
-
         /// <summary>
         /// This method updates the user's configuration.
         /// This is only included as a stopgap until the new API, using this internally is not recommended.

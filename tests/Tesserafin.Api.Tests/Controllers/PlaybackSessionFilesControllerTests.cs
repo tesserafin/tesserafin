@@ -38,7 +38,7 @@ public sealed class PlaybackSessionFilesControllerTests : IDisposable
     public PlaybackSessionFilesControllerTests()
     {
         File.WriteAllBytes(_versionPath, new byte[64]);
-        _owner = new User("owner", "Default", "Default") { Id = _ownerId };
+        _owner = new User("owner") { Id = _ownerId };
         _access.Setup(a => a.GetVisibleItemById<BaseItem>(_filmId, It.IsAny<User>())).Returns(new Movie { Id = _filmId });
     }
 

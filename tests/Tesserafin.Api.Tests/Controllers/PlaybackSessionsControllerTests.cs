@@ -57,7 +57,7 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
     public PlaybackSessionsControllerTests()
     {
         _manager = new PlaybackSessionManager(_transcodes.Object, _mediaSources.Object, Mock.Of<IDeviceLoggedOutSource>(), NullLogger<PlaybackSessionManager>.Instance);
-        _users.Setup(m => m.GetUserById(It.IsAny<Guid>())).Returns(new User("test", "auth", "reset"));
+        _users.Setup(m => m.GetUserById(It.IsAny<Guid>())).Returns(new User("test"));
         Offer(new Movie { Id = _itemId }, new MediaSourceInfo { Id = "film" });
         Plan(SampleSessions.DirectPlay);
     }

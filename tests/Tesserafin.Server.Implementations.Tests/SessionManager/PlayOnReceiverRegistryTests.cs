@@ -52,8 +52,8 @@ public sealed class PlayOnReceiverRegistryTests : IAsyncDisposable
     public PlayOnReceiverRegistryTests()
     {
         _time = new ManualTime(() => _rendezvous);
-        _alice = new User("alice", "auth", "reset") { Id = Guid.NewGuid() };
-        _bob = new User("bob", "auth", "reset") { Id = Guid.NewGuid() };
+        _alice = new User("alice") { Id = Guid.NewGuid() };
+        _bob = new User("bob") { Id = Guid.NewGuid() };
         _userManager.Setup(m => m.GetUserById(_alice.Id)).Returns(() => _alice);
         _userManager.Setup(m => m.GetUserById(_bob.Id)).Returns(() => _bob);
 

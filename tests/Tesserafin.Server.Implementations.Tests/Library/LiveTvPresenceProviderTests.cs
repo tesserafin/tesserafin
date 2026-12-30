@@ -30,7 +30,7 @@ public sealed class LiveTvPresenceProviderTests
 {
     private static User MakeUser(bool liveTvPermission)
     {
-        var user = new User("user-" + Guid.NewGuid().ToString("N"), "auth", "reset");
+        var user = new User("user-" + Guid.NewGuid().ToString("N"));
         user.SetPermission(PermissionKind.EnableLiveTvAccess, liveTvPermission);
         return user;
     }

@@ -197,21 +197,10 @@ namespace Tesserafin.Controller.Entities
         {
             if (this is ICollectionFolder && this is not BasePluginFolder)
             {
-                var blockedMediaFolders = user.GetPreferenceValues<Guid>(PreferenceKind.BlockedMediaFolders);
-                if (blockedMediaFolders.Length > 0)
+                if (!user.HasPermission(PermissionKind.EnableAllFolders)
+                    && !user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders).Contains(Id))
                 {
-                    if (blockedMediaFolders.Contains(Id))
-                    {
-                        return false;
-                    }
-                }
-                else
-                {
-                    if (!user.HasPermission(PermissionKind.EnableAllFolders)
-                        && !user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders).Contains(Id))
-                    {
-                        return false;
-                    }
+                    return false;
                 }
             }
 

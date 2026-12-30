@@ -23,8 +23,8 @@ public sealed class SharedDeviceTranscodingInfoTests : IAsyncDisposable
     private const string Device = "shared-device";
 
     private readonly Tesserafin.Server.Core.Session.SessionManager _manager;
-    private readonly User _alice = new("alice", "default", "default");
-    private readonly User _bob = new("bob", "default", "default");
+    private readonly User _alice = new("alice");
+    private readonly User _bob = new("bob");
 
     public SharedDeviceTranscodingInfoTests()
     {

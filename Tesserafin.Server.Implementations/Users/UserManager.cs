@@ -14,7 +14,6 @@ using Tesserafin.Common;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Authentication;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Events;
 using Tesserafin.Controller.Library;
@@ -43,12 +42,8 @@ namespace Tesserafin.Server.Implementations.Users
         private readonly IApplicationHost _appHost;
         private readonly IImageProcessor _imageProcessor;
         private readonly ILogger<UserManager> _logger;
-        private readonly IReadOnlyCollection<IPasswordResetProvider> _passwordResetProviders;
-        private readonly IReadOnlyCollection<IAuthenticationProvider> _authenticationProviders;
-        private readonly InvalidAuthProvider _invalidAuthProvider;
-        private readonly DefaultAuthenticationProvider _defaultAuthenticationProvider;
-        private readonly DefaultPasswordResetProvider _defaultPasswordResetProvider;
-        private readonly IServerConfigurationManager _serverConfigurationManager;
+        private readonly UserPasswords _passwords;
+        private readonly PasswordResetPins _passwordResetPins;
 
         private readonly LockHelper _userLock = new();
 
@@ -61,9 +56,8 @@ namespace Tesserafin.Server.Implementations.Users
         /// <param name="appHost">The application host.</param>
         /// <param name="imageProcessor">The image processor.</param>
         /// <param name="logger">The logger.</param>
-        /// <param name="serverConfigurationManager">The system config manager.</param>
-        /// <param name="passwordResetProviders">The password reset providers.</param>
-        /// <param name="authenticationProviders">The authentication providers.</param>
+        /// <param name="passwords">Checks and hashes the passwords.</param>
+        /// <param name="passwordResetPins">The codes for lost passwords.</param>
         public UserManager(
             IDbContextFactory<TesserafinDbContext> dbProvider,
             IEventManager eventManager,
@@ -71,9 +65,8 @@ namespace Tesserafin.Server.Implementations.Users
             IApplicationHost appHost,
             IImageProcessor imageProcessor,
             ILogger<UserManager> logger,
-            IServerConfigurationManager serverConfigurationManager,
-            IEnumerable<IPasswordResetProvider> passwordResetProviders,
-            IEnumerable<IAuthenticationProvider> authenticationProviders)
+            UserPasswords passwords,
+            PasswordResetPins passwordResetPins)
         {
             _dbProvider = dbProvider;
             _eventManager = eventManager;
@@ -81,14 +74,8 @@ namespace Tesserafin.Server.Implementations.Users
             _appHost = appHost;
             _imageProcessor = imageProcessor;
             _logger = logger;
-            _serverConfigurationManager = serverConfigurationManager;
-
-            _passwordResetProviders = passwordResetProviders.ToList();
-            _authenticationProviders = authenticationProviders.ToList();
-
-            _invalidAuthProvider = _authenticationProviders.OfType<InvalidAuthProvider>().First();
-            _defaultAuthenticationProvider = _authenticationProviders.OfType<DefaultAuthenticationProvider>().First();
-            _defaultPasswordResetProvider = _passwordResetProviders.OfType<DefaultPasswordResetProvider>().First();
+            _passwords = passwords;
+            _passwordResetPins = passwordResetPins;
         }
 
         /// <inheritdoc/>
@@ -274,10 +261,7 @@ namespace Tesserafin.Server.Implementations.Users
                 ? await dbContext.Users.AsQueryable().Select(u => u.InternalId).MaxAsync().ConfigureAwait(false)
                 : 0;
 
-            var user = new User(
-                name,
-                _defaultAuthenticationProvider.GetType().FullName!,
-                _defaultPasswordResetProvider.GetType().FullName!)
+            var user = new User(name)
             {
                 InternalId = max + 1
             };
@@ -400,7 +384,7 @@ namespace Tesserafin.Server.Implementations.Users
                     }
 
                     dbUser.MustUpdatePassword = mustUpdatePassword;
-                    await GetAuthenticationProvider(dbUser).ChangePassword(dbUser, newPassword).ConfigureAwait(false);
+                    dbUser.Password = _passwords.Hash(newPassword);
                     await dbContext.SaveChangesAsync().ConfigureAwait(false);
                 }
             }
@@ -444,10 +428,7 @@ namespace Tesserafin.Server.Implementations.Users
                 {
                     MaxParentalRating = user.MaxParentalRatingScore,
                     MaxParentalSubRating = user.MaxParentalRatingSubScore,
-                    EnableUserPreferenceAccess = user.EnableUserPreferenceAccess,
                     RemoteClientBitrateLimit = user.RemoteClientBitrateLimit ?? 0,
-                    AuthenticationProviderId = user.AuthenticationProviderId,
-                    PasswordResetProviderId = user.PasswordResetProviderId,
                     InvalidLoginAttemptCount = user.InvalidLoginAttemptCount,
                     LoginAttemptsBeforeLockout = user.LoginAttemptsBeforeLockout ?? -1,
                     MaxActiveSessions = user.MaxActiveSessions,
@@ -458,22 +439,15 @@ namespace Tesserafin.Server.Implementations.Users
                     EnableRemoteAccess = user.HasPermission(PermissionKind.EnableRemoteAccess),
                     EnableLiveTvManagement = user.HasPermission(PermissionKind.EnableLiveTvManagement),
                     EnableLiveTvAccess = user.HasPermission(PermissionKind.EnableLiveTvAccess),
-                    EnableMediaPlayback = user.HasPermission(PermissionKind.EnableMediaPlayback),
-                    EnableAudioPlaybackTranscoding = user.HasPermission(PermissionKind.EnableAudioPlaybackTranscoding),
-                    EnableVideoPlaybackTranscoding = user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding),
                     EnableContentDeletion = user.HasPermission(PermissionKind.EnableContentDeletion),
                     EnableContentDownloading = user.HasPermission(PermissionKind.EnableContentDownloading),
-                    EnableSyncTranscoding = user.HasPermission(PermissionKind.EnableSyncTranscoding),
-                    EnableMediaConversion = user.HasPermission(PermissionKind.EnableMediaConversion),
                     EnableAllChannels = user.HasPermission(PermissionKind.EnableAllChannels),
                     EnableAllDevices = user.HasPermission(PermissionKind.EnableAllDevices),
                     EnableAllFolders = user.HasPermission(PermissionKind.EnableAllFolders),
                     EnableRemoteControlOfOtherUsers = user.HasPermission(PermissionKind.EnableRemoteControlOfOtherUsers),
-                    EnablePlaybackRemuxing = user.HasPermission(PermissionKind.EnablePlaybackRemuxing),
-                    ForceRemoteSourceTranscoding = user.HasPermission(PermissionKind.ForceRemoteSourceTranscoding),
-                    EnablePublicSharing = user.HasPermission(PermissionKind.EnablePublicSharing),
                     EnableCollectionManagement = user.HasPermission(PermissionKind.EnableCollectionManagement),
                     EnableSubtitleManagement = user.HasPermission(PermissionKind.EnableSubtitleManagement),
+                    EnableLyricManagement = user.HasPermission(PermissionKind.EnableLyricManagement),
                     EnableContentPackManagement = user.HasPermission(PermissionKind.EnableContentPackManagement),
                     AccessSchedules = user.AccessSchedules.ToArray(),
                     BlockedTags = user.GetPreference(PreferenceKind.BlockedTags),
@@ -482,8 +456,6 @@ namespace Tesserafin.Server.Implementations.Users
                     EnabledDevices = user.GetPreference(PreferenceKind.EnabledDevices),
                     EnabledFolders = user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders),
                     EnableContentDeletionFromFolders = user.GetPreference(PreferenceKind.EnableContentDeletionFromFolders),
-                    BlockedChannels = user.GetPreferenceValues<Guid>(PreferenceKind.BlockedChannels),
-                    BlockedMediaFolders = user.GetPreferenceValues<Guid>(PreferenceKind.BlockedMediaFolders),
                     BlockUnratedItems = user.GetPreferenceValues<UnratedItem>(PreferenceKind.BlockUnratedItems)
                 }
             };
@@ -516,58 +488,6 @@ namespace Tesserafin.Server.Implementations.Users
                     user = await UserQuery(dbContext).FirstOrDefaultAsync(e => e.Id == user.Id).ConfigureAwait(false) ?? user;
                 }
 
-                var authResult = await AuthenticateLocalUser(username, password, user)
-                    .ConfigureAwait(false);
-                var authenticationProvider = authResult.AuthenticationProvider;
-                success = authResult.Success;
-
-                if (success && user is not null)
-                {
-                    // refresh the user if the auth provider might have updated it in the auth method.
-                    // this is a hack, this needs removal once the LDAP plugin uses the correct interface to get the user we hand in here and update that one instead.
-                    user = await UserQuery(dbContext).FirstOrDefaultAsync(e => e.Id == user.Id).ConfigureAwait(false);
-                }
-
-                if (user is null)
-                {
-                    string updatedUsername = authResult.Username;
-
-                    if (success
-                        && authenticationProvider is not null
-                        && authenticationProvider is not DefaultAuthenticationProvider)
-                    {
-                        // Trust the username returned by the authentication provider
-                        username = updatedUsername;
-
-                        // Search the database for the user again
-                        // the authentication provider might have created it
-#pragma warning disable CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
-                        user = await UserQuery(dbContext)
-                            .FirstOrDefaultAsync(e => e.NormalizedUsername == username.ToUpperInvariant()).ConfigureAwait(false);
-
-                        if (authenticationProvider is IHasNewUserPolicy hasNewUserPolicy && user is not null)
-                        {
-                            await UpdatePolicyAsync(user.Id, hasNewUserPolicy.GetNewUserPolicy()).ConfigureAwait(false);
-                            user = await UserQuery(dbContext)
-                                .FirstOrDefaultAsync(e => e.NormalizedUsername == username.ToUpperInvariant()).ConfigureAwait(false);
-#pragma warning restore CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
-                        }
-                    }
-                }
-
-                if (success && user is not null && authenticationProvider is not null)
-                {
-                    var providerId = authenticationProvider.GetType().FullName;
-
-                    if (providerId is not null && !string.Equals(providerId, user.AuthenticationProviderId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        await dbContext.Users
-                            .Where(e => e.Id == user.Id)
-                            .ExecuteUpdateAsync(e => e.SetProperty(f => f.AuthenticationProviderId, providerId))
-                            .ConfigureAwait(false);
-                    }
-                }
-
                 if (user is null)
                 {
                     _logger.LogInformation(
@@ -577,10 +497,20 @@ namespace Tesserafin.Server.Implementations.Users
                     throw new AuthenticationException("Invalid username or password entered.");
                 }
 
+                success = _passwords.Matches(user, password);
                 EnsureMayAuthenticate(user, username, remoteEndPoint);
 
                 if (success)
                 {
+                    if (_passwords.IsOutdated(user))
+                    {
+                        var hash = _passwords.Hash(password);
+                        await dbContext.Users
+                            .Where(e => e.Id == user.Id)
+                            .ExecuteUpdateAsync(e => e.SetProperty(f => f.Password, hash))
+                            .ConfigureAwait(false);
+                    }
+
                     await RecordSuccessfulSignInAsync(dbContext, user, isUserSession).ConfigureAwait(false);
                 }
                 else
@@ -712,34 +642,34 @@ namespace Tesserafin.Server.Implementations.Users
         public async Task<ForgotPasswordResult> StartForgotPasswordProcess(string enteredUsername, bool isInNetwork)
         {
             var user = string.IsNullOrWhiteSpace(enteredUsername) ? null : GetUserByName(enteredUsername);
-            var passwordResetProvider = GetPasswordResetProvider(user);
 
-            var result = await passwordResetProvider
-                .StartForgotPasswordProcess(user, enteredUsername, isInNetwork)
+            return await _passwordResetPins
+                .CreateAsync(enteredUsername, isInNetwork ? user?.Username : null)
                 .ConfigureAwait(false);
-
-            if (user is not null && isInNetwork)
-            {
-                await UpdateUserAsync(user).ConfigureAwait(false);
-            }
-
-            return result;
         }
 
         /// <inheritdoc/>
         public async Task<PinRedeemResult> RedeemPasswordResetPin(string pin)
         {
-            foreach (var provider in _passwordResetProviders)
-            {
-                var result = await provider.RedeemPasswordResetPin(pin).ConfigureAwait(false);
-
-                if (result.Success)
+            var usersReset = await _passwordResetPins.RedeemAsync(
+                pin,
+                async username =>
                 {
-                    return result;
-                }
+                    var user = GetUserByName(username)
+                        ?? throw new ResourceNotFoundException($"User with a username of {username} not found");
+                    await ChangePassword(user.Id, pin).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+
+            if (usersReset.Count == 0)
+            {
+                throw new ResourceNotFoundException("No user has asked for a new password with this PIN code");
             }
 
-            return new PinRedeemResult();
+            return new PinRedeemResult
+            {
+                Success = true,
+                UsersReset = [.. usersReset]
+            };
         }
 
         /// <inheritdoc />
@@ -770,36 +700,6 @@ namespace Tesserafin.Server.Implementations.Users
                 dbContext.Users.Add(newUser);
                 await dbContext.SaveChangesAsync().ConfigureAwait(false);
             }
-        }
-
-        /// <inheritdoc/>
-        public NameIdPair[] GetAuthenticationProviders()
-        {
-            return _authenticationProviders
-                .Where(provider => provider.IsEnabled)
-                .OrderBy(i => i is DefaultAuthenticationProvider ? 0 : 1)
-                .ThenBy(i => i.Name)
-                .Select(i => new NameIdPair
-                {
-                    Name = i.Name,
-                    Id = i.GetType().FullName
-                })
-                .ToArray();
-        }
-
-        /// <inheritdoc/>
-        public NameIdPair[] GetPasswordResetProviders()
-        {
-            return _passwordResetProviders
-                .Where(provider => provider.IsEnabled)
-                .OrderBy(i => i is DefaultPasswordResetProvider ? 0 : 1)
-                .ThenBy(i => i.Name)
-                .Select(i => new NameIdPair
-                {
-                    Name = i.Name,
-                    Id = i.GetType().FullName
-                })
-                .ToArray();
         }
 
         /// <inheritdoc/>
@@ -867,10 +767,7 @@ namespace Tesserafin.Server.Implementations.Users
 
                     user.MaxParentalRatingScore = policy.MaxParentalRating;
                     user.MaxParentalRatingSubScore = policy.MaxParentalSubRating;
-                    user.EnableUserPreferenceAccess = policy.EnableUserPreferenceAccess;
                     user.RemoteClientBitrateLimit = policy.RemoteClientBitrateLimit;
-                    user.AuthenticationProviderId = policy.AuthenticationProviderId;
-                    user.PasswordResetProviderId = policy.PasswordResetProviderId;
                     user.InvalidLoginAttemptCount = policy.InvalidLoginAttemptCount;
                     user.LoginAttemptsBeforeLockout = maxLoginAttempts;
                     user.MaxActiveSessions = policy.MaxActiveSessions;
@@ -881,24 +778,16 @@ namespace Tesserafin.Server.Implementations.Users
                     user.SetPermission(PermissionKind.EnableRemoteAccess, policy.EnableRemoteAccess);
                     user.SetPermission(PermissionKind.EnableLiveTvManagement, policy.EnableLiveTvManagement);
                     user.SetPermission(PermissionKind.EnableLiveTvAccess, policy.EnableLiveTvAccess);
-                    user.SetPermission(PermissionKind.EnableMediaPlayback, policy.EnableMediaPlayback);
-                    user.SetPermission(PermissionKind.EnableAudioPlaybackTranscoding, policy.EnableAudioPlaybackTranscoding);
-                    user.SetPermission(PermissionKind.EnableVideoPlaybackTranscoding, policy.EnableVideoPlaybackTranscoding);
                     user.SetPermission(PermissionKind.EnableContentDeletion, policy.EnableContentDeletion);
                     user.SetPermission(PermissionKind.EnableContentDownloading, policy.EnableContentDownloading);
-                    user.SetPermission(PermissionKind.EnableSyncTranscoding, policy.EnableSyncTranscoding);
-                    user.SetPermission(PermissionKind.EnableMediaConversion, policy.EnableMediaConversion);
                     user.SetPermission(PermissionKind.EnableAllChannels, policy.EnableAllChannels);
                     user.SetPermission(PermissionKind.EnableAllDevices, policy.EnableAllDevices);
                     user.SetPermission(PermissionKind.EnableAllFolders, policy.EnableAllFolders);
                     user.SetPermission(PermissionKind.EnableRemoteControlOfOtherUsers, policy.EnableRemoteControlOfOtherUsers);
-                    user.SetPermission(PermissionKind.EnablePlaybackRemuxing, policy.EnablePlaybackRemuxing);
                     user.SetPermission(PermissionKind.EnableCollectionManagement, policy.EnableCollectionManagement);
                     user.SetPermission(PermissionKind.EnableSubtitleManagement, policy.EnableSubtitleManagement);
                     user.SetPermission(PermissionKind.EnableLyricManagement, policy.EnableLyricManagement);
                     user.SetPermission(PermissionKind.EnableContentPackManagement, policy.EnableContentPackManagement);
-                    user.SetPermission(PermissionKind.ForceRemoteSourceTranscoding, policy.ForceRemoteSourceTranscoding);
-                    user.SetPermission(PermissionKind.EnablePublicSharing, policy.EnablePublicSharing);
 
                     user.AccessSchedules.Clear();
                     foreach (var policyAccessSchedule in policy.AccessSchedules)
@@ -913,11 +802,6 @@ namespace Tesserafin.Server.Implementations.Users
                     user.SetPreference(PreferenceKind.EnabledChannels, policy.EnabledChannels);
                     user.SetPreference(PreferenceKind.EnabledDevices, policy.EnabledDevices);
                     user.SetPreference(PreferenceKind.EnabledFolders, policy.EnabledFolders);
-
-                    // Null clears: the web library-access page sends both null so that the libraries and
-                    // channels it shows are the whole of the user's access to them.
-                    user.SetPreference(PreferenceKind.BlockedMediaFolders, policy.BlockedMediaFolders ?? []);
-                    user.SetPreference(PreferenceKind.BlockedChannels, policy.BlockedChannels ?? []);
                     user.SetPreference(PreferenceKind.EnableContentDeletionFromFolders, policy.EnableContentDeletionFromFolders);
 
                     dbContext.Update(user);
@@ -955,125 +839,6 @@ namespace Tesserafin.Server.Implementations.Users
             }
 
             throw new ArgumentException("Usernames can contain unicode symbols, numbers (0-9), dashes (-), underscores (_), apostrophes ('), and periods (.)", nameof(name));
-        }
-
-        private IAuthenticationProvider GetAuthenticationProvider(User user)
-        {
-            return GetAuthenticationProviders(user)[0];
-        }
-
-        private IPasswordResetProvider GetPasswordResetProvider(User? user)
-        {
-            if (user is null)
-            {
-                return _defaultPasswordResetProvider;
-            }
-
-            return GetPasswordResetProviders(user)[0];
-        }
-
-        private List<IAuthenticationProvider> GetAuthenticationProviders(User? user)
-        {
-            var authenticationProviderId = user?.AuthenticationProviderId;
-
-            var providers = _authenticationProviders.Where(i => i.IsEnabled).ToList();
-
-            if (!string.IsNullOrEmpty(authenticationProviderId))
-            {
-                providers = providers.Where(i => string.Equals(authenticationProviderId, i.GetType().FullName, StringComparison.OrdinalIgnoreCase)).ToList();
-            }
-
-            if (providers.Count == 0)
-            {
-                // Assign the user to the InvalidAuthProvider since no configured auth provider was valid/found
-                _logger.LogWarning(
-                    "User {Username} was found with invalid/missing Authentication Provider {AuthenticationProviderId}. Assigning user to InvalidAuthProvider until this is corrected",
-                    user?.Username,
-                    user?.AuthenticationProviderId);
-                providers = new List<IAuthenticationProvider>
-                {
-                    _invalidAuthProvider
-                };
-            }
-
-            return providers;
-        }
-
-        private IPasswordResetProvider[] GetPasswordResetProviders(User user)
-        {
-            var passwordResetProviderId = user.PasswordResetProviderId;
-            var providers = _passwordResetProviders.Where(i => i.IsEnabled).ToArray();
-
-            if (!string.IsNullOrEmpty(passwordResetProviderId))
-            {
-                providers = providers.Where(i =>
-                        string.Equals(passwordResetProviderId, i.GetType().FullName, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-            }
-
-            if (providers.Length == 0)
-            {
-                providers = new IPasswordResetProvider[]
-                {
-                    _defaultPasswordResetProvider
-                };
-            }
-
-            return providers;
-        }
-
-        private async Task<(IAuthenticationProvider? AuthenticationProvider, string Username, bool Success)> AuthenticateLocalUser(
-                string username,
-                string password,
-                User? user)
-        {
-            bool success = false;
-            IAuthenticationProvider? authenticationProvider = null;
-
-            foreach (var provider in GetAuthenticationProviders(user))
-            {
-                var providerAuthResult =
-                    await AuthenticateWithProvider(provider, username, password, user).ConfigureAwait(false);
-                var updatedUsername = providerAuthResult.Username;
-                success = providerAuthResult.Success;
-
-                if (success)
-                {
-                    authenticationProvider = provider;
-                    username = updatedUsername;
-                    break;
-                }
-            }
-
-            return (authenticationProvider, username, success);
-        }
-
-        private async Task<(string Username, bool Success)> AuthenticateWithProvider(
-            IAuthenticationProvider provider,
-            string username,
-            string password,
-            User? resolvedUser)
-        {
-            try
-            {
-                var authenticationResult = provider is IRequiresResolvedUser requiresResolvedUser
-                    ? await requiresResolvedUser.Authenticate(username, password, resolvedUser).ConfigureAwait(false)
-                    : await provider.Authenticate(username, password).ConfigureAwait(false);
-
-                if (authenticationResult.Username != username)
-                {
-                    _logger.LogDebug("Authentication provider provided updated username {1}", authenticationResult.Username);
-                    username = authenticationResult.Username;
-                }
-
-                return (username, true);
-            }
-            catch (AuthenticationException ex)
-            {
-                _logger.LogDebug(ex, "Error authenticating with provider {Provider}", provider.Name);
-
-                return (username, false);
-            }
         }
 
         private async Task UpdateUserInternalAsync(TesserafinDbContext dbContext, User user)

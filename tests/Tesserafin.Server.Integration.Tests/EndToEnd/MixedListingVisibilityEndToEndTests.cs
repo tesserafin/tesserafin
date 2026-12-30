@@ -99,15 +99,14 @@ public sealed class MixedListingVisibilityEndToEndTests : IDisposable
             s.BeaId,
             p =>
             {
-                p["EnableAllFolders"] = true;
-                p["EnabledFolders"] = Ids();
-                p["BlockedMediaFolders"] = Ids(s.Kids);
+                p["EnableAllFolders"] = false;
+                p["EnabledFolders"] = Ids(s.Films, s.Sets);
             },
             TestContext.Current.CancellationToken);
-        await AssertListingsAsync("all libraries, Kids blocked", bea, s.BeaId, s, TestContext.Current.CancellationToken);
+        await AssertListingsAsync("every library but Kids", bea, s.BeaId, s, TestContext.Current.CancellationToken);
 
-        await UpdatePolicyAsync(admin, s.BeaId, p => p["BlockedMediaFolders"] = Ids(s.Sets), TestContext.Current.CancellationToken);
-        await AssertListingsAsync("all libraries, the box-set library blocked", bea, s.BeaId, s, TestContext.Current.CancellationToken);
+        await UpdatePolicyAsync(admin, s.BeaId, p => p["EnabledFolders"] = Ids(s.Films, s.Kids), TestContext.Current.CancellationToken);
+        await AssertListingsAsync("every library but the box-set one", bea, s.BeaId, s, TestContext.Current.CancellationToken);
 
         Assert.True(_wrong.Count == 0, string.Join(Environment.NewLine, _wrong));
     }
@@ -148,12 +147,11 @@ public sealed class MixedListingVisibilityEndToEndTests : IDisposable
             s.BeaId,
             p =>
             {
-                p["EnableAllFolders"] = true;
-                p["EnabledFolders"] = Ids();
-                p["BlockedMediaFolders"] = Ids(s.Kids);
+                p["EnableAllFolders"] = false;
+                p["EnabledFolders"] = Ids(s.Films, s.Sets);
             },
             TestContext.Current.CancellationToken);
-        await AssertParentScopedListingsAsync("all libraries, Kids blocked", bea, s.BeaId, s, parents, TestContext.Current.CancellationToken);
+        await AssertParentScopedListingsAsync("every library but Kids", bea, s.BeaId, s, parents, TestContext.Current.CancellationToken);
 
         Assert.True(_wrong.Count == 0, string.Join(Environment.NewLine, _wrong));
     }
@@ -218,12 +216,11 @@ public sealed class MixedListingVisibilityEndToEndTests : IDisposable
             s.BeaId,
             p =>
             {
-                p["EnableAllFolders"] = true;
-                p["EnabledFolders"] = Ids();
-                p["BlockedMediaFolders"] = Ids(s.Kids);
+                p["EnableAllFolders"] = false;
+                p["EnabledFolders"] = Ids(s.Films, s.Sets);
             },
             TestContext.Current.CancellationToken);
-        await AssertAggregatesAsync("all libraries, Kids blocked", bea, s.BeaId, marked, parents);
+        await AssertAggregatesAsync("every library but Kids", bea, s.BeaId, marked, parents);
 
         Assert.True(_wrong.Count == 0, string.Join(Environment.NewLine, _wrong));
     }

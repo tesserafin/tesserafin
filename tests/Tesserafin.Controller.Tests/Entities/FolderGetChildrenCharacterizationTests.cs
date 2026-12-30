@@ -21,7 +21,7 @@ namespace Tesserafin.Controller.Tests.Entities;
 [Collection(BaseItemStaticStateFixture.Name)]
 public class FolderGetChildrenCharacterizationTests
 {
-    private static User CreateUser() => new("test-user", "provider", "provider");
+    private static User CreateUser() => new("test-user");
 
     private static Movie CreateMovie(string name)
         => new() { Id = Guid.NewGuid(), Name = name };

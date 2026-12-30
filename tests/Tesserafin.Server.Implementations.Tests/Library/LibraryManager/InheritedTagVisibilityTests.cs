@@ -311,7 +311,7 @@ public sealed class InheritedTagVisibilityTests
 
     private static User User(string[]? blocked = null, string[]? allowed = null)
     {
-        var user = new User("u", "auth", "reset") { Id = Guid.NewGuid() };
+        var user = new User("u") { Id = Guid.NewGuid() };
         user.SetPermission(PermissionKind.EnableAllFolders, true);
         user.SetPreference(PreferenceKind.BlockedTags, blocked ?? []);
         user.SetPreference(PreferenceKind.AllowedTags, allowed ?? []);

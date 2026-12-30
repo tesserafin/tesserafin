@@ -45,7 +45,7 @@ public sealed class PeopleReadValidationTests
         var first = context.Store("first");
         var blocked = context.Store("blocked");
         var last = context.Store("last");
-        var user = new User("user", "auth", "reset");
+        var user = new User("user");
         var query = new InternalPeopleQuery { User = user, StartIndex = 9, Limit = 5 };
         var credits = new[] { "first", "missing", "bad/name", "blocked", "last" }.Select(n => new PersonInfo { Name = n }).ToArray();
         context.People.Setup(p => p.GetPeople(query)).Returns(new QueryResult<PersonInfo>(9, 27, credits));

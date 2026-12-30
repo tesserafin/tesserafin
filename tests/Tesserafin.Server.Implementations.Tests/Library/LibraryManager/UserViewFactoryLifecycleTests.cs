@@ -105,7 +105,7 @@ public class UserViewFactoryLifecycleTests
     [Fact]
     public void GetNamedView_UserOverload_NewView_PersistedRegisteredWithExpectedProperties()
     {
-        var user = new User("alice", "provider", "provider") { Id = Guid.NewGuid() };
+        var user = new User("alice") { Id = Guid.NewGuid() };
 
         var view = _userViewFactory.GetNamedView(user, "Movies", CollectionType.movies, "SortName");
 
@@ -130,7 +130,7 @@ public class UserViewFactoryLifecycleTests
     [Fact]
     public void GetNamedView_UserOverload_CalledTwice_SecondCallReturnsSameInstance_NoReCreation()
     {
-        var user = new User("bob", "provider", "provider") { Id = Guid.NewGuid() };
+        var user = new User("bob") { Id = Guid.NewGuid() };
 
         var first = _userViewFactory.GetNamedView(user, "TV Shows", CollectionType.tvshows, "SortName");
         var second = _userViewFactory.GetNamedView(user, "TV Shows", CollectionType.tvshows, "SortName");
@@ -168,7 +168,7 @@ public class UserViewFactoryLifecycleTests
     [Fact]
     public void GetNamedView_UserAndParentIdOverload_NewSubView_DisplayParentIdSet()
     {
-        var user = new User("carol", "provider", "provider") { Id = Guid.NewGuid() };
+        var user = new User("carol") { Id = Guid.NewGuid() };
         var parentId = Guid.NewGuid();
 
         var view = _userViewFactory.GetNamedView(user, "Recently Added", parentId, CollectionType.movies, "SortName");
@@ -230,7 +230,7 @@ public class UserViewFactoryLifecycleTests
     [Fact]
     public void GetNamedView_ExistingViewAlreadyRefreshed_LazyProviderManagerValueNeverEvaluated()
     {
-        var user = new User("dave", "provider", "provider") { Id = Guid.NewGuid() };
+        var user = new User("dave") { Id = Guid.NewGuid() };
 
         // Phase 1: create the view normally (the shared _userViewFactory, working ProviderManager
         // mock), then mark it as already recently refreshed - "existing view, refresh not due" is

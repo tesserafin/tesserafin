@@ -70,7 +70,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
 
         _factory.Setup(f => f.CreateDbContext()).Returns(CreateDbContext);
         _factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(CreateDbContext);
-        _users[_admin] = new User("admin", "auth", "reset") { Id = _admin };
+        _users[_admin] = new User("admin") { Id = _admin };
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -469,7 +469,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
         users.Setup(u => u.GetUserByName(It.IsAny<string>())).Returns((string name) => _users.Values.FirstOrDefault(u => u.Username == name));
         users.Setup(u => u.CreateUserAsync(It.IsAny<string>())).ReturnsAsync((string name) =>
         {
-            var user = new User(name, "auth", "reset") { Id = Guid.NewGuid() };
+            var user = new User(name) { Id = Guid.NewGuid() };
             _users[user.Id] = user;
             return user;
         });

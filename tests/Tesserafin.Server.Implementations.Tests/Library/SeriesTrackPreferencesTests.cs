@@ -18,8 +18,8 @@ public sealed class SeriesTrackPreferencesTests : IDisposable
 {
     private readonly Mock<ILocalizationManager> _localization = new();
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
-    private readonly User _viewer = new("viewer", "auth", "reset");
-    private readonly User _other = new("other", "auth", "reset");
+    private readonly User _viewer = new("viewer");
+    private readonly User _other = new("other");
     private readonly Guid _series = Guid.NewGuid();
     private readonly IDbContextFactory<TesserafinDbContext> _factory;
 

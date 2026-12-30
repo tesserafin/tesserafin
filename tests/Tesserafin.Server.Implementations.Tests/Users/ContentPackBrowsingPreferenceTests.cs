@@ -11,7 +11,6 @@ using Moq;
 using Tesserafin.Common;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Events;
 using Tesserafin.Data.Entities;
@@ -217,11 +216,8 @@ public sealed class ContentPackBrowsingPreferenceTests : IDisposable
             .ReturnsAsync(CreateDbContext);
 
         var cryptoProvider = new Mock<ICryptoProvider>();
-        var configManager = new Mock<IServerConfigurationManager>();
         var appPaths = new Mock<IServerApplicationPaths>();
         appPaths.Setup(x => x.ProgramDataPath).Returns(Path.GetTempPath());
-        configManager.Setup(x => x.ApplicationPaths).Returns(appPaths.Object);
-        configManager.Setup(x => x.Configuration).Returns(new ServerConfiguration());
 
         var appHost = new Mock<IApplicationHost>();
 
@@ -232,12 +228,8 @@ public sealed class ContentPackBrowsingPreferenceTests : IDisposable
             appHost.Object,
             new Mock<IImageProcessor>().Object,
             NullLogger<UserManager>.Instance,
-            configManager.Object,
-            [new DefaultPasswordResetProvider(configManager.Object, appHost.Object)],
-            [
-                new DefaultAuthenticationProvider(NullLogger<DefaultAuthenticationProvider>.Instance, cryptoProvider.Object),
-                new InvalidAuthProvider()
-            ]);
+            new UserPasswords(cryptoProvider.Object),
+            new PasswordResetPins(appPaths.Object));
     }
 
     private TesserafinDbContext CreateDbContext()

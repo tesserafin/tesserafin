@@ -47,7 +47,7 @@ def seed(api, admin_id, item_id, token):
     configuration.update(AudioLanguagePreference="fra", EnableNextEpisodeAutoPlay=False)
     api.call("POST", f"/Users/Configuration?userId={member_id}", token, configuration)
     policy = member["Policy"]
-    policy.update(IsAdministrator=False, EnableAudioPlaybackTranscoding=False)
+    policy.update(IsAdministrator=False, EnableContentDownloading=False)
     api.call("POST", f"/Users/{member_id}/Policy", token, policy)
     auth = api.call("POST", "/Users/AuthenticateByName", body={
         "Username": MEMBER_NAME, "Pw": MEMBER_PASSWORD}, device="recovery-member")
@@ -112,7 +112,7 @@ def validate(state, fixture):
     require(admin["HasPassword"] and member["HasPassword"], "password fixture missing")
     require(admin["Policy"]["IsAdministrator"] is True
             and member["Policy"]["IsAdministrator"] is False
-            and member["Policy"]["EnableAudioPlaybackTranscoding"] is False,
+            and member["Policy"]["EnableContentDownloading"] is False,
             "policy fixture missing")
     require(member["Configuration"]["AudioLanguagePreference"] == "fra"
             and member["Configuration"]["EnableNextEpisodeAutoPlay"] is False,

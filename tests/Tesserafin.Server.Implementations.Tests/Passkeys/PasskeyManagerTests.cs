@@ -26,8 +26,8 @@ public sealed class PasskeyManagerTests : IDisposable
     private static readonly Guid _iCloudKeychain = new("fbfc3007-154e-4ecc-8c0b-6e020557d7bd");
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
-    private readonly User _alice = new("alice", "auth", "reset");
-    private readonly User _bob = new("bob", "auth", "reset");
+    private readonly User _alice = new("alice");
+    private readonly User _bob = new("bob");
     private readonly NetworkConfiguration _network = new() { Domain = "media.example.org" };
     private readonly ManualTime _time = new();
     private readonly IDbContextFactory<TesserafinDbContext> _factory;

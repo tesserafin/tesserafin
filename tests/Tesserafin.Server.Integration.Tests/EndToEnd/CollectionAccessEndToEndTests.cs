@@ -101,20 +101,23 @@ public sealed class CollectionAccessEndToEndTests : IDisposable
         await UpdatePolicyAsync(
             admin,
             seeded.BeaId,
+            p => p["EnabledFolders"] = Ids(seeded.Films, seeded.Kids),
+            TestContext.Current.CancellationToken);
+        await AssertAsync("every library but the box-set one", hosting: false, filmsSet: false, kidsSet: false, filmsMovie: true, kidsMovie: true);
+
+        await UpdatePolicyAsync(admin, seeded.BeaId, p => p["EnabledFolders"] = Ids(seeded.Films, seeded.Sets), TestContext.Current.CancellationToken);
+        await AssertAsync("every library but Kids", hosting: true, filmsSet: true, kidsSet: false, filmsMovie: true, kidsMovie: false);
+
+        await UpdatePolicyAsync(
+            admin,
+            seeded.BeaId,
             p =>
             {
                 p["EnableAllFolders"] = true;
                 p["EnabledFolders"] = Ids();
-                p["BlockedMediaFolders"] = Ids(seeded.Sets);
             },
             TestContext.Current.CancellationToken);
-        await AssertAsync("the box-set library blocked", hosting: false, filmsSet: false, kidsSet: false, filmsMovie: true, kidsMovie: true);
-
-        await UpdatePolicyAsync(admin, seeded.BeaId, p => p["BlockedMediaFolders"] = Ids(seeded.Kids), TestContext.Current.CancellationToken);
-        await AssertAsync("Kids blocked", hosting: true, filmsSet: true, kidsSet: false, filmsMovie: true, kidsMovie: false);
-
-        await UpdatePolicyAsync(admin, seeded.BeaId, p => p["BlockedMediaFolders"] = Ids(), TestContext.Current.CancellationToken);
-        await AssertAsync("cleared", hosting: true, filmsSet: true, kidsSet: true, filmsMovie: true, kidsMovie: true);
+        await AssertAsync("all libraries", hosting: true, filmsSet: true, kidsSet: true, filmsMovie: true, kidsMovie: true);
 
         // An administrator whose libraries are limited keeps the limit.
         await UpdatePolicyAsync(

@@ -160,7 +160,7 @@ public sealed class ItemDeletionPolicyTests
 
     private static User User(params PermissionKind[] permissions)
     {
-        var user = new User("u", "auth", "reset") { Id = Guid.NewGuid() };
+        var user = new User("u") { Id = Guid.NewGuid() };
         foreach (var permission in permissions)
         {
             user.SetPermission(permission, true);

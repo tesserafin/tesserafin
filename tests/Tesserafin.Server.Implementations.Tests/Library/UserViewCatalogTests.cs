@@ -36,7 +36,7 @@ public sealed class UserViewCatalogTests
 {
     private static User MakeUser()
     {
-        return new User("user-" + Guid.NewGuid().ToString("N"), "auth", "reset") { Id = Guid.NewGuid() };
+        return new User("user-" + Guid.NewGuid().ToString("N")) { Id = Guid.NewGuid() };
     }
 
     private static IServerConfigurationManager MakeConfig(bool enableFolderView = false)

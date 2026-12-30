@@ -63,7 +63,7 @@ public sealed class WriteQueueTests : IDisposable
 
         using var context = CreateDbContext();
         context.Database.Migrate();
-        var user = new User("viewer", "auth", "reset");
+        var user = new User("viewer");
         context.Users.Add(user);
         context.SaveChanges();
         _userId = user.Id;

@@ -25,8 +25,8 @@ public sealed class FolderCountTests : IDisposable
     private readonly QueryPlans _plans = new();
     private readonly TesserafinDbContext _context;
     private readonly ItemCountService _counts;
-    private readonly User _user = new("viewer", "auth", "reset") { MaxParentalRatingScore = 12 };
-    private readonly User _other = new("other", "auth", "reset");
+    private readonly User _user = new("viewer") { MaxParentalRatingScore = 12 };
+    private readonly User _other = new("other");
 
     public FolderCountTests()
     {
