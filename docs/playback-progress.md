@@ -42,3 +42,7 @@ does not send the series back to it.
 Entries that have played leave the "up next" list of the player. That changes
 neither the played state nor the files. The queue is read in pages, follows season
 order, and ends after the last episode; it never starts another series.
+
+An episode that is deleted, or withheld from the viewer, while the queue runs leaves
+it, and the one after it plays. An episode without the chosen language plays in one
+it has; the choice comes back with the next episode that has it.

@@ -47,6 +47,8 @@
 #   library "Series Marathon" (tvshows): 110 episodes, for what follows an episode, a season and a device
 #     Long Series S01E01-S01E105.mp4          H264 + AAC English, French   direct play, remux for French
 #     Long Series S02E01-S02E05.mp4           H264 + AAC French, English   the same, in the other order
+#                                             (S02E04: English only)
+#     Vanishing Series S01E01-S01E05.mp4      H264 + AAC English, French   deleted while it plays
 #
 # Chromium decodes neither MPEG-4 Part 2 nor AC-3, and the web client declares no MPEG-TS, which is
 # what makes the remux and transcode cases certain (docs/playback-remux-rig.md).
@@ -428,11 +430,12 @@ assert_under_1mib "$EPISODE2_FILE"
 
 # --- 8. A LONG SERIES: every episode of a season is a link to the same file ---------------------
 long_season() {
-    # long_season SEASON EPISODES FIRST_LANGUAGE SECOND_LANGUAGE
-    local dir file season number
+    # long_season SERIES SEASON EPISODES FIRST_LANGUAGE SECOND_LANGUAGE
+    local dir file season number series="$1"
+    shift
     season="$(printf '%02d' "$1")"
-    dir="$LONG_SERIES_ROOT/Long Series/Season $season"
-    file="$dir/Long Series S${season}E01.mp4"
+    dir="$LONG_SERIES_ROOT/$series/Season $season"
+    file="$dir/$series S${season}E01.mp4"
     mkdir -p "$dir"
     log "fixture: $file and $(($2 - 1)) more (H264 + AAC $3 and $4 in MP4, 20 s)"
     ffmpeg -hide_banner -loglevel error -y \
@@ -448,11 +451,22 @@ long_season() {
     assert_codec     "$file" a:1 aac
     assert_under_1mib "$file"
     for number in $(seq -f '%02g' 2 "$2"); do
-        ln -f "$file" "$dir/Long Series S${season}E${number}.mp4"
+        ln -f "$file" "$dir/$series S${season}E${number}.mp4"
     done
 }
-long_season 1 105 eng fra
-long_season 2 5 fra eng
+long_season "Long Series" 1 105 eng fra
+long_season "Long Series" 2 5 fra eng
+
+# One episode without the second language of the others.
+ENGLISH_ONLY_FILE="$LONG_SERIES_ROOT/Long Series/Season 02/Long Series S02E04.mp4"
+rm "$ENGLISH_ONLY_FILE"
+log "fixture: $ENGLISH_ONLY_FILE (English only)"
+ffmpeg -hide_banner -loglevel error -y \
+    -i "$LONG_SERIES_ROOT/Long Series/Season 02/Long Series S02E05.mp4" \
+    -map 0:v -map 0:a:1 -c copy -movflags +faststart "$ENGLISH_ONLY_FILE"
+
+# Its episodes are deleted while it plays.
+long_season "Vanishing Series" 1 5 eng fra
 
 # ---------------------------------------------------------------------------
 # network.xml: the server takes its port from there and ignores ASPNETCORE_URLS
@@ -680,8 +694,9 @@ probes = [i for i in load("TESSERAFIN_ITEMS_PROBES") if i.get("Type") in ("Video
 films = [i for i in load("TESSERAFIN_ITEMS_FILMS") if i.get("Type") in ("Video", "Movie")]
 with open(os.environ["EPISODES_FILE"]) as answer:
     every_episode = [i for i in json.load(answer).get("Items", []) if i.get("Type") in ("Video", "Movie", "Episode")]
-episodes = [i for i in every_episode if not (i.get("Name") or "").startswith("Long Series")]
-long_series = [i for i in every_episode if i not in episodes]
+episodes = [i for i in every_episode if (i.get("Name") or "").startswith("Probe Series")]
+long_series = [i for i in every_episode if (i.get("Name") or "").startswith("Long Series")]
+vanishing_series = [i for i in every_episode if (i.get("Name") or "").startswith("Vanishing Series")]
 
 problems = []
 
@@ -761,12 +776,18 @@ def languages(item):
     return [s.get("Language") for s in item.get("MediaStreams", []) or [] if s.get("Type") == "Audio"]
 
 
+def expected_languages(item):
+    place = (item.get("ParentIndexNumber"), item.get("IndexNumber"))
+    return ["eng"] if place == (2, 4) else {1: ["eng", "fra"], 2: ["fra", "eng"]}.get(place[0])
+
+
 numbers = sorted((i.get("ParentIndexNumber"), i.get("IndexNumber")) for i in long_series
-                 if i.get("IndexNumber")
-                 and languages(i) == {1: ["eng", "fra"], 2: ["fra", "eng"]}.get(i.get("ParentIndexNumber")))
+                 if i.get("IndexNumber") and languages(i) == expected_languages(i))
 if numbers != [(1, n) for n in range(1, 106)] + [(2, n) for n in range(1, 6)]:
-    problems.append("Long Series holds %d numbered episodes with the two languages in order, expected 110 (of %d)"
+    problems.append("Long Series holds %d numbered episodes with their languages in order, expected 110 (of %d)"
                     % (len(numbers), len(long_series)))
+if len(vanishing_series) != 5:
+    problems.append("Vanishing Series holds %d episodes, expected 5" % len(vanishing_series))
 
 if smoke is not None:
     ext = [ s for s in smoke.get("MediaStreams", []) or []
