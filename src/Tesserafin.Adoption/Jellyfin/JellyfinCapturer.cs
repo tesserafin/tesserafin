@@ -36,6 +36,11 @@ internal static class JellyfinCapturer
 
     private const string LeafTypes = "Movie,Episode,Audio";
 
+    /// <summary>
+    /// Unless asked not to, Jellyfin can put a collection in the place of its films.
+    /// </summary>
+    private static readonly KeyValuePair<string, string> _keepFilmsOfCollections = new("collapseBoxSetItems", "false");
+
     private static readonly string[] _stateFilters = ["IsPlayed", "IsFavorite", "IsResumable"];
 
     /// <summary>
@@ -188,6 +193,7 @@ internal static class JellyfinCapturer
                     new("userId", userId),
                     new("recursive", "true"),
                     new("includeItemTypes", LeafTypes),
+                    _keepFilmsOfCollections,
                     new("filters", filter),
                     new("enableUserData", "true"),
                     new("enableImages", "false"),
@@ -242,6 +248,7 @@ internal static class JellyfinCapturer
     [
         new("recursive", "true"),
         new("includeItemTypes", LeafTypes),
+        _keepFilmsOfCollections,
         new("fields", "Path,ProviderIds"),
         new("enableUserData", "false"),
         new("enableImages", "false"),

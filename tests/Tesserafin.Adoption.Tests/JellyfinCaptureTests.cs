@@ -145,6 +145,19 @@ public sealed class JellyfinCaptureTests
     }
 
     [Fact]
+    public async Task Capture_FindsTheWatchedFilmsOfACollection()
+    {
+        var jellyfin = Library();
+        jellyfin.Collection.UnionWith(["m0000", "m0002"]);
+
+        var capture = await CaptureAsync(jellyfin);
+
+        Assert.Equal(600, capture.Items.Count);
+        Assert.All(capture.Items, item => Assert.Equal("Movie", item.Type));
+        Assert.Contains(capture.States["u1"], state => state.ItemId == "m0000" && state.State.Played);
+    }
+
+    [Fact]
     public async Task Capture_ReportsAnUnreachableServer()
     {
         var jellyfin = Library();

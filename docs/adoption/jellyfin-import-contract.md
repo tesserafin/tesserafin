@@ -51,7 +51,9 @@ Jellyfin is idle), `LimitExceeded` (more than 64 accounts or 250 000 items, or t
 
 ## What is captured
 
-Every movie, episode and audio track (id, type, name, path, provider ids, runtime), once. For
+Every movie, episode and audio track (id, type, name, path, provider ids, runtime), once. The films
+of a collection are asked for by themselves (`collapseBoxSetItems=false`): left to its settings,
+Jellyfin can list the collection in their place, and the capture then ended in `SourceChanged`. For
 each account, only the items that account has played, favourited or can resume, with five fields:
 watched, play count, favourite, resume position and last played date. An item whose only state is
 a play count or a date, without being played, favourited or resumable, is not captured.
@@ -149,6 +151,13 @@ Run on 2026-12-18 at the S2 commit:
 | 10.11.11 | `jellyfin/jellyfin@sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8639210a7f6a2016ad2b35db` | 2/2 |
 | 12.0 | `jellyfin/jellyfin@sha256:baba630419915985442f315f08b0cf46d9f4c8a0cc4bd38e94a6d35751dd5ef5` | 2/2 |
 | 12.4 | `jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771` | 2/2 |
+
+Since 2026-12-30 the seeded films are also in a collection. Same images, same day: 2/2 for each of
+the four versions. Control: a capture that lets Jellyfin collapse the collections is red on 12.4.
+
+The import was also run on 2026-12-30 against a household's own Jellyfin 12.4 (read only) with 243
+films: 171 records planned, 171 imported, both folder pairs suggested, and the five fields equal to
+those of Jellyfin for every record. The rollback removed them and the created account.
 
 Control: seeding a 30 s resume position instead of 20 s turns the 12.4 run red
 (`Expected 200000000, Actual 300000000`).

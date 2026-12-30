@@ -92,6 +92,8 @@ for VERSION in "${VERSIONS[@]}"; do
         echo "   library scan timeout"; FAILED+=("$VERSION"); docker rm -f "$CONTAINER" >/dev/null; CONTAINER=""; continue
     fi
 
+    # A watched film in a collection: Jellyfin then lists the collection in the place of its films.
+    call POST "/Collections?name=Rehearsal&ids=$A,$B" >/dev/null
     call POST "/UserPlayedItems/$A?userId=$ADMIN_ID" >/dev/null
     call POST "/UserFavoriteItems/$B?userId=$ADMIN_ID" >/dev/null
     call POST "/UserItems/$A/UserData?userId=$MEMBER_ID" '{"PlaybackPositionTicks":200000000}' >/dev/null

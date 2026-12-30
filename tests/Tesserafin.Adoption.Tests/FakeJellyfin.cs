@@ -31,6 +31,11 @@ internal sealed class FakeJellyfin : HttpMessageHandler
     public List<FakeItem> Items { get; } = [];
 
     /// <summary>
+    /// Gets the films of a collection. As in Jellyfin, a list without a filter holds the collection in their place.
+    /// </summary>
+    public HashSet<string> Collection { get; } = [];
+
+    /// <summary>
     /// Gets per user and item: played, play count, favourite, position, last played.
     /// </summary>
     public Dictionary<(string User, string Item), (bool Played, int PlayCount, bool Favorite, long Position, string? LastPlayed)> States { get; } = [];
@@ -91,6 +96,10 @@ internal sealed class FakeJellyfin : HttpMessageHandler
                     "IsResumable" => s.Position > 0,
                     _ => false
                 });
+            }
+            else if (Collection.Count > 0 && q["collapseBoxSetItems"] != "false")
+            {
+                rows = rows.Where(i => !Collection.Contains(i.Id)).Append(new FakeItem("set", "BoxSet", "set", "/config/data/collections/set", [], null));
             }
 
             var list = rows.ToList();
