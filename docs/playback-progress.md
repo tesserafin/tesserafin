@@ -46,3 +46,13 @@ order, and ends after the last episode; it never starts another series.
 An episode that is deleted, or withheld from the viewer, while the queue runs leaves
 it, and the one after it plays. An episode without the chosen language plays in one
 it has; the choice comes back with the next episode that has it.
+
+## The films of a saga
+
+`GET /Movies/{itemId}/Saga` gives the films of the saga of a film, by release date.
+It holds only the films the viewer may see, whoever may open the collections, and
+answers 204 when fewer than two are left. The saga is the collection that carries the
+name the metadata of the film gives.
+
+A language or subtitles chosen in one film are kept for the others, as in a series.
+The player offers the next film at the end; it does not start it by itself.
