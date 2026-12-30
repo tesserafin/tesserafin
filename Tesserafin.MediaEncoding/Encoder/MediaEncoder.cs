@@ -108,7 +108,8 @@ namespace Tesserafin.MediaEncoding.Encoder
 
             _probes = new MediaProbeService(processRunner, logger, localization);
 
-            _images = new FfmpegImageScheduler(processRunner, fileSystem, logger, Environment.ProcessorCount);
+            // Each extraction reads a film from the disk and holds a decoder: more cores do not make room for more.
+            _images = new FfmpegImageScheduler(processRunner, fileSystem, logger, Math.Min(Environment.ProcessorCount, 8));
         }
 
         /// <inheritdoc />
@@ -612,9 +613,50 @@ namespace Tesserafin.MediaEncoding.Encoder
         }
 
         /// <inheritdoc />
-        public Task<string> ExtractVideoImage(string inputFile, string container, MediaSourceInfo mediaSource, MediaStream imageStream, int? imageStreamIndex, ImageFormat? targetFormat, CancellationToken cancellationToken)
+        public async Task<string> ExtractVideoImage(string inputFile, string container, MediaSourceInfo mediaSource, MediaStream imageStream, int? imageStreamIndex, ImageFormat? targetFormat, CancellationToken cancellationToken)
         {
-            return ExtractImage(inputFile, container, imageStream, imageStreamIndex, mediaSource, false, null, null, targetFormat, cancellationToken);
+            if (imageStreamIndex is { } index && string.Equals(imageStream?.Codec, CodecOf(targetFormat), StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    return await CopyAttachedImage(GetInputPathArgument(inputFile, mediaSource), container, index, targetFormat, cancellationToken).ConfigureAwait(false);
+                }
+                catch (FfmpegException ex)
+                {
+                    _logger.LogDebug(ex, "Stream {Index} is not an attached image, reading it as a video", index);
+                }
+            }
+
+            return await ExtractImageInternal(GetInputPathArgument(inputFile, mediaSource), container, imageStream, imageStreamIndex, null, null, false, targetFormat, false, cancellationToken).ConfigureAwait(false);
+        }
+
+        private static string CodecOf(ImageFormat? format) => format switch
+        {
+            ImageFormat.Bmp => "bmp",
+            ImageFormat.Gif => "gif",
+            ImageFormat.Png => "png",
+            ImageFormat.Webp => "webp",
+            _ => "mjpeg"
+        };
+
+        /// <summary>
+        /// Writes an image attached to a film as it is. FFmpeg hands out the attached images first, wherever
+        /// it starts, then looks for a second one up to the end of the file: starting one second before the
+        /// end saves it from reading the whole film.
+        /// </summary>
+        private Task<string> CopyAttachedImage(string inputPath, string container, int index, ImageFormat? targetFormat, CancellationToken cancellationToken)
+        {
+            var output = Path.Combine(_configurationManager.ApplicationPaths.TempDirectory, Guid.NewGuid() + (targetFormat?.GetExtension() ?? ".jpg"));
+            var inputFormat = string.IsNullOrWhiteSpace(container) ? null : EncodingHelper.GetInputFormat(container);
+            var format = string.IsNullOrWhiteSpace(inputFormat) ? string.Empty : "-f " + inputFormat + " ";
+            var arguments = string.Create(
+                CultureInfo.InvariantCulture,
+                $"-nostdin -y {format}-sseof -1 -i {inputPath} -map 0:{index} -v quiet -c copy -frames:v 1 -f image2 \"{output}\"");
+            return _images.ExtractImageAsync(
+                FfmpegCommand.FromArgumentLine(_ffmpegPath, arguments),
+                output,
+                TimeSpan.FromMilliseconds(DefaultSdrImageExtractionTimeout),
+                cancellationToken);
         }
 
         private async Task<string> ExtractImage(

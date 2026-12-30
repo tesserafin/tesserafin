@@ -213,8 +213,9 @@ namespace Tesserafin.Providers.MediaInfo
                 _ => ImageFormat.Jpg
             };
 
+            var imageStream = new MediaStream { Index = attachmentStream.Index, Codec = attachmentStream.Codec, Type = MediaStreamType.EmbeddedImage };
             string extractedAttachmentPath =
-                await _mediaEncoder.ExtractVideoImage(item.Path, item.Container, mediaSource, null, attachmentStream.Index, format, cancellationToken)
+                await _mediaEncoder.ExtractVideoImage(item.Path, item.Container, mediaSource, imageStream, attachmentStream.Index, format, cancellationToken)
                     .ConfigureAwait(false);
 
             return new DynamicImageResponse

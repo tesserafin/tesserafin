@@ -14,6 +14,7 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.MediaEncoding.Encoder;
 using Tesserafin.Model.Configuration;
+using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
@@ -36,6 +37,50 @@ public sealed class MediaEncoderImageTests
         Assert.True(bytes.Length > 2);
         Assert.Equal(0xff, bytes[0]);
         Assert.Equal(0xd8, bytes[1]);
+    }
+
+    /// <summary>
+    /// An attached cover comes out as it is, unless another format is asked for; a video track that holds
+    /// pictures gives its first one.
+    /// </summary>
+    /// <param name="attached">Whether the image is attached, or a track of its own.</param>
+    /// <param name="format">The format to write.</param>
+    /// <returns>The test.</returns>
+    [Theory]
+    [InlineData(true, ImageFormat.Jpg)]
+    [InlineData(true, ImageFormat.Png)]
+    [InlineData(false, ImageFormat.Jpg)]
+    public async Task EmbeddedImage_AttachedOrTrack_IsExtracted(bool attached, ImageFormat format)
+    {
+        using var context = FfmpegImageSchedulerTests.Context();
+        var (film, _) = await Fixture(context, seconds: 20);
+        var cover = Path.Combine(context.Root, "cover.jpg");
+        var path = Path.Combine(context.Root, "with-cover.mkv");
+        foreach (var command in new[]
+        {
+            $"-nostdin -y -f lavfi -i testsrc=size=60x90 -frames:v 1 \"{cover}\"",
+            attached
+                ? $"-nostdin -y -i \"{film.Path}\" -map 0 -c copy -attach \"{cover}\" -metadata:s:t mimetype=image/jpeg -metadata:s:t filename=cover.jpg \"{path}\""
+                : $"-nostdin -y -i \"{film.Path}\" -i \"{cover}\" -map 0 -map 1 -c copy \"{path}\""
+        })
+        {
+            var made = await context.Runner.RunProbeAsync(FfmpegCommand.FromArgumentLine("ffmpeg", command), TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            Assert.True(made.ExitCode == 0, made.StandardError);
+        }
+
+        using var encoder = Encoder(context, context.Runner);
+        var source = new MediaSourceInfo { Path = path, Protocol = MediaProtocol.File, Container = "mkv" };
+        var stream = new MediaStream { Index = 1, Codec = "mjpeg", Type = MediaStreamType.EmbeddedImage, Width = 60, Height = 90 };
+
+        var output = await encoder.ExtractVideoImage(path, "mkv", source, stream, 1, format, TestContext.Current.CancellationToken);
+
+        var bytes = await File.ReadAllBytesAsync(output, TestContext.Current.CancellationToken);
+        var png = format == ImageFormat.Png;
+        Assert.Equal(png ? [0x89, (byte)'P'] : [0xff, 0xd8], bytes[..2]);
+        if (attached && !png)
+        {
+            Assert.Equal(await File.ReadAllBytesAsync(cover, TestContext.Current.CancellationToken), bytes);
+        }
     }
 
     [Fact]
