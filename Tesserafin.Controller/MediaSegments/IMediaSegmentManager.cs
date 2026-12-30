@@ -3,70 +3,46 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.MediaSegments;
 
 namespace Tesserafin.Controller.MediaSegments;
 
 /// <summary>
-/// Defines methods for interacting with media segments.
+/// Knows the segments of the media: their intro, their credits and so on.
 /// </summary>
 public interface IMediaSegmentManager
 {
     /// <summary>
-    /// Uses all segment providers to get the Media Segments of the item.
+    /// Gets the segments of an item.
     /// </summary>
-    /// <param name="baseItem">The Item to evaluate.</param>
-    /// <param name="forceOverwrite">If set, will force to remove existing segments and replace it with new ones otherwise will check for existing segments and if found any that should not be deleted, stops.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that indicates the Operation is finished.</returns>
-    Task RunSegmentPluginProviders(BaseItem baseItem, bool forceOverwrite, CancellationToken cancellationToken);
+    /// <param name="item">The item.</param>
+    /// <param name="types">The types to include, or null for all of them.</param>
+    /// <returns>The segments, in the order of the media.</returns>
+    Task<IReadOnlyList<MediaSegmentDto>> GetSegmentsAsync(BaseItem item, IEnumerable<MediaSegmentType>? types);
 
     /// <summary>
-    /// Returns if this item supports media segments.
+    /// Checks whether an item has segments.
     /// </summary>
-    /// <param name="baseItem">The base Item to check.</param>
-    /// <returns>True if supported otherwise false.</returns>
-    bool IsTypeSupported(BaseItem baseItem);
-
-    /// <summary>
-    /// Creates a new Media Segment associated with an Item.
-    /// </summary>
-    /// <param name="mediaSegment">The segment to create.</param>
-    /// <param name="segmentProviderId">The id of the Provider who created this segment.</param>
-    /// <returns>The created Segment entity.</returns>
-    Task<MediaSegmentDto> CreateSegmentAsync(MediaSegmentDto mediaSegment, string segmentProviderId);
-
-    /// <summary>
-    /// Deletes a single media segment.
-    /// </summary>
-    /// <param name="segmentId">The <see cref="MediaSegment.Id"/> to delete.</param>
-    /// <returns>a task.</returns>
-    Task DeleteSegmentAsync(Guid segmentId);
-
-    /// <summary>
-    /// Deletes all media segments of an item.
-    /// </summary>
-    /// <param name="itemId">The <see cref="BaseItem.Id"/> to delete all segments for.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>a task.</returns>
-    Task DeleteSegmentsAsync(Guid itemId, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Obtains all segments associated with the itemId.
-    /// </summary>
-    /// <param name="item">The <see cref="BaseItem"/>.</param>
-    /// <param name="typeFilter">filters all media segments of the given type to be included. If null all types are included.</param>
-    /// <param name="filterByProvider">When set only returns the segments of the providers that are installed.</param>
-    /// <returns>An enumerator of <see cref="MediaSegmentDto"/>'s.</returns>
-    Task<IEnumerable<MediaSegmentDto>> GetSegmentsAsync(BaseItem item, IEnumerable<MediaSegmentType>? typeFilter, bool filterByProvider = true);
-
-    /// <summary>
-    /// Checks whether the item has stored or chapter-derived media segments.
-    /// </summary>
-    /// <param name="item">The media item.</param>
+    /// <param name="item">The item.</param>
     /// <returns>True if there are segments for the item.</returns>
     /// TODO: this should be async but as the only caller BaseItem.GetVersionInfo isn't async, this is also not. Venson.
     bool HasSegments(BaseItem item);
+
+    /// <summary>
+    /// Replaces the intro that was found in an item.
+    /// </summary>
+    /// <param name="itemId">The id of the item.</param>
+    /// <param name="intro">The boundaries in ticks, or null when there is none.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that ends when it is stored.</returns>
+    Task SetDetectedIntroAsync(Guid itemId, (long Start, long End)? intro, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes all segments of an item.
+    /// </summary>
+    /// <param name="itemId">The id of the item.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that ends when they are gone.</returns>
+    Task DeleteSegmentsAsync(Guid itemId, CancellationToken cancellationToken);
 }

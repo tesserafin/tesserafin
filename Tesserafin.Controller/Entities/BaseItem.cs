@@ -1151,8 +1151,7 @@ namespace Tesserafin.Controller.Entities
                 Container = item.Container,
                 Size = item.Size,
                 Type = type,
-                HasSegments = mediaSegmentManager.IsTypeSupported(item)
-                    && (protocol is null or MediaProtocol.File)
+                HasSegments = (protocol is null or MediaProtocol.File)
                     && mediaSegmentManager.HasSegments(item)
             };
 

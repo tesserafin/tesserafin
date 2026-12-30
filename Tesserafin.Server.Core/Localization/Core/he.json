@@ -77,7 +77,6 @@
     "TaskDownloadMissingLyrics": "הורדת מילים חסרות",
     "TaskDownloadMissingLyricsDescription": "הורדת מילים לשירים",
     "TaskMoveTrickplayImages": "העברת מיקום של תמונות Trickplay",
-    "TaskExtractMediaSegments": "סריקת מדיה",
     "TaskMoveTrickplayImagesDescription": "הזזת קבצי Trickplay קיימים בהתאם להגדרות הספרייה.",
     "CleanupUserDataTaskDescription": "ניקוי כל המידע של המשתמש (מצב צפייה, מועדפים וכו) ממדיה שאינה קיימת מעל 90 יום.",
     "CleanupUserDataTask": "משימת ניקוי מידע משתמש"

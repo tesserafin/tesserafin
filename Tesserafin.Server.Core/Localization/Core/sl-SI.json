@@ -73,7 +73,6 @@
     "TaskRefreshTrickplayImages": "Ustvari Trickplay slike",
     "TaskRefreshTrickplayImagesDescription": "Ustvari trickplay predoglede za posnetke v omogočenih knjižnicah.",
     "TaskMoveTrickplayImagesDescription": "Premakne obstoječe datoteke trickplay v skladu z nastavitvami knjižnice.",
-    "TaskExtractMediaSegments": "Skeniranje segmentov v medijih",
     "TaskMoveTrickplayImages": "Preseli lokacijo Trickplay slik",
     "TaskDownloadMissingLyrics": "Prenesi manjkajoča besedila pesmi",
     "TaskDownloadMissingLyricsDescription": "Prenesi besedila za pesmi",

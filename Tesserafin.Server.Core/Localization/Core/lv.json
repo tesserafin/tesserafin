@@ -74,7 +74,6 @@
     "TaskRefreshTrickplayImagesDescription": "Izveido priekšskatījumus videoklipu pārtīšanai iespējotajās bibliotēkās.",
     "TaskAudioNormalization": "Audio normalizācija",
     "TaskAudioNormalizationDescription": "Skanē failus priekš audio normālizācijas informācijas.",
-    "TaskExtractMediaSegments": "Multivides segmenta skenēšana",
     "TaskMoveTrickplayImages": "Trickplay attēlu pārvietošana",
     "TaskMoveTrickplayImagesDescription": "Pārvieto esošos trickplay failus atbilstoši bibliotēkas iestatījumiem.",
     "TaskDownloadMissingLyrics": "Lejupielādēt trūkstošos vārdus",

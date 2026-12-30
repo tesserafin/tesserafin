@@ -38,6 +38,10 @@ reasons are under Security and Changed.
 
 ### Added
 
+- The server finds the intro of a series by itself: it compares the sound of the beginning of neighbouring
+  episodes, and a player offers to skip what they share. An intro found this way is never skipped without
+  asking, as it can be wrong. A chapter named "Intro" still comes first. This reads each episode once, in the
+  background; the task is "Find Intros".
 - **An installation in one command.** `install.sh` asks where the films are, finds a free port, hands the
   graphics chip to the server when there is one, starts it and says the address to open. The Compose file now
   works alone, without `.env`. See [`docs/container/A3-guided-install.md`](./docs/container/A3-guided-install.md).

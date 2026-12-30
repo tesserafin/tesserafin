@@ -15,6 +15,7 @@ using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Entities;
+using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Providers.Sqlite;
 using Tesserafin.Model.Configuration;
@@ -773,7 +774,7 @@ public sealed class ItemPersistenceConservationTests : IDisposable
             }
 
             context.ContentPackMemberships.Add(new ContentPackMembership { PackId = _packId, ItemId = item.Id });
-            context.MediaSegments.Add(new MediaSegment { Id = Guid.NewGuid(), ItemId = item.Id, SegmentProviderId = "test" });
+            context.MediaSegments.Add(new MediaSegment { Id = Guid.NewGuid(), ItemId = item.Id, Origin = MediaSegmentOrigin.Detected });
         }
 
         context.SaveChanges();

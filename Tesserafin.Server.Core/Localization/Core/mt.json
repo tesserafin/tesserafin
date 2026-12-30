@@ -76,7 +76,6 @@
     "TaskKeyframeExtractorDescription": "Jiġbed il-keyframes mill-fajls tal-videos biex jagħmel playlists HLS aktar preċiżi. Dan it-task jista' jdum żmien twil biex ilesti.",
     "TaskDownloadMissingLyrics": "Niżżel il-lirika nieqsa",
     "TaskDownloadMissingLyricsDescription": "Iniżżel il-lirika għal-kanzunetti",
-    "TaskExtractMediaSegments": "Scan tas-Sezzjoni tal-Midja",
     "TaskMoveTrickplayImages": "Mexxi l-post tat-Trickplay Image",
     "TaskMoveTrickplayImagesDescription": "Tmexxi l-files tat-trickplay li jeżistu skont kif inhi kkonfigurata l-librerija."
 }

@@ -710,6 +710,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IDirectoryService, DirectoryService>();
 
             serviceCollection.AddSingleton<IMediaSegmentManager, MediaSegmentManager>();
+            serviceCollection.AddSingleton<IIntroFinder, IntroFinder>();
         }
 
         /// <summary>

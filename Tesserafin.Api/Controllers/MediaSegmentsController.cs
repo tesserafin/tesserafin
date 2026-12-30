@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
-using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -57,6 +56,6 @@ public class MediaSegmentsController : BaseTesserafinApiController
         }
 
         var items = await _mediaSegmentManager.GetSegmentsAsync(item, includeSegmentTypes).ConfigureAwait(false);
-        return Ok(new QueryResult<MediaSegmentDto>(items.ToArray()));
+        return Ok(new QueryResult<MediaSegmentDto>(items));
     }
 }

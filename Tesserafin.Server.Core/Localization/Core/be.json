@@ -77,7 +77,6 @@
     "TaskMoveTrickplayImagesDescription": "Перамяшчае існуючыя файлы trickplay у адпаведнасці з наладамі бібліятэкі.",
     "TaskDownloadMissingLyrics": "Спампаваць адсутныя тэксты песняў",
     "TaskDownloadMissingLyricsDescription": "Спампоўвае тэксты для песняў",
-    "TaskExtractMediaSegments": "Сканіраванне медыя-сегмента",
     "TaskMoveTrickplayImages": "Перанесці месцазнаходжанне выявы Trickplay",
     "CleanupUserDataTask": "Задача па ачыстцы даных карыстальніка",
     "CleanupUserDataTaskDescription": "Ачышчае ўсе даныя карыстальніка (стан прагляду, абранае і г.д.) для медыяфайлаў, што адсутнічаюць больш за 90 дзён."

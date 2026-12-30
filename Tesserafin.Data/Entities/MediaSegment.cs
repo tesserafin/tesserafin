@@ -5,7 +5,7 @@ using Tesserafin.Data.Enums;
 namespace Tesserafin.Data.Entities;
 
 /// <summary>
-/// An entity representing the metadata for a group of trickplay tiles.
+/// A part of a media: its intro, its credits and so on.
 /// </summary>
 public class MediaSegment
 {
@@ -36,7 +36,7 @@ public class MediaSegment
     public long StartTicks { get; set; }
 
     /// <summary>
-    /// Gets or sets Id of the media segment provider this entry originates from.
+    /// Gets or sets how the boundaries are known.
     /// </summary>
-    public required string SegmentProviderId { get; set; }
+    public MediaSegmentOrigin Origin { get; set; }
 }

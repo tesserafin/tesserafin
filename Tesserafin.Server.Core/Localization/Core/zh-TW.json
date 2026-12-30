@@ -76,7 +76,6 @@
     "TaskAudioNormalizationDescription": "掃描文件以找出音量標準化資料。",
     "TaskDownloadMissingLyrics": "下載缺少的歌詞",
     "TaskDownloadMissingLyricsDescription": "卡在歌曲歌詞",
-    "TaskExtractMediaSegments": "掃描媒體片段",
     "TaskMoveTrickplayImages": "遷移快轉縮圖位置",
     "TaskMoveTrickplayImagesDescription": "根據媒體庫的設定遷移快轉縮圖的檔案。",
     "CleanupUserDataTask": "用戶資料清理工作",

@@ -78,7 +78,6 @@
     "TaskDownloadMissingLyrics": "Λήψη στίχων που λείπουν",
     "TaskMoveTrickplayImagesDescription": "Μετακινεί τα υπάρχοντα αρχεία trickplay σύμφωνα με τις ρυθμίσεις της βιβλιοθήκης.",
     "TaskDownloadMissingLyricsDescription": "Κατεβάζει στίχους για τραγούδια",
-    "TaskExtractMediaSegments": "Σάρωση τμημάτων πολυμέσων",
     "CleanupUserDataTaskDescription": "Καθαρίζει όλα τα δεδομένα χρήστη (κατάσταση παρακολούθησης, κατάσταση αγαπημένων κ.λπ.) από πολυμέσα που δεν υπάρχουν πλέον για τουλάχιστον 90 ημέρες.",
     "CleanupUserDataTask": "Εργασία εκκαθάρισης δεδομένων χρήστη",
     "LyricDownloadFailureFromForItem": "Αποτυχία λήψης στίχων από {0} για {1}",

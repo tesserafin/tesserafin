@@ -78,7 +78,6 @@
     "TaskOptimizeDatabaseDescription": "דוחס את מסד הנתונים וקיצוץ שטח פנוי. הפעלת משימה זו לאחר סריקת הספרייה או ביצוע שינויים אחרים שמשמעותם שינויים בבסיס הנתונים עשויה לשפר את הביצועים.",
     "TaskKeyframeExtractor": "מחלץ פריים מרכזי",
     "TaskKeyframeExtractorDescription": "מחלץ פריימים מרכזיים מקבצי וידאו כדי ליצור רשימות השמעה HLS מדויקות יותר. משימה זו עשויה להימשך זמן רב.",
-    "TaskExtractMediaSegments": "סריקת מקטעי מדיה",
     "TaskMoveTrickplayImages": "העברת מיקום תמונת Trickplay",
     "TaskMoveTrickplayImagesDescription": "מעביר קבצי trickplay קיימים בהתאם להגדרות הספרייה.",
     "CleanupUserDataTask": "משימת ניקוי נתוני משתמש",

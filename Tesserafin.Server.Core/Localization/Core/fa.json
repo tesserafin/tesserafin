@@ -76,7 +76,6 @@
     "TaskDownloadMissingLyrics": "دانلود متن‌های ناموجود",
     "TaskDownloadMissingLyricsDescription": "دانلود متن شعر‌ها",
     "TaskAudioNormalization": "نرمال کردن صدا",
-    "TaskExtractMediaSegments": "بررسی بخش محتوا",
     "TaskMoveTrickplayImages": "جابه‌جایی عکس‌های Trickplay",
     "TaskMoveTrickplayImagesDescription": "داده‌های Trickplay را با توجه به تنظیمات کتاب‌خانه جابه‌جا می‌کند."
 }

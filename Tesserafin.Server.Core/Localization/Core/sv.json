@@ -76,7 +76,6 @@
     "TaskAudioNormalizationDescription": "Skannar filer för ljudnormaliseringsdata.",
     "TaskDownloadMissingLyrics": "Ladda ner saknad låttext",
     "TaskDownloadMissingLyricsDescription": "Laddar ner låttexter",
-    "TaskExtractMediaSegments": "Skanning av mediesegment",
     "TaskMoveTrickplayImages": "Migrera platsen för Trickplay-bilder",
     "TaskMoveTrickplayImagesDescription": "Flyttar befintliga trickplay-filer enligt bibliotekets inställningar.",
     "CleanupUserDataTaskDescription": "Tar bort all användardata (såsom vad du sett, favoriter med mera) för media som inte funnits på enheten på minst 90 dagar.",

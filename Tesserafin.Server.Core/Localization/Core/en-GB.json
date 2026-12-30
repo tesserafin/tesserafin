@@ -76,7 +76,6 @@
     "TaskAudioNormalizationDescription": "Scans files for audio normalisation data.",
     "TaskDownloadMissingLyrics": "Download missing lyrics",
     "TaskDownloadMissingLyricsDescription": "Downloads lyrics for songs",
-    "TaskExtractMediaSegments": "Media Segment Scan",
     "TaskMoveTrickplayImages": "Migrate Trickplay Image Location",
     "TaskMoveTrickplayImagesDescription": "Moves existing trickplay files according to the library settings.",
     "CleanupUserDataTask": "User data cleanup task",

@@ -74,7 +74,6 @@
     "TaskRefreshTrickplayImagesDescription": "Trickplay előnézetet készít az engedélyezett könyvtárakban lévő videókhoz.",
     "TaskAudioNormalization": "Hangerő-normalizálás",
     "TaskAudioNormalizationDescription": "Hangerő-normalizálási adatok keresése.",
-    "TaskExtractMediaSegments": "Médiaszegmens felismerése",
     "TaskDownloadMissingLyrics": "Hiányzó szöveg letöltése",
     "TaskDownloadMissingLyricsDescription": "Zenék szövegének letöltése",
     "TaskMoveTrickplayImages": "Trickplay képek helyének átköltöztetése",

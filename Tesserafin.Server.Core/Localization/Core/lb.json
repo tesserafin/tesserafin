@@ -60,7 +60,6 @@
     "TaskDownloadMissingSubtitles": "Fehlend Ënnertitelen eroflueden",
     "TaskOptimizeDatabase": "Datebank optiméieren",
     "TaskKeyframeExtractor": "Schlësselbild Extrakter",
-    "TaskExtractMediaSegments": "Mediesegment-Scan",
     "TaskMoveTrickplayImagesDescription": "Verschëfft existent Trickplay-Dateien no de Bibliothéik-Astellungen.",
     "AppDeviceValues": "App: {0}, Geräter: {1}",
     "FailedLoginAttemptWithUserName": "Net Gelongen Umeldung {0}",

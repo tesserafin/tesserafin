@@ -516,6 +516,37 @@ public static class EndToEndMediaFixtures
     }
 
     /// <summary>
+    /// Creates an episode of a little more than five minutes: a cold open, an intro that sounds the same in
+    /// every episode, then a story. Each is noise, and only the intro is the same noise.
+    /// </summary>
+    /// <param name="path">The Matroska file to write.</param>
+    /// <param name="story">What makes the sound of the story different from the others.</param>
+    /// <param name="coldOpenSeconds">Where the intro starts.</param>
+    /// <param name="introSeconds">The length of the intro, or 0 for none.</param>
+    /// <returns>A task that completes when the file is written.</returns>
+    public static async Task CreateEpisodeAsync(string path, int story, int coldOpenSeconds, int introSeconds)
+    {
+        const int Length = 310;
+        var parts = new[]
+        {
+            (Seed: (story * 10) + 1, Seconds: coldOpenSeconds),
+            (Seed: 1000, Seconds: introSeconds),
+            (Seed: (story * 10) + 2, Seconds: Length - coldOpenSeconds - introSeconds),
+        }.Where(part => part.Seconds > 0).ToArray();
+        var sound = string.Join(';', parts.Select((part, i) => FormattableString.Invariant($"anoisesrc=seed={part.Seed}:duration={part.Seconds}:sample_rate=48000:amplitude=0.3[p{i}]")));
+        var joined = string.Concat(parts.Select((_, i) => FormattableString.Invariant($"[p{i}]")));
+        await RunFfmpegAsync(
+        [
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", FormattableString.Invariant($"color=c=black:s=64x64:r=1:d={Length}"),
+            "-filter_complex", FormattableString.Invariant($"{sound};{joined}concat=n={parts.Length}:v=0:a=1[a]"),
+            "-map", "0:v:0", "-map", "[a]",
+            "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-b:a", "96k",
+            path,
+        ]).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Copies a fixture into Matroska with the supplied FFmetadata chapters.
     /// </summary>
     /// <param name="source">The fixture to copy.</param>

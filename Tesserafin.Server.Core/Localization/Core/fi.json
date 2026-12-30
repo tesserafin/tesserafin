@@ -75,7 +75,6 @@
     "TaskAudioNormalization": "Äänenvoimakkuuden normalisointi",
     "TaskAudioNormalizationDescription": "Etsii tiedostoista äänenvoimakkuuden normalisointitietoja.",
     "TaskDownloadMissingLyrics": "Lataa puuttuva lyriikka",
-    "TaskExtractMediaSegments": "Mediasegmentin skannaus",
     "TaskDownloadMissingLyricsDescription": "Ladataan sanoituksia",
     "TaskMoveTrickplayImages": "Siirrä Trickplay-kuvien sijainti",
     "TaskMoveTrickplayImagesDescription": "Siirtää olemassa olevia trickplay-tiedostoja kirjaston asetusten mukaan.",

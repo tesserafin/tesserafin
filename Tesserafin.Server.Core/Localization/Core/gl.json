@@ -74,7 +74,6 @@
     "TaskRefreshTrickplayImagesDescription": "Crea miniaturas de previsualización para os vídeos nas bibliotecas habilitadas.",
     "TaskDownloadMissingLyrics": "Descargar letras que faltan",
     "TaskDownloadMissingLyricsDescription": "Descarga as letras das cancións",
-    "TaskExtractMediaSegments": "Escaneo de segmentos de medios",
     "TaskMoveTrickplayImages": "Migrar as miniaturas de previsualización a outra ubicación",
     "TaskMoveTrickplayImagesDescription": "Move as miniaturas de previsualización segundo a configuración da biblioteca.",
     "TaskRefreshTrickplayImages": "Xerar miniaturas de previsualización",

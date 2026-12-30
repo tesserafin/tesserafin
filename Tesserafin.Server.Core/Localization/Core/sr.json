@@ -75,7 +75,6 @@
     "TaskRefreshTrickplayImages": "Направи сличице за визуелно премотавање",
     "TaskRefreshTrickplayImagesDescription": "Прављење сличица које помажу код визуелног премотавања видео-снимака.",
     "TaskDownloadMissingLyrics": "Преузми стихове који недостају",
-    "TaskExtractMediaSegments": "Скенирај сегменте медија",
     "TaskMoveTrickplayImagesDescription": "Премешта постојеће сличице за визуелно премотавање сходно подешавањима библиотеке.",
     "CleanupUserDataTask": "Задатак чишћења корисничких података",
     "CleanupUserDataTaskDescription": "Чисти све корисничке податке (напредак гледања, ознаке за омиљено...) медија који нису доступни 90 дана или дуже.",

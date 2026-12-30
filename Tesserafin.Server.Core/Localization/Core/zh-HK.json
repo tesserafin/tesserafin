@@ -72,7 +72,6 @@
     "HearingImpaired": "聽力障礙",
     "TaskRefreshTrickplayImages": "產生搜畫預覽圖",
     "TaskRefreshTrickplayImagesDescription": "為已啟用功能嘅媒體櫃影片製作快轉預覽圖。",
-    "TaskExtractMediaSegments": "掃描媒體分段資訊",
     "TaskDownloadMissingLyrics": "下載缺失嘅歌詞",
     "TaskDownloadMissingLyricsDescription": "幫啲歌下載歌詞",
     "TaskAudioNormalization": "音訊同等化",

@@ -76,7 +76,6 @@
     "TaskRefreshTrickplayImages": "Генерирај слики за прегледување (Trickplay)",
     "TaskAudioNormalization": "Нормализација на звукот",
     "TaskRefreshTrickplayImagesDescription": "Креира трикплеј прегледи за видеа во овозможените библиотеки.",
-    "TaskExtractMediaSegments": "Скенирање на сегменти на содржина",
     "TaskMoveTrickplayImages": "Мигрирај ја локацијата на сликата од Trickplay",
     "TaskMoveTrickplayImagesDescription": "Ги преместува постоечките датотеки за трикплеј според поставките на библиотеката.",
     "CleanupUserDataTask": "Задача за чистење на кориснички податоци",

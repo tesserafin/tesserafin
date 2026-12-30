@@ -72,7 +72,6 @@
     "HearingImpaired": "Dëgjimi i dëmtuar",
     "TaskRefreshTrickplayImages": "Krijo Imazhe Trickplay",
     "TaskRefreshTrickplayImagesDescription": "Krijon pamje paraprake për video në bibliotekat e aktivizuara.",
-    "TaskExtractMediaSegments": "Skanim i segmenteve të medias",
     "TaskMoveTrickplayImages": "Migron vendndodhjen e imazheve Trickplay",
     "TaskMoveTrickplayImagesDescription": "Zhvendos skedarët ekzistues të trickplay sipas cilësimeve të bibliotekës.",
     "TaskDownloadMissingLyrics": "Shkarko tekstet e këngëve që mungojnë",

@@ -76,7 +76,6 @@
     "TaskAudioNormalizationDescription": "يفحص الملفات لجمع بيانات تطبيع الصوت.",
     "TaskDownloadMissingLyrics": "تنزيل الكلمات المفقودة",
     "TaskDownloadMissingLyricsDescription": "ينزّل الكلمات للأغاني.",
-    "TaskExtractMediaSegments": "فحص مقاطع المحتوى",
     "TaskMoveTrickplayImages": "نقل موقع صور معاينات التنقل",
     "TaskMoveTrickplayImagesDescription": "ينقل ملفات معاينات التنقل الحالية وفقاً لإعدادات المكتبة.",
     "CleanupUserDataTask": "مهمة تنظيف بيانات المستخدم",

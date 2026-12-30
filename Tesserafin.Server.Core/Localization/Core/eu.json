@@ -75,7 +75,6 @@
     "TaskAudioNormalization": "Audio normalizazioa",
     "TaskDownloadMissingLyrics": "Deskargatu falta diren letrak",
     "TaskDownloadMissingLyricsDescription": "Deskargatu abestientzako letrak",
-    "TaskExtractMediaSegments": "Multimedia segmentuen eskaneoa",
     "TaskMoveTrickplayImages": "Aldatu Trickplay irudien kokalekua",
     "TaskMoveTrickplayImagesDescription": "Lehendik dauden trickplay fitxategiak liburutegiaren ezarpenen arabera mugitzen dira.",
     "TaskAudioNormalizationDescription": "Audio normalizazio datuak lortzeko fitxategiak eskaneatzen ditu.",

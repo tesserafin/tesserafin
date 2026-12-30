@@ -336,7 +336,6 @@ public class BaseItemTests
         mediaSourceManager.Setup(x => x.GetMediaAttachments(It.IsAny<Guid>())).Returns(new List<MediaAttachment>());
 
         var segmentManager = new Mock<IMediaSegmentManager>();
-        segmentManager.Setup(x => x.IsTypeSupported(It.IsAny<BaseItem>())).Returns(false);
 
         var result = channelItem.GetMediaSources(mediaSourceManager.Object, segmentManager.Object, channelManager.Object);
 

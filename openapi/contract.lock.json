@@ -1,6 +1,6 @@
 {
   "algorithm": "sha256",
-  "sha256": "2cf6a2a2fb937c41f2de945699757c4c73763636cb56b4f397e750a68de89cd6",
+  "sha256": "a1407f6c1bd0d2645b22e8446d4d526656893361bd60b5d6734b85478f310580",
   "spec": "openapi/openapi.json",
   "version": "0.3.0"
 }

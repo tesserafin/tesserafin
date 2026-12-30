@@ -34,4 +34,10 @@ public class MediaSegmentDto
     /// Gets or sets the end of the segment.
     /// </summary>
     public long EndTicks { get; set; }
+
+    /// <summary>
+    /// Gets or sets how the boundaries are known. Only <see cref="MediaSegmentOrigin.Chapter"/> may be skipped
+    /// without asking.
+    /// </summary>
+    public MediaSegmentOrigin Origin { get; set; }
 }
