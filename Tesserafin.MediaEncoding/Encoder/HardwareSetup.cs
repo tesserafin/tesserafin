@@ -68,7 +68,8 @@ public sealed class HardwareSetup : IDisposable
         _configurationManager.NamedConfigurationUpdated -= OnConfigurationUpdated;
         _stopping.Cancel();
         _stopping.Dispose();
-        _gate.Dispose();
+
+        // Not the gate: trials that were running release it once they are cancelled. It holds no handle.
     }
 
     /// <summary>

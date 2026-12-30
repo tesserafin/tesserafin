@@ -155,6 +155,21 @@ public sealed class HardwareSetupTests : IDisposable
     }
 
     [Fact]
+    public async Task StoppingDuringTheFirstTrialsCancelsThem()
+    {
+        var setup = Create();
+        _processes.Setup(x => x.RunProbeAsync(It.IsAny<FfmpegCommand>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>(), null))
+            .Returns(async (FfmpegCommand _, TimeSpan _, CancellationToken token, string? _) =>
+            {
+                setup.Dispose();
+                await Task.Delay(Timeout.Infinite, token);
+                return new FfmpegProcessResult(0, string.Empty, string.Empty, false);
+            });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(setup.StartAsync);
+    }
+
+    [Fact]
     [UnsupportedOSPlatform("windows")]
     public async Task SamplesThatCannotBeDeletedDoNotUndoTheTrials()
     {
