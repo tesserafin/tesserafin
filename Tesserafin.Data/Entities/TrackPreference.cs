@@ -2,14 +2,14 @@ using System;
 
 namespace Tesserafin.Data.Entities;
 
-/// <summary>One explicit track choice shared across a viewer's episodes and devices.</summary>
-public sealed class SeriesTrackPreference
+/// <summary>One explicit track choice shared across the episodes of a series or the films of a saga, on every device of a viewer.</summary>
+public sealed class TrackPreference
 {
     /// <summary>Gets the viewer.</summary>
     public required Guid UserId { get; init; }
 
-    /// <summary>Gets the series.</summary>
-    public required Guid SeriesId { get; init; }
+    /// <summary>Gets the series, or the collection of the saga.</summary>
+    public required Guid GroupId { get; init; }
 
     /// <summary>Gets a value indicating whether this is the subtitle choice.</summary>
     public required bool IsSubtitle { get; init; }

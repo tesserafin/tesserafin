@@ -11152,6 +11152,29 @@
         },
         "type": "object"
       },
+      "SagaDto": {
+        "additionalProperties": false,
+        "description": "The saga of a film.",
+        "properties": {
+          "Films": {
+            "description": "The films the viewer may see, in order. The film that was asked for is one of them.",
+            "items": {
+              "$ref": "#/components/schemas/BaseItemDto"
+            },
+            "type": "array"
+          },
+          "Name": {
+            "description": "Its name.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "Films",
+          "Name"
+        ],
+        "type": "object"
+      },
       "ScheduledTaskEndedMessage": {
         "additionalProperties": false,
         "description": "Scheduled task ended message.",
@@ -37689,6 +37712,120 @@
         ]
       }
     },
+    "/Movies/{itemId}/Saga": {
+      "get": {
+        "operationId": "GetSaga",
+        "parameters": [
+          {
+            "description": "The film.",
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. The fields to return.",
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/ItemFields"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SagaDto"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/SagaDto"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/SagaDto"
+                }
+              }
+            },
+            "description": "Saga returned."
+          },
+          "204": {
+            "description": "The film belongs to none, or the viewer has no other film of it."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Film not found."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Gets the saga of a film: the films before and after it, in order.",
+        "tags": [
+          "Movie"
+        ]
+      }
+    },
     "/Movies/{itemId}/Similar": {
       "get": {
         "operationId": "GetSimilarMovies",
@@ -39331,140 +39468,6 @@
         ]
       }
     },
-    "/Playback/SeriesTrackPreferences/{episodeId}/{type}": {
-      "put": {
-        "operationId": "SetSeriesTrackPreference",
-        "parameters": [
-          {
-            "description": "The episode whose streams the viewer selected from.",
-            "in": "path",
-            "name": "episodeId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Audio or Subtitle.",
-            "in": "path",
-            "name": "type",
-            "required": true,
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/MediaStreamType"
-                }
-              ],
-              "description": "Enum MediaStreamType.",
-              "enum": [
-                "Audio",
-                "Video",
-                "Subtitle",
-                "EmbeddedImage",
-                "Data",
-                "Lyric"
-              ]
-            }
-          },
-          {
-            "description": "The stream index, -1 for subtitles off, or omitted to clear the choice.",
-            "in": "query",
-            "name": "index",
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Saves an explicit track choice for the current viewer across a series.",
-        "tags": [
-          "Playback"
-        ]
-      }
-    },
     "/Playback/Sessions": {
       "post": {
         "operationId": "CreatePlaybackSession",
@@ -40411,6 +40414,140 @@
           }
         ],
         "summary": "Gets where to read the stream of a planned session. This decides nothing: the plan is the one the\nsession was created or last replaced with.",
+        "tags": [
+          "Playback"
+        ]
+      }
+    },
+    "/Playback/TrackPreferences/{itemId}/{type}": {
+      "put": {
+        "operationId": "SetTrackPreference",
+        "parameters": [
+          {
+            "description": "The episode or the film whose streams the viewer selected from.",
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Audio or Subtitle.",
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MediaStreamType"
+                }
+              ],
+              "description": "Enum MediaStreamType.",
+              "enum": [
+                "Audio",
+                "Video",
+                "Subtitle",
+                "EmbeddedImage",
+                "Data",
+                "Lyric"
+              ]
+            }
+          },
+          {
+            "description": "The stream index, -1 for subtitles off, or omitted to clear the choice.",
+            "in": "query",
+            "name": "index",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Saves an explicit track choice for the current viewer, across the series of an episode or the saga of a film.",
         "tags": [
           "Playback"
         ]

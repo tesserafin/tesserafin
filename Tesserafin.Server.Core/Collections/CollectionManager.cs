@@ -164,6 +164,21 @@ namespace Tesserafin.Server.Core.Collections
                 .OfType<BoxSet>();
         }
 
+        /// <inheritdoc />
+        public BoxSet? GetSaga(Movie movie)
+        {
+            return string.IsNullOrEmpty(movie.CollectionName)
+                ? null
+                : _linkedChildrenService
+                    .GetManualLinkedParentIds(movie.PrimaryVersionId ?? movie.Id, BaseItemKind.BoxSet)
+                    .Select(_libraryManager.GetItemById<BoxSet>)
+                    .FirstOrDefault(collection => string.Equals(collection?.Name, movie.CollectionName, StringComparison.Ordinal));
+        }
+
+        /// <inheritdoc />
+        public IReadOnlyList<Movie> GetFilms(User user, BoxSet collection)
+            => collection.GetChildren(user, true, new InternalItemsQuery(user) { Visibility = _visibility }, _itemSortService).OfType<Movie>().ToArray();
+
         private IEnumerable<BoxSet> GetCollections(User user)
         {
             var folder = GetCollectionsFolder(false).GetAwaiter().GetResult();

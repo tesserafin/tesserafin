@@ -69,8 +69,9 @@ namespace Tesserafin.Server.Integration.Tests
         /// <c>RemoteAccessDiagnosticsRequestDto</c> is gone.
         /// 44 since the server is alone to check the passwords: <c>UserPolicy</c> names no provider.
         /// 45 since an administrator corrects the intro of an episode: <c>SegmentTimesDto</c>.
+        /// 46 since a film tells its saga: <c>SagaDto</c> (<c>Name</c>, <c>Films</c>).
         /// </remarks>
-        private const int RequiredOutsideNamespace = 45;
+        private const int RequiredOutsideNamespace = 46;
 
         /// <summary>
         /// The 18 members, across 8 schemas, that are primary-constructor parameters of

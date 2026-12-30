@@ -510,7 +510,7 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IBlurayExaminer, BdInfoExaminer>();
 
             serviceCollection.AddSingleton<IUserDataManager, UserDataManager>();
-            serviceCollection.AddSingleton<ISeriesTrackPreferences, SeriesTrackPreferences>();
+            serviceCollection.AddSingleton<ITrackPreferences, TrackPreferences>();
             serviceCollection.AddSingleton<PasskeyCeremonyStore>();
             serviceCollection.AddSingleton<IPasskeyManager, PasskeyManager>();
 

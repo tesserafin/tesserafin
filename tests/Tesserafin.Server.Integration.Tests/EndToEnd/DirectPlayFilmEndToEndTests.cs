@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.PlaybackSessionDtos;
+using Tesserafin.Controller.Collections;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
@@ -287,16 +288,6 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<SessionsApplicat
         });
         var cancellation = TestContext.Current.CancellationToken;
         var writes = _factory.Services.GetRequiredService<IItemWriteCommands>();
-        MediaStream Subtitle(int index, string language) => new()
-        {
-            Index = index,
-            Type = MediaStreamType.Subtitle,
-            Codec = "srt",
-            IsExternal = true,
-            Language = language,
-            Path = EndToEndMediaFixtures.CreateExternalSrt(_workDir, $"{Guid.NewGuid()}.srt")
-        };
-
         Guid Seed(string name, Series? series, int season, int number, params MediaStream[] subtitles)
         {
             var path = Path.Combine(_workDir, name + ".mp4");
@@ -319,20 +310,11 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<SessionsApplicat
         var series = Assert.IsType<Series>(_libraryManager.GetItemById(Assert.IsType<Episode>(_libraryManager.GetItemById(first)).SeriesId));
         var gap = Seed("s1e2", series, 1, 2, Subtitle(2, "eng"));
         var next = Seed("s2e1", series, 2, 1, Subtitle(2, "eng"), Subtitle(3, "fre"));
-        var route = $"Playback/SeriesTrackPreferences/{first}/Subtitle";
+        var route = $"Playback/TrackPreferences/{first}/Subtitle";
         using var saved = await phone.PutAsync(route + "?index=2", null, cancellation);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
 
-        async Task<int?> PlanAsync(HttpClient client, Guid episode, int? requested = null)
-        {
-            var (capabilities, constraints) = EndToEndCapabilityPresets.DirectPlayWithExternalSubtitle(subtitleStreamIndex: 2);
-            constraints = constraints with { PreferredSubtitleStreamIndex = requested, SubtitleMode = SubtitlePlaybackMode.Default };
-            var request = new CreatePlaybackSessionRequest(episode, userId, capabilities, constraints, PlaySessionId: Guid.NewGuid().ToString("N"));
-            using var response = await client.PostAsJsonAsync("Playback/Sessions", request, JsonDefaults.Options, cancellation);
-            var body = await response.Content.ReadAsStringAsync(cancellation);
-            Assert.True(response.IsSuccessStatusCode, body);
-            return JsonSerializer.Deserialize<PlaybackSessionResponse>(body, JsonDefaults.Options)!.SelectedStreams.Subtitle?.Index;
-        }
+        Task<int?> PlanAsync(HttpClient client, Guid episode, int? requested = null) => PlanSubtitleAsync(client, userId, episode, requested);
 
         Assert.Equal(2, await PlanAsync(phone, gap));
         using var tv = await AuthenticateDeviceAsync(Name, "series-tv");
@@ -345,6 +327,76 @@ public sealed class DirectPlayFilmEndToEndTests : IClassFixture<SessionsApplicat
         using var cleared = await phone.PutAsync(route, null, cancellation);
         Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
         Assert.Equal(2, await PlanAsync(tv, next));
+    }
+
+    [Fact]
+    public async Task Film_TheFilmsOfASagaShareTheSubtitleChoice()
+    {
+        const string Name = "saga-viewer";
+        const string Saga = "Chaser Collection";
+        var (client, userId) = await SignInAsync(Name);
+        await UpdateConfigurationAsync(userId, configuration =>
+        {
+            configuration["RememberSubtitleSelections"] = true;
+            configuration["SubtitleMode"] = "Default";
+            configuration["SubtitleLanguagePreference"] = "eng";
+        });
+        var cancellation = TestContext.Current.CancellationToken;
+
+        Guid Seed(string name, string? saga, int year)
+        {
+            var path = Path.Combine(_workDir, name + ".mp4");
+            File.Copy(_fixturePath, path);
+            return LibraryItemSeeder.SeedVideo(
+                _factory.Services.GetRequiredService<IItemWriteCommands>(),
+                _mediaStreamRepository,
+                path,
+                "mp4",
+                [.. _streams, Subtitle(2, "eng"), Subtitle(3, "fra")],
+                name,
+                runTimeTicks: TimeSpan.FromSeconds(FixtureSeconds).Ticks,
+                configure: film =>
+                {
+                    film.CollectionName = saga;
+                    film.PremiereDate = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+                });
+        }
+
+        var second = Seed("Another Chase", Saga, 2017);
+        var first = Seed("The Chase", Saga, 2014);
+        var alone = Seed("Alone", null, 2015);
+        var collections = _factory.Services.GetRequiredService<ICollectionManager>();
+        var saga = await collections.CreateCollectionAsync(new CollectionCreationOptions { Name = Saga });
+        await collections.AddToCollectionAsync(saga.Id, [second, first]);
+        var chosen = await collections.CreateCollectionAsync(new CollectionCreationOptions { Name = "Rainy days" });
+        await collections.AddToCollectionAsync(chosen.Id, [first, alone]);
+
+        Assert.Equal(2, await PlanSubtitleAsync(client, userId, second));
+        using var saved = await client.PutAsync($"Playback/TrackPreferences/{first}/Subtitle?index=3", null, cancellation);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(3, await PlanSubtitleAsync(client, userId, second));
+        Assert.Equal(2, await PlanSubtitleAsync(client, userId, alone));
+    }
+
+    private MediaStream Subtitle(int index, string language) => new()
+    {
+        Index = index,
+        Type = MediaStreamType.Subtitle,
+        Codec = "srt",
+        IsExternal = true,
+        Language = language,
+        Path = EndToEndMediaFixtures.CreateExternalSrt(_workDir, $"{Guid.NewGuid()}.srt")
+    };
+
+    private static async Task<int?> PlanSubtitleAsync(HttpClient client, Guid userId, Guid item, int? requested = null)
+    {
+        var (capabilities, constraints) = EndToEndCapabilityPresets.DirectPlayWithExternalSubtitle(subtitleStreamIndex: 2);
+        constraints = constraints with { PreferredSubtitleStreamIndex = requested, SubtitleMode = SubtitlePlaybackMode.Default };
+        var request = new CreatePlaybackSessionRequest(item, userId, capabilities, constraints, PlaySessionId: Guid.NewGuid().ToString("N"));
+        using var response = await client.PostAsJsonAsync("Playback/Sessions", request, JsonDefaults.Options, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode, body);
+        return JsonSerializer.Deserialize<PlaybackSessionResponse>(body, JsonDefaults.Options)!.SelectedStreams.Subtitle?.Index;
     }
 
     private async Task UpdateConfigurationAsync(Guid userId, Action<JsonObject> change)

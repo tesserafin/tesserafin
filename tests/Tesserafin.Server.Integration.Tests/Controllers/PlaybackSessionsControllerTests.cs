@@ -110,25 +110,25 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
         }
 
         [Fact]
-        public async Task SeriesTrackPreference_SavesOnlyVisibleEpisodeTracksAndCanClear()
+        public async Task TrackPreference_SavesOnlyVisibleEpisodeTracksAndCanClear()
         {
             using var client = await CreateAuthenticatedClientAsync();
             using var db = _factory.Services.GetRequiredService<IDbContextFactory<TesserafinDbContext>>().CreateDbContext();
             db.BaseItems.Add(new BaseItemEntity { Id = SeriesId, Type = "Series" });
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-            var url = $"/Playback/SeriesTrackPreferences/{EpisodeId}/Audio";
-            using var missing = await client.PutAsync($"/Playback/SeriesTrackPreferences/{Guid.NewGuid()}/Audio?index=2", null, TestContext.Current.CancellationToken);
+            var url = $"/Playback/TrackPreferences/{EpisodeId}/Audio";
+            using var missing = await client.PutAsync($"/Playback/TrackPreferences/{Guid.NewGuid()}/Audio?index=2", null, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
             using var invalid = await client.PutAsync(url + "?index=7", null, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             using var saved = await client.PutAsync(url + "?index=2", null, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
-            var choice = await db.SeriesTrackPreferences.AsNoTracking().SingleAsync(p => p.SeriesId.Equals(SeriesId), TestContext.Current.CancellationToken);
+            var choice = await db.TrackPreferences.AsNoTracking().SingleAsync(p => p.GroupId.Equals(SeriesId), TestContext.Current.CancellationToken);
             Assert.Equal("fra", choice.Language);
             using var cleared = await client.PutAsync(url, null, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
-            Assert.False(await db.SeriesTrackPreferences.AnyAsync(p => p.SeriesId.Equals(SeriesId), TestContext.Current.CancellationToken));
+            Assert.False(await db.TrackPreferences.AnyAsync(p => p.GroupId.Equals(SeriesId), TestContext.Current.CancellationToken));
         }
 
         /// <summary>
@@ -268,7 +268,7 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
                     var itemLookup = new Mock<IItemLookupService>();
                     itemLookup.Setup(m => m.GetItemById<BaseItem>(PlayableItemId)).Returns(new Movie { Id = PlayableItemId, Name = "Playable" });
                     itemLookup.Setup(m => m.GetItemById<BaseItem>(UnplannableItemId)).Returns(new Movie { Id = UnplannableItemId, Name = "Unplannable" });
-                    itemLookup.Setup(m => m.GetItemById<Episode>(EpisodeId)).Returns(new Episode { Id = EpisodeId, SeriesId = SeriesId, Name = "Episode" });
+                    itemLookup.Setup(m => m.GetItemById<Video>(EpisodeId)).Returns(new Episode { Id = EpisodeId, SeriesId = SeriesId, Name = "Episode" });
                     services.AddSingleton(itemLookup.Object);
 
                     var mediaSources = new Mock<IMediaSourceManager>();

@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Extensions.Json;
@@ -144,6 +145,62 @@ public sealed class CollectionAccessEndToEndTests : IDisposable
         await AssertDecisionsAsync("admin, all libraries again", admin, seeded.AdminId, seeded, true, true, true, true, true, TestContext.Current.CancellationToken);
 
         Assert.True(_wrong.Count == 0, string.Join(Environment.NewLine, _wrong));
+    }
+
+    /// <summary>
+    /// The saga of a film: in the order of the years, only the films the viewer may see, and without asking for
+    /// the box-set library. One film left is no saga, and neither is a collection that a person has made.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact(Timeout = 300_000)]
+    public async Task Saga_ShowsTheFilmsTheViewerMaySee_InOrder()
+    {
+        const string Name = "Chaser Collection";
+        var cancellation = TestContext.Current.CancellationToken;
+        using var server = new Boot(_dataRoot);
+        var seeded = await SeedAsync(server, cancellation);
+        using var admin = server.AdminClient(seeded.AdminToken);
+        using var bea = server.ClientFor("col-bea", seeded.BeaToken);
+
+        var library = server.Services.GetRequiredService<ILibraryManager>();
+        Guid FolderOf(Guid film) => library.GetItemById(film)!.ParentId;
+        Action<Movie> Of(int year) => film =>
+        {
+            film.CollectionName = Name;
+            film.PremiereDate = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        };
+
+        var second = Seed(server, Path.Combine(_mediaRoot, "films", "another-chase.mp4"), FolderOf(seeded.FilmsMovie), Of(2017));
+        var third = Seed(server, Path.Combine(_mediaRoot, "kids", "chase-of-the-toys.mp4"), FolderOf(seeded.KidsMovie), Of(2019));
+        var first = Seed(server, Path.Combine(_mediaRoot, "films", "the-chase.mp4"), FolderOf(seeded.FilmsMovie), Of(2014));
+        await CreateBoxSetAsync(admin, Name, cancellation, third, second, first);
+
+        async Task AssertSagaAsync(Guid film, params Guid[] expected)
+        {
+            var saga = await bea.GetFromJsonAsync<SagaDto>($"Movies/{film}/Saga", JsonDefaults.Options, cancellation);
+            Assert.Equal(Name, saga!.Name);
+            Assert.Equal(expected, saga.Films.Select(f => f.Id));
+        }
+
+        await AssertSagaAsync(first, first, second, third);
+        await AssertSagaAsync(third, first, second, third);
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(bea, $"Movies/{seeded.FilmsMovie}/Saga", cancellation));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bea, $"Movies/{Guid.NewGuid()}/Saga", cancellation));
+
+        await UpdatePolicyAsync(
+            admin,
+            seeded.BeaId,
+            p =>
+            {
+                p["EnableAllFolders"] = false;
+                p["EnabledFolders"] = Ids(seeded.Films);
+            },
+            cancellation);
+        await AssertSagaAsync(second, first, second);
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bea, $"Movies/{third}/Saga", cancellation));
+
+        await UpdatePolicyAsync(admin, seeded.BeaId, p => p["EnabledFolders"] = Ids(seeded.Kids), cancellation);
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(bea, $"Movies/{third}/Saga", cancellation));
     }
 
     private static JsonArray Ids(params Guid[] ids) => new(ids.Select(i => (JsonNode)i.ToString()).ToArray());
@@ -352,7 +409,7 @@ public sealed class CollectionAccessEndToEndTests : IDisposable
         return folder.Id;
     }
 
-    private static Guid Seed(Boot server, string file, Guid folder)
+    private static Guid Seed(Boot server, string file, Guid folder, Action<Movie>? configure = null)
     {
         File.WriteAllText(file, Path.GetFileName(file));
         return LibraryItemSeeder.SeedVideo(
@@ -365,7 +422,8 @@ public sealed class CollectionAccessEndToEndTests : IDisposable
                 new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = "aac", Channels = 2, IsDefault = true },
             ],
             Path.GetFileNameWithoutExtension(file),
-            parentId: folder);
+            parentId: folder,
+            configure: configure);
     }
 
     private static async Task<(string Token, Guid Id)> SignInAsync(Boot server, HttpClient admin, string name, CancellationToken cancellationToken)

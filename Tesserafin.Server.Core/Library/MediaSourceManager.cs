@@ -19,7 +19,6 @@ using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
@@ -54,7 +53,7 @@ namespace Tesserafin.Server.Core.Library
         private readonly IItemLookupService _itemLookupService;
         private readonly IItemAccessService _itemAccessService;
         private readonly ILogger<MediaSourceManager> _logger;
-        private readonly ISeriesTrackPreferences _seriesTracks;
+        private readonly ITrackPreferences _tracks;
         private readonly IUserDataManager _userDataManager;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly ILocalizationManager _localizationManager;
@@ -81,7 +80,7 @@ namespace Tesserafin.Server.Core.Library
             IItemAccessService itemAccessService,
             ILogger<MediaSourceManager> logger,
             IUserDataManager userDataManager,
-            ISeriesTrackPreferences seriesTracks,
+            ITrackPreferences tracks,
             IMediaEncoder mediaEncoder,
             IDirectoryService directoryService,
             IMediaStreamRepository mediaStreamRepository,
@@ -97,7 +96,7 @@ namespace Tesserafin.Server.Core.Library
             _itemLookupService = itemLookupService;
             _itemAccessService = itemAccessService;
             _logger = logger;
-            _seriesTracks = seriesTracks;
+            _tracks = tracks;
             _userDataManager = userDataManager;
             _mediaEncoder = mediaEncoder;
             _localizationManager = localizationManager;
@@ -555,8 +554,8 @@ namespace Tesserafin.Server.Core.Library
 
                 // Explicit session constraints override these defaults in PlaybackSessionPlanner.
                 // Resolve audio first because automatic subtitles depend on the audio language.
-                (int? Audio, int? Subtitle) tracks = allowRememberingSelection && item is Episode episode
-                    ? _seriesTracks.Resolve(user, episode.SeriesId, source.MediaStreams)
+                (int? Audio, int? Subtitle) tracks = allowRememberingSelection && item is not null
+                    ? _tracks.Resolve(user, item, source.MediaStreams)
                     : default;
                 if (tracks.Audio is int audioIndex)
                 {

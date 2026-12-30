@@ -50,6 +50,11 @@
 #                                             (S02E04: English only)
 #     Vanishing Series S01E01-S01E05.mp4      H264 + AAC English, French   deleted while it plays
 #
+#   library "Saga Probes" (mixed content): three films of one saga, "Chase Collection"
+#     The Chase (2014).mp4                    H264 + AAC English, French   direct play, remux for French
+#     Another Chase (2017).mp4                H264 + AAC French, English   the same, in the other order
+#     Chase of the Toys (2019).mp4            H264 + AAC English, French
+#
 # Chromium decodes neither MPEG-4 Part 2 nor AC-3, and the web client declares no MPEG-TS, which is
 # what makes the remux and transcode cases certain (docs/playback-remux-rig.md).
 set -euo pipefail
@@ -146,6 +151,7 @@ PROBE_DIR="$DATADIR/media/probes"
 FILM_ROOT="$DATADIR/media/films"
 SERIES_ROOT="$DATADIR/media/series"
 LONG_SERIES_ROOT="$DATADIR/media/long-series"
+SAGA_ROOT="$DATADIR/media/saga"
 LOG_FILE="$DATADIR/server.log"
 mkdir -p "$CONFIG_DIR" "$MEDIA_DIR" "$PROBE_DIR"
 
@@ -468,6 +474,27 @@ ffmpeg -hide_banner -loglevel error -y \
 # Its episodes are deleted while it plays.
 long_season "Vanishing Series" 1 5 eng fra
 
+# --- 9. A SAGA: three films that name it. In the order of their names they would be 2, 3, 1. -----
+saga_film() {
+    # saga_film TITLE YEAR SEASON_OF_THE_SAME_LANGUAGES
+    local dir="$SAGA_ROOT/$1 ($2)"
+    mkdir -p "$dir"
+    log "fixture: $dir (a film of the saga)"
+    ln -f "$LONG_SERIES_ROOT/Long Series/Season $3/Long Series S${3}E01.mp4" "$dir/$1 ($2).mp4"
+    cat > "$dir/movie.nfo" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<movie>
+  <title>$1</title>
+  <year>$2</year>
+  <premiered>$2-01-01</premiered>
+  <set><name>Chase Collection</name></set>
+</movie>
+XML
+}
+saga_film "The Chase" 2014 01
+saga_film "Another Chase" 2017 02
+saga_film "Chase of the Toys" 2019 01
+
 # ---------------------------------------------------------------------------
 # network.xml: the server takes its port from there and ignores ASPNETCORE_URLS
 # ---------------------------------------------------------------------------
@@ -602,6 +629,7 @@ add_library "Movies" movies "$MEDIA_DIR" false
 add_library "Film Probes" "" "$FILM_ROOT" false
 add_library "Series Probes" tvshows "$SERIES_ROOT" false
 add_library "Series Marathon" tvshows "$LONG_SERIES_ROOT" false
+add_library "Saga Probes" "" "$SAGA_ROOT" false
 add_library "Codec Probes" homevideos "$PROBE_DIR" true
 
 # ---------------------------------------------------------------------------
@@ -642,6 +670,7 @@ log "the library views are visible in /UserViews"
 
 MOVIES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("CollectionType") == "movies"))')"
 PROBES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("CollectionType") == "homevideos"))')"
+SAGA_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("Name") == "Saga Probes"))')"
 FILMS_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("Name") == "Film Probes"))')"
 
 # ---------------------------------------------------------------------------
@@ -678,9 +707,13 @@ for _ in $(seq 1 "$READY_TIMEOUT"); do
         sleep 1
         continue
     fi
+    # The scan makes the saga once it knows the films.
+    SAGA_FILM_ID="$(fetch_items "$SAGA_VIEW_ID" | python3 -c 'import json,sys; print(next((i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("Type") == "Movie"), ""))' 2>/dev/null || true)"
+    SAGA="$(curl -fsS --max-time 15 "${BASE_URL}/Movies/${SAGA_FILM_ID:-none}/Saga" \
+        -H "Authorization: ${AUTH_CLIENT}, Token=\"${TOKEN}\"" 2>/dev/null || true)"
     # In a file: Linux refuses a variable over 128 KiB, and there are more than a hundred episodes.
     printf '%s' "$ITEMS_SERIES" >"$DATADIR/episodes.json"
-    if CHECK_REPORT="$(TESSERAFIN_ITEMS_MOVIES="$ITEMS_MOVIES" TESSERAFIN_ITEMS_PROBES="$ITEMS_PROBES" TESSERAFIN_ITEMS_FILMS="$ITEMS_FILMS" EPISODES_FILE="$DATADIR/episodes.json" python3 -c '
+    if CHECK_REPORT="$(TESSERAFIN_ITEMS_MOVIES="$ITEMS_MOVIES" TESSERAFIN_ITEMS_PROBES="$ITEMS_PROBES" TESSERAFIN_ITEMS_FILMS="$ITEMS_FILMS" TESSERAFIN_SAGA="${SAGA:-null}" EPISODES_FILE="$DATADIR/episodes.json" python3 -c '
 import json, os, sys
 
 def load(var):
@@ -791,6 +824,10 @@ if unknown:
     problems.append("the episodes %s belong to no series of this rig" % unknown)
 if len(vanishing_series) != 5:
     problems.append("Vanishing Series holds %d episodes, expected 5" % len(vanishing_series))
+saga = json.loads(os.environ["TESSERAFIN_SAGA"]) or {}
+if [i.get("Name") for i in saga.get("Films", [])] != ["The Chase", "Another Chase", "Chase of the Toys"]:
+    problems.append("Chase Collection is not the saga of three films in the order of their years (got: %r)"
+                    % [i.get("Name") for i in saga.get("Films", [])])
 
 if smoke is not None:
     ext = [ s for s in smoke.get("MediaStreams", []) or []

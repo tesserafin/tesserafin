@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
+using Tesserafin.Controller.Collections;
+using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Entities.Movies;
+using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
@@ -12,12 +16,13 @@ using Tesserafin.Model.Globalization;
 namespace Tesserafin.Server.Core.Library;
 
 /// <inheritdoc/>
-public sealed class SeriesTrackPreferences(IDbContextFactory<TesserafinDbContext> factory, ILocalizationManager localization) : ISeriesTrackPreferences
+public sealed class TrackPreferences(IDbContextFactory<TesserafinDbContext> factory, ILocalizationManager localization, Lazy<ICollectionManager> collections) : ITrackPreferences
 {
     /// <inheritdoc/>
-    public bool Set(User user, Guid seriesId, MediaStreamType type, int? index, IReadOnlyList<MediaStream> streams)
+    public bool Set(User user, BaseItem item, MediaStreamType type, int? index, IReadOnlyList<MediaStream> streams)
     {
-        if (seriesId.Equals(Guid.Empty) || type is not (MediaStreamType.Audio or MediaStreamType.Subtitle))
+        var group = GroupOf(item);
+        if (group.Equals(Guid.Empty) || type is not (MediaStreamType.Audio or MediaStreamType.Subtitle))
         {
             return false;
         }
@@ -39,12 +44,12 @@ public sealed class SeriesTrackPreferences(IDbContextFactory<TesserafinDbContext
         }
 
         using var db = factory.CreateDbContext();
-        var preference = db.SeriesTrackPreferences.Find(user.Id, seriesId, subtitle);
+        var preference = db.TrackPreferences.Find(user.Id, group, subtitle);
         if (!index.HasValue)
         {
             if (preference is not null)
             {
-                db.SeriesTrackPreferences.Remove(preference);
+                db.TrackPreferences.Remove(preference);
                 db.SaveChanges();
             }
 
@@ -53,8 +58,8 @@ public sealed class SeriesTrackPreferences(IDbContextFactory<TesserafinDbContext
 
         if (preference is null)
         {
-            preference = new SeriesTrackPreference { UserId = user.Id, SeriesId = seriesId, IsSubtitle = subtitle };
-            db.SeriesTrackPreferences.Add(preference);
+            preference = new TrackPreference { UserId = user.Id, GroupId = group, IsSubtitle = subtitle };
+            db.TrackPreferences.Add(preference);
         }
 
         preference.Language = selected?.Language?.Trim();
@@ -66,16 +71,22 @@ public sealed class SeriesTrackPreferences(IDbContextFactory<TesserafinDbContext
     }
 
     /// <inheritdoc/>
-    public (int? Audio, int? Subtitle) Resolve(User user, Guid seriesId, IReadOnlyList<MediaStream> streams)
+    public (int? Audio, int? Subtitle) Resolve(User user, BaseItem item, IReadOnlyList<MediaStream> streams)
     {
         var subtitles = user.RememberSubtitleSelections && user.SubtitleMode != SubtitlePlaybackMode.None;
-        if (seriesId.Equals(Guid.Empty) || (!user.RememberAudioSelections && !subtitles))
+        if (!user.RememberAudioSelections && !subtitles)
+        {
+            return default;
+        }
+
+        var group = GroupOf(item);
+        if (group.Equals(Guid.Empty))
         {
             return default;
         }
 
         using var db = factory.CreateDbContext();
-        var choices = db.SeriesTrackPreferences.AsNoTracking().Where(p => p.UserId.Equals(user.Id) && p.SeriesId.Equals(seriesId));
+        var choices = db.TrackPreferences.AsNoTracking().Where(p => p.UserId.Equals(user.Id) && p.GroupId.Equals(group));
         int? audio = null;
         int? subtitle = null;
         foreach (var choice in choices)
@@ -93,7 +104,14 @@ public sealed class SeriesTrackPreferences(IDbContextFactory<TesserafinDbContext
         return (audio, subtitle);
     }
 
-    private int? Match(SeriesTrackPreference choice, MediaStreamType type, IReadOnlyList<MediaStream> streams)
+    private Guid GroupOf(BaseItem item) => item switch
+    {
+        Episode episode => episode.SeriesId,
+        Movie movie => collections.Value.GetSaga(movie)?.Id ?? Guid.Empty,
+        _ => Guid.Empty
+    };
+
+    private int? Match(TrackPreference choice, MediaStreamType type, IReadOnlyList<MediaStream> streams)
     {
         var language = LanguageKey(choice.Language);
         return streams.Where(s => s.Type == type && s.Index >= 0

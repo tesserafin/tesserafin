@@ -1521,12 +1521,12 @@ namespace Tesserafin.Server.Implementations.Migrations
                     b.HasAnnotation("Sqlite:UseSqlReturningClause", false);
                 });
 
-            modelBuilder.Entity("Tesserafin.Data.Entities.SeriesTrackPreference", b =>
+            modelBuilder.Entity("Tesserafin.Data.Entities.TrackPreference", b =>
                 {
                     b.Property<Guid>("UserId")
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("SeriesId")
+                    b.Property<Guid>("GroupId")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsSubtitle")
@@ -1544,11 +1544,11 @@ namespace Tesserafin.Server.Implementations.Migrations
                     b.Property<string>("Title")
                         .HasColumnType("TEXT");
 
-                    b.HasKey("UserId", "SeriesId", "IsSubtitle");
+                    b.HasKey("UserId", "GroupId", "IsSubtitle");
 
-                    b.HasIndex("SeriesId");
+                    b.HasIndex("GroupId");
 
-                    b.ToTable("SeriesTrackPreferences");
+                    b.ToTable("TrackPreferences");
 
                     b.HasAnnotation("Sqlite:UseSqlReturningClause", false);
                 });
@@ -2053,11 +2053,11 @@ namespace Tesserafin.Server.Implementations.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Tesserafin.Data.Entities.SeriesTrackPreference", b =>
+            modelBuilder.Entity("Tesserafin.Data.Entities.TrackPreference", b =>
                 {
                     b.HasOne("Tesserafin.Data.Entities.BaseItemEntity", null)
                         .WithMany()
-                        .HasForeignKey("SeriesId")
+                        .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

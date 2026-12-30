@@ -15,7 +15,6 @@ using Tesserafin.Api.Models.PlaybackSessionDtos;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
-using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.MediaEncoding;
@@ -88,32 +87,32 @@ public class PlaybackSessionsController : BaseTesserafinApiController
     }
 
     /// <summary>
-    /// Saves an explicit track choice for the current viewer across a series.
+    /// Saves an explicit track choice for the current viewer, across the series of an episode or the saga of a film.
     /// </summary>
-    /// <param name="episodeId">The episode whose streams the viewer selected from.</param>
+    /// <param name="itemId">The episode or the film whose streams the viewer selected from.</param>
     /// <param name="type">Audio or Subtitle.</param>
     /// <param name="index">The stream index, -1 for subtitles off, or omitted to clear the choice.</param>
-    /// <param name="preferences">The series preference store.</param>
+    /// <param name="preferences">The preference store.</param>
     /// <returns>The result of saving the preference.</returns>
-    [HttpPut("~/Playback/SeriesTrackPreferences/{episodeId}/{type}")]
+    [HttpPut("~/Playback/TrackPreferences/{itemId}/{type}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult SetSeriesTrackPreference(
-        [FromRoute] Guid episodeId,
+    public ActionResult SetTrackPreference(
+        [FromRoute] Guid itemId,
         [FromRoute] MediaStreamType type,
         [FromQuery] int? index,
-        [FromServices] ISeriesTrackPreferences preferences)
+        [FromServices] ITrackPreferences preferences)
     {
         var viewerId = User.GetUserId();
         var user = viewerId.Equals(Guid.Empty) ? null : _userManager.GetUserById(viewerId);
-        if (user is null || _itemAccessService.GetVisibleItemById<Episode>(episodeId, user) is not { EnableRememberingTrackSelections: true } episode)
+        if (user is null || _itemAccessService.GetVisibleItemById<Video>(itemId, user) is not { EnableRememberingTrackSelections: true } video)
         {
             return NotFound();
         }
 
-        var streams = _mediaSourceManager.GetMediaStreams(episode.Id);
-        return preferences.Set(user, episode.SeriesId, type, index, streams) ? NoContent() : BadRequest();
+        var streams = _mediaSourceManager.GetMediaStreams(video.Id);
+        return preferences.Set(user, video, type, index, streams) ? NoContent() : BadRequest();
     }
 
     /// <summary>
