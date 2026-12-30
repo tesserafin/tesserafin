@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * Real-browser first-run onboarding gate for the distributable Tesserafin image.
@@ -34,56 +34,24 @@ const MEDIA_PATH = process.env.TESSERAFIN_MEDIA_PATH || '/media';
 const visible = (page: Page, selector: string) =>
     page.locator(selector).filter({ visible: true }).first();
 
-/**
- * The "Next"/"Finish" control of the wizard step identified by `anchor`.
- *
- * Addressing it by visibility alone is not enough. The view manager keeps
- * previously visited wizard pages in the DOM, and `waitForURL` resolves on the
- * route change — before the outgoing view is torn down. In that window a stale
- * `.button-submit` can still measure as visible, get picked, and then go
- * invisible mid-click, which hangs until timeout. (Two consecutive steps even
- * share `id="wizardSettingsPage"`, so ids are not a reliable discriminator
- * either.)
- *
- * So each step is anchored on an element that ONLY that step has, and the button
- * is resolved as that anchor's own `.wizardPage` ancestor's submit control. It
- * cannot resolve to a different step by construction.
- */
-const stepSubmit = (page: Page, anchor: string) =>
-    visible(page, anchor)
-        .locator('xpath=ancestor::*[contains(@class,"wizardPage")][1]')
-        .locator('.button-submit');
+/** The steps of the wizard, in order: `src/apps/wizard/routes/steps.ts` of the web client. */
+type Step = 'start' | 'user' | 'library' | 'posters' | 'packs' | 'remoteaccess' | 'finish';
 
-/** Waits for a wizard step to be settled, then advances past it. */
-async function advanceStep(page: Page, anchor: string) {
-    await expect(visible(page, anchor)).toBeVisible({ timeout: 60_000 });
-    await waitForIdle(page);
-    await stepSubmit(page, anchor).click();
+/** Waits for a step and gives its page: the former one can still be there for a moment. */
+async function openedStep(page: Page, step: Step) {
+    await page.waitForURL(new RegExp(`/wizard/${step}`), { timeout: 60_000 });
+    const shown = page.locator(`#wizard${step[0].toUpperCase()}${step.slice(1)}Page`);
+    await expect(shown).toBeVisible({ timeout: 60_000 });
+    return shown;
 }
 
-/**
- * Waits for the app's global loading spinner to clear.
- *
- * Every wizard step calls `loading.show()` in `viewshow`, fetches its state from
- * `Startup/*`, PREFILLS ITS INPUTS from the response and only then calls
- * `loading.hide()`. Typing before that lands is a lost update: the prefill
- * overwrites what the test just entered. The spinner element carries
- * `mdlSpinnerActive` exactly while a load is in flight
- * (`src/components/loading/loading.ts`), so it is the honest idle signal.
- */
-async function waitForIdle(page: Page) {
-    await expect(page.locator('.docspinner.mdlSpinnerActive')).toHaveCount(0, { timeout: 60_000 });
-}
+/** Leaves a step by its only submit button. */
+const submit = (step: Locator) => step.locator('button[type="submit"]').click();
 
-/**
- * Fills a field and proves the value survived, so a late prefill cannot silently
- * revert it. Without this the wizard submits the server's defaults while the test
- * reports success — a false-green of exactly the kind this gate exists to kill.
- */
-async function settledFill(page: Page, selector: string, value: string) {
-    await waitForIdle(page);
-    const field = visible(page, selector);
+/** Fills a field, and proves that no answer of the server replaced the value. */
+async function settledFill(field: Locator, value: string) {
     await expect(field).toBeVisible();
+    await field.page().waitForLoadState('networkidle');
     await field.fill(value);
     await expect(field).toHaveValue(value);
 }
@@ -140,10 +108,8 @@ test.describe.serial('first-run onboarding through the browser', () => {
 
         await page.goto('/');
         // ConnectionRequired bounces an un-onboarded server to the wizard.
-        await page.waitForURL(/\/wizard\/start/, { timeout: 60_000 });
-        await expect(page.locator('#wizardStartPage')).toBeVisible();
-        await expect(page.locator('#txtServerName')).toBeVisible();
-        await expect(page.locator('#selectLocalizationLanguage')).toBeVisible();
+        const start = await openedStep(page, 'start');
+        await expect(start.locator('#txtServerName')).toBeVisible();
     });
 
     test('the onboarding path is reached and no Update Required surface is rendered', async ({ page, baseURL }) => {
@@ -162,8 +128,7 @@ test.describe.serial('first-run onboarding through the browser', () => {
         await page.goto('/');
 
         // Half 1 — the onboarding path was reached.
-        await page.waitForURL(/\/wizard\/start/, { timeout: 60_000 });
-        await expect(page.locator('#wizardStartPage')).toBeVisible();
+        await openedStep(page, 'start');
 
         // Half 2 — the ServerUpdateNeeded surface was not rendered.
         await expect(
@@ -179,65 +144,37 @@ test.describe.serial('first-run onboarding through the browser', () => {
 
     test('the browser can complete onboarding end to end', async ({ page, baseURL }) => {
         await page.goto('/');
-        await page.waitForURL(/\/wizard\/start/, { timeout: 60_000 });
 
-        // --- step 1: server name + display language ---------------------------
-        // Anchors below are elements unique to one step — see stepSubmit().
-        await settledFill(page, '#txtServerName', SERVER_NAME);
-        await advanceStep(page, '#txtServerName');
+        const start = await openedStep(page, 'start');
+        await settledFill(start.locator('#txtServerName'), SERVER_NAME);
+        await submit(start);
 
-        // --- step 2: the initial administrator account ------------------------
-        await page.waitForURL(/\/wizard\/user/, { timeout: 60_000 });
-        // The controller prefills #txtUsername and #txtManualPassword from
-        // GET Startup/User after the view is shown; settledFill waits that out.
-        await settledFill(page, '#txtUsername', ADMIN_USER);
-        await settledFill(page, '#txtManualPassword', ADMIN_PASSWORD);
-        await settledFill(page, '#txtPasswordConfirm', ADMIN_PASSWORD);
-        await advanceStep(page, '#txtUsername');
+        const user = await openedStep(page, 'user');
+        await settledFill(user.locator('#txtUsername'), ADMIN_USER);
+        await settledFill(user.locator('#txtManualPassword'), ADMIN_PASSWORD);
+        await settledFill(user.locator('#txtPasswordConfirm'), ADMIN_PASSWORD);
+        await submit(user);
 
-        // --- step 3: add /media as a library ----------------------------------
-        await page.waitForURL(/\/wizard\/library/, { timeout: 60_000 });
-        await expect(visible(page, '#divVirtualFolders')).toBeVisible();
-
-        await visible(page, '#addLibrary').click();
-        const dialog = page.locator('.addLibraryForm');
-        await expect(dialog).toBeVisible();
-
-        await dialog.locator('#selectCollectionType').selectOption('movies');
-        await settledFill(page, '.addLibraryForm #txtValue', 'Gate Movies');
-
+        // A library of films over the read-only mount
+        const library = await openedStep(page, 'library');
+        await library.locator('#addLibrary').click();
+        const dialog = page.getByRole('dialog');
+        await settledFill(dialog.locator('#txtLibraryName'), 'Gate Movies');
         await dialog.locator('.btnAddFolder').click();
-        const picker = page.locator('#txtDirectoryPickerPath');
-        await expect(picker).toBeVisible();
-        await settledFill(page, '#txtDirectoryPickerPath', MEDIA_PATH);
-        // The directory picker is its own dialog; submit only within it.
-        await page.locator('.dialog:visible .formDialogFooter .button-submit:visible').last().click();
+        await settledFill(dialog.locator('#txtFolderPath'), MEDIA_PATH);
+        await dialog.getByRole('button', { name: 'Open', exact: true }).click();
+        await dialog.getByRole('button', { name: 'Choose this folder' }).click();
+        await expect(dialog).toContainText(MEDIA_PATH);
+        await dialog.locator('button[type="submit"]').click();
+        await expect(library.locator('.wizardLibraries')).toContainText('Gate Movies', { timeout: 60_000 });
+        await expect(library.locator('.wizardLibraries')).toContainText(MEDIA_PATH);
+        await submit(library);
 
-        // The chosen folder must actually be listed before the library is saved,
-        // otherwise a library with no path would be created and the assertion
-        // below would pass vacuously.
-        await expect(dialog.locator('.folderList')).toContainText(MEDIA_PATH);
-
-        await dialog.locator('.btnSubmit').click();
-        await expect(page.locator('#divVirtualFolders')).toContainText('Gate Movies', { timeout: 60_000 });
-
-        await advanceStep(page, '#divVirtualFolders');
-
-        // --- step 4: metadata language / country -------------------------------
-        // Anchored on #selectLanguage: this step and the next one share
-        // id="wizardSettingsPage", so only their distinct fields tell them apart.
-        await page.waitForURL(/\/wizard\/settings/, { timeout: 60_000 });
-        await advanceStep(page, '#selectLanguage');
-
-        // --- step 5: remote access ---------------------------------------------
-        await page.waitForURL(/\/wizard\/remoteaccess/, { timeout: 60_000 });
-        await advanceStep(page, '#chkRemoteAccess');
-
-        // --- step 6: finish -----------------------------------------------------
-        await page.waitForURL(/\/wizard\/finish/, { timeout: 60_000 });
-        await expect(visible(page, '#wizardFinishPage')).toBeVisible();
-        await waitForIdle(page);
-        await visible(page, '.btnWizardNext').click();
+        // No key for the posters and no content pack: both can wait
+        await submit(await openedStep(page, 'posters'));
+        await submit(await openedStep(page, 'packs'));
+        await submit(await openedStep(page, 'remoteaccess'));
+        await submit(await openedStep(page, 'finish'));
 
         // Completing the wizard bounces to the login page of the now-onboarded server.
         await page.waitForURL(/\/login|\/home/, { timeout: 90_000 });

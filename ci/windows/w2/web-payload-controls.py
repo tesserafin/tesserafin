@@ -50,9 +50,9 @@ _spec = _importlib_util.spec_from_file_location("pkg_tree_digest", DIGEST_TOOL)
 pkg_tree_digest = _importlib_util.module_from_spec(_spec)
 _spec.loader.exec_module(pkg_tree_digest)
 
-ACCEPTED_REFERENCE = "sha256:410c1a7a961a175f441d2f0a65b4ab7ae5924bc93618df72f366855a1f2f4397"
-ACCEPTED_TREE_DIGEST = "0192c11829703e6ca7bf99b8c50e7167aed7892899998df5f0f1f642a83197fd"
-ACCEPTED_REVISION = "f373fc2a2113f7f8ccc5d607417ababcd99be31b"
+ACCEPTED_REFERENCE = "sha256:f2ffd36a153c376c0c473f5b0ef155b54330c77ec39a02d79c707fcce74359c5"
+ACCEPTED_TREE_DIGEST = "c14304b9bcece553a4e96608d6460c1e34fbc7a054c6a2239929df77038befa0"
+ACCEPTED_REVISION = "c948cc07f4a354c7d290d1fe17f6aa07ca0afb8e"
 
 # C19's oracle. This is the digest GNU tar 1.35 produces for the synthetic tree
 # `oracle_tree()` builds, recorded on Linux. On a Windows runner there is no GNU
