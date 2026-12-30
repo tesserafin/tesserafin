@@ -77,6 +77,12 @@ reasons are under Security and Changed.
   online sources, the NFO files, and whether images and subtitles are saved next to the media. The server decides the
   rest: it watches the folders, measures the loudness of the music, and groups the films of a saga. One request saves
   the folders and the options together, and a library keeps at least one folder.
+- The language, the country, the keys of the online sources and the grouping by collection are on one page of the
+  dashboard, "Titles and images", instead of four. The other settings of these pages are gone: a special episode is
+  listed in the season it aired in, a title is new from the date of its file, and a film without chapters gets no
+  invented ones.
+- The server no longer keeps its own idea of what one Kodi user watched in the NFO files. What another program wrote
+  there about it is left alone. Copies of the backdrops in `extrathumbs` are no longer made.
 - After an update that changes the database, the server keeps the database as it was, until the next such
   update. With it, the version before can start again:
   [how to](./docs/container/A6-versioning-and-upgrades.md#return-to-the-previous-version).

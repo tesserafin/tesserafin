@@ -9,7 +9,6 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.IO;
 using Tesserafin.Server.Core.Library;
 using Tesserafin.Server.Core.Playlists;
@@ -93,7 +92,6 @@ public sealed class LibraryRootFolderProviderTests
             var config = new Mock<IServerConfigurationManager>();
             config.Setup(c => c.ApplicationPaths.RootFolderPath).Returns(Path);
             config.Setup(c => c.ApplicationPaths.DataPath).Returns(Path);
-            config.Setup(c => c.GetConfiguration("metadata")).Returns(new MetadataConfiguration());
             var fileSystem = new Mock<IFileSystem>();
             fileSystem.Setup(f => f.GetDirectoryInfo(Path)).Returns(new FileSystemMetadata { FullName = Path, Name = "root", IsDirectory = true, Exists = true, LastWriteTimeUtc = DateTime.UtcNow });
             Store.Setup(s => s.GetNewItemId(It.IsAny<string>(), It.IsAny<Type>())).Returns((string _, Type type) => type == typeof(AggregateFolder) ? RootId : PlaylistId);

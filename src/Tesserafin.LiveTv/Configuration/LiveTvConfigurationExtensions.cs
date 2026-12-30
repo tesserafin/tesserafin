@@ -1,5 +1,4 @@
 using Tesserafin.Common.Configuration;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.LiveTv;
 
 namespace Tesserafin.LiveTv.Configuration;
@@ -16,12 +15,4 @@ public static class LiveTvConfigurationExtensions
     /// <returns>The <see cref="LiveTvOptions"/>.</returns>
     public static LiveTvOptions GetLiveTvConfiguration(this IConfigurationManager configurationManager)
         => configurationManager.GetConfiguration<LiveTvOptions>("livetv");
-
-    /// <summary>
-    /// Gets the <see cref="XbmcMetadataOptions"/>.
-    /// </summary>
-    /// <param name="configurationManager">The <see cref="IConfigurationManager"/>.</param>
-    /// <returns>The <see cref="XbmcMetadataOptions"/>.</returns>
-    public static XbmcMetadataOptions GetNfoConfiguration(this IConfigurationManager configurationManager)
-        => configurationManager.GetConfiguration<XbmcMetadataOptions>("xbmcmetadata");
 }

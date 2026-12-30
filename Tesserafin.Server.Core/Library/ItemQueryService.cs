@@ -172,49 +172,9 @@ namespace Tesserafin.Server.Core.Library
         {
             ArgumentNullException.ThrowIfNull(items);
 
-            if (!CollapseBoxSetItems(query, queryParent, user))
-            {
-                return items;
-            }
-
-            var config = _configurationManager.Configuration;
-
-            bool collapseMovies = config.EnableGroupingMoviesIntoCollections;
-            bool collapseSeries = config.EnableGroupingShowsIntoCollections;
-
-            if (user is null || (collapseMovies && collapseSeries))
-            {
-                return _collectionManager.CollapseItemsWithinBoxSets(items, user);
-            }
-
-            if (!collapseMovies && !collapseSeries)
-            {
-                return items;
-            }
-
-            var collapsibleItems = new List<BaseItem>();
-            var remainingItems = new List<BaseItem>();
-
-            foreach (var item in items)
-            {
-                if ((collapseMovies && item is Movie) || (collapseSeries && item is Series))
-                {
-                    collapsibleItems.Add(item);
-                }
-                else
-                {
-                    remainingItems.Add(item);
-                }
-            }
-
-            if (collapsibleItems.Count == 0)
-            {
-                return remainingItems;
-            }
-
-            var collapsedItems = _collectionManager.CollapseItemsWithinBoxSets(collapsibleItems, user);
-
-            return collapsedItems.Concat(remainingItems);
+            return CollapseBoxSetItems(query, queryParent, user)
+                ? _collectionManager.CollapseItemsWithinBoxSets(items, user)
+                : items;
         }
 
         private bool CollapseBoxSetItems(
@@ -249,21 +209,13 @@ namespace Tesserafin.Server.Core.Library
                 return param.Value && AllowBoxSetCollapsing(query);
             }
 
-            var config = _configurationManager.Configuration;
+            bool queryHasTitles = query.IncludeItemTypes.Length == 0
+                || query.IncludeItemTypes.Contains(BaseItemKind.Movie)
+                || query.IncludeItemTypes.Contains(BaseItemKind.Series);
 
-            bool queryHasMovies = query.IncludeItemTypes.Length == 0 || query.IncludeItemTypes.Contains(BaseItemKind.Movie);
-            bool queryHasSeries = query.IncludeItemTypes.Length == 0 || query.IncludeItemTypes.Contains(BaseItemKind.Series);
-
-            bool collapseMovies = config.EnableGroupingMoviesIntoCollections;
-            bool collapseSeries = config.EnableGroupingShowsIntoCollections;
-
-            if (user is not null)
-            {
-                bool canCollapse = (queryHasMovies && collapseMovies) || (queryHasSeries && collapseSeries);
-                return canCollapse && AllowBoxSetCollapsing(query);
-            }
-
-            return (queryHasMovies || queryHasSeries) && AllowBoxSetCollapsing(query);
+            return queryHasTitles
+                && (user is null || _configurationManager.Configuration.EnableGroupingIntoCollections)
+                && AllowBoxSetCollapsing(query);
         }
 
         private static bool AllowBoxSetCollapsing(InternalItemsQuery request)

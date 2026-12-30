@@ -3,9 +3,7 @@
 using System.Linq;
 using System.Threading;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Model.IO;
 using Tesserafin.XbmcMetadata.Parsers;
@@ -17,27 +15,18 @@ namespace Tesserafin.XbmcMetadata.Providers
         where T : Video, new()
     {
         private readonly ILogger<BaseVideoNfoProvider<T>> _logger;
-        private readonly IConfigurationManager _config;
         private readonly IProviderManager _providerManager;
-        private readonly IUserManager _userManager;
-        private readonly IUserDataManager _userDataManager;
         private readonly IDirectoryService _directoryService;
 
         protected BaseVideoNfoProvider(
             ILogger<BaseVideoNfoProvider<T>> logger,
             IFileSystem fileSystem,
-            IConfigurationManager config,
             IProviderManager providerManager,
-            IUserManager userManager,
-            IUserDataManager userDataManager,
             IDirectoryService directoryService)
             : base(fileSystem)
         {
             _logger = logger;
-            _config = config;
             _providerManager = providerManager;
-            _userManager = userManager;
-            _userDataManager = userDataManager;
             _directoryService = directoryService;
         }
 
@@ -48,7 +37,7 @@ namespace Tesserafin.XbmcMetadata.Providers
             {
                 Item = result.Item
             };
-            new MovieNfoParser(_logger, _config, _providerManager, _userManager, _userDataManager, _directoryService).Fetch(tmpItem, path, cancellationToken);
+            new MovieNfoParser(_logger, _providerManager, _directoryService).Fetch(tmpItem, path, cancellationToken);
 
             result.Item = (T)tmpItem.Item;
             result.People = tmpItem.People;

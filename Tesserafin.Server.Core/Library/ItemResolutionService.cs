@@ -197,7 +197,7 @@ internal sealed class ItemResolutionService(
         if (item is not null)
         {
             item.ReadServices ??= reads;
-            ResolverHelper.SetInitialItemValues(item, args, _fileSystem, this, _configurationManager.GetMetadataConfiguration().UseFileCreationTimeForDateAdded);
+            ResolverHelper.SetInitialItemValues(item, args, _fileSystem, this);
         }
 
         return item;
@@ -407,13 +407,12 @@ internal sealed class ItemResolutionService(
             var result = resolver.ResolveMultiple(parent, fileList, collectionType, directoryService);
             if (result?.Items.Count > 0)
             {
-                var useFileCreationTime = _configurationManager.GetMetadataConfiguration().UseFileCreationTimeForDateAdded;
                 var items = result.Items;
                 items.RemoveAll(item =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     item.ReadServices ??= reads;
-                    return !ResolverHelper.SetInitialItemValues(item, parent, this, directoryService, useFileCreationTime);
+                    return !ResolverHelper.SetInitialItemValues(item, parent, this, directoryService);
                 });
                 items.AddRange(ResolveFileList(result.ExtraFiles, directoryService, parent, collectionType, libraryOptions, cancellationToken));
                 return items;

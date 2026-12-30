@@ -8,7 +8,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Model.IO;
-using Tesserafin.XbmcMetadata.Configuration;
 
 namespace Tesserafin.XbmcMetadata.Savers
 {
@@ -24,8 +23,6 @@ namespace Tesserafin.XbmcMetadata.Savers
         /// <param name="configurationManager">the server configuration manager.</param>
         /// <param name="libraryManager">The library manager.</param>
         /// <param name="itemPeopleService">The item people service.</param>
-        /// <param name="userManager">The user manager.</param>
-        /// <param name="userDataManager">The user data manager.</param>
         /// <param name="logger">The logger.</param>
         /// <param name="mediaSourceManager">The media source manager.</param>
         public EpisodeNfoSaver(
@@ -33,11 +30,9 @@ namespace Tesserafin.XbmcMetadata.Savers
             IServerConfigurationManager configurationManager,
             ILibraryManager libraryManager,
             IItemPeopleService itemPeopleService,
-            IUserManager userManager,
-            IUserDataManager userDataManager,
             ILogger<EpisodeNfoSaver> logger,
             IMediaSourceManager mediaSourceManager)
-            : base(fileSystem, configurationManager, libraryManager, itemPeopleService, userManager, userDataManager, logger, mediaSourceManager)
+            : base(fileSystem, configurationManager, libraryManager, itemPeopleService, logger, mediaSourceManager)
         {
         }
 
@@ -77,9 +72,7 @@ namespace Tesserafin.XbmcMetadata.Savers
 
             if (episode.PremiereDate.HasValue)
             {
-                var formatString = ConfigurationManager.GetNfoConfiguration().ReleaseDateFormat;
-
-                writer.WriteElementString("aired", episode.PremiereDate.Value.ToString(formatString, CultureInfo.InvariantCulture));
+                writer.WriteElementString("aired", episode.PremiereDate.Value.ToString(ReleaseDateFormat, CultureInfo.InvariantCulture));
             }
 
             if (!episode.ParentIndexNumber.HasValue || episode.ParentIndexNumber.Value == 0)

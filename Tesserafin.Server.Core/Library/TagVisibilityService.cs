@@ -65,15 +65,11 @@ namespace Tesserafin.Server.Core.Library
         public ILogger Logger { get; }
 
         /// <inheritdoc />
-        public bool IsManagedLibraryPath(string path)
-            => FilePath.ContainsSubPath(_configurationManager.ApplicationPaths.DataPath, path);
+        public bool GroupsIntoCollections => _configurationManager.Configuration.EnableGroupingIntoCollections;
 
         /// <inheritdoc />
-        public (bool Movies, bool Shows) GetCollectionGrouping()
-        {
-            var configuration = _configurationManager.Configuration;
-            return (configuration.EnableGroupingMoviesIntoCollections, configuration.EnableGroupingShowsIntoCollections);
-        }
+        public bool IsManagedLibraryPath(string path)
+            => FilePath.ContainsSubPath(_configurationManager.ApplicationPaths.DataPath, path);
 
         /// <inheritdoc />
         public IReadOnlyList<BaseItem> GetParents(BaseItem item)

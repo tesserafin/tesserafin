@@ -26,8 +26,6 @@ namespace Tesserafin.XbmcMetadata.Savers
         /// <param name="configurationManager">the server configuration manager.</param>
         /// <param name="libraryManager">The library manager.</param>
         /// <param name="itemPeopleService">The item people service.</param>
-        /// <param name="userManager">The user manager.</param>
-        /// <param name="userDataManager">The user data manager.</param>
         /// <param name="logger">The logger.</param>
         /// <param name="mediaSourceManager">The media source manager.</param>
         public AlbumNfoSaver(
@@ -35,11 +33,9 @@ namespace Tesserafin.XbmcMetadata.Savers
             IServerConfigurationManager configurationManager,
             ILibraryManager libraryManager,
             IItemPeopleService itemPeopleService,
-            IUserManager userManager,
-            IUserDataManager userDataManager,
             ILogger<AlbumNfoSaver> logger,
             IMediaSourceManager mediaSourceManager)
-            : base(fileSystem, configurationManager, libraryManager, itemPeopleService, userManager, userDataManager, logger, mediaSourceManager)
+            : base(fileSystem, configurationManager, libraryManager, itemPeopleService, logger, mediaSourceManager)
         {
         }
 

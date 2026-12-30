@@ -75,7 +75,7 @@ public sealed partial class BaseItemRepository
 
         if (filter.CollapseBoxSetItems == true)
         {
-            dbQuery = ApplyBoxSetCollapsing(context, dbQuery, filter.CollapseBoxSetItemTypes, filter.ExcludeItemIds);
+            dbQuery = ApplyBoxSetCollapsing(context, dbQuery.Select(e => e.Id), _itemTypeLookup.BaseItemKindNames[BaseItemKind.BoxSet], filter.ExcludeItemIds);
 
             // Name filters run after collapse so BoxSets match by their own name, not a child's.
             dbQuery = ApplyNameFilters(dbQuery, filter);
@@ -103,70 +103,7 @@ public sealed partial class BaseItemRepository
 
     // A box set the query excludes (one the user is refused, GHSA-c5pr-6h39-jp86) groups nothing: its children
     // stay themselves, decided like any item, instead of bringing it back in their place.
-    private IQueryable<BaseItemEntity> ApplyBoxSetCollapsing(
-        TesserafinDbContext context,
-        IQueryable<BaseItemEntity> dbQuery,
-        BaseItemKind[] collapsibleTypes,
-        Guid[] excludedIds)
-    {
-        var boxSetTypeName = _itemTypeLookup.BaseItemKindNames[BaseItemKind.BoxSet];
-
-        var currentIds = dbQuery.Select(e => e.Id);
-
-        if (collapsibleTypes.Length == 0)
-        {
-            // Collapse all item types into box sets
-            return ApplyBoxSetCollapsingAll(context, currentIds, boxSetTypeName, excludedIds);
-        }
-
-        // Only collapse specific item types, keep others untouched
-        var collapsibleTypeNames = collapsibleTypes.Select(t => _itemTypeLookup.BaseItemKindNames[t]).ToList();
-
-        // Categorize items in currentIds in a single pass to avoid multiple correlated EXISTS over BaseItems.
-        var categorized = context.BaseItems
-            .AsNoTracking()
-            .Where(bi => currentIds.Contains(bi.Id))
-            .Select(bi => new
-            {
-                bi.Id,
-                IsCollapsible = collapsibleTypeNames.Contains(bi.Type),
-                IsBoxSet = bi.Type == boxSetTypeName
-            });
-
-        var collapsibleChildIds = categorized.Where(c => c.IsCollapsible).Select(c => c.Id);
-
-        // Single JOIN: manual links to BoxSet parents, restricted to currentIds children.
-        var manualBoxSetLinks = context.LinkedChildren
-            .Where(lc => lc.ChildType == global::Tesserafin.Data.Entities.LinkedChildType.Manual
-                && currentIds.Contains(lc.ChildId))
-            .Join(
-                context.BaseItems.Where(bs => bs.Type == boxSetTypeName && !excludedIds.Contains(bs.Id)),
-                lc => lc.ParentId,
-                bs => bs.Id,
-                (lc, bs) => new { lc.ChildId, lc.ParentId });
-
-        var childrenInBoxSet = manualBoxSetLinks.Select(x => x.ChildId).Distinct();
-
-        // Items whose type is NOT collapsible (always kept in results)
-        var nonCollapsibleIds = categorized.Where(c => !c.IsCollapsible).Select(c => c.Id);
-
-        // Collapsible items that are not a BoxSet themselves and not a manual child of any BoxSet
-        var collapsibleNotInBoxSet = categorized
-            .Where(c => c.IsCollapsible && !c.IsBoxSet)
-            .Select(c => c.Id)
-            .Where(id => !childrenInBoxSet.Contains(id));
-
-        // BoxSet IDs containing at least one collapsible child item from currentIds
-        var boxSetIds = manualBoxSetLinks
-            .Where(x => collapsibleChildIds.Contains(x.ChildId))
-            .Select(x => x.ParentId)
-            .Distinct();
-
-        var collapsedIds = nonCollapsibleIds.Union(collapsibleNotInBoxSet).Union(boxSetIds);
-        return context.BaseItems.AsNoTracking().Where(e => collapsedIds.Contains(e.Id));
-    }
-
-    private static IQueryable<BaseItemEntity> ApplyBoxSetCollapsingAll(
+    private static IQueryable<BaseItemEntity> ApplyBoxSetCollapsing(
         TesserafinDbContext context,
         IQueryable<Guid> currentIds,
         string boxSetTypeName,

@@ -8,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Chapters;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
@@ -34,7 +33,6 @@ namespace Tesserafin.Providers.MediaInfo
         private readonly IBlurayExaminer _blurayExaminer;
         private readonly ILocalizationManager _localization;
         private readonly IChapterManager _chapterManager;
-        private readonly IServerConfigurationManager _config;
         private readonly ISubtitleManager _subtitleManager;
         private readonly ILibraryItemOptions _itemOptions;
         private readonly IItemPeopleService _itemPeopleService;
@@ -51,7 +49,6 @@ namespace Tesserafin.Providers.MediaInfo
             IBlurayExaminer blurayExaminer,
             ILocalizationManager localization,
             IChapterManager chapterManager,
-            IServerConfigurationManager config,
             ISubtitleManager subtitleManager,
             ILibraryItemOptions itemOptions,
             IItemPeopleService itemPeopleService,
@@ -67,7 +64,6 @@ namespace Tesserafin.Providers.MediaInfo
             _blurayExaminer = blurayExaminer;
             _localization = localization;
             _chapterManager = chapterManager;
-            _config = config;
             _subtitleManager = subtitleManager;
             _itemOptions = itemOptions;
             _itemPeopleService = itemPeopleService;
@@ -266,11 +262,6 @@ namespace Tesserafin.Providers.MediaInfo
             if (options.MetadataRefreshMode == MetadataRefreshMode.FullRefresh
                 || options.MetadataRefreshMode == MetadataRefreshMode.Default)
             {
-                if (_config.Configuration.DummyChapterDuration > 0 && chapters.Length <= 1 && mediaStreams.Any(i => i.Type == MediaStreamType.Video))
-                {
-                    chapters = CreateDummyChapters(video);
-                }
-
                 NormalizeChapterNames(chapters);
 
                 // The images are made at night: the scan does not wait for them.
@@ -564,50 +555,6 @@ namespace Tesserafin.Providers.MediaInfo
             video.AudioFiles = externalAudioStreams.Select(i => i.Path).Distinct().ToArray();
 
             currentStreams.AddRange(externalAudioStreams);
-        }
-
-        /// <summary>
-        /// Creates dummy chapters.
-        /// </summary>
-        /// <param name="video">The video.</param>
-        /// <returns>An array of dummy chapters.</returns>
-        internal ChapterInfo[] CreateDummyChapters(Video video)
-        {
-            var runtime = video.RunTimeTicks.GetValueOrDefault();
-
-            // Only process files with a runtime greater than 0 and less than 12h. The latter are likely corrupted.
-            if (runtime < 0 || runtime > TimeSpan.FromHours(12).Ticks)
-            {
-                throw new ArgumentException(
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0} has an invalid runtime of {1} minutes",
-                        video.Name,
-                        TimeSpan.FromTicks(runtime).TotalMinutes));
-            }
-
-            long dummyChapterDuration = TimeSpan.FromSeconds(_config.Configuration.DummyChapterDuration).Ticks;
-
-            if (runtime <= 0)
-            {
-                return [];
-            }
-
-            int chapterCount = Math.Max(1, (int)(runtime / dummyChapterDuration));
-            var chapters = new ChapterInfo[chapterCount];
-
-            long currentChapterTicks = 0;
-            for (int i = 0; i < chapterCount; i++)
-            {
-                chapters[i] = new ChapterInfo
-                {
-                    StartPositionTicks = currentChapterTicks
-                };
-
-                currentChapterTicks += dummyChapterDuration;
-            }
-
-            return chapters;
         }
     }
 }

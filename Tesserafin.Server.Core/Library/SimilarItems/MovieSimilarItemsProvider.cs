@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
@@ -51,22 +50,18 @@ public sealed class MovieSimilarItemsProvider : ILocalSimilarItemsProvider<Movie
 
     private readonly IDbContextFactory<TesserafinDbContext> _dbProvider;
     private readonly IItemQueryHelpers _queryHelpers;
-    private readonly IServerConfigurationManager _serverConfigurationManager;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MovieSimilarItemsProvider"/> class.
     /// </summary>
     /// <param name="dbProvider">The database context factory.</param>
     /// <param name="queryHelpers">The shared query helpers.</param>
-    /// <param name="serverConfigurationManager">The server configuration manager.</param>
     public MovieSimilarItemsProvider(
         IDbContextFactory<TesserafinDbContext> dbProvider,
-        IItemQueryHelpers queryHelpers,
-        IServerConfigurationManager serverConfigurationManager)
+        IItemQueryHelpers queryHelpers)
     {
         _dbProvider = dbProvider;
         _queryHelpers = queryHelpers;
-        _serverConfigurationManager = serverConfigurationManager;
     }
 
     /// <inheritdoc/>
@@ -103,12 +98,7 @@ public sealed class MovieSimilarItemsProvider : ILocalSimilarItemsProvider<Movie
         SimilarItemsQuery query,
         CancellationToken cancellationToken)
     {
-        var includeItemTypes = new List<BaseItemKind> { BaseItemKind.Movie };
-        if (_serverConfigurationManager.Configuration.EnableExternalContentInSuggestions)
-        {
-            includeItemTypes.Add(BaseItemKind.Trailer);
-            includeItemTypes.Add(BaseItemKind.LiveTvProgram);
-        }
+        BaseItemKind[] includeItemTypes = [BaseItemKind.Movie, BaseItemKind.Trailer, BaseItemKind.LiveTvProgram];
 
         var limit = query.Limit ?? 50;
         var dtoOptions = query.DtoOptions ?? new DtoOptions();
@@ -143,7 +133,7 @@ public sealed class MovieSimilarItemsProvider : ILocalSimilarItemsProvider<Movie
             // Phase 2: One access filter for all candidates
             var filter = new InternalItemsQuery(query.User)
             {
-                IncludeItemTypes = [.. includeItemTypes],
+                IncludeItemTypes = includeItemTypes,
                 ExcludeItemIds = [.. query.ExcludeItemIds],
                 DtoOptions = dtoOptions,
                 EnableGroupByMetadataKey = true,

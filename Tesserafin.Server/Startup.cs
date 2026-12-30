@@ -38,7 +38,6 @@ using Tesserafin.Server.Core.Localization;
 using Tesserafin.Server.Extensions;
 using Tesserafin.Server.HealthChecks;
 using Tesserafin.Server.Implementations.Extensions;
-using Tesserafin.XbmcMetadata;
 
 namespace Tesserafin.Server
 {
@@ -194,7 +193,6 @@ namespace Tesserafin.Server
             services.AddHostedService<RecordingsHost>();
             services.AddHostedService<AutoDiscoveryHost>();
             services.AddHostedService<LocalNameHost>();
-            services.AddHostedService<NfoUserDataSaver>();
             services.AddHostedService<LibraryChangedNotifier>();
             services.AddHostedService<UserDataChangeNotifier>();
             services.AddHostedService<RecordingNotifier>();

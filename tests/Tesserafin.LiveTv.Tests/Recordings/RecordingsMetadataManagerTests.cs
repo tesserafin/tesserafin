@@ -11,7 +11,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Extensions;
 using Tesserafin.LiveTv.Recordings;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.LiveTv;
 using Xunit;
 
@@ -32,8 +31,6 @@ public sealed class RecordingsMetadataManagerTests
         var config = new Mock<IConfigurationManager>();
         config.Setup(c => c.GetConfiguration("livetv"))
             .Returns(new LiveTvOptions { SaveRecordingNFO = true, SaveRecordingImages = false });
-        config.Setup(c => c.GetConfiguration("xbmcmetadata"))
-            .Returns(new XbmcMetadataOptions());
 
         var libraryManager = new Mock<ILibraryManager>();
         libraryManager

@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading;
 using Moq;
 using Tesserafin.Controller.Channels;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Entities.TV;
@@ -12,7 +11,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Server.Core.Library;
@@ -37,7 +35,6 @@ public sealed class ItemPlayedStateServiceTests
     private readonly Mock<IItemAccessService> _access = new();
     private readonly Mock<IItemLookupService> _lookup = new();
     private readonly Mock<ILinkedChildrenService> _links = new();
-    private readonly ServerConfiguration _configuration = new();
     private readonly User _user = new("alice", "default", "default");
     private readonly ItemPlayedStateService _service;
 
@@ -53,9 +50,6 @@ public sealed class ItemPlayedStateServiceTests
 
         _links.Setup(m => m.GetLinkedChildrenIds(It.IsAny<Guid>(), It.IsAny<int?>())).Returns([]);
 
-        var configurationManager = new Mock<IServerConfigurationManager>();
-        configurationManager.SetupGet(m => m.Configuration).Returns(_configuration);
-
         _service = new ItemPlayedStateService(
             userData.Object,
             _queries.Object,
@@ -63,7 +57,6 @@ public sealed class ItemPlayedStateServiceTests
             _lookup.Object,
             _links.Object,
             Mock.Of<IChannelManager>(),
-            configurationManager.Object,
             new FixedClock());
     }
 
@@ -232,12 +225,9 @@ public sealed class ItemPlayedStateServiceTests
         Assert.Equal([episode.Id], _saved.Select(s => s.Item));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Season_MarksItsOwnEpisodes(bool specialsWithinSeasons)
+    [Fact]
+    public void Season_MarksItsOwnEpisodes()
     {
-        _configuration.DisplaySpecialsWithinSeasons = specialsWithinSeasons;
         var series = new Series { Id = Guid.NewGuid(), PresentationUniqueKey = "series-key" };
         var season = new Season { Id = Guid.NewGuid(), SeriesId = series.Id, IndexNumber = 1, PresentationUniqueKey = "season-key" };
         var mine = new Episode { Id = Guid.NewGuid(), ParentIndexNumber = 1 };
@@ -251,8 +241,8 @@ public sealed class ItemPlayedStateServiceTests
 
         _service.MarkPlayed(_user, season, null);
 
-        Assert.Equal(specialsWithinSeasons ? "series-key" : null, asked!.SeriesPresentationUniqueKey);
-        Assert.Equal(specialsWithinSeasons ? null : "season-key", asked.AncestorWithPresentationUniqueKey);
+        Assert.Equal("series-key", asked!.SeriesPresentationUniqueKey);
+        Assert.Null(asked.AncestorWithPresentationUniqueKey);
         Assert.Equal([BaseItemKind.Episode], asked.IncludeItemTypes);
 
         // The user does not display missing episodes: only the real one of this season.

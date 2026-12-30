@@ -45,7 +45,7 @@ internal sealed class LibraryRootFolderProvider(
                 IsRoot = true,
                 Name = directory.Name,
                 Path = path,
-                DateCreated = configuration.GetMetadataConfiguration().UseFileCreationTimeForDateAdded && directory.CreationTimeUtc != DateTime.MinValue ? directory.CreationTimeUtc : DateTime.UtcNow,
+                DateCreated = directory.CreationTimeUtc != DateTime.MinValue ? directory.CreationTimeUtc : DateTime.UtcNow,
                 DateModified = directory.LastWriteTimeUtc,
                 IsLocked = path.Contains("[dontfetchmeta]", StringComparison.OrdinalIgnoreCase)
             };

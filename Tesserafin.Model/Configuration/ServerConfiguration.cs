@@ -2,7 +2,6 @@
 #pragma warning disable CA1819
 
 using System;
-using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Dto;
 
 namespace Tesserafin.Model.Configuration;
@@ -126,15 +125,12 @@ public class ServerConfiguration : BaseApplicationConfiguration
 
     public bool EnableFolderView { get; set; } = false;
 
-    public bool EnableGroupingMoviesIntoCollections { get; set; } = false;
-
-    public bool EnableGroupingShowsIntoCollections { get; set; } = false;
-
-    public bool DisplaySpecialsWithinSeasons { get; set; } = true;
+    /// <summary>
+    /// Gets or sets a value indicating whether the lists show a collection in place of the films and the series that it holds.
+    /// </summary>
+    public bool EnableGroupingIntoCollections { get; set; } = false;
 
     public string[] CodecsUsed { get; set; } = Array.Empty<string>();
-
-    public bool EnableExternalContentInSuggestions { get; set; } = true;
 
     public int ImageExtractionTimeoutMs { get; set; }
 
@@ -174,18 +170,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// Gets or sets a value indicating whether clients should be allowed to upload logs.
     /// </summary>
     public bool AllowClientLogUpload { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets the dummy chapter duration in seconds, use 0 (zero) or less to disable generation altogether.
-    /// </summary>
-    /// <value>The dummy chapters duration.</value>
-    public int DummyChapterDuration { get; set; }
-
-    /// <summary>
-    /// Gets or sets the chapter image resolution.
-    /// </summary>
-    /// <value>The chapter image resolution.</value>
-    public ImageResolution ChapterImageResolution { get; set; } = ImageResolution.MatchSource;
 
     /// <summary>
     /// Gets or sets the limit for parallel image encoding.

@@ -9,7 +9,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
 using Tesserafin.Model.IO;
-using Tesserafin.XbmcMetadata.Configuration;
 
 namespace Tesserafin.XbmcMetadata.Savers
 {
@@ -25,8 +24,6 @@ namespace Tesserafin.XbmcMetadata.Savers
         /// <param name="configurationManager">the server configuration manager.</param>
         /// <param name="libraryManager">The library manager.</param>
         /// <param name="itemPeopleService">The item people service.</param>
-        /// <param name="userManager">The user manager.</param>
-        /// <param name="userDataManager">The user data manager.</param>
         /// <param name="logger">The logger.</param>
         /// <param name="mediaSourceManager">The media source manager.</param>
         public ArtistNfoSaver(
@@ -34,11 +31,9 @@ namespace Tesserafin.XbmcMetadata.Savers
             IServerConfigurationManager configurationManager,
             ILibraryManager libraryManager,
             IItemPeopleService itemPeopleService,
-            IUserManager userManager,
-            IUserDataManager userDataManager,
             ILogger<ArtistNfoSaver> logger,
             IMediaSourceManager mediaSourceManager)
-            : base(fileSystem, configurationManager, libraryManager, itemPeopleService, userManager, userDataManager, logger, mediaSourceManager)
+            : base(fileSystem, configurationManager, libraryManager, itemPeopleService, logger, mediaSourceManager)
         {
         }
 
@@ -61,9 +56,7 @@ namespace Tesserafin.XbmcMetadata.Savers
 
             if (artist.EndDate.HasValue)
             {
-                var formatString = ConfigurationManager.GetNfoConfiguration().ReleaseDateFormat;
-
-                writer.WriteElementString("disbanded", artist.EndDate.Value.ToString(formatString, CultureInfo.InvariantCulture));
+                writer.WriteElementString("disbanded", artist.EndDate.Value.ToString(ReleaseDateFormat, CultureInfo.InvariantCulture));
             }
 
             var albums = artist

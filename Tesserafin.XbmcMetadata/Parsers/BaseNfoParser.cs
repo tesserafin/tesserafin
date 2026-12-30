@@ -7,18 +7,15 @@ using System.Text;
 using System.Threading;
 using System.Xml;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Providers;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Extensions;
-using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Entities;
-using Tesserafin.XbmcMetadata.Configuration;
 using Tesserafin.XbmcMetadata.Savers;
 
 namespace Tesserafin.XbmcMetadata.Parsers
@@ -30,9 +27,6 @@ namespace Tesserafin.XbmcMetadata.Parsers
     public class BaseNfoParser<T>
         where T : BaseItem
     {
-        private readonly IConfigurationManager _config;
-        private readonly IUserManager _userManager;
-        private readonly IUserDataManager _userDataManager;
         private readonly IDirectoryService _directoryService;
         private Dictionary<string, string> _validProviderIds;
 
@@ -40,25 +34,16 @@ namespace Tesserafin.XbmcMetadata.Parsers
         /// Initializes a new instance of the <see cref="BaseNfoParser{T}" /> class.
         /// </summary>
         /// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
-        /// <param name="config">Instance of the <see cref="IConfigurationManager"/> interface.</param>
         /// <param name="providerManager">Instance of the <see cref="IProviderManager"/> interface.</param>
-        /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
-        /// <param name="userDataManager">Instance of the <see cref="IUserDataManager"/> interface.</param>
         /// <param name="directoryService">Instance of the <see cref="IDirectoryService"/> interface.</param>
         public BaseNfoParser(
             ILogger logger,
-            IConfigurationManager config,
             IProviderManager providerManager,
-            IUserManager userManager,
-            IUserDataManager userDataManager,
             IDirectoryService directoryService)
         {
             Logger = logger;
-            _config = config;
             ProviderManager = providerManager;
             _validProviderIds = new Dictionary<string, string>();
-            _userManager = userManager;
-            _userDataManager = userDataManager;
             _directoryService = directoryService;
         }
 
@@ -263,8 +248,6 @@ namespace Tesserafin.XbmcMetadata.Parsers
         protected virtual void FetchDataFromXmlNode(XmlReader reader, MetadataResult<T> itemResult)
         {
             var item = itemResult.Item;
-            var nfoConfiguration = _config.GetNfoConfiguration();
-            UserItemData? userData;
 
             switch (reader.Name)
             {
@@ -304,69 +287,6 @@ namespace Tesserafin.XbmcMetadata.Parsers
                     break;
                 case "language":
                     item.PreferredMetadataLanguage = reader.ReadNormalizedString();
-                    break;
-                case "watched":
-                    var played = reader.ReadElementContentAsBoolean();
-                    if (Guid.TryParse(nfoConfiguration.UserId, out var userId))
-                    {
-                        var user = _userManager.GetUserById(userId);
-                        if (user is not null)
-                        {
-                            userData = _userDataManager.GetUserData(user, item);
-                            if (userData is not null)
-                            {
-                                userData.Played = played;
-
-                                if (!item.Id.IsEmpty())
-                                {
-                                    _userDataManager.SaveUserData(user, item, userData, UserDataSaveReason.Import, CancellationToken.None);
-                                }
-                            }
-                        }
-                    }
-
-                    break;
-                case "playcount":
-                    if (reader.TryReadInt(out var count)
-                        && Guid.TryParse(nfoConfiguration.UserId, out var playCountUserId))
-                    {
-                        var user = _userManager.GetUserById(playCountUserId);
-                        if (user is not null)
-                        {
-                            userData = _userDataManager.GetUserData(user, item);
-                            if (userData is not null)
-                            {
-                                userData.PlayCount = count;
-
-                                if (!item.Id.IsEmpty())
-                                {
-                                    _userDataManager.SaveUserData(user, item, userData, UserDataSaveReason.Import, CancellationToken.None);
-                                }
-                            }
-                        }
-                    }
-
-                    break;
-                case "lastplayed":
-                    if (reader.TryReadDateTime(out var lastPlayed)
-                        && Guid.TryParse(nfoConfiguration.UserId, out var lastPlayedUserId))
-                    {
-                        var user = _userManager.GetUserById(lastPlayedUserId);
-                        if (user is not null)
-                        {
-                            userData = _userDataManager.GetUserData(user, item);
-                            if (userData is not null)
-                            {
-                                userData.LastPlayedDate = lastPlayed;
-
-                                if (!item.Id.IsEmpty())
-                                {
-                                    _userDataManager.SaveUserData(user, item, userData, UserDataSaveReason.Import, CancellationToken.None);
-                                }
-                            }
-                        }
-                    }
-
                     break;
                 case "countrycode":
                     item.PreferredMetadataCountryCode = reader.ReadNormalizedString();
@@ -557,7 +477,7 @@ namespace Tesserafin.XbmcMetadata.Parsers
                 case "formed":
                 case "premiered":
                 case "releasedate":
-                    if (reader.TryReadDateTimeExact(nfoConfiguration.ReleaseDateFormat, out var releaseDate))
+                    if (reader.TryReadDateTimeExact(BaseNfoSaver.ReleaseDateFormat, out var releaseDate))
                     {
                         item.PremiereDate = releaseDate;
 
@@ -567,7 +487,7 @@ namespace Tesserafin.XbmcMetadata.Parsers
 
                     break;
                 case "enddate":
-                    if (reader.TryReadDateTimeExact(nfoConfiguration.ReleaseDateFormat, out var endDate))
+                    if (reader.TryReadDateTimeExact(BaseNfoSaver.ReleaseDateFormat, out var endDate))
                     {
                         item.EndDate = endDate;
                     }

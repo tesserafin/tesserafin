@@ -2,11 +2,8 @@ using System;
 using System.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Entities.Audio;
-using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Providers;
 using Tesserafin.Providers.Plugins.MusicBrainz;
@@ -29,19 +26,11 @@ namespace Tesserafin.XbmcMetadata.Tests.Parsers
             providerManager.Setup(x => x.GetExternalIdInfos(It.IsAny<IHasProviderIds>()))
                 .Returns(new[] { externalIdInfo });
 
-            var config = new Mock<IConfigurationManager>();
-            config.Setup(x => x.GetConfiguration(It.IsAny<string>()))
-                .Returns(new XbmcMetadataOptions());
-            var user = new Mock<IUserManager>();
-            var userData = new Mock<IUserDataManager>();
             var directoryService = new Mock<IDirectoryService>();
 
             _parser = new BaseNfoParser<MusicArtist>(
                 new NullLogger<BaseNfoParser<MusicArtist>>(),
-                config.Object,
                 providerManager.Object,
-                user.Object,
-                userData.Object,
                 directoryService.Object);
         }
 

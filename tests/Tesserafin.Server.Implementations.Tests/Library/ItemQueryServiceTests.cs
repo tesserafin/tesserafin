@@ -177,8 +177,7 @@ public class ItemQueryServiceTests
     {
         var configurationManager = Mock.Of<IServerConfigurationManager>(x => x.Configuration == new ServerConfiguration
         {
-            EnableGroupingMoviesIntoCollections = true,
-            EnableGroupingShowsIntoCollections = true,
+            EnableGroupingIntoCollections = true
         });
         var service = CreateService(out var channelManager, out var collectionManager, out var userViewManager, out var tvSeriesManager, out _, out _, out _, configurationManager: configurationManager);
 
@@ -191,7 +190,7 @@ public class ItemQueryServiceTests
             .Setup(x => x.CollapseItemsWithinBoxSets(It.IsAny<IEnumerable<BaseItem>>(), user))
             .Returns((IEnumerable<BaseItem> items, User _) => items);
 
-        var visibility = PermissiveVisibility.Create((true, true));
+        var visibility = PermissiveVisibility.Create(groupsIntoCollections: true);
         InternalItemsQuery MakeQuery() => new() { Visibility = visibility, User = user, CollapseBoxSetItems = true };
 
         // Parity test: compares with the obsolete overload on purpose.
@@ -214,8 +213,7 @@ public class ItemQueryServiceTests
     {
         var configurationManager = Mock.Of<IServerConfigurationManager>(x => x.Configuration == new ServerConfiguration
         {
-            EnableGroupingMoviesIntoCollections = true,
-            EnableGroupingShowsIntoCollections = true,
+            EnableGroupingIntoCollections = true
         });
         var service = CreateService(out var channelManager, out var collectionManager, out var userViewManager, out var tvSeriesManager, out _, out _, out _, configurationManager: configurationManager);
 

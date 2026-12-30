@@ -46,9 +46,6 @@ public sealed class ItemReadServices(
     public LinkedChildResolver LinkedChildren => linkedChildren.Value;
 
     /// <inheritdoc />
-    public bool DisplaySpecialsWithinSeasons => configuration.Configuration.DisplaySpecialsWithinSeasons;
-
-    /// <inheritdoc />
     public ItemMetadataDefaults MetadataDefaults => ItemMetadataDefaults.FromConfiguration(configuration.Configuration);
 
     /// <inheritdoc />

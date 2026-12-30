@@ -23,9 +23,6 @@ public interface IItemReadServices
     /// <summary>Gets the resolver for saved links in the catalogue.</summary>
     LinkedChildResolver LinkedChildren { get; }
 
-    /// <summary>Gets a value indicating whether specials should appear in their aired seasons.</summary>
-    bool DisplaySpecialsWithinSeasons { get; }
-
     /// <summary>Gets the configured defaults for metadata and name sorting.</summary>
     ItemMetadataDefaults MetadataDefaults { get; }
 

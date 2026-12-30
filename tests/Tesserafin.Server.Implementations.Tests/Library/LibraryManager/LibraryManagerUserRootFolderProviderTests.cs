@@ -56,7 +56,6 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
         // two are always different paths.
         _configurationManagerMock.Setup(c => c.ApplicationPaths.RootFolderPath).Returns(Path.Combine(Path.GetTempPath(), "reefin-lm-userrootfolder-tests-root"));
         _configurationManagerMock.Setup(c => c.Configuration).Returns(new ServerConfiguration());
-        _configurationManagerMock.Setup(c => c.GetConfiguration("metadata")).Returns(new MetadataConfiguration());
 
         // Same DeepCopy-reflection hazard as UserRootFolderProviderTests: Children/SortName getters
         // touched by DeepCopy<Folder, UserRootFolder>() read these process-wide statics.
@@ -204,7 +203,7 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
         // directory is not perfectly stable across two separate stat() calls on every platform/
         // filesystem combination (birth-time support varies) - two calls milliseconds apart can
         // legitimately differ by a few milliseconds even though both read the exact same code path
-        // (config.UseFileCreationTimeForDateAdded branch in ResolverHelper.SetDateCreated /
+        // (ResolverHelper.SetDateCreated /
         // UserRootFolderProvider.ResolveUserRootFolder). Exact field-for-field equality against a
         // fully deterministic, mocked FileSystemMetadata is already locked down in
         // UserRootFolderProviderTests; this test's job is cross-checking the *branch taken*

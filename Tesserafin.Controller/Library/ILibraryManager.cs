@@ -205,13 +205,11 @@ namespace Tesserafin.Controller.Library
         /// </summary>
         /// <param name="query">The query filter.</param>
         /// <param name="seriesKeys">The series presentation unique keys to query.</param>
-        /// <param name="includeSpecials">Whether to include specials for aired episode order sorting.</param>
         /// <param name="includeWatchedForRewatching">Whether to include watched episodes for rewatching mode.</param>
         /// <returns>A dictionary mapping series key to batch result.</returns>
         IReadOnlyDictionary<string, Tesserafin.Controller.Persistence.NextUpEpisodeBatchResult> GetNextUpEpisodesBatch(
             InternalItemsQuery query,
             IReadOnlyList<string> seriesKeys,
-            bool includeSpecials,
             bool includeWatchedForRewatching);
 
         /// <summary>

@@ -391,12 +391,9 @@ namespace Tesserafin.Providers.Manager
                     Logger.LogDebug("File modification time changed from {Then} to {Now}: {Path}", item.DateModified, info.LastWriteTimeUtc, itemPath);
 
                     item.DateModified = info.LastWriteTimeUtc;
-                    if (ServerConfigurationManager.GetMetadataConfiguration().UseFileCreationTimeForDateAdded)
+                    if (info.CreationTimeUtc > DateTime.MinValue)
                     {
-                        if (info.CreationTimeUtc > DateTime.MinValue)
-                        {
-                            item.DateCreated = info.CreationTimeUtc;
-                        }
+                        item.DateCreated = info.CreationTimeUtc;
                     }
 
                     if (item is Video video)

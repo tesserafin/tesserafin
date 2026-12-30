@@ -100,7 +100,6 @@ namespace Tesserafin.Providers.MediaInfo
                 blurayExaminer,
                 localization,
                 chapterManager,
-                config,
                 subtitleManager,
                 itemOptions,
                 itemPeopleService,

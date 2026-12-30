@@ -369,17 +369,9 @@ namespace Tesserafin.Controller.Entities.TV
             IItemListingServices listing,
             Func<InternalItemsQuery, IReadOnlyList<BaseItem>> readItems)
         {
-            var queryFromSeries = RequireReadServices().DisplaySpecialsWithinSeasons;
-
-            // add optimization when this setting is not enabled
-            var seriesKey = queryFromSeries ?
-                GetUniqueSeriesKey(this) :
-                GetUniqueSeriesKey(parentSeason);
-
             var query = new InternalItemsQuery(user)
             {
-                AncestorWithPresentationUniqueKey = queryFromSeries ? null : seriesKey,
-                SeriesPresentationUniqueKey = queryFromSeries ? seriesKey : null,
+                SeriesPresentationUniqueKey = GetUniqueSeriesKey(this),
                 IncludeItemTypes = new[] { BaseItemKind.Episode },
                 OrderBy = new[] { (ItemSortBy.SortName, SortOrder.Ascending) },
                 DtoOptions = options
@@ -426,7 +418,7 @@ namespace Tesserafin.Controller.Entities.TV
                 return GetSeasonEpisodes(parentSeason, user, options, shouldIncludeMissingEpisodes, listing);
             }
 
-            var episodes = FilterEpisodesBySeason(allSeriesEpisodes, parentSeason, RequireReadServices().DisplaySpecialsWithinSeasons);
+            var episodes = FilterEpisodesBySeason(allSeriesEpisodes, parentSeason);
 
             var sortBy = (parentSeason.IndexNumber ?? -1) == 0 ? ItemSortBy.SortName : ItemSortBy.AiredEpisodeOrder;
 
@@ -439,14 +431,13 @@ namespace Tesserafin.Controller.Entities.TV
         /// </summary>
         /// <param name="episodes">The episodes.</param>
         /// <param name="parentSeason">The season.</param>
-        /// <param name="includeSpecials"><c>true</c> to include special, <c>false</c> to not.</param>
         /// <returns>The set of episodes.</returns>
-        public static IEnumerable<BaseItem> FilterEpisodesBySeason(IEnumerable<BaseItem> episodes, Season parentSeason, bool includeSpecials)
+        public static IEnumerable<BaseItem> FilterEpisodesBySeason(IEnumerable<BaseItem> episodes, Season parentSeason)
         {
             var seasonNumber = parentSeason.IndexNumber;
             var seasonPresentationKey = GetUniqueSeriesKey(parentSeason);
 
-            var supportSpecialsInSeason = includeSpecials && seasonNumber.HasValue && seasonNumber.Value != 0;
+            var supportSpecialsInSeason = seasonNumber.HasValue && seasonNumber.Value != 0;
 
             return episodes.Where(episode =>
             {
@@ -465,35 +456,6 @@ namespace Tesserafin.Controller.Entities.TV
 
                 var season = episodeItem.Season;
                 return season is not null && string.Equals(GetUniqueSeriesKey(season), seasonPresentationKey, StringComparison.OrdinalIgnoreCase);
-            });
-        }
-
-        /// <summary>
-        /// Filters the episodes by season.
-        /// </summary>
-        /// <param name="episodes">The episodes.</param>
-        /// <param name="seasonNumber">The season.</param>
-        /// <param name="includeSpecials"><c>true</c> to include special, <c>false</c> to not.</param>
-        /// <returns>The set of episodes.</returns>
-        public static IEnumerable<Episode> FilterEpisodesBySeason(IEnumerable<Episode> episodes, int seasonNumber, bool includeSpecials)
-        {
-            if (!includeSpecials || seasonNumber < 1)
-            {
-                return episodes.Where(i => (i.ParentIndexNumber ?? -1) == seasonNumber);
-            }
-
-            return episodes.Where(i =>
-            {
-                var episode = i;
-
-                if (episode is not null)
-                {
-                    var currentSeasonNumber = episode.AiredSeasonNumber;
-
-                    return currentSeasonNumber.HasValue && currentSeasonNumber.Value == seasonNumber;
-                }
-
-                return false;
             });
         }
 

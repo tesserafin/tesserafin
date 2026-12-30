@@ -20,10 +20,8 @@ using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
-using Tesserafin.XbmcMetadata.Configuration;
 
 namespace Tesserafin.XbmcMetadata.Savers
 {
@@ -68,11 +66,7 @@ namespace Tesserafin.XbmcMetadata.Savers
             "credits",
             "originaltitle",
             "originallanguage",
-            "watched",
-            "playcount",
-            "lastplayed",
             "art",
-            "resume",
             "biography",
             "formed",
             "review",
@@ -94,9 +88,6 @@ namespace Tesserafin.XbmcMetadata.Savers
             "tvdbid",
             "collectionitem",
 
-            "isuserfavorite",
-            "userrating",
-
             "countrycode"
         };
 
@@ -105,14 +96,10 @@ namespace Tesserafin.XbmcMetadata.Savers
             IServerConfigurationManager configurationManager,
             ILibraryManager libraryManager,
             IItemPeopleService itemPeopleService,
-            IUserManager userManager,
-            IUserDataManager userDataManager,
             ILogger<BaseNfoSaver> logger,
             IMediaSourceManager mediaSourceManager)
         {
             Logger = logger;
-            UserDataManager = userDataManager;
-            UserManager = userManager;
             LibraryManager = libraryManager;
             ItemPeopleService = itemPeopleService;
             ConfigurationManager = configurationManager;
@@ -128,31 +115,19 @@ namespace Tesserafin.XbmcMetadata.Savers
 
         protected IItemPeopleService ItemPeopleService { get; }
 
-        protected IUserManager UserManager { get; }
-
-        protected IUserDataManager UserDataManager { get; }
-
         protected ILogger<BaseNfoSaver> Logger { get; }
 
         protected IMediaSourceManager MediaSourceManager { get; }
 
-        protected ItemUpdateType MinimumUpdateType
-        {
-            get
-            {
-                if (ConfigurationManager.GetNfoConfiguration().SaveImagePathsInNfo)
-                {
-                    return ItemUpdateType.ImageUpdate;
-                }
-
-                return ItemUpdateType.MetadataDownload;
-            }
-        }
+        protected static ItemUpdateType MinimumUpdateType => ItemUpdateType.ImageUpdate;
 
         /// <inheritdoc />
         public string Name => SaverName;
 
         public static string SaverName => "Nfo";
+
+        /// <summary>Gets the format that Kodi gives to the dates of a release.</summary>
+        internal static string ReleaseDateFormat => "yyyy-MM-dd";
 
         // filters control characters but allows only properly-formed surrogate sequences
         // http://web.archive.org/web/20181230211547/https://emby.media/community/index.php?/topic/49071-nfo-not-generated-on-actualize-or-rescan-or-identify
@@ -280,7 +255,7 @@ namespace Tesserafin.XbmcMetadata.Savers
 
                 if (baseItem is not null)
                 {
-                    AddCommonNodes(baseItem, writer, LibraryManager, ItemPeopleService, UserManager, UserDataManager, ConfigurationManager);
+                    AddCommonNodes(baseItem, writer, LibraryManager, ItemPeopleService);
                 }
 
                 WriteCustomElements(item, writer);
@@ -453,18 +428,13 @@ namespace Tesserafin.XbmcMetadata.Savers
             BaseItem item,
             XmlWriter writer,
             ILibraryManager libraryManager,
-            IItemPeopleService itemPeopleService,
-            IUserManager userManager,
-            IUserDataManager userDataRepo,
-            IServerConfigurationManager config)
+            IItemPeopleService itemPeopleService)
         {
             var writtenProviderIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var overview = (item.Overview ?? string.Empty)
                 .StripHtml()
                 .Replace("&quot;", "'", StringComparison.Ordinal);
-
-            var options = config.GetNfoConfiguration();
 
             if (item is MusicArtist)
             {
@@ -621,22 +591,20 @@ namespace Tesserafin.XbmcMetadata.Savers
 
             if (item.PremiereDate.HasValue && item is not Episode)
             {
-                var formatString = options.ReleaseDateFormat;
-
                 if (item is MusicArtist)
                 {
                     writer.WriteElementString(
                         "formed",
-                        item.PremiereDate.Value.ToString(formatString, CultureInfo.InvariantCulture));
+                        item.PremiereDate.Value.ToString(ReleaseDateFormat, CultureInfo.InvariantCulture));
                 }
                 else
                 {
                     writer.WriteElementString(
                         "premiered",
-                        item.PremiereDate.Value.ToString(formatString, CultureInfo.InvariantCulture));
+                        item.PremiereDate.Value.ToString(ReleaseDateFormat, CultureInfo.InvariantCulture));
                     writer.WriteElementString(
                         "releasedate",
-                        item.PremiereDate.Value.ToString(formatString, CultureInfo.InvariantCulture));
+                        item.PremiereDate.Value.ToString(ReleaseDateFormat, CultureInfo.InvariantCulture));
                 }
             }
 
@@ -644,11 +612,9 @@ namespace Tesserafin.XbmcMetadata.Savers
             {
                 if (item is not Episode)
                 {
-                    var formatString = options.ReleaseDateFormat;
-
                     writer.WriteElementString(
                         "enddate",
-                        item.EndDate.Value.ToString(formatString, CultureInfo.InvariantCulture));
+                        item.EndDate.Value.ToString(ReleaseDateFormat, CultureInfo.InvariantCulture));
                 }
             }
 
@@ -787,16 +753,11 @@ namespace Tesserafin.XbmcMetadata.Savers
                 }
             }
 
-            if (options.SaveImagePathsInNfo)
-            {
-                AddImages(item, writer, libraryManager);
-            }
-
-            AddUserData(item, writer, userManager, userDataRepo, options);
+            AddImages(item, writer, libraryManager);
 
             if (item is not MusicAlbum && item is not MusicArtist)
             {
-                AddActors(people, writer, libraryManager, itemPeopleService, options.SaveImagePathsInNfo);
+                AddActors(people, writer, libraryManager, itemPeopleService);
             }
 
             if (item is BoxSet folder)
@@ -865,76 +826,9 @@ namespace Tesserafin.XbmcMetadata.Savers
             writer.WriteEndElement();
         }
 
-        private void AddUserData(BaseItem item, XmlWriter writer, IUserManager userManager, IUserDataManager userDataRepo, XbmcMetadataOptions options)
+        private void AddActors(IReadOnlyList<PersonInfo> people, XmlWriter writer, ILibraryManager libraryManager, IItemPeopleService itemPeopleService)
         {
-            var userId = options.UserId;
-            if (string.IsNullOrWhiteSpace(userId))
-            {
-                return;
-            }
-
-            var user = userManager.GetUserById(Guid.Parse(userId));
-
-            if (user is null)
-            {
-                return;
-            }
-
-            if (item.IsFolder)
-            {
-                return;
-            }
-
-            var userdata = userDataRepo.GetUserData(user, item);
-
-            if (userdata is not null)
-            {
-                writer.WriteElementString(
-                "isuserfavorite",
-                userdata.IsFavorite.ToString(CultureInfo.InvariantCulture).ToLowerInvariant());
-
-                if (userdata.Rating.HasValue)
-                {
-                    writer.WriteElementString(
-                        "userrating",
-                        userdata.Rating.Value.ToString(CultureInfo.InvariantCulture).ToLowerInvariant());
-                }
-
-                if (!item.IsFolder)
-                {
-                    writer.WriteElementString(
-                        "playcount",
-                        userdata.PlayCount.ToString(CultureInfo.InvariantCulture));
-                    writer.WriteElementString(
-                        "watched",
-                        userdata.Played.ToString(CultureInfo.InvariantCulture).ToLowerInvariant());
-
-                    if (userdata.LastPlayedDate.HasValue)
-                    {
-                        writer.WriteElementString(
-                            "lastplayed",
-                            userdata.LastPlayedDate.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture).ToLowerInvariant());
-                    }
-
-                    writer.WriteStartElement("resume");
-
-                    var runTimeTicks = item.RunTimeTicks ?? 0;
-
-                    writer.WriteElementString(
-                        "position",
-                        TimeSpan.FromTicks(userdata.PlaybackPositionTicks).TotalSeconds.ToString(CultureInfo.InvariantCulture));
-                    writer.WriteElementString(
-                        "total",
-                        TimeSpan.FromTicks(runTimeTicks).TotalSeconds.ToString(CultureInfo.InvariantCulture));
-                }
-            }
-
-            writer.WriteEndElement();
-        }
-
-        private void AddActors(IReadOnlyList<PersonInfo> people, XmlWriter writer, ILibraryManager libraryManager, IItemPeopleService itemPeopleService, bool saveImagePath)
-        {
-            var persons = saveImagePath ? itemPeopleService.GetPersons(people.Select(person => person.Name)) : null;
+            var persons = itemPeopleService.GetPersons(people.Select(person => person.Name));
             foreach (var person in people
                 .OrderBy(person => person.SortOrder ?? 0)
                 .ThenBy(person => person.Name?.Trim()))
@@ -968,7 +862,7 @@ namespace Tesserafin.XbmcMetadata.Savers
                         person.SortOrder.Value.ToString(CultureInfo.InvariantCulture));
                 }
 
-                if (persons?.GetValueOrDefault(person.Name)?.GetImageInfo(ImageType.Primary, 0) is { } image)
+                if (persons.GetValueOrDefault(person.Name)?.GetImageInfo(ImageType.Primary, 0) is { } image)
                 {
                     writer.WriteElementString("thumb", GetImagePathToSave(image, libraryManager));
                 }

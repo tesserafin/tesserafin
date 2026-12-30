@@ -154,17 +154,8 @@ namespace Tesserafin.Server.Core.Library
 
             // EnsureDates: args.Path == item.Path here (resolver never changes the path), so
             // SetDateCreated(item, args.FileInfo) - i.e. from the directory's own file-system metadata.
-            var metadataConfiguration = _configurationManager.GetMetadataConfiguration();
-            if (metadataConfiguration.UseFileCreationTimeForDateAdded)
-            {
-                var creationTimeUtc = directoryInfo.CreationTimeUtc;
-                folder.DateCreated = creationTimeUtc == DateTime.MinValue ? DateTime.UtcNow : creationTimeUtc;
-            }
-            else
-            {
-                folder.DateCreated = DateTime.UtcNow;
-            }
-
+            var creationTimeUtc = directoryInfo.CreationTimeUtc;
+            folder.DateCreated = creationTimeUtc == DateTime.MinValue ? DateTime.UtcNow : creationTimeUtc;
             folder.DateModified = directoryInfo.LastWriteTimeUtc;
 
             return folder.DeepCopy<Folder, UserRootFolder>();

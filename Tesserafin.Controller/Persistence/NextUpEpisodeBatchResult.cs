@@ -20,7 +20,6 @@ public sealed class NextUpEpisodeBatchResult
 
     /// <summary>
     /// Gets or sets specials that may air between episodes.
-    /// Only populated when includeSpecials is true.
     /// </summary>
     public IReadOnlyList<BaseItem>? Specials { get; set; }
 

@@ -342,10 +342,9 @@ namespace Tesserafin.Server.Core.Library
         public IReadOnlyDictionary<string, Tesserafin.Controller.Persistence.NextUpEpisodeBatchResult> GetNextUpEpisodesBatch(
             InternalItemsQuery query,
             IReadOnlyList<string> seriesKeys,
-            bool includeSpecials,
             bool includeWatchedForRewatching)
         {
-            return _nextUpService.GetNextUpEpisodesBatch(query, seriesKeys, includeSpecials, includeWatchedForRewatching);
+            return _nextUpService.GetNextUpEpisodesBatch(query, seriesKeys, includeWatchedForRewatching);
         }
 
         public QueryResult<BaseItem> QueryItems(InternalItemsQuery query)

@@ -10,7 +10,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
@@ -57,16 +56,6 @@ namespace Tesserafin.Providers.Manager
             _libraryMonitor = libraryMonitor;
             _fileSystem = fileSystem;
             _logger = logger;
-        }
-
-        private bool EnableExtraThumbsDuplication
-        {
-            get
-            {
-                var config = _config.GetConfiguration<XbmcMetadataOptions>("xbmcmetadata");
-
-                return config.EnableExtraThumbsDuplication;
-            }
         }
 
         /// <summary>
@@ -640,17 +629,7 @@ namespace Tesserafin.Providers.Manager
 
                 var extraFanartFilename = GetBackdropSaveFilename(item.GetImages(ImageType.Backdrop), "fanart", "fanart", outputIndex);
 
-                var list = new List<string>
-                {
-                    Path.Combine(item.ContainingFolderPath, "extrafanart", extraFanartFilename + extension)
-                };
-
-                if (EnableExtraThumbsDuplication)
-                {
-                    list.Add(Path.Combine(item.ContainingFolderPath, "extrathumbs", "thumb" + outputIndex.ToString(CultureInfo.InvariantCulture) + extension));
-                }
-
-                return list.ToArray();
+                return [Path.Combine(item.ContainingFolderPath, "extrafanart", extraFanartFilename + extension)];
             }
 
             if (type == ImageType.Primary)

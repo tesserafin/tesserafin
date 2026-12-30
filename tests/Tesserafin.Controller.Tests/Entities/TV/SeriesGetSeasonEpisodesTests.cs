@@ -27,15 +27,13 @@ namespace Tesserafin.Controller.Tests.Entities.TV;
 [Collection(BaseItemStaticStateFixture.Name)]
 public class SeriesGetSeasonEpisodesTests
 {
-    private bool _displaySpecialsWithinSeasons;
-
     private Series CreateSeries(string presentationUniqueKey = "series-key")
         => new Series
         {
             Id = Guid.NewGuid(),
             Name = "Test Series",
             PresentationUniqueKey = presentationUniqueKey,
-            ReadServices = Mock.Of<IItemReadServices>(reads => reads.DisplaySpecialsWithinSeasons == _displaySpecialsWithinSeasons)
+            ReadServices = Mock.Of<IItemReadServices>()
         };
 
     private static Season CreateSeason(int? indexNumber, string presentationUniqueKey = "season-key")
@@ -72,9 +70,6 @@ public class SeriesGetSeasonEpisodesTests
             AirsBeforeEpisodeNumber = airsBeforeEpisodeNumber,
         };
 
-    private void SetDisplaySpecialsWithinSeasons(bool value)
-        => _displaySpecialsWithinSeasons = value;
-
     // ---- Series.FilterEpisodesBySeason (public static, pure) --------------------------------
 
     [Fact]
@@ -85,19 +80,19 @@ public class SeriesGetSeasonEpisodesTests
         var e1x2 = CreateEpisode("S01E02", 1, 2);
         var e2x1 = CreateEpisode("S02E01", 2, 1);
 
-        var result = Series.FilterEpisodesBySeason([e1x1, e1x2, e2x1], season1, includeSpecials: false).ToList();
+        var result = Series.FilterEpisodesBySeason([e1x1, e1x2, e2x1], season1).ToList();
 
         Assert.Equal(new BaseItem[] { e1x1, e1x2 }, result);
     }
 
     [Fact]
-    public void FilterEpisodesBySeason_SpecialsExcludedWhenNotRequested()
+    public void FilterEpisodesBySeason_SpecialOfNoSeason_StaysOut()
     {
         var season1 = CreateSeason(1);
         var e1x1 = CreateEpisode("S01E01", 1, 1);
         var special = CreateEpisode("Special", 0, 1); // season 0, no Airs* redirection
 
-        var result = Series.FilterEpisodesBySeason([e1x1, special], season1, includeSpecials: false).ToList();
+        var result = Series.FilterEpisodesBySeason([e1x1, special], season1).ToList();
 
         Assert.Equal(new BaseItem[] { e1x1 }, result);
     }
@@ -111,7 +106,7 @@ public class SeriesGetSeasonEpisodesTests
         var special = CreateEpisode("Special", 0, 1, airsAfterSeasonNumber: 1);
         var otherSeasonSpecial = CreateEpisode("Special2", 0, 2, airsAfterSeasonNumber: 2);
 
-        var result = Series.FilterEpisodesBySeason([e1x1, special, otherSeasonSpecial], season1, includeSpecials: true).ToList();
+        var result = Series.FilterEpisodesBySeason([e1x1, special, otherSeasonSpecial], season1).ToList();
 
         Assert.Equal(new BaseItem[] { e1x1, special }, result);
     }
@@ -123,7 +118,7 @@ public class SeriesGetSeasonEpisodesTests
         var e2x1 = CreateEpisode("S02E01", 2, 1);
         var special = CreateEpisode("Special", 0, 1, airsBeforeSeasonNumber: 2, airsBeforeEpisodeNumber: 1);
 
-        var result = Series.FilterEpisodesBySeason([e2x1, special], season2, includeSpecials: true).ToList();
+        var result = Series.FilterEpisodesBySeason([e2x1, special], season2).ToList();
 
         Assert.Equal(new BaseItem[] { e2x1, special }, result);
     }
@@ -138,7 +133,7 @@ public class SeriesGetSeasonEpisodesTests
         var orphanEpisode = CreateEpisode("Orphan", null, 1);
         var otherSeasonEpisode = CreateEpisode("S01E01", 1, 1);
 
-        var result = Series.FilterEpisodesBySeason([orphanEpisode, otherSeasonEpisode], unassignedSeason, includeSpecials: true).ToList();
+        var result = Series.FilterEpisodesBySeason([orphanEpisode, otherSeasonEpisode], unassignedSeason).ToList();
 
         Assert.Equal(new BaseItem[] { orphanEpisode }, result);
     }
@@ -149,8 +144,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void GetSeasonEpisodes_SeasonZero_SortsBySortName_ViaStaticFallback()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season0 = CreateSeason(0);
         var special1 = CreateEpisode("Special B", 0, 2);
@@ -183,8 +176,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void GetSeasonEpisodes_NonZeroSeason_SortsByAiredEpisodeOrder_ViaStaticFallback()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
         var e1 = CreateEpisode("S01E01", 1, 1);
@@ -210,8 +201,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void GetSeasonEpisodes_FiltersBeforeSorting_OnlyPassesMatchingSeasonEpisodesToStaticSort()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
         var e1x1 = CreateEpisode("S01E01", 1, 1);
@@ -239,8 +228,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void GetSeasonEpisodes_4Arg_ShouldIncludeMissingEpisodesFalse_SetsQueryIsMissingFalse()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
 
@@ -265,8 +252,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void GetSeasonEpisodes_4Arg_ShouldIncludeMissingEpisodesTrue_LeavesQueryIsMissingUnset()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
 
@@ -289,10 +274,8 @@ public class SeriesGetSeasonEpisodesTests
     }
 
     [Fact]
-    public void GetSeasonEpisodes_4Arg_DisplaySpecialsWithinSeasonsTrue_QueriesBySeriesPresentationUniqueKey()
+    public void GetSeasonEpisodes_4Arg_QueriesBySeriesPresentationUniqueKey()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries("series-key");
         var season1 = CreateSeason(1, "season-key");
 
@@ -312,36 +295,8 @@ public class SeriesGetSeasonEpisodesTests
     }
 
     [Fact]
-    public void GetSeasonEpisodes_4Arg_DisplaySpecialsWithinSeasonsFalse_QueriesByAncestorWithPresentationUniqueKey()
-    {
-        SetDisplaySpecialsWithinSeasons(false);
-
-        var series = CreateSeries("series-key");
-        var season1 = CreateSeason(1, "season-key");
-
-        InternalItemsQuery? capturedQuery = null;
-        var queries = new Mock<IItemQueryService>();
-        var listing = Mock.Of<IItemListingServices>(l => l.Queries == queries.Object && l.Sort == new RecordingItemSortService());
-        queries
-            .Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Callback<InternalItemsQuery>(q => capturedQuery = q)
-            .Returns(new List<BaseItem>());
-
-        _ = series.GetSeasonEpisodes(season1, null, new DtoOptions(true), true, listing);
-
-        Assert.NotNull(capturedQuery);
-        Assert.Equal("season-key", capturedQuery.AncestorWithPresentationUniqueKey);
-        Assert.Null(capturedQuery.SeriesPresentationUniqueKey);
-    }
-
-    // ---- PR50/N: optional IItemSortService threaded alongside the static fallback -------------
-    // (TV/Series.cs GetSeasonEpisodes/GetEpisodes, TV/Season.cs GetEpisodes)
-
-    [Fact]
     public void GetSeasonEpisodes_WithItemSortServiceProvided_NeverTouchesStaticLibraryManagerSort()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
         var e1 = CreateEpisode("S01E01", 1, 1);
@@ -370,8 +325,6 @@ public class SeriesGetSeasonEpisodesTests
         // the service path, so any wiring bug (wrong sortBy, wrong sortOrder, unfiltered items)
         // would surface as a mismatch between the two calls rather than being masked by two
         // independently-behaving fakes.
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
         var e1 = CreateEpisode("S01E01", 1, 1);
@@ -398,8 +351,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void SeriesGetSeasonEpisodes_LegacyOverloadMatchesExplicitNullFallback()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
         var e1 = CreateEpisode("S01E01", 1, 1);
@@ -423,8 +374,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void SeasonGetEpisodes_OverloadsUseTheSameListingServices()
     {
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
         var e1 = CreateEpisode("S01E01", 1, 1);
@@ -473,8 +422,6 @@ public class SeriesGetSeasonEpisodesTests
         // Series.GetSeasonEpisodes and the pragmatized static Sort call -- proving the fallback
         // survives PR50/N through the full Season.GetEpisodes -> Series.GetSeasonEpisodes chain,
         // not just at the Series.GetSeasonEpisodes entry point tested above.
-        SetDisplaySpecialsWithinSeasons(true);
-
         var series = CreateSeries();
         var season1 = CreateSeason(1);
         var e1 = CreateEpisode("S01E01", 1, 1);
@@ -500,7 +447,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void SeriesGetCatalogueEpisodes_ReadsPresentationGroupAndDeduplicatesSpecials()
     {
-        SetDisplaySpecialsWithinSeasons(true);
         var series = CreateSeries();
         var specials = CreateSeason(0);
         var season = CreateSeason(1);
@@ -519,12 +465,9 @@ public class SeriesGetSeasonEpisodesTests
         Assert.Equal(new BaseItem[] { special, episode, missing }, result);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void SeasonGetCatalogueEpisodes_ResolvesSeriesAndReadsConfiguredGroup(bool includeSpecials)
+    [Fact]
+    public void SeasonGetCatalogueEpisodes_ResolvesSeries_AndListsItsSpecials()
     {
-        SetDisplaySpecialsWithinSeasons(includeSpecials);
         var series = CreateSeries();
         var season = CreateSeason(1);
         season.SeriesId = series.Id;
@@ -536,14 +479,13 @@ public class SeriesGetSeasonEpisodesTests
         repository.Setup(r => r.GetItemList(It.Is<InternalItemsQuery>(q =>
                 q.User == null && q.IsMissing == null
                 && q.IncludeItemTypes.SequenceEqual(new[] { BaseItemKind.Episode })
-                && q.SeriesPresentationUniqueKey == (includeSpecials ? "series-key" : null)
-                && q.AncestorWithPresentationUniqueKey == (includeSpecials ? null : "season-key"))))
+                && q.SeriesPresentationUniqueKey == "series-key"
+                && q.AncestorWithPresentationUniqueKey == null)))
             .Returns([episode, special]);
 
         var result = season.GetCatalogueEpisodes(new DtoOptions(true), repository.Object, lookup.Object, Mock.Of<IItemListingServices>(l => l.Sort == new RecordingItemSortService()));
 
-        BaseItem[] expected = includeSpecials ? [special, episode] : [episode];
-        Assert.Equal(expected, result);
+        Assert.Equal([special, episode], result);
     }
 
     /// <summary>
@@ -557,7 +499,6 @@ public class SeriesGetSeasonEpisodesTests
     [Fact]
     public void ChannelSeries_ListsItsEpisodesThroughTheListingChannels()
     {
-        SetDisplaySpecialsWithinSeasons(false);
         var series = CreateSeries();
         series.ChannelId = Guid.NewGuid();
         var season = CreateSeason(1);
@@ -578,7 +519,6 @@ public class SeriesGetSeasonEpisodesTests
     public void ChannelSeries_WithoutListingServices_ReturnsNothing()
     {
         // The channel lookup failure is swallowed (as channel errors always were): no static fallback exists.
-        SetDisplaySpecialsWithinSeasons(false);
         var series = CreateSeries();
         series.ChannelId = Guid.NewGuid();
 

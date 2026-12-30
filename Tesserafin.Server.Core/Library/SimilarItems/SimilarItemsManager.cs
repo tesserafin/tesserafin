@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
@@ -34,7 +33,6 @@ public class SimilarItemsManager : ISimilarItemsManager
     private readonly ILibraryItemOptions _itemOptions;
     private readonly IItemPeopleService _itemPeopleService;
     private readonly IFileSystem _fileSystem;
-    private readonly IServerConfigurationManager _serverConfigurationManager;
     private ISimilarItemsProvider[] _similarItemsProviders = [];
 
     /// <summary>
@@ -46,15 +44,13 @@ public class SimilarItemsManager : ISimilarItemsManager
     /// <param name="itemOptions">Tells whether an item may be looked up online.</param>
     /// <param name="itemPeopleService">The item people service.</param>
     /// <param name="fileSystem">The file system.</param>
-    /// <param name="serverConfigurationManager">The server configuration manager.</param>
     public SimilarItemsManager(
         ILogger<SimilarItemsManager> logger,
         IServerApplicationPaths appPaths,
         ILibraryManager libraryManager,
         ILibraryItemOptions itemOptions,
         IItemPeopleService itemPeopleService,
-        IFileSystem fileSystem,
-        IServerConfigurationManager serverConfigurationManager)
+        IFileSystem fileSystem)
     {
         _logger = logger;
         _appPaths = appPaths;
@@ -62,7 +58,6 @@ public class SimilarItemsManager : ISimilarItemsManager
         _itemOptions = itemOptions;
         _itemPeopleService = itemPeopleService;
         _fileSystem = fileSystem;
-        _serverConfigurationManager = serverConfigurationManager;
     }
 
     /// <inheritdoc/>
@@ -238,16 +233,11 @@ public class SimilarItemsManager : ISimilarItemsManager
             DtoOptions = dtoOptions
         });
 
-        var itemTypes = new List<BaseItemKind> { BaseItemKind.Movie };
-        if (_serverConfigurationManager.Configuration.EnableExternalContentInSuggestions)
-        {
-            itemTypes.Add(BaseItemKind.Trailer);
-            itemTypes.Add(BaseItemKind.LiveTvProgram);
-        }
+        BaseItemKind[] itemTypes = [BaseItemKind.Movie, BaseItemKind.Trailer, BaseItemKind.LiveTvProgram];
 
         var likedMovies = _libraryManager.GetItemList(new InternalItemsQuery(user)
         {
-            IncludeItemTypes = itemTypes.ToArray(),
+            IncludeItemTypes = itemTypes,
             IsMovie = true,
             OrderBy = [(ItemSortBy.Random, SortOrder.Descending)],
             Limit = 10,
@@ -378,7 +368,7 @@ public class SimilarItemsManager : ISimilarItemsManager
         int itemLimit,
         DtoOptions dtoOptions,
         RecommendationType type,
-        IReadOnlyList<BaseItemKind> itemTypes)
+        BaseItemKind[] itemTypes)
     {
         var personTypes = type == RecommendationType.HasDirectorFromRecentlyPlayed
             ? [PersonType.Director]
@@ -391,7 +381,7 @@ public class SimilarItemsManager : ISimilarItemsManager
                 Person = name,
                 Limit = itemLimit + 2,
                 PersonTypes = personTypes,
-                IncludeItemTypes = itemTypes.ToArray(),
+                IncludeItemTypes = itemTypes,
                 IsMovie = true,
                 IsPlayed = false,
                 EnableGroupByMetadataKey = true,

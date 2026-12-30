@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
@@ -16,19 +15,15 @@ namespace Tesserafin.Server.Core.Library.SimilarItems;
 public class LiveTvProgramSimilarItemsProvider : ILocalSimilarItemsProvider<LiveTvProgram>
 {
     private readonly ILibraryManager _libraryManager;
-    private readonly IServerConfigurationManager _serverConfigurationManager;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LiveTvProgramSimilarItemsProvider"/> class.
     /// </summary>
     /// <param name="libraryManager">The library manager.</param>
-    /// <param name="serverConfigurationManager">The server configuration manager.</param>
     public LiveTvProgramSimilarItemsProvider(
-        ILibraryManager libraryManager,
-        IServerConfigurationManager serverConfigurationManager)
+        ILibraryManager libraryManager)
     {
         _libraryManager = libraryManager;
-        _serverConfigurationManager = serverConfigurationManager;
     }
 
     /// <inheritdoc/>
@@ -44,15 +39,7 @@ public class LiveTvProgramSimilarItemsProvider : ILocalSimilarItemsProvider<Live
         if (item.IsMovie)
         {
             // Movie-like program
-            var itemTypes = new List<BaseItemKind> { BaseItemKind.Movie };
-
-            if (_serverConfigurationManager.Configuration.EnableExternalContentInSuggestions)
-            {
-                itemTypes.Add(BaseItemKind.Trailer);
-                itemTypes.Add(BaseItemKind.LiveTvProgram);
-            }
-
-            includeItemTypes = [.. itemTypes];
+            includeItemTypes = [BaseItemKind.Movie, BaseItemKind.Trailer, BaseItemKind.LiveTvProgram];
             enableGroupByMetadataKey = true;
             enableTotalRecordCount = false;
         }

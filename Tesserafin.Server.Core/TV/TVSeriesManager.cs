@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Tesserafin.Controller.Channels;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
@@ -27,7 +26,6 @@ namespace Tesserafin.Server.Core.TV
         private readonly IStandaloneVisibilityService _visibility;
         private readonly IUserDataManager _userDataManager;
         private readonly ILibraryManager _libraryManager;
-        private readonly IServerConfigurationManager _configurationManager;
         private readonly IMediaSourceManager _mediaSourceManager;
         private readonly IMediaSegmentManager _mediaSegmentManager;
         private readonly IChannelManager _channelManager;
@@ -36,7 +34,6 @@ namespace Tesserafin.Server.Core.TV
         public TVSeriesManager(
             IUserDataManager userDataManager,
             ILibraryManager libraryManager,
-            IServerConfigurationManager configurationManager,
             IMediaSourceManager mediaSourceManager,
             IMediaSegmentManager mediaSegmentManager,
             IChannelManager channelManager,
@@ -46,7 +43,6 @@ namespace Tesserafin.Server.Core.TV
             _visibility = visibility;
             _userDataManager = userDataManager;
             _libraryManager = libraryManager;
-            _configurationManager = configurationManager;
             _mediaSourceManager = mediaSourceManager;
             _mediaSegmentManager = mediaSegmentManager;
             _channelManager = channelManager;
@@ -182,7 +178,6 @@ namespace Tesserafin.Server.Core.TV
                 return new QueryResult<BaseItem>();
             }
 
-            var includeSpecials = _configurationManager.Configuration.DisplaySpecialsWithinSeasons;
             var includeRewatching = request.EnableRewatching;
 
             var query = new InternalItemsQuery(user)
@@ -190,7 +185,7 @@ namespace Tesserafin.Server.Core.TV
                 DtoOptions = dtoOptions
             };
 
-            var batchResult = _libraryManager.GetNextUpEpisodesBatch(query, seriesKeys, includeSpecials, includeRewatching);
+            var batchResult = _libraryManager.GetNextUpEpisodesBatch(query, seriesKeys, includeRewatching);
 
             var nextUpList = new List<(DateTime LastWatchedDate, Episode Episode)>();
 
@@ -201,7 +196,7 @@ namespace Tesserafin.Server.Core.TV
                     continue;
                 }
 
-                var nextEpisode = DetermineNextEpisode(result, user, includeSpecials, request.EnableResumable, false);
+                var nextEpisode = DetermineNextEpisode(result, user, request.EnableResumable, false);
 
                 if (nextEpisode is not null)
                 {
@@ -221,7 +216,7 @@ namespace Tesserafin.Server.Core.TV
 
                 if (includeRewatching)
                 {
-                    var nextPlayedEpisode = DetermineNextEpisodeForRewatching(result, user, includeSpecials);
+                    var nextPlayedEpisode = DetermineNextEpisodeForRewatching(result, user);
 
                     if (nextPlayedEpisode is not null)
                     {
@@ -249,14 +244,13 @@ namespace Tesserafin.Server.Core.TV
         private Episode? DetermineNextEpisode(
             Tesserafin.Controller.Persistence.NextUpEpisodeBatchResult result,
             User user,
-            bool includeSpecials,
             bool includeResumable,
             bool includePlayed)
         {
             var nextEpisode = (includePlayed ? result.NextPlayedForRewatching : result.NextUp) as Episode;
             var lastWatchedEpisode = (includePlayed ? result.LastWatchedForRewatching : result.LastWatched) as Episode;
 
-            if (includeSpecials && result.Specials?.Count > 0)
+            if (result.Specials?.Count > 0)
             {
                 var consideredEpisodes = result.Specials
                     .Cast<Episode>()
@@ -309,10 +303,9 @@ namespace Tesserafin.Server.Core.TV
 
         private Episode? DetermineNextEpisodeForRewatching(
             Tesserafin.Controller.Persistence.NextUpEpisodeBatchResult result,
-            User user,
-            bool includeSpecials)
+            User user)
         {
-            return DetermineNextEpisode(result, user, includeSpecials, includeResumable: false, includePlayed: true);
+            return DetermineNextEpisode(result, user, includeResumable: false, includePlayed: true);
         }
 
         /// <summary>

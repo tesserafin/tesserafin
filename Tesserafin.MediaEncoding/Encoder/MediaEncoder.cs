@@ -51,7 +51,6 @@ namespace Tesserafin.MediaEncoding.Encoder
         private readonly IFileSystem _fileSystem;
         private readonly IBlurayExaminer _blurayExaminer;
         private readonly IConfiguration _config;
-        private readonly IServerConfigurationManager _serverConfig;
         private readonly string _startupOptionFFmpegPath;
 
         private readonly FfmpegImageScheduler _images;
@@ -105,7 +104,6 @@ namespace Tesserafin.MediaEncoding.Encoder
             _fileSystem = fileSystem;
             _blurayExaminer = blurayExaminer;
             _config = config;
-            _serverConfig = serverConfig;
             _processRunner = processRunner;
             _startupOptionFFmpegPath = config.GetValue<string>(Tesserafin.Controller.Extensions.ConfigurationExtensions.FfmpegPathKey) ?? string.Empty;
 
@@ -668,29 +666,6 @@ namespace Tesserafin.MediaEncoding.Encoder
             return await ExtractImageInternal(inputArgument, container, videoStream, imageStreamIndex, threedFormat, offset, false, targetFormat, isAudio, cancellationToken).ConfigureAwait(false);
         }
 
-        private string GetImageResolutionParameter()
-        {
-            var imageResolutionParameter = _serverConfig.Configuration.ChapterImageResolution switch
-            {
-                ImageResolution.P144 => "256x144",
-                ImageResolution.P240 => "426x240",
-                ImageResolution.P360 => "640x360",
-                ImageResolution.P480 => "854x480",
-                ImageResolution.P720 => "1280x720",
-                ImageResolution.P1080 => "1920x1080",
-                ImageResolution.P1440 => "2560x1440",
-                ImageResolution.P2160 => "3840x2160",
-                _ => string.Empty
-            };
-
-            if (!string.IsNullOrEmpty(imageResolutionParameter))
-            {
-                imageResolutionParameter = " -s " + imageResolutionParameter;
-            }
-
-            return imageResolutionParameter;
-        }
-
         private async Task<string> ExtractImageInternal(
             string inputPath,
             string container,
@@ -768,12 +743,11 @@ namespace Tesserafin.MediaEncoding.Encoder
             var mapArg = imageStreamIndex.HasValue ? (" -map 0:" + imageStreamIndex.Value.ToString(CultureInfo.InvariantCulture)) : string.Empty;
             var args = string.Format(
                 CultureInfo.InvariantCulture,
-                "-i {0}{1} -threads {2} -v quiet -vframes 1 -vf {3}{4}{5} -f image2 \"{6}\"",
+                "-i {0}{1} -threads {2} -v quiet -vframes 1 -vf {3}{4} -f image2 \"{5}\"",
                 inputPath,
                 mapArg,
                 _threads,
                 vf,
-                isAudio ? string.Empty : GetImageResolutionParameter(),
                 EncodingHelper.GetVideoSyncOption("-1", EncoderVersion), // auto decide fps mode
                 tempExtractPath);
 

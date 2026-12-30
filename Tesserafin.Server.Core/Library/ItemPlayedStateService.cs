@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Tesserafin.Controller.Channels;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Entities.TV;
@@ -34,7 +33,6 @@ namespace Tesserafin.Server.Core.Library
         private readonly IItemLookupService _itemLookupService;
         private readonly ILinkedChildrenService _linkedChildrenService;
         private readonly IChannelManager _channelManager;
-        private readonly IServerConfigurationManager _configurationManager;
         private readonly TimeProvider _timeProvider;
 
         /// <summary>
@@ -46,7 +44,6 @@ namespace Tesserafin.Server.Core.Library
         /// <param name="itemLookupService">Resolves a season's series and a video's versions by id.</param>
         /// <param name="linkedChildrenService">Reads the alternate-version links of a video.</param>
         /// <param name="channelManager">Selects the items of a channel folder.</param>
-        /// <param name="configurationManager">Whether specials are listed within seasons.</param>
         /// <param name="timeProvider">The clock for a mark without a date.</param>
         public ItemPlayedStateService(
             IUserDataManager userDataManager,
@@ -55,7 +52,6 @@ namespace Tesserafin.Server.Core.Library
             IItemLookupService itemLookupService,
             ILinkedChildrenService linkedChildrenService,
             IChannelManager channelManager,
-            IServerConfigurationManager configurationManager,
             TimeProvider timeProvider)
         {
             _userDataManager = userDataManager;
@@ -64,7 +60,6 @@ namespace Tesserafin.Server.Core.Library
             _itemLookupService = itemLookupService;
             _linkedChildrenService = linkedChildrenService;
             _channelManager = channelManager;
-            _configurationManager = configurationManager;
             _timeProvider = timeProvider;
         }
 
@@ -266,17 +261,14 @@ namespace Tesserafin.Server.Core.Library
                 return [];
             }
 
-            // Specials listed within seasons are found from the series; otherwise the season's
-            // own key narrows the query to it.
-            var specialsWithinSeasons = _configurationManager.Configuration.DisplaySpecialsWithinSeasons;
+            // The specials that a season lists are found from the series.
             var episodes = _itemQueryService.GetItemList(new InternalItemsQuery(user)
             {
-                AncestorWithPresentationUniqueKey = specialsWithinSeasons ? null : season.GetPresentationUniqueKey(),
-                SeriesPresentationUniqueKey = specialsWithinSeasons ? series.GetPresentationUniqueKey() : null,
+                SeriesPresentationUniqueKey = series.GetPresentationUniqueKey(),
                 IncludeItemTypes = [BaseItemKind.Episode],
             });
 
-            return Series.FilterEpisodesBySeason(episodes, season, specialsWithinSeasons)
+            return Series.FilterEpisodesBySeason(episodes, season)
                 .Where(episode => isVirtualItem is null || episode.IsVirtualItem == isVirtualItem.Value)
                 .ToList();
         }

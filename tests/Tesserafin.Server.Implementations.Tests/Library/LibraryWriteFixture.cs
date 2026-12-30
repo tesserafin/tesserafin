@@ -22,11 +22,6 @@ internal static class LibraryWriteFixture
     public static IItemWriteCommands Register(IFixture fixture)
     {
         var configuration = fixture.Create<IServerConfigurationManager>();
-        if (configuration.GetConfiguration("metadata") is not MetadataConfiguration)
-        {
-            Mock.Get(configuration).Setup(c => c.GetConfiguration("metadata")).Returns(new MetadataConfiguration());
-        }
-
         var store = fixture.Create<ILibraryOptionsStore>();
         if (store is Moq.IMocked<ILibraryOptionsStore> mocked && store.Get("/") is null)
         {

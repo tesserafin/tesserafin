@@ -73,7 +73,6 @@ public class NextUpService : INextUpService
     public IReadOnlyDictionary<string, NextUpEpisodeBatchResult> GetNextUpEpisodesBatch(
         InternalItemsQuery filter,
         IReadOnlyList<string> seriesKeys,
-        bool includeSpecials,
         bool includeWatchedForRewatching)
     {
         ArgumentNullException.ThrowIfNull(filter);
@@ -159,27 +158,24 @@ public class NextUpService : INextUpService
         var lastWatchedEpisodes = _queryHelpers.ReadItems(context, allLastWatchedIds, filter);
 
         Dictionary<string, List<BaseItemEntity>> specialsBySeriesKey = new();
-        if (includeSpecials)
+        var specialsQuery = context.BaseItems
+            .AsNoTracking()
+            .Where(e => e.Type == episodeTypeName)
+            .Where(e => e.SeriesPresentationUniqueKey != null && seriesKeys.Contains(e.SeriesPresentationUniqueKey))
+            .Where(e => e.ParentIndexNumber == 0)
+            .Where(e => !e.IsVirtualItem);
+        specialsQuery = _queryHelpers.ApplyAccessFiltering(context, specialsQuery, filter);
+
+        foreach (var special in _queryHelpers.ReadItems(context, specialsQuery.Select(e => e.Id).ToArray(), filter).Values)
         {
-            var specialsQuery = context.BaseItems
-                .AsNoTracking()
-                .Where(e => e.Type == episodeTypeName)
-                .Where(e => e.SeriesPresentationUniqueKey != null && seriesKeys.Contains(e.SeriesPresentationUniqueKey))
-                .Where(e => e.ParentIndexNumber == 0)
-                .Where(e => !e.IsVirtualItem);
-            specialsQuery = _queryHelpers.ApplyAccessFiltering(context, specialsQuery, filter);
-
-            foreach (var special in _queryHelpers.ReadItems(context, specialsQuery.Select(e => e.Id).ToArray(), filter).Values)
+            var key = special.SeriesPresentationUniqueKey!;
+            if (!specialsBySeriesKey.TryGetValue(key, out var list))
             {
-                var key = special.SeriesPresentationUniqueKey!;
-                if (!specialsBySeriesKey.TryGetValue(key, out var list))
-                {
-                    list = new List<BaseItemEntity>();
-                    specialsBySeriesKey[key] = list;
-                }
-
-                list.Add(special);
+                list = new List<BaseItemEntity>();
+                specialsBySeriesKey[key] = list;
             }
+
+            list.Add(special);
         }
 
         var positionLookup = new Dictionary<string, (int Season, int Episode)>();
@@ -318,7 +314,7 @@ public class NextUpService : INextUpService
                 batchResult.NextUp = _queryHelpers.DeserializeBaseItem(nextEntity, filter.SkipDeserialization);
             }
 
-            if (includeSpecials && specialsBySeriesKey.TryGetValue(seriesKey, out var specials))
+            if (specialsBySeriesKey.TryGetValue(seriesKey, out var specials))
             {
                 batchResult.Specials = specials.Select(s => _queryHelpers.DeserializeBaseItem(s, filter.SkipDeserialization)!).ToList();
             }

@@ -122,7 +122,7 @@ public class FolderGetChildrenCharacterizationTests
             Id = Guid.NewGuid(),
             Name = "Series",
             PresentationUniqueKey = "series-key",
-            ReadServices = Mock.Of<IItemReadServices>(reads => reads.DisplaySpecialsWithinSeasons)
+            ReadServices = Mock.Of<IItemReadServices>()
         };
         var season = new Season { Id = Guid.NewGuid(), Name = "Season 1", IndexNumber = 1, SeriesId = series.Id };
         var episode = new Episode { Id = Guid.NewGuid(), Name = "Episode", ParentIndexNumber = 1, IndexNumber = 1 };
@@ -149,7 +149,7 @@ public class FolderGetChildrenCharacterizationTests
             Id = Guid.NewGuid(),
             Name = "Series",
             PresentationUniqueKey = "series-key",
-            ReadServices = Mock.Of<IItemReadServices>(reads => reads.DisplaySpecialsWithinSeasons)
+            ReadServices = Mock.Of<IItemReadServices>()
         };
         var season = new Season { Id = Guid.NewGuid(), Name = "Season 1", IndexNumber = 1 };
 
@@ -251,7 +251,7 @@ public class FolderGetChildrenCharacterizationTests
             Id = Guid.NewGuid(),
             Name = "Series",
             PresentationUniqueKey = "series-key",
-            ReadServices = Mock.Of<IItemReadServices>(reads => reads.DisplaySpecialsWithinSeasons)
+            ReadServices = Mock.Of<IItemReadServices>()
         };
         var season = new Season { Id = Guid.NewGuid(), Name = "Season 1", IndexNumber = 1, SeriesId = series.Id };
         var episode = new Episode { Id = Guid.NewGuid(), Name = "Episode", ParentIndexNumber = 1, IndexNumber = 1 };

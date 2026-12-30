@@ -5423,21 +5423,6 @@
         },
         "type": "object"
       },
-      "ImageResolution": {
-        "description": "Enum ImageResolution.",
-        "enum": [
-          "MatchSource",
-          "P144",
-          "P240",
-          "P360",
-          "P480",
-          "P720",
-          "P1080",
-          "P1440",
-          "P2160"
-        ],
-        "type": "string"
-      },
       "ImageSavingConvention": {
         "enum": [
           "Legacy",
@@ -7385,15 +7370,6 @@
         "required": [
           "Text"
         ],
-        "type": "object"
-      },
-      "MetadataConfiguration": {
-        "additionalProperties": false,
-        "properties": {
-          "UseFileCreationTimeForDateAdded": {
-            "type": "boolean"
-          }
-        },
         "type": "object"
       },
       "MetadataEditorInfo": {
@@ -12736,25 +12712,6 @@
             "format": "int32",
             "type": "integer"
           },
-          "ChapterImageResolution": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ImageResolution"
-              }
-            ],
-            "description": "Gets or sets the chapter image resolution.",
-            "enum": [
-              "MatchSource",
-              "P144",
-              "P240",
-              "P360",
-              "P480",
-              "P720",
-              "P1080",
-              "P1440",
-              "P2160"
-            ]
-          },
           "CodecsUsed": {
             "items": {
               "type": "string"
@@ -12777,28 +12734,15 @@
           "DisableLiveTvChannelUserDataName": {
             "type": "boolean"
           },
-          "DisplaySpecialsWithinSeasons": {
-            "type": "boolean"
-          },
-          "DummyChapterDuration": {
-            "description": "Gets or sets the dummy chapter duration in seconds, use 0 (zero) or less to disable generation altogether.",
-            "format": "int32",
-            "type": "integer"
-          },
           "EnableCaseSensitiveItemIds": {
             "description": "Gets or sets a value indicating whether [enable case-sensitive item ids].",
-            "type": "boolean"
-          },
-          "EnableExternalContentInSuggestions": {
             "type": "boolean"
           },
           "EnableFolderView": {
             "type": "boolean"
           },
-          "EnableGroupingMoviesIntoCollections": {
-            "type": "boolean"
-          },
-          "EnableGroupingShowsIntoCollections": {
+          "EnableGroupingIntoCollections": {
+            "description": "Gets or sets a value indicating whether the lists show a collection in place of the films and the series that it holds.",
             "type": "boolean"
           },
           "EnableMetrics": {
@@ -16349,28 +16293,6 @@
           },
           "Value": {
             "description": "Gets or sets the secret to present on the upgrade request.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "XbmcMetadataOptions": {
-        "additionalProperties": false,
-        "properties": {
-          "EnableExtraThumbsDuplication": {
-            "type": "boolean"
-          },
-          "EnablePathSubstitution": {
-            "type": "boolean"
-          },
-          "ReleaseDateFormat": {
-            "type": "string"
-          },
-          "SaveImagePathsInNfo": {
-            "type": "boolean"
-          },
-          "UserId": {
-            "nullable": true,
             "type": "string"
           }
         },

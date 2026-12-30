@@ -16,14 +16,14 @@ internal static class PermissiveVisibility
 
     public static InternalItemsQuery Query(User? user) => new(user) { Visibility = Scope };
 
-    public static IStandaloneVisibilityService Create((bool Movies, bool Shows) grouping = default)
+    public static IStandaloneVisibilityService Create(bool groupsIntoCollections = false)
     {
         var scope = new Mock<IStandaloneVisibilityService>();
         scope.Setup(s => s.IsVisibleViaTags(It.IsAny<BaseItem>(), It.IsAny<User>(), It.IsAny<bool>())).Returns(true);
         scope.Setup(s => s.GetParents(It.IsAny<BaseItem>())).Returns(Array.Empty<BaseItem>());
         scope.Setup(s => s.GetCollectionFolders(It.IsAny<BaseItem>())).Returns(Array.Empty<Folder>());
         scope.Setup(s => s.GetLibraryIds()).Returns(Array.Empty<Guid>());
-        scope.Setup(s => s.GetCollectionGrouping()).Returns(grouping);
+        scope.Setup(s => s.GroupsIntoCollections).Returns(groupsIntoCollections);
         return scope.Object;
     }
 }

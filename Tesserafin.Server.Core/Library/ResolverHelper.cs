@@ -20,10 +20,9 @@ namespace Tesserafin.Server.Core.Library
         /// <param name="parent">The parent.</param>
         /// <param name="policy">The resolution policy.</param>
         /// <param name="directoryService">The directory service.</param>
-        /// <param name="useFileCreationTime">Whether the added date uses file creation time.</param>
         /// <returns>True if initializing was successful.</returns>
         /// <exception cref="ArgumentException">Item must have a path.</exception>
-        public static bool SetInitialItemValues(BaseItem item, Folder? parent, IItemResolutionPolicy policy, IDirectoryService directoryService, bool useFileCreationTime)
+        public static bool SetInitialItemValues(BaseItem item, Folder? parent, IItemResolutionPolicy policy, IDirectoryService directoryService)
         {
             // This version of the below method has no ItemResolveArgs, so we have to require the path already being set
             ArgumentException.ThrowIfNullOrEmpty(item.Path);
@@ -46,7 +45,7 @@ namespace Tesserafin.Server.Core.Library
                 return false;
             }
 
-            SetDateCreated(item, fileInfo, useFileCreationTime);
+            SetDateCreated(item, fileInfo);
 
             EnsureName(item, fileInfo);
 
@@ -60,8 +59,7 @@ namespace Tesserafin.Server.Core.Library
         /// <param name="args">The args.</param>
         /// <param name="fileSystem">The file system.</param>
         /// <param name="policy">The resolution policy.</param>
-        /// <param name="useFileCreationTime">Whether the added date uses file creation time.</param>
-        public static void SetInitialItemValues(BaseItem item, ItemResolveArgs args, IFileSystem fileSystem, IItemResolutionPolicy policy, bool useFileCreationTime)
+        public static void SetInitialItemValues(BaseItem item, ItemResolveArgs args, IFileSystem fileSystem, IItemResolutionPolicy policy)
         {
             // If the resolver didn't specify this
             if (string.IsNullOrEmpty(item.Path))
@@ -84,7 +82,7 @@ namespace Tesserafin.Server.Core.Library
                 item.GetParents(policy).Any(i => i.IsLocked);
 
             // Make sure DateCreated and DateModified have values
-            EnsureDates(fileSystem, item, args, useFileCreationTime);
+            EnsureDates(fileSystem, item, args);
         }
 
         /// <summary>
@@ -105,8 +103,7 @@ namespace Tesserafin.Server.Core.Library
         /// <param name="fileSystem">The file system.</param>
         /// <param name="item">The item.</param>
         /// <param name="args">The args.</param>
-        /// <param name="useFileCreationTime">Whether the added date uses file creation time.</param>
-        private static void EnsureDates(IFileSystem fileSystem, BaseItem item, ItemResolveArgs args, bool useFileCreationTime)
+        private static void EnsureDates(IFileSystem fileSystem, BaseItem item, ItemResolveArgs args)
         {
             // See if a different path came out of the resolver than what went in
             if (!fileSystem.AreEqual(args.Path, item.Path))
@@ -115,7 +112,7 @@ namespace Tesserafin.Server.Core.Library
 
                 if (childData is not null)
                 {
-                    SetDateCreated(item, childData, useFileCreationTime);
+                    SetDateCreated(item, childData);
                 }
                 else
                 {
@@ -123,35 +120,21 @@ namespace Tesserafin.Server.Core.Library
 
                     if (fileData.Exists)
                     {
-                        SetDateCreated(item, fileData, useFileCreationTime);
+                        SetDateCreated(item, fileData);
                     }
                 }
             }
             else
             {
-                SetDateCreated(item, args.FileInfo, useFileCreationTime);
+                SetDateCreated(item, args.FileInfo);
             }
         }
 
-        private static void SetDateCreated(BaseItem item, FileSystemMetadata? info, bool useFileCreationTime)
+        private static void SetDateCreated(BaseItem item, FileSystemMetadata? info)
         {
-            if (useFileCreationTime)
+            if (info is not null)
             {
-                var fileCreationDate = info?.CreationTimeUtc;
-                if (fileCreationDate is not null)
-                {
-                    var dateCreated = fileCreationDate;
-                    if (dateCreated == DateTime.MinValue)
-                    {
-                        dateCreated = DateTime.UtcNow;
-                    }
-
-                    item.DateCreated = dateCreated.Value;
-                }
-            }
-            else
-            {
-                item.DateCreated = DateTime.UtcNow;
+                item.DateCreated = info.CreationTimeUtc == DateTime.MinValue ? DateTime.UtcNow : info.CreationTimeUtc;
             }
 
             if (info is not null && !info.IsDirectory)

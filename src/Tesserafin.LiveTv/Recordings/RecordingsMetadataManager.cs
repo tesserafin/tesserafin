@@ -27,6 +27,7 @@ namespace Tesserafin.LiveTv.Recordings;
 public class RecordingsMetadataManager
 {
     private const string DateAddedFormat = "yyyy-MM-dd HH:mm:ss";
+    private const string ReleaseDateFormat = "yyyy-MM-dd";
 
     private readonly IItemImageService _images;
     private readonly ILogger<RecordingsMetadataManager> _logger;
@@ -221,8 +222,6 @@ public class RecordingsMetadataManager
                 Async = true
             };
 
-            var options = _config.GetNfoConfiguration();
-
             var isSeriesEpisode = timer.IsProgramSeries;
 
             var writer = XmlWriter.Create(stream, settings);
@@ -243,13 +242,11 @@ public class RecordingsMetadataManager
 
                     if (premiereDate.HasValue)
                     {
-                        var formatString = options.ReleaseDateFormat;
-
                         await writer.WriteElementStringAsync(
                             null,
                             "aired",
                             null,
-                            premiereDate.Value.ToLocalTime().ToString(formatString, CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                            premiereDate.Value.ToLocalTime().ToString(ReleaseDateFormat, CultureInfo.InvariantCulture)).ConfigureAwait(false);
                     }
 
                     if (item.IndexNumber.HasValue)
@@ -278,18 +275,16 @@ public class RecordingsMetadataManager
 
                     if (item.PremiereDate.HasValue)
                     {
-                        var formatString = options.ReleaseDateFormat;
-
                         await writer.WriteElementStringAsync(
                             null,
                             "premiered",
                             null,
-                            item.PremiereDate.Value.ToLocalTime().ToString(formatString, CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                            item.PremiereDate.Value.ToLocalTime().ToString(ReleaseDateFormat, CultureInfo.InvariantCulture)).ConfigureAwait(false);
                         await writer.WriteElementStringAsync(
                             null,
                             "releasedate",
                             null,
-                            item.PremiereDate.Value.ToLocalTime().ToString(formatString, CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                            item.PremiereDate.Value.ToLocalTime().ToString(ReleaseDateFormat, CultureInfo.InvariantCulture)).ConfigureAwait(false);
                     }
                 }
 

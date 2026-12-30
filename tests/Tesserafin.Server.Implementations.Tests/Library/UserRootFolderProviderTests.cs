@@ -60,7 +60,6 @@ public sealed class UserRootFolderProviderTests : IDisposable
         _configurationManagerMock.Setup(c => c.ApplicationPaths.DefaultUserViewsPath).Returns(_userRootPath);
         _configurationManagerMock.Setup(c => c.ApplicationPaths.ProgramDataPath).Returns(Path.GetTempPath());
         _configurationManagerMock.Setup(c => c.Configuration).Returns(new ServerConfiguration());
-        _configurationManagerMock.Setup(c => c.GetConfiguration("metadata")).Returns(new MetadataConfiguration());
 
         _fileSystemMock = new Mock<IFileSystem>();
         _fileSystemMock
@@ -187,8 +186,7 @@ public sealed class UserRootFolderProviderTests : IDisposable
         Assert.False(result.IsLocked);
         Assert.Equal(Guid.Parse("11111111-1111-1111-1111-111111111111"), result.Id);
 
-        // UseFileCreationTimeForDateAdded defaults to true (MetadataConfiguration ctor) -> DateCreated
-        // comes from the directory's own CreationTimeUtc, DateModified from LastWriteTimeUtc.
+        // DateCreated comes from the directory's own CreationTimeUtc, DateModified from LastWriteTimeUtc.
         Assert.Equal(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), result.DateCreated);
         Assert.Equal(new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc), result.DateModified);
     }
@@ -214,19 +212,6 @@ public sealed class UserRootFolderProviderTests : IDisposable
 
         Assert.Equal(resolvedId, result.Id);
         Assert.NotEqual(lookupId, result.Id);
-    }
-
-    [Fact]
-    public void GetUserRootFolder_UseFileCreationTimeForDateAddedDisabled_DateCreatedIsUtcNow()
-    {
-        _configurationManagerMock.Setup(c => c.GetConfiguration("metadata")).Returns(new MetadataConfiguration { UseFileCreationTimeForDateAdded = false });
-        _itemLookupServiceMock.Setup(l => l.GetItemById(It.IsAny<Guid>())).Returns((BaseItem?)null);
-
-        var before = DateTime.UtcNow;
-        var result = _provider.GetUserRootFolder();
-        var after = DateTime.UtcNow;
-
-        Assert.InRange(result.DateCreated, before, after);
     }
 
     [Fact]

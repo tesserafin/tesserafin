@@ -153,7 +153,7 @@ public class FolderTests
 
         var user = new User("test-user", "provider", "provider");
 
-        var visibility = PermissiveVisibility.Create((true, true));
+        var visibility = PermissiveVisibility.Create(groupsIntoCollections: true);
 
         var (channelManager, collectionManager, userViewManager, tvSeriesManager) = StrictManagers();
         collectionManager
