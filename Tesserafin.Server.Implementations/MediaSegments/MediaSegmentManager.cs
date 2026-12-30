@@ -37,16 +37,8 @@ public class MediaSegmentManager(IDbContextFactory<TesserafinDbContext> dbProvid
                 .Where(e => e.ItemId.Equals(item.Id))
                 .AsNoTracking()
                 .ToArrayAsync().ConfigureAwait(false);
-            var segments = stored.Select(Map);
-
-            // The file knows its own intro better than a comparison with the other episodes.
-            if (GetChapterIntro(item) is { } intro)
-            {
-                segments = segments.Where(segment => segment.Type != MediaSegmentType.Intro).Append(intro);
-            }
-
             var wanted = types?.ToArray();
-            return segments
+            return Choose(item, stored)
                 .Where(segment => wanted is null || wanted.Contains(segment.Type))
                 .OrderBy(segment => segment.StartTicks)
                 .ToArray();
@@ -57,21 +49,21 @@ public class MediaSegmentManager(IDbContextFactory<TesserafinDbContext> dbProvid
     public bool HasSegments(BaseItem item)
     {
         using var db = dbProvider.CreateDbContext();
-        return db.MediaSegments.Any(e => e.ItemId.Equals(item.Id)) || GetChapterIntro(item) is not null;
+        return Choose(item, db.MediaSegments.Where(e => e.ItemId.Equals(item.Id)).AsNoTracking().ToArray()).Any();
     }
 
     /// <inheritdoc />
-    public async Task SetDetectedIntroAsync(Guid itemId, (long Start, long End)? intro, CancellationToken cancellationToken)
+    public async Task SetSegmentAsync(Guid itemId, MediaSegmentType type, MediaSegmentOrigin origin, (long Start, long End)? times, CancellationToken cancellationToken)
     {
         var db = await dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (db.ConfigureAwait(false))
         {
             var stored = await db.MediaSegments
-                .Where(e => e.ItemId.Equals(itemId) && e.Type == MediaSegmentType.Intro && e.Origin == MediaSegmentOrigin.Detected)
+                .Where(e => e.ItemId.Equals(itemId) && e.Type == type && e.Origin == origin)
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
-            if (intro is { } found)
+            if (times is { } known)
             {
-                if (stored is [var only] && only.StartTicks == found.Start && only.EndTicks == found.End)
+                if (stored is [var only] && only.StartTicks == known.Start && only.EndTicks == known.End)
                 {
                     return;
                 }
@@ -79,10 +71,10 @@ public class MediaSegmentManager(IDbContextFactory<TesserafinDbContext> dbProvid
                 db.MediaSegments.Add(new MediaSegment
                 {
                     ItemId = itemId,
-                    Type = MediaSegmentType.Intro,
-                    Origin = MediaSegmentOrigin.Detected,
-                    StartTicks = found.Start,
-                    EndTicks = found.End
+                    Type = type,
+                    Origin = origin,
+                    StartTicks = known.Start,
+                    EndTicks = known.End
                 });
             }
 
@@ -99,6 +91,26 @@ public class MediaSegmentManager(IDbContextFactory<TesserafinDbContext> dbProvid
         {
             await db.MediaSegments.Where(e => e.ItemId.Equals(itemId)).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Keeps one segment of each type: the one whose origin knows best.</summary>
+    private IEnumerable<MediaSegmentDto> Choose(BaseItem item, IEnumerable<MediaSegment> stored)
+    {
+        var known = stored.Select(Map);
+        if (GetChapterIntro(item) is { } chapter)
+        {
+            known = known.Append(chapter);
+        }
+
+        return known
+            .GroupBy(segment => segment.Type)
+            .Select(segments => segments.MinBy(segment => segment.Origin switch
+            {
+                MediaSegmentOrigin.Manual => 0,
+                MediaSegmentOrigin.Chapter => 1,
+                _ => 2
+            })!)
+            .Where(segment => segment.EndTicks > segment.StartTicks);
     }
 
     private MediaSegmentDto? GetChapterIntro(BaseItem item)

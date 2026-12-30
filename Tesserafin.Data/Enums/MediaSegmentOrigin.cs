@@ -14,5 +14,10 @@ public enum MediaSegmentOrigin
     /// The server found the passage in several episodes. It can be wrong: a client may offer to skip it, but must
     /// not skip it by itself.
     /// </summary>
-    Detected = 1
+    Detected = 1,
+
+    /// <summary>
+    /// An administrator said so.
+    /// </summary>
+    Manual = 2
 }

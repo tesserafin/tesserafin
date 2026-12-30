@@ -158,7 +158,7 @@ public class IntroFinder(
                 TimeSpan.FromTicks(found.End));
         }
 
-        await segments.SetDetectedIntroAsync(episode.Item.Id, intro, cancellationToken).ConfigureAwait(false);
+        await segments.SetSegmentAsync(episode.Item.Id, MediaSegmentType.Intro, MediaSegmentOrigin.Detected, intro, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<uint[]> ReadAsync(Beginning episode, CancellationToken cancellationToken)

@@ -6501,10 +6501,11 @@
                 "$ref": "#/components/schemas/MediaSegmentOrigin"
               }
             ],
-            "description": "Gets or sets how the boundaries are known. Only \u0060MediaSegmentOrigin.Chapter\u0060 may be skipped\nwithout asking.",
+            "description": "Gets or sets how the boundaries are known. A segment that is \u0060MediaSegmentOrigin.Detected\u0060\nmay not be skipped without asking.",
             "enum": [
               "Chapter",
-              "Detected"
+              "Detected",
+              "Manual"
             ]
           },
           "StartTicks": {
@@ -6560,7 +6561,8 @@
         "description": "Defines how the boundaries of a segment are known.",
         "enum": [
           "Chapter",
-          "Detected"
+          "Detected",
+          "Manual"
         ],
         "type": "string"
       },
@@ -11609,6 +11611,27 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "SegmentTimesDto": {
+        "additionalProperties": false,
+        "description": "Where a part of an episode is.",
+        "properties": {
+          "EndTicks": {
+            "description": "Gets or sets where it ends.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "StartTicks": {
+            "description": "Gets or sets where it starts.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "EndTicks",
+          "StartTicks"
+        ],
         "type": "object"
       },
       "SeriesIdentificationEpisode": {
@@ -36990,6 +37013,292 @@
           }
         ],
         "summary": "Gets all media segments based on an itemId.",
+        "tags": [
+          "MediaSegment"
+        ]
+      }
+    },
+    "/MediaSegments/{itemId}/{type}": {
+      "delete": {
+        "operationId": "ForgetSegmentTimes",
+        "parameters": [
+          {
+            "description": "The id of the episode.",
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The intro (Intro) or the credits (Outro).",
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MediaSegmentType"
+                }
+              ],
+              "description": "Defines the types of content an individual \u0060MediaSegment\u0060 represents.",
+              "enum": [
+                "Unknown",
+                "Commercial",
+                "Preview",
+                "Recap",
+                "Outro",
+                "Intro"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is forgotten."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The type is another one."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "There is no such episode."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation",
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Forgets what an administrator said about the intro or the credits of an episode: the file and the server\ndecide again.",
+        "tags": [
+          "MediaSegment"
+        ]
+      },
+      "put": {
+        "operationId": "SetSegmentTimes",
+        "parameters": [
+          {
+            "description": "The id of the episode.",
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The intro (Intro) or the credits (Outro).",
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MediaSegmentType"
+                }
+              ],
+              "description": "Defines the types of content an individual \u0060MediaSegment\u0060 represents.",
+              "enum": [
+                "Unknown",
+                "Commercial",
+                "Preview",
+                "Recap",
+                "Outro",
+                "Intro"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SegmentTimesDto"
+                  }
+                ],
+                "description": "Where a part of an episode is."
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SegmentTimesDto"
+                  }
+                ],
+                "description": "Where a part of an episode is."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SegmentTimesDto"
+                  }
+                ],
+                "description": "Where a part of an episode is."
+              }
+            }
+          },
+          "description": "The boundaries. An end that is also the start says that there is none.",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The boundaries are stored."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The boundaries are not in the episode, or the type is another one."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "There is no such episode."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "RequiresElevation",
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Says where the intro or the credits of an episode are, in place of what the file or the server says. It holds\nuntil the file changes.",
         "tags": [
           "MediaSegment"
         ]

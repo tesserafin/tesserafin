@@ -6,6 +6,7 @@ using System.Net.Http.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.LibraryStructureDto;
+using Tesserafin.Api.Models.MediaSegmentDtos;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
@@ -87,6 +88,11 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
             await finder.FindAsync(new Progress<double>(), cancellationToken);
             Assert.Equal(written, kept.Select(File.GetLastWriteTimeUtc));
 
+            // "No intro" is not found again.
+            var third = Assert.Single(catalogue.GetItemList(new InternalItemsQuery { Path = PathOf(3) })).Id;
+            using var refused = await client.PutAsJsonAsync($"MediaSegments/{third}/Intro", new SegmentTimesDto(), JsonDefaults.Options, cancellationToken);
+            refused.EnsureSuccessStatusCode();
+
             // A new file for an episode is another timeline, and the others don't move.
             await EndToEndMediaFixtures.CreateEpisodeAsync(PathOf(1), 9, 40, introSeconds: 25);
             File.SetLastWriteTimeUtc(PathOf(1), DateTime.UtcNow.AddSeconds(2));
@@ -95,6 +101,7 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
             await finder.FindAsync(new Progress<double>(), cancellationToken);
             Assert.InRange(TimeSpan.FromTicks(Assert.Single(await IntrosOf(1)).StartTicks).TotalSeconds, 39.5, 41);
             Assert.InRange(TimeSpan.FromTicks(Assert.Single(await IntrosOf(2)).StartTicks).TotalSeconds, 11.5, 13);
+            Assert.Empty(await IntrosOf(3));
 
             async Task<IReadOnlyList<MediaSegmentDto>> IntrosOf(int episode)
             {

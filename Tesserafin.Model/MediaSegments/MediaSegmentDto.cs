@@ -36,8 +36,8 @@ public class MediaSegmentDto
     public long EndTicks { get; set; }
 
     /// <summary>
-    /// Gets or sets how the boundaries are known. Only <see cref="MediaSegmentOrigin.Chapter"/> may be skipped
-    /// without asking.
+    /// Gets or sets how the boundaries are known. A segment that is <see cref="MediaSegmentOrigin.Detected"/>
+    /// may not be skipped without asking.
     /// </summary>
     public MediaSegmentOrigin Origin { get; set; }
 }

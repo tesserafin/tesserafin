@@ -30,13 +30,18 @@ public interface IMediaSegmentManager
     bool HasSegments(BaseItem item);
 
     /// <summary>
-    /// Replaces the intro that was found in an item.
+    /// Replaces a segment that is known in one way, and leaves what is known in another. What an administrator says
+    /// comes first, then the chapter of the file, then what the server found.
     /// </summary>
     /// <param name="itemId">The id of the item.</param>
-    /// <param name="intro">The boundaries in ticks, or null when there is none.</param>
+    /// <param name="type">What it is: an item has one segment of a type at most.</param>
+    /// <param name="origin">How it is known.</param>
+    /// <param name="times">
+    /// The boundaries in ticks, or null to forget them. An end that is also the start says that there is none.
+    /// </param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task that ends when it is stored.</returns>
-    Task SetDetectedIntroAsync(Guid itemId, (long Start, long End)? intro, CancellationToken cancellationToken);
+    Task SetSegmentAsync(Guid itemId, MediaSegmentType type, MediaSegmentOrigin origin, (long Start, long End)? times, CancellationToken cancellationToken);
 
     /// <summary>
     /// Deletes all segments of an item.
