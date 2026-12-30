@@ -144,7 +144,10 @@ public static class EnginePlanEncodingRequest
     private static int DefaultAudioBitrate(PlaybackExecutionPlan plan, MediaSourceInfo? source)
     {
         var channels = plan.AudioChannels ?? AudioStream(plan, source)?.Channels ?? 2;
-        var bitrate = DefaultAudioBitratePerChannelPair * Math.Clamp((channels + 1) / 2, 1, 4);
+        // AC-3 needs more bits than AAC for the same sound: 640 kbit/s is what a disc gives six channels.
+        var bitrate = ExecutablePlan.IsForAnAmplifier(plan.AudioCodec) && channels > 2
+            ? 640_000
+            : DefaultAudioBitratePerChannelPair * Math.Clamp((channels + 1) / 2, 1, 4);
 
         // Under a total ceiling the encoded audio takes at most a quarter of it, so the ceiling
         // the client chose bounds the whole output, not only its video.

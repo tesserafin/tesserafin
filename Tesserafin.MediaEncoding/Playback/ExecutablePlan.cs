@@ -6,8 +6,9 @@ namespace Tesserafin.MediaEncoding.Playback;
 
 /// <summary>
 /// Which plans a session route executes. The executor works from the plan alone and never decides again:
-/// it copies streams, and encodes video to H.264 and audio to AAC. The engine knows more formats than
-/// that, so a plan outside of these definitions is refused when the session is created.
+/// it copies streams, and encodes video to H.264, HEVC or AV1 and audio to AAC, AC-3 or E-AC-3. The engine
+/// knows more formats than that, so a plan outside of these definitions is refused when the session is
+/// created.
 /// </summary>
 public static class ExecutablePlan
 {
@@ -15,6 +16,12 @@ public static class ExecutablePlan
     /// The codecs only a graphics card encodes as fast as the film plays, the best one first.
     /// </summary>
     internal static readonly string[] CodecsForTheCard = ["av1", "hevc"];
+
+    /// <summary>
+    /// The codecs an amplifier takes as they are, the one that most of them know first. They carry six
+    /// channels over a link that carries two of decoded sound, as the return channel of a television does.
+    /// </summary>
+    internal static readonly string[] CodecsForAnAmplifier = ["ac3", "eac3"];
 
     /// <summary>
     /// Determines whether the HLS route or the progressive route of a session produces a plan.
@@ -41,7 +48,9 @@ public static class ExecutablePlan
     /// <returns><see langword="true"/> if the progressive route produces this plan.</returns>
     public static bool IsProgressive(PlaybackExecutionPlan? plan)
         => plan is { Protocol: StreamingProtocol.Http }
-            && (plan.VideoStreamIndex is null ? plan.Container is "aac" or "ts" : plan.Container is "ts" or "mkv")
+            && (plan.VideoStreamIndex is null
+                ? plan.Container is "ts" || (plan.Container is "aac" && Is(plan.AudioCodec, "aac"))
+                : plan.Container is "ts" or "mkv")
             && IsHls(plan with { Protocol = StreamingProtocol.Hls, Container = "ts" });
 
     /// <summary>
@@ -150,13 +159,13 @@ public static class ExecutablePlan
 
     /// <summary>
     /// Determines whether a plan encodes a stream to a codec the executor does not write: it writes AAC,
-    /// H.264, and HEVC or AV1 in fMP4 segments.
+    /// AC-3, E-AC-3, H.264, and HEVC or AV1 in fMP4 segments.
     /// </summary>
     /// <param name="plan">The execution plan.</param>
     /// <returns><see langword="true"/> if the plan encodes to a codec the executor does not write.</returns>
     internal static bool EncodesToAnotherCodec(PlaybackExecutionPlan plan)
         => (plan.Transforms.Contains(TransformKind.TranscodeVideo) && !Is(plan.VideoCodec, "h264") && !(IsForTheCard(plan) && Is(plan.Container, "mp4")))
-            || (plan.Transforms.Contains(TransformKind.TranscodeAudio) && !Is(plan.AudioCodec, "aac"));
+            || (plan.Transforms.Contains(TransformKind.TranscodeAudio) && !Is(plan.AudioCodec, "aac") && !IsForAnAmplifier(plan.AudioCodec));
 
     /// <summary>
     /// Determines whether a plan encodes its video to a codec that only a graphics card encodes fast enough.
@@ -165,6 +174,14 @@ public static class ExecutablePlan
     /// <returns><see langword="true"/> if the plan needs the card.</returns>
     internal static bool IsForTheCard(PlaybackExecutionPlan plan)
         => plan.Transforms.Contains(TransformKind.TranscodeVideo) && CodecsForTheCard.Any(codec => Is(plan.VideoCodec, codec));
+
+    /// <summary>
+    /// Determines whether an amplifier takes a codec as it is.
+    /// </summary>
+    /// <param name="audioCodec">The audio codec.</param>
+    /// <returns><see langword="true"/> for a codec of <see cref="CodecsForAnAmplifier"/>.</returns>
+    internal static bool IsForAnAmplifier(string? audioCodec)
+        => CodecsForAnAmplifier.Any(codec => Is(audioCodec, codec));
 
     private static bool IsInHlsSegments(PlaybackExecutionPlan plan)
         => plan.Protocol == StreamingProtocol.Hls && (Is(plan.Container, "mp4") || Is(plan.Container, "ts"));

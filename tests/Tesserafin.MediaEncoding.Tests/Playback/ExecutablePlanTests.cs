@@ -102,6 +102,8 @@ public sealed class ExecutablePlanTests
     public void A_transcode_encodes_the_video_the_audio_or_both_to_the_codecs_it_writes()
     {
         Assert.True(ExecutablePlan.IsTranscode(_audioTranscode));
+        Assert.True(ExecutablePlan.IsTranscode(_audioTranscode with { AudioCodec = "ac3" }));
+        Assert.True(ExecutablePlan.IsTranscode(_audioTranscode with { AudioCodec = "eac3" }));
         Assert.True(ExecutablePlan.IsTranscode(_videoTranscode));
         Assert.True(ExecutablePlan.IsTranscode(_videoTranscode with { Container = "ts" }));
         Assert.True(ExecutablePlan.IsTranscode(_videoTranscode with { Transforms = [TransformKind.TranscodeVideo, TransformKind.TranscodeAudio, TransformKind.Downmix] }));
@@ -189,6 +191,10 @@ public sealed class ExecutablePlanTests
         Assert.True(ExecutablePlan.IsProgressive(track));
         Assert.True(ExecutablePlan.IsProgressive(track with { Container = "ts" }));
         Assert.False(ExecutablePlan.IsProgressive(track with { Container = "mkv" }));
+
+        // An ADTS stream holds AAC only.
+        Assert.True(ExecutablePlan.IsProgressive(track with { AudioCodec = "ac3", Container = "ts" }));
+        Assert.False(ExecutablePlan.IsProgressive(track with { AudioCodec = "ac3" }));
     }
 
     [Fact]

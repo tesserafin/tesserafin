@@ -84,8 +84,13 @@ public sealed class PlaybackEngine : IPlaybackEngine
     /// an audio codec the client cannot decode too, not only for one it can. Decision-affecting for
     /// every converted surround track whose request sets a limit.
     /// </para>
+    /// <para>
+    /// The sound for an amplifier bumped 10→11: an encoded track has as many channels as the client
+    /// takes of the codec it is encoded TO, not of the one it comes from. Decision-affecting for every
+    /// client that limits the channels of a codec.
+    /// </para>
     /// </remarks>
-    public const int EngineVersion = 10;
+    public const int EngineVersion = 11;
 
     /// <summary>
     /// The transcoding target video codec used when the client declares no
@@ -271,8 +276,6 @@ public sealed class PlaybackEngine : IPlaybackEngine
 
         // --- AUDIO ---
         var needAudioTranscode = false;
-        var needDownmix = false;
-        int? effMaxChannels = null;
         var audioReasons = new List<ReasonNode>();
 
         if (selectedAudio is not null)
@@ -286,10 +289,9 @@ public sealed class PlaybackEngine : IPlaybackEngine
 
             // The request's own limit holds for a codec the client cannot decode too: that is where
             // most surround sound comes from (AC-3, DTS, TrueHD).
-            effMaxChannels = MinIgnoringNulls(audioCap?.MaxChannels, constraints.MaxAudioChannels);
-            if (effMaxChannels is not null && selectedAudio.Channels is not null && selectedAudio.Channels > effMaxChannels)
+            var maxSourceChannels = MinIgnoringNulls(audioCap?.MaxChannels, constraints.MaxAudioChannels);
+            if (selectedAudio.Channels > maxSourceChannels)
             {
-                needDownmix = true;
                 needAudioTranscode = true;
                 audioReasons.Add(ReasonNode.Leaf(ReasonCode.AudioChannelsNotSupported, ReasonOutcome.Rejected, ReasonSubject.AudioStream(selectedAudio.Index)));
             }
@@ -640,6 +642,15 @@ public sealed class PlaybackEngine : IPlaybackEngine
         var outputAudioBitrate = needAudioTranscode
             ? MinIgnoringNulls(matchingOutputProfile?.MaxAudioBitrate, targetAudioCap?.MaxBitrate)
             : null;
+
+        // The channels follow the same rule: six for a client that takes six of AC-3, although it takes
+        // two of the AAC it was offered.
+        var outputAudioChannels = needAudioTranscode
+            ? MinIgnoringNulls(
+                MinIgnoringNulls(selectedAudio?.Channels, constraints.MaxAudioChannels),
+                MinIgnoringNulls(targetAudioCap?.MaxChannels, matchingOutputProfile?.MaxAudioChannels))
+            : null;
+        var needDownmix = selectedAudio?.Channels > outputAudioChannels;
         var outputTotalBitrate = neededMethod == PlaybackMethod.Transcode
             ? MinIgnoringNulls(constraints.MaxBitrate, SumIgnoringNulls(outputVideoBitrate, outputAudioBitrate))
             : null;
@@ -712,9 +723,7 @@ public sealed class PlaybackEngine : IPlaybackEngine
             VideoRange: needVideoTranscode && needTonemap
                 ? (targetVideoCap is not null && targetVideoCap.VideoRangeTypes.Contains("HDR10", StringComparer.OrdinalIgnoreCase) ? "HDR10" : "SDR")
                 : null,
-            AudioChannels: needAudioTranscode
-                ? MinIgnoringNulls(needDownmix ? effMaxChannels : selectedAudio?.Channels, matchingOutputProfile?.MaxAudioChannels)
-                : null,
+            AudioChannels: outputAudioChannels,
             TotalBitrate: outputTotalBitrate,
             VideoBitrate: outputVideoBitrate,
             AudioBitrate: outputAudioBitrate,

@@ -200,6 +200,43 @@ public sealed class PlaybackSessionPlannerTests
         Assert.Null(Planner().Plan(Audio(mp3Output, Track("track", "flac")), out _));
     }
 
+    [Theory]
+    // The link carries two channels of decoded sound: the amplifier decodes the others itself.
+    [InlineData(2, null, "ac3", 6, "eac3", "ac3")]
+    [InlineData(2, null, "eac3", 6, "eac3")]
+    [InlineData(2, null, "aac", 2)]
+    [InlineData(2, null, "aac", 2, "dts")]
+    // The player or the link takes all of them decoded.
+    [InlineData(null, null, "aac", 6, "ac3")]
+    [InlineData(8, null, "aac", 6, "ac3")]
+    // The user asks for two channels.
+    [InlineData(2, 2, "aac", 2, "ac3")]
+    [InlineData(null, 2, "aac", 2, "ac3")]
+    public void Surround_sound_is_encoded_to_the_codec_that_keeps_its_channels(int? aacChannels, int? limit, string expected, int channels, params string[] amplifier)
+    {
+        var film = Source("film", "h264", 1, 2);
+        film.MediaStreams = [.. film.MediaStreams.Select(stream => stream.Type == MediaStreamType.Audio
+            ? new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = "truehd", Channels = 6, IsDefault = true }
+            : stream)];
+        var browser = Browser(hlsOutput: true);
+        var player = browser with
+        {
+            Decode = browser.Decode with
+            {
+                AudioCodecs = [new AudioCodecCapability("aac", aacChannels, null, null, null), .. amplifier.Select(codec => new AudioCodecCapability(codec, 6, null, null, null))],
+            },
+            OutputProfiles = [.. browser.OutputProfiles.Select(profile => profile with { AudioCodecs = ["aac", .. amplifier] })],
+        };
+
+        var executed = Planner().Plan(Video(player, film) with { Constraints = _declared with { MaxAudioChannels = limit } }, out _)?.Execution;
+
+        Assert.NotNull(executed);
+        Assert.Equal(expected, executed.AudioCodec);
+        Assert.Equal(channels, executed.AudioChannels);
+        Assert.Equal(channels < 6, executed.Transforms.Contains(TransformKind.Downmix));
+        Assert.True(ExecutablePlan.IsHls(executed));
+    }
+
     [Fact]
     public void A_video_transcode_is_re_planned_to_h264_when_the_client_decodes_it_and_refused_when_it_does_not()
     {

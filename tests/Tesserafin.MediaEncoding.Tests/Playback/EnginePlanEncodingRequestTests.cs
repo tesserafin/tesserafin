@@ -103,6 +103,14 @@ public sealed class EnginePlanEncodingRequestTests
             EnginePlanEncodingRequest.Build(Session(plan with { TotalBitrate = 64_000 }, Source("ac3"))).AudioBitRate);
     }
 
+    [Theory]
+    [InlineData("aac", 6, 384_000)]
+    [InlineData("ac3", 6, 640_000)]
+    [InlineData("eac3", 6, 640_000)]
+    [InlineData("ac3", 2, 128_000)]
+    public void Surround_sound_for_an_amplifier_has_the_bitrate_of_a_disc(string codec, int channels, int expected)
+        => Assert.Equal(expected, EnginePlanEncodingRequest.Build(Session(_audioOnly with { AudioCodec = codec, AudioChannels = channels }, Source("dts"))).AudioBitRate);
+
     [Fact]
     public void A_copied_stream_is_requested_as_a_copy_and_an_encoded_one_with_the_plans_codec()
     {

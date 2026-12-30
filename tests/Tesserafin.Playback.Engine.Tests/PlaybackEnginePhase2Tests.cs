@@ -91,7 +91,7 @@ public static class PlaybackEnginePhase2Tests
 
     private static PlaybackDecision DecideWithAudioChannels(int channels, string codec = "aac")
     {
-        // effMaxChannels = min(cap.MaxChannels=6, constraints.MaxAudioChannels=2) = 2.
+        // The limit is min(cap.MaxChannels=6, constraints.MaxAudioChannels=2) = 2.
         var capabilities = new ClientCapabilities(
             Decode: new DecodeCapabilities(
                 DirectPlayProfiles: [new DecodeProfile(MediaKind.Audio, ["mp4"], [], ["aac"])],
@@ -506,7 +506,7 @@ public static class PlaybackEnginePhase2Tests
     }
 
     [Fact]
-    public static void EngineVersion_IsTen()
+    public static void EngineVersion_IsEleven()
     {
         // PR111e bumped 5->6: CSV-aware container comparisons, Direct Play container resolution,
         // and the HDR10-or-SDR tonemap-target policy are all decision-affecting changes to Decide.
@@ -518,7 +518,9 @@ public static class PlaybackEnginePhase2Tests
         // too, and only the forbidden axis on a demotion (PlaybackEngineCopyProhibitionTests).
         // The settings clean-up bumped 9->10: the request's audio channel limit holds for a codec that
         // the client cannot decode too.
-        Assert.Equal(10, PlaybackEngine.EngineVersion);
+        // The sound for an amplifier bumped 10->11: the output has the channels that the client takes of
+        // the codec it is encoded to.
+        Assert.Equal(11, PlaybackEngine.EngineVersion);
     }
 
     // ---------------------------------------------------------------------------------------

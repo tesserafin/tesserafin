@@ -178,6 +178,45 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
         await StopAsync(client, session.Id);
     }
 
+    [Theory]
+    [InlineData(Ac3, "mp4")]
+    [InlineData("eac3", "mp4")]
+    // What the Android application asks for.
+    [InlineData(Ac3, "ts")]
+    [InlineData("eac3", "ts")]
+    public async Task TranscodeFilm_SurroundSoundForAnAmplifier_KeepsItsSixChannels(string amplifier, string container)
+    {
+        var name = $"transcode-{amplifier}-{container}";
+        var (client, userId) = await SignInAsync(name);
+        var itemId = await SeedVideoAsync("libx264", "aac", channels: 6);
+
+        // The link to the amplifier carries two channels of decoded sound, or this codec as it is.
+        var (browser, constraints) = EndToEndCapabilityPresets.BrowserRemuxOverHls();
+        var player = browser with
+        {
+            Decode = browser.Decode with
+            {
+                AudioCodecs = [new AudioCodecCapability("aac", 2, null, null, null), new AudioCodecCapability(amplifier, 6, null, null, null)],
+            },
+            OutputProfiles = [.. browser.OutputProfiles.Where(profile => profile.Container == container).Select(profile => profile with { AudioCodecs = ["aac", amplifier] })],
+        };
+        var session = await CreateSessionAsync(client, itemId, userId, $"{name}-ps", player, constraints);
+        Assert.Equal([TransformKind.RemuxContainer, TransformKind.CopyVideo, TransformKind.TranscodeAudio], session.Transforms);
+        Assert.Equal(amplifier, session.Output.AudioCodec);
+        Assert.Equal(6, session.Output.AudioChannels);
+
+        var playlist = await ReadPlaylistAsync(client, (await GetDescriptorAsync(client, session.Id)).Url);
+        var init = container == "ts" ? [] : await GetBytesAsync(client, playlist.Init);
+        var produced = await ProbeProducedAsync(init, await GetBytesAsync(client, playlist.Segments[0]), withWidth: false);
+        // ffprobe names the streams of an MPEG-TS segment twice: in its program, and by themselves.
+        Assert.Equal(["video,h264", $"audio,{amplifier}"], produced.Distinct());
+
+        var command = Assert.Single(await FfmpegCommandsAsync(itemId));
+        Assert.Contains($"-codec:a:0 {amplifier} -ac 6 ", command, StringComparison.Ordinal);
+        Assert.Contains("-ab 640000", command, StringComparison.Ordinal);
+        await StopAsync(client, session.Id);
+    }
+
     [Fact]
     public async Task TranscodeFilm_BitrateAndResolutionCeilings_AreThePlansAndReachTheEncoder()
     {
@@ -591,7 +630,8 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
         int? videoBitrate = null,
         int? audioBitrate = null,
         string[]? tags = null,
-        SeededVideoKind kind = SeededVideoKind.Film)
+        SeededVideoKind kind = SeededVideoKind.Film,
+        int channels = 2)
     {
         var path = await EndToEndMediaFixtures.CreateFilmAsync(
             _workDir,
@@ -600,7 +640,8 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
             videoEncoder,
             audioEncoder,
             secondAudioTrack,
-            avi ? "avi" : "matroska");
+            avi ? "avi" : "matroska",
+            channels);
 
         var audioCodec = string.Equals(audioEncoder, Ac3, StringComparison.Ordinal) ? Ac3 : "aac";
         List<MediaStream> streams =
@@ -616,7 +657,7 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
                 IsAVC = avi ? false : null,
                 BitRate = videoBitrate,
             },
-            new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = audioCodec, Channels = 2, Language = "fre", IsDefault = !secondAudioTrack, BitRate = audioBitrate },
+            new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = audioCodec, Channels = channels, Language = "fre", IsDefault = !secondAudioTrack, BitRate = audioBitrate },
         ];
         if (secondAudioTrack)
         {
@@ -655,11 +696,10 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
 
     /// <summary>
     /// Probes what the server produced: the initialisation segment followed by a media segment is
-    /// a playable fragmented MP4.
+    /// a playable fragmented MP4. An MPEG-TS segment plays alone.
     /// </summary>
     private async Task<IReadOnlyList<string>> ProbeProducedAsync(byte[] init, byte[] segment, bool withWidth)
     {
-        Assert.NotEmpty(init);
         Assert.NotEmpty(segment);
         var produced = Path.Combine(_workDir, $"produced-{Guid.NewGuid():N}.mp4");
         await File.WriteAllBytesAsync(produced, [.. init, .. segment], TestContext.Current.CancellationToken);
@@ -718,11 +758,12 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
         var directory = url[..(url.IndexOf('?', StringComparison.Ordinal) is var query and >= 0 ? query : url.Length)];
         directory = directory[..(directory.LastIndexOf('/') + 1)];
         var lines = body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var map = Assert.Single(lines, line => line.StartsWith("#EXT-X-MAP:URI=\"", StringComparison.Ordinal));
-        var init = directory + map["#EXT-X-MAP:URI=\"".Length..map.LastIndexOf('"')];
+        // MPEG-TS segments have no initialisation segment.
+        var map = lines.SingleOrDefault(line => line.StartsWith("#EXT-X-MAP:URI=\"", StringComparison.Ordinal));
+        var init = map is null ? string.Empty : directory + map["#EXT-X-MAP:URI=\"".Length..map.LastIndexOf('"')];
         var segments = lines.Where(line => !line.StartsWith('#')).Select(line => directory + line).ToList();
         Assert.NotEmpty(segments);
-        Assert.All(segments.Append(init), segment => Assert.Contains("/Playback/Sessions/", segment, StringComparison.Ordinal));
+        Assert.All(map is null ? segments : segments.Append(init), segment => Assert.Contains("/Playback/Sessions/", segment, StringComparison.Ordinal));
         return (init, segments);
     }
 

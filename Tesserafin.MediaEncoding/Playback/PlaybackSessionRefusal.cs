@@ -35,6 +35,6 @@ public enum PlaybackSessionRefusal
     /// </summary>
     SubtitleDeliveryNotExecuted,
 
-    /// <summary>The only transcode the client allows encodes to a target other than H.264/AAC.</summary>
+    /// <summary>The only transcode the client allows encodes to a codec that a session does not write.</summary>
     TranscodeTargetNotExecuted,
 }

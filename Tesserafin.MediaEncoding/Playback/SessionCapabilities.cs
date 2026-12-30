@@ -35,6 +35,34 @@ internal static class SessionCapabilities
         };
 
     /// <summary>
+    /// Puts a codec for an amplifier first, where the client takes more channels of it than a plan keeps.
+    /// </summary>
+    /// <param name="declared">The capabilities the engine decided with.</param>
+    /// <param name="plan">The plan that loses channels.</param>
+    /// <returns>The capabilities to decide with again, or <see langword="null"/> when no codec keeps more channels.</returns>
+    public static ClientCapabilities? WithMoreChannels(this ClientCapabilities declared, PlaybackExecutionPlan plan)
+    {
+        if (!plan.Transforms.Contains(TransformKind.Downmix))
+        {
+            return null;
+        }
+
+        var better = ExecutablePlan.CodecsForAnAmplifier.FirstOrDefault(codec
+            => declared.OutputProfiles.Any(profile => Offers(profile, codec))
+                && declared.Decode.AudioCodecs.Any(accepted => Is(accepted.Codec, codec) && !(accepted.MaxChannels <= plan.AudioChannels)));
+        return better is null
+            ? null
+            : declared with
+            {
+                OutputProfiles = [.. declared.OutputProfiles.Select(profile => Offers(profile, better) ? profile with { AudioCodecs = First(better, profile.AudioCodecs, false) } : profile)],
+            };
+
+        // An ADTS stream holds AAC only.
+        static bool Offers(PlaybackOutputProfile profile, string codec)
+            => !Is(profile.Container, "aac") && profile.AudioCodecs.Contains(codec, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Leaves out the subtitles delivered inside the output: an external track or a burnt-in subtitle
     /// remains, where the client declares one.
     /// </summary>

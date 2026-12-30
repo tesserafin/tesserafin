@@ -115,6 +115,17 @@ public sealed class PlaybackSessionPlanner : IPlaybackSessionPlanner
 
         var capabilities = request.Capabilities.WithExecutableTargetsFirst(EncodesOnCard);
         var plan = Decide(request, source, capabilities);
+
+        // Sound that loses channels in AAC keeps them in a codec that the amplifier of the client takes.
+        if (plan is not null
+            && capabilities.WithMoreChannels(plan.Execution) is { } forAnAmplifier
+            && Decide(request, source, forAnAmplifier) is { } surround
+            && surround.Execution.AudioChannels > plan.Execution.AudioChannels)
+        {
+            capabilities = forAnAmplifier;
+            plan = surround;
+        }
+
         if (plan is not null && ExecutablePlan.WritesSubtitleIntoOutput(plan.Execution))
         {
             capabilities = capabilities.WithoutSubtitleInOutput();

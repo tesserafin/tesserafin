@@ -142,6 +142,7 @@ public static class EndToEndMediaFixtures
     /// <param name="audioEncoder">The FFmpeg audio encoder: <c>aac</c> or <c>ac3</c>.</param>
     /// <param name="secondAudioTrack">Whether to add a second audio track, so the audio indices are 1 and 2.</param>
     /// <param name="format">The FFmpeg muxer: <c>matroska</c> or <c>avi</c>.</param>
+    /// <param name="channels">The number of channels of its sound.</param>
     /// <returns>The full path to the synthesized file.</returns>
     public static async Task<string> CreateFilmAsync(
         string directory,
@@ -150,7 +151,8 @@ public static class EndToEndMediaFixtures
         string videoEncoder,
         string audioEncoder,
         bool secondAudioTrack = false,
-        string format = "matroska")
+        string format = "matroska",
+        int channels = 2)
     {
         var path = Path.Combine(directory, fileName);
         var duration = durationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -173,7 +175,7 @@ public static class EndToEndMediaFixtures
             arguments.AddRange(["-preset", "ultrafast", "-keyint_min", "15", "-sc_threshold", "0"]);
         }
 
-        arguments.AddRange(["-c:a", audioEncoder, "-ac", "2", "-f", format, path]);
+        arguments.AddRange(["-c:a", audioEncoder, "-ac", channels.ToString(System.Globalization.CultureInfo.InvariantCulture), "-f", format, path]);
 
         await RunFfmpegAsync([.. arguments]).ConfigureAwait(false);
 
