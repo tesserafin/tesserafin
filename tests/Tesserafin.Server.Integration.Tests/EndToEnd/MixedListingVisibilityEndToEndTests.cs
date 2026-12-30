@@ -184,6 +184,9 @@ public sealed class MixedListingVisibilityEndToEndTests : IDisposable
             item.Tags = ["mixt-" + mark];
             item.OfficialRating = "mixr-" + mark;
             item.ProductionYear = year;
+
+            // The refresh that follows the creation of a playlist or a box set would take these from its children
+            item.LockedFields = [MetadataField.Genres, MetadataField.Studios, MetadataField.OfficialRating, MetadataField.Tags];
             await server.Services.GetRequiredService<IItemWriteCommands>().UpdateItemAsync(item, null, ItemUpdateType.MetadataEdit, CancellationToken.None);
 
             // As the library validators leave them: one presentation key each, or the by-name listing folds them into one.

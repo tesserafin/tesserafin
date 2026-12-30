@@ -67,8 +67,9 @@ namespace Tesserafin.Server.Integration.Tests
         /// <c>UpdateMediaPathRequestDto</c> are gone.
         /// 45 since the server checks from outside whether it is reached:
         /// <c>RemoteAccessDiagnosticsRequestDto</c> is gone.
+        /// 44 since the server is alone to check the passwords: <c>UserPolicy</c> names no provider.
         /// </remarks>
-        private const int RequiredOutsideNamespace = 45;
+        private const int RequiredOutsideNamespace = 44;
 
         /// <summary>
         /// The 18 members, across 8 schemas, that are primary-constructor parameters of
