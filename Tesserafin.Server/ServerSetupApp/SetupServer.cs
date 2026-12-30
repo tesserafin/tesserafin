@@ -119,16 +119,14 @@ public sealed class SetupServer : IDisposable
                                 .UseKestrel((builderContext, options) =>
                                 {
                                     var setupLogger = _loggerFactory.CreateLogger<SetupServer>();
-                                    var knownInterfaces = new SystemNetworkInterfaceSource(setupLogger).GetInterfaces(config.EnableIPv4, config.EnableIPv6);
-                                    var bindInterfaces = NetworkTopology.GetListenInterfaces(config, knownInterfaces, setupLogger);
                                     Extensions.WebHostBuilderExtensions.SetupTesserafinWebServer(
-                                        bindInterfaces,
+                                        [NetworkTopology.GetListenAddress()],
                                         config.InternalHttpPort,
                                         null,
                                         null,
                                         _startupConfiguration,
                                         _applicationPaths,
-                                        _loggerFactory.CreateLogger<SetupServer>(),
+                                        setupLogger,
                                         builderContext,
                                         options);
                                 })

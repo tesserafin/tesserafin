@@ -6,8 +6,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -141,6 +139,7 @@ namespace Tesserafin.Server.Core
         private readonly IXmlSerializer _xmlSerializer;
         private readonly IStartupOptions _startupOptions;
 
+        private string _networkAtStart;
         private List<Type> _creatingInstances;
 
         /// <summary>
@@ -269,12 +268,10 @@ namespace Tesserafin.Server.Core
         /// <inheritdoc/>
         public string Name => ApplicationProductName;
 
-        private string CertificatePath { get; set; }
-
         public X509Certificate2 Certificate { get; private set; }
 
         /// <inheritdoc/>
-        public bool ListenWithHttps => Certificate is not null && ConfigurationManager.GetNetworkConfiguration().EnableHttps;
+        public bool ListenWithHttps => Certificate is not null;
 
         public string FriendlyName =>
             string.IsNullOrEmpty(ConfigurationManager.Configuration.ServerName)
@@ -447,8 +444,15 @@ namespace Tesserafin.Server.Core
                 HttpsPort = NetworkConfiguration.DefaultHttpsPort;
             }
 
-            CertificatePath = networkConfiguration.CertificatePath;
-            Certificate = GetCertificate(CertificatePath, networkConfiguration.CertificatePassword);
+            _networkAtStart = GetRestartSettings(networkConfiguration);
+            try
+            {
+                Certificate = OwnCertificate.Load(networkConfiguration);
+            }
+            catch (ArgumentException ex)
+            {
+                Logger.LogError(ex, "HTTPS is off, because of the certificate {CertificateLocation}", networkConfiguration.CertificatePath);
+            }
 
             RegisterServices(serviceCollection);
         }
@@ -730,50 +734,11 @@ namespace Tesserafin.Server.Core
             FindParts();
         }
 
-        private X509Certificate2 GetCertificate(string path, string password)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return null;
-            }
-
-            try
-            {
-                if (!File.Exists(path))
-                {
-                    return null;
-                }
-
-                // Don't use an empty string password
-                password = string.IsNullOrWhiteSpace(password) ? null : password;
-
-                var localCert = X509CertificateLoader.LoadPkcs12FromFile(path, password, X509KeyStorageFlags.UserKeySet);
-                if (!localCert.HasPrivateKey)
-                {
-                    Logger.LogError("No private key included in SSL cert {CertificateLocation}.", path);
-                    return null;
-                }
-
-                return localCert;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Error loading cert from {CertificateLocation}", path);
-                return null;
-            }
-        }
-
         /// <summary>
         /// Finds the parts of the server and gives them to the services that use them.
         /// </summary>
         private void FindParts()
         {
-            if (!ConfigurationManager.Configuration.IsPortAuthorized)
-            {
-                ConfigurationManager.Configuration.IsPortAuthorized = true;
-                ConfigurationManager.SaveConfiguration();
-            }
-
             Resolve<ILibraryManager>().AddParts(
                 GetExports<IResolverIgnoreRule>(),
                 GetExports<IItemResolver>(),
@@ -827,65 +792,24 @@ namespace Tesserafin.Server.Core
         /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
         private void OnConfigurationUpdated(object sender, EventArgs e)
         {
-            var requiresRestart = false;
-            var networkConfiguration = ConfigurationManager.GetNetworkConfiguration();
-
-            // Don't do anything if these haven't been set yet
-            if (HttpPort != 0 && HttpsPort != 0)
+            if (_networkAtStart is not null && _networkAtStart != GetRestartSettings(ConfigurationManager.GetNetworkConfiguration()))
             {
-                // Need to restart if ports have changed
-                if (networkConfiguration.InternalHttpPort != HttpPort
-                    || networkConfiguration.InternalHttpsPort != HttpsPort)
-                {
-                    if (ConfigurationManager.Configuration.IsPortAuthorized)
-                    {
-                        ConfigurationManager.Configuration.IsPortAuthorized = false;
-                        ConfigurationManager.SaveConfiguration();
-
-                        requiresRestart = true;
-                    }
-                }
-            }
-
-            if (ValidateSslCertificate(networkConfiguration))
-            {
-                requiresRestart = true;
-            }
-
-            if (requiresRestart)
-            {
-                Logger.LogInformation("App needs to be restarted due to configuration change.");
-
                 NotifyPendingRestart();
             }
         }
 
         /// <summary>
-        /// Validates the SSL certificate.
+        /// Gets the settings that are read once, when the server starts.
         /// </summary>
-        /// <param name="networkConfig">The new configuration.</param>
-        /// <exception cref="FileNotFoundException">The certificate path doesn't exist.</exception>
-        private bool ValidateSslCertificate(NetworkConfiguration networkConfig)
-        {
-            var newPath = networkConfig.CertificatePath;
-
-            if (!string.IsNullOrWhiteSpace(newPath)
-                && !string.Equals(CertificatePath, newPath, StringComparison.Ordinal))
-            {
-                if (File.Exists(newPath))
-                {
-                    return true;
-                }
-
-                throw new FileNotFoundException(
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        "Certificate file '{0}' does not exist.",
-                        newPath));
-            }
-
-            return false;
-        }
+        private static string GetRestartSettings(NetworkConfiguration configuration)
+            => string.Join(
+                '\n',
+                configuration.InternalHttpPort,
+                configuration.InternalHttpsPort,
+                configuration.BaseUrl,
+                string.Join(',', configuration.KnownProxies),
+                configuration.CertificatePath,
+                configuration.CertificatePassword);
 
         /// <summary>
         /// Notifies the kernel that a change has been made that requires a restart.
@@ -957,79 +881,28 @@ namespace Tesserafin.Server.Core
             // Published server ends with a /
             if (!string.IsNullOrEmpty(PublishedServerUrl))
             {
-                // Published server ends with a '/', so we need to remove it.
                 return PublishedServerUrl.Trim('/');
             }
 
-            string smart = NetManager.GetBindAddress(remoteAddr, out var port);
-            return GetLocalApiUrl(smart.Trim('/'), null, port);
+            var address = NetManager.GetServerAddress(remoteAddr);
+
+            // The certificate is made for the name that is used from outside. At home, the server is reached by its address.
+            return ListenWithHttps && !NetManager.IsInLocalNetwork(remoteAddr)
+                ? BuildUrl(Uri.UriSchemeHttps, address, HttpsPort)
+                : BuildUrl(Uri.UriSchemeHttp, address, HttpPort);
         }
 
         /// <inheritdoc/>
         public string GetSmartApiUrl(HttpRequest request)
-        {
-            // Return the host in the HTTP request as the API URL if not configured otherwise
-            if (ConfigurationManager.GetNetworkConfiguration().EnablePublishedServerUriByRequest)
-            {
-                int? requestPort = request.Host.Port;
-                if (requestPort is null
-                    || (requestPort == 80 && string.Equals(request.Scheme, "http", StringComparison.OrdinalIgnoreCase))
-                    || (requestPort == 443 && string.Equals(request.Scheme, "https", StringComparison.OrdinalIgnoreCase)))
-                {
-                    requestPort = -1;
-                }
-
-                return GetLocalApiUrl(request.Host.Host, request.Scheme, requestPort);
-            }
-
-            return GetSmartApiUrl(request.HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback);
-        }
+            => GetSmartApiUrl(request.HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback);
 
         /// <inheritdoc/>
-        public string GetSmartApiUrl(string hostname)
-        {
-            // Published server ends with a /
-            if (!string.IsNullOrEmpty(PublishedServerUrl))
-            {
-                // Published server ends with a '/', so we need to remove it.
-                return PublishedServerUrl.Trim('/');
-            }
+        public string GetApiUrlForLocalAccess()
+            => BuildUrl(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), HttpPort);
 
-            string smart = NetManager.GetBindAddress(hostname, out var port);
-            return GetLocalApiUrl(smart.Trim('/'), null, port);
-        }
-
-        /// <inheritdoc/>
-        public string GetApiUrlForLocalAccess(IPAddress ipAddress = null, bool allowHttps = true)
-        {
-            // With an empty source, the port will be null
-            var smart = NetManager.GetBindAddress(ipAddress, out _, false);
-            var scheme = !allowHttps ? Uri.UriSchemeHttp : null;
-            int? port = !allowHttps ? HttpPort : null;
-            return GetLocalApiUrl(smart, scheme, port);
-        }
-
-        /// <inheritdoc/>
-        public string GetLocalApiUrl(string hostname, string scheme = null, int? port = null)
-        {
-            // If the smartAPI doesn't start with http then treat it as a host or ip.
-            if (hostname.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            {
-                return hostname.TrimEnd('/');
-            }
-
-            // NOTE: If no BaseUrl is set then UriBuilder appends a trailing slash, but if there is no BaseUrl it does
-            // not. For consistency, always trim the trailing slash.
-            scheme ??= ListenWithHttps ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
-            var isHttps = string.Equals(scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
-            return new UriBuilder
-            {
-                Scheme = scheme,
-                Host = hostname,
-                Port = port ?? (isHttps ? HttpsPort : HttpPort),
-                Path = ConfigurationManager.GetNetworkConfiguration().BaseUrl
-            }.ToString().TrimEnd('/');
-        }
+        // If no BaseUrl is set then UriBuilder appends a trailing slash, but if there is no BaseUrl it does not.
+        private string BuildUrl(string scheme, string host, int port)
+            => new UriBuilder(scheme, host, port, ConfigurationManager.GetNetworkConfiguration().BaseUrl).ToString().TrimEnd('/');
 
         /// <inheritdoc />
         public void Dispose()

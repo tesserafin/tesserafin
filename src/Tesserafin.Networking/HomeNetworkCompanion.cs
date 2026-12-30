@@ -39,7 +39,7 @@ public sealed class HomeNetworkCompanion(ILogger<HomeNetworkCompanion> logger, H
             new DiscoveryResponder(logger, DescribeAsync).RunAsync(cancellationToken));
 
     // The first interfaces are those of the machine: a system may listen to twenty networks only, and Docker adds many.
-    private IReadOnlyList<IPData> GetAddresses() => _source.GetInterfaces(true, false).OrderBy(i => i.Index).ToList();
+    private IReadOnlyList<IPData> GetAddresses() => _source.GetInterfaces().OrderBy(i => i.Index).ToList();
 
     private async Task<ServerDiscoveryInfo?> DescribeAsync(IPAddress asker, CancellationToken cancellationToken)
     {

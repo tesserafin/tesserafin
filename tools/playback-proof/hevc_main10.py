@@ -76,7 +76,7 @@ def main():
     for d in ("config", "cache", "data", "log", "bin"):
         (state / d).mkdir(parents=True)
     (state / "config/network.xml").write_text(
-        f'<NetworkConfiguration><InternalHttpPort>{a.port}</InternalHttpPort><EnableIPv6>false</EnableIPv6></NetworkConfiguration>')
+        f'<NetworkConfiguration><InternalHttpPort>{a.port}</InternalHttpPort></NetworkConfiguration>')
     wrapper = state / "bin/ffmpeg"
     # Pacing keeps a real job alive long enough for seek/stop. Probes are unchanged.
     wrapper.write_text('#!/bin/bash\ncase " $* " in *" -hls_time "*) exec '

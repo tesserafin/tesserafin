@@ -247,7 +247,7 @@ namespace Tesserafin.Server.Extensions
             else
             {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-                AddProxyAddresses(config, config.KnownProxies, options);
+                AddProxyAddresses(config.KnownProxies, options);
             }
 
             // Only set forward limit if we have some known proxies or some known networks.
@@ -362,41 +362,35 @@ namespace Tesserafin.Server.Extensions
         /// <summary>
         /// Sets up the proxy configuration based on the addresses/subnets in <paramref name="allowedProxies"/>.
         /// </summary>
-        /// <param name="config">The <see cref="NetworkConfiguration"/> containing the config settings.</param>
         /// <param name="allowedProxies">The string array to parse.</param>
         /// <param name="options">The <see cref="ForwardedHeadersOptions"/> instance.</param>
-        internal static void AddProxyAddresses(NetworkConfiguration config, string[] allowedProxies, ForwardedHeadersOptions options)
+        internal static void AddProxyAddresses(string[] allowedProxies, ForwardedHeadersOptions options)
         {
             for (var i = 0; i < allowedProxies.Length; i++)
             {
                 if (IPAddress.TryParse(allowedProxies[i], out var addr))
                 {
-                    AddIPAddress(config, options, addr, addr.AddressFamily == AddressFamily.InterNetwork ? NetworkConstants.MinimumIPv4PrefixSize : NetworkConstants.MinimumIPv6PrefixSize);
+                    AddIPAddress(options, addr, addr.AddressFamily == AddressFamily.InterNetwork ? NetworkConstants.MinimumIPv4PrefixSize : NetworkConstants.MinimumIPv6PrefixSize);
                 }
                 else if (NetworkUtils.TryParseToSubnet(allowedProxies[i], out var subnet))
                 {
-                    AddIPAddress(config, options, subnet.Address, subnet.Subnet.PrefixLength);
+                    AddIPAddress(options, subnet.Address, subnet.Subnet.PrefixLength);
                 }
-                else if (NetworkUtils.TryParseHost(allowedProxies[i], out var addresses, config.EnableIPv4, config.EnableIPv6))
+                else if (NetworkUtils.TryParseHost(allowedProxies[i], out var addresses))
                 {
                     foreach (var address in addresses)
                     {
-                        AddIPAddress(config, options, address, address.AddressFamily == AddressFamily.InterNetwork ? NetworkConstants.MinimumIPv4PrefixSize : NetworkConstants.MinimumIPv6PrefixSize);
+                        AddIPAddress(options, address, address.AddressFamily == AddressFamily.InterNetwork ? NetworkConstants.MinimumIPv4PrefixSize : NetworkConstants.MinimumIPv6PrefixSize);
                     }
                 }
             }
         }
 
-        private static void AddIPAddress(NetworkConfiguration config, ForwardedHeadersOptions options, IPAddress addr, int prefixLength)
+        private static void AddIPAddress(ForwardedHeadersOptions options, IPAddress addr, int prefixLength)
         {
             if (addr.IsIPv4MappedToIPv6)
             {
                 addr = addr.MapToIPv4();
-            }
-
-            if ((!config.EnableIPv4 && addr.AddressFamily == AddressFamily.InterNetwork) || (!config.EnableIPv6 && addr.AddressFamily == AddressFamily.InterNetworkV6))
-            {
-                return;
             }
 
             if ((addr.AddressFamily == AddressFamily.InterNetwork && prefixLength == NetworkConstants.MinimumIPv4PrefixSize) || (addr.AddressFamily == AddressFamily.InterNetworkV6 && prefixLength == NetworkConstants.MinimumIPv6PrefixSize))

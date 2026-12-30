@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Threading;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Configuration;
@@ -34,7 +32,6 @@ public sealed class NetworkManager : INetworkManager, IDisposable
     private readonly ILogger<NetworkManager> _logger;
     private readonly IConfigurationManager _configurationManager;
     private readonly INetworkInterfaceSource _interfaceSource;
-    private readonly string? _startupPublishedServerUrl;
     private readonly Lock _rebuildLock = new();
     private readonly Timer? _networkChangeTimer;
     private volatile NetworkTopology _topology;
@@ -72,7 +69,6 @@ public sealed class NetworkManager : INetworkManager, IDisposable
         _logger = logger;
         _configurationManager = configurationManager;
         _interfaceSource = interfaceSource;
-        _startupPublishedServerUrl = startupConfig[AddressOverrideKey];
 
         _topology = Rebuild(LogLevel.Information);
 
@@ -93,45 +89,6 @@ public sealed class NetworkManager : INetworkManager, IDisposable
     public NetworkTopology Topology => _topology;
 
     /// <inheritdoc/>
-    public bool IsIPv4Enabled => _topology.IsIPv4Enabled;
-
-    /// <inheritdoc/>
-    public bool IsIPv6Enabled => _topology.IsIPv6Enabled;
-
-    /// <inheritdoc/>
-    public IReadOnlyList<IPData> GetAllBindInterfaces(bool individualInterfaces = false)
-        => _topology.GetListenInterfaces(individualInterfaces);
-
-    /// <inheritdoc/>
-    public IReadOnlyList<IPData> GetLoopbacks() => _topology.GetLoopbacks();
-
-    /// <inheritdoc/>
-    public string GetBindAddress(HttpRequest source, out int? port)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-
-        var result = GetBindAddress(source.Host.Host, out port);
-        port ??= source.Host.Port;
-        return result;
-    }
-
-    /// <inheritdoc/>
-    public string GetBindAddress(IPAddress? source, out int? port, bool skipOverrides = false)
-        => _topology.GetBindAddress(source, out port, skipOverrides);
-
-    /// <inheritdoc/>
-    public string GetBindAddress(string source, out int? port)
-    {
-        var topology = _topology;
-        if (!NetworkUtils.TryParseHost(source, out var addresses, topology.IsIPv4Enabled, topology.IsIPv6Enabled))
-        {
-            addresses = Array.Empty<IPAddress>();
-        }
-
-        return topology.GetBindAddress(addresses.FirstOrDefault(), out port);
-    }
-
-    /// <inheritdoc/>
     public bool IsInLocalNetwork(string address)
     {
         var topology = _topology;
@@ -140,22 +97,20 @@ public sealed class NetworkManager : INetworkManager, IDisposable
             return topology.IsInLocalNetwork(subnet.Address);
         }
 
-        return NetworkUtils.TryParseHost(address, out var addresses, topology.IsIPv4Enabled, topology.IsIPv6Enabled)
-               && addresses.Any(topology.IsInLocalNetwork);
+        return NetworkUtils.TryParseHost(address, out var addresses) && addresses.Any(topology.IsInLocalNetwork);
     }
 
     /// <inheritdoc/>
     public bool IsInLocalNetwork(IPAddress address) => _topology.IsInLocalNetwork(address);
 
     /// <inheritdoc/>
-    public bool TryParseInterface(string intf, [NotNullWhen(true)] out IReadOnlyList<IPData>? result)
-        => _topology.TryParseInterface(intf, out result);
-
-    /// <inheritdoc/>
     public IReadOnlyList<IPData> GetInternalBindAddresses() => _topology.GetInternalBindAddresses();
 
     /// <inheritdoc/>
-    public RemoteAccessPolicyResult ShouldAllowServerAccess(IPAddress remoteIP) => _topology.ShouldAllowServerAccess(remoteIP);
+    public bool IsAccessAllowed(IPAddress remoteIP) => _topology.IsAccessAllowed(remoteIP);
+
+    /// <inheritdoc/>
+    public string GetServerAddress(IPAddress device) => _topology.GetServerAddress(device);
 
     /// <inheritdoc/>
     public void Dispose()
@@ -185,10 +140,7 @@ public sealed class NetworkManager : INetworkManager, IDisposable
     {
         lock (_rebuildLock)
         {
-            var config = _configurationManager.GetNetworkConfiguration();
-            HappyEyeballs.HttpClientExtension.UseIPv6 = config.EnableIPv6;
-            var interfaces = _interfaceSource.GetInterfaces(config.EnableIPv4, config.EnableIPv6);
-            var topology = NetworkTopology.Create(config, _startupPublishedServerUrl, interfaces, _logger);
+            var topology = NetworkTopology.Create(_configurationManager.GetNetworkConfiguration(), _interfaceSource.GetInterfaces(), _logger);
             _topology = topology;
             topology.Log(logLevel);
             return topology;

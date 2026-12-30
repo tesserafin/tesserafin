@@ -25,12 +25,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public bool EnableNormalizedItemByNameIds { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets a value indicating whether this instance is port authorized.
-    /// </summary>
-    /// <value><c>true</c> if this instance is port authorized; otherwise, <c>false</c>.</value>
-    public bool IsPortAuthorized { get; set; }
-
-    /// <summary>
     /// Gets or sets a value indicating whether quick connect is available for use on this server.
     /// </summary>
     public bool QuickConnectAvailable { get; set; } = true;

@@ -2,67 +2,74 @@ using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Net;
 using Tesserafin.Networking.Manager;
 using Xunit;
+using IConfigurationManager = Tesserafin.Common.Configuration.IConfigurationManager;
 
 namespace Tesserafin.Networking.Tests
 {
     public class NetworkManagerTests
     {
-        /// <summary>
-        /// Checks that the given IP address is in the specified network(s).
-        /// </summary>
-        /// <param name="network">Network address(es).</param>
-        /// <param name="value">The IP to check.</param>
-        [Theory]
-        [InlineData("192.168.2.1/24", "192.168.2.123")]
-        [InlineData("192.168.2.1/24, !192.168.2.122/32", "192.168.2.123")]
-        [InlineData("fd23:184f:2029:0::/56", "fd23:184f:2029:0:3139:7386:67d7:d517")]
-        [InlineData("fd23:184f:2029:0::/56, !fd23:184f:2029:0:3139:7386:67d7:d518/128", "fd23:184f:2029:0:3139:7386:67d7:d517")]
-        public void InNetwork_True_Success(string network, string value)
+        private const string Interfaces = "192.168.1.208/24,1,eth0|10.0.0.1/24,2,eth1";
+
+        [Fact]
+        public void ConfigurationUpdate_PublishesANewTopologyInstance()
         {
-            var ip = IPAddress.Parse(value);
-            var conf = new NetworkConfiguration()
-            {
-                EnableIPv6 = true,
-                EnableIPv4 = true,
-                LocalNetworkSubnets = network.Split(',')
-            };
+            var configManager = new Mock<IConfigurationManager>();
+            using var nm = CreateManager(configManager, new NetworkConfiguration { LocalNetworkSubnets = ["192.168.1.0/24"] });
+            var before = nm.Topology;
+            Assert.False(nm.IsInLocalNetwork(IPAddress.Parse("10.0.0.5")));
 
-            var startupConf = new Mock<IConfiguration>();
-            using var networkManager = new NetworkManager(NetworkParseTests.GetMockConfig(conf), startupConf.Object, new NullLogger<NetworkManager>());
+            Save(configManager, new NetworkConfiguration { LocalNetworkSubnets = ["10.0.0.0/24"] });
 
-            Assert.True(networkManager.IsInLocalNetwork(ip));
+            Assert.NotSame(before, nm.Topology);
+            Assert.True(nm.IsInLocalNetwork(IPAddress.Parse("10.0.0.5")));
+            Assert.False(nm.IsInLocalNetwork(IPAddress.Parse("192.168.1.5")));
+
+            // The superseded topology keeps answering from its own configuration.
+            Assert.True(before.IsInLocalNetwork(IPAddress.Parse("192.168.1.5")));
         }
 
-        /// <summary>
-        /// Checks that the given IP address is not in the network provided.
-        /// </summary>
-        /// <param name="network">Network address(es).</param>
-        /// <param name="value">The IP to check.</param>
-        [Theory]
-        [InlineData("192.168.10.0/24", "192.168.11.1")]
-        [InlineData("192.168.10.0/24, !192.168.10.60/32", "192.168.10.60")]
-        [InlineData("192.168.10.0/24", "fd23:184f:2029:0:3139:7386:67d7:d517")]
-        [InlineData("fd23:184f:2029:0::/56", "fd24:184f:2029:0:3139:7386:67d7:d517")]
-        [InlineData("fd23:184f:2029:0::/56, !fd23:184f:2029:0:3139:7386:67d7:d500/120", "fd23:184f:2029:0:3139:7386:67d7:d517")]
-        [InlineData("fd23:184f:2029:0::/56", "192.168.10.60")]
-        [InlineData("2001:abcd:abcd:6b40::0/60", "192.168.10.60")]
-        public void InNetwork_False_Success(string network, string value)
+        [Fact]
+        public void ConfigurationUpdate_DelayedNotification_UsesCurrentConfiguration()
         {
-            var ip = IPAddress.Parse(value);
-            var conf = new NetworkConfiguration()
-            {
-                EnableIPv6 = true,
-                EnableIPv4 = true,
-                LocalNetworkSubnets = network.Split(',')
-            };
+            var outside = IPAddress.Parse("79.2.3.4");
+            var original = new NetworkConfiguration { EnableRemoteAccess = true };
+            var configManager = new Mock<IConfigurationManager>();
+            using var nm = CreateManager(configManager, original);
+            Assert.True(nm.IsAccessAllowed(outside));
 
-            var startupConf = new Mock<IConfiguration>();
-            using var networkManager = new NetworkManager(NetworkParseTests.GetMockConfig(conf), startupConf.Object, new NullLogger<NetworkManager>());
+            Save(configManager, new NetworkConfiguration());
+            configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, original));
 
-            Assert.False(networkManager.IsInLocalNetwork(ip));
+            Assert.False(nm.IsAccessAllowed(outside));
+        }
+
+        [Theory]
+        [InlineData("192.168.1.30", true)]
+        [InlineData("192.168.1.30/32", true)]
+        [InlineData("127.0.0.1", true)]
+        [InlineData("8.8.8.8", false)]
+        [InlineData("", false)]
+        public void IsInLocalNetwork_ReadsAnAddress(string address, bool expected)
+        {
+            using var nm = CreateManager(new Mock<IConfigurationManager>(), new NetworkConfiguration());
+
+            Assert.Equal(expected, nm.IsInLocalNetwork(address));
+        }
+
+        private static NetworkManager CreateManager(Mock<IConfigurationManager> configManager, NetworkConfiguration configuration)
+        {
+            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(configuration);
+            return new NetworkManager(configManager.Object, new ConfigurationBuilder().Build(), new MockNetworkInterfaceSource(Interfaces), NullLogger<NetworkManager>.Instance);
+        }
+
+        private static void Save(Mock<IConfigurationManager> configManager, NetworkConfiguration configuration)
+        {
+            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(configuration);
+            configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, configuration));
         }
     }
 }

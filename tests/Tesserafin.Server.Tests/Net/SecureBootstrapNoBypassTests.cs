@@ -186,7 +186,6 @@ public sealed class SecureBootstrapNoBypassTests
         var source = ReadSource("Tesserafin.Api", "Controllers", "StartupController.cs");
 
         Assert.Contains("settings.EnableRemoteAccess = startupRemoteAccessDto.EnableRemoteAccess;", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("LocalNetworkAddresses", source, StringComparison.Ordinal);
         Assert.DoesNotContain("InternalHttpPort", source, StringComparison.Ordinal);
         Assert.DoesNotContain("SecureBootstrap", source, StringComparison.Ordinal);
     }

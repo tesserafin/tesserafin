@@ -1,148 +1,121 @@
+using System.Linq;
 using System.Net;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
-using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Net;
 using Tesserafin.Networking.Manager;
 using Xunit;
-using IConfigurationManager = Tesserafin.Common.Configuration.IConfigurationManager;
 
 namespace Tesserafin.Networking.Tests
 {
     public class NetworkTopologyTests
     {
-        private const string Interfaces = "192.168.1.208/24,1,eth0|10.0.0.1/24,2,eth1";
+        /// <summary>
+        /// A usual home: both families, with a public and a private IPv6 address on the same link.
+        /// </summary>
+        private const string Home = "127.0.0.1/8,1,lo|::1/128,1,lo|192.168.1.20/24,2,eth0|fe80::20/64,2,eth0|2001:db8:1:2::20/64,2,eth0|fd12::20/64,2,eth0";
+
+        [Theory]
+        [InlineData("192.168.2.1/24", "192.168.2.123")]
+        [InlineData("192.168.2.1/24, !192.168.2.122/32", "192.168.2.123")]
+        [InlineData("fd23:184f:2029:0::/56", "fd23:184f:2029:0:3139:7386:67d7:d517")]
+        [InlineData("fd23:184f:2029:0::/56, !fd23:184f:2029:0:3139:7386:67d7:d518/128", "fd23:184f:2029:0:3139:7386:67d7:d517")]
+        public void IsInLocalNetwork_ConfiguredSubnet_Contains(string subnets, string address)
+            => Assert.True(Create(Home, subnets).IsInLocalNetwork(IPAddress.Parse(address)));
+
+        [Theory]
+        [InlineData("192.168.10.0/24", "192.168.11.1")]
+        [InlineData("192.168.10.0/24, !192.168.10.60/32", "192.168.10.60")]
+        [InlineData("192.168.10.0/24", "fd23:184f:2029:0:3139:7386:67d7:d517")]
+        [InlineData("192.168.10.0/24", "2001:db8:1:2::99")]
+        [InlineData("fd23:184f:2029:0::/56", "fd24:184f:2029:0:3139:7386:67d7:d517")]
+        [InlineData("fd23:184f:2029:0::/56, !fd23:184f:2029:0:3139:7386:67d7:d500/120", "fd23:184f:2029:0:3139:7386:67d7:d517")]
+        [InlineData("fd23:184f:2029:0::/56", "192.168.10.60")]
+        [InlineData("2001:abcd:abcd:6b40::0/60", "192.168.10.60")]
+        public void IsInLocalNetwork_ConfiguredSubnet_DoesNotContain(string subnets, string address)
+            => Assert.False(Create(Home, subnets).IsInLocalNetwork(IPAddress.Parse(address)));
+
+        [Theory]
+        [InlineData("127.0.0.1", true)]
+        [InlineData("::1", true)]
+        [InlineData("192.168.1.30", true)]
+        [InlineData("::ffff:192.168.1.30", true)]
+        [InlineData("10.4.5.6", true)]
+        [InlineData("172.16.0.9", true)]
+        [InlineData("fe80::99", true)]
+        [InlineData("fd12::99", true)]
+        [InlineData("2001:db8:1:2::99", true)]
+        [InlineData("2001:db8:1:3::99", false)]
+        [InlineData("2001:db8:ffff::1", false)]
+        [InlineData("203.0.113.7", false)]
+        [InlineData("::ffff:203.0.113.7", false)]
+        public void IsInLocalNetwork_NothingConfigured_FindsTheHome(string address, bool expected)
+            => Assert.Equal(expected, Create(Home).IsInLocalNetwork(IPAddress.Parse(address)));
 
         [Fact]
-        public void ConfigurationUpdate_ClearingTheRemoteFilter_StopsFiltering()
+        public void IsInLocalNetwork_SingleAddressReportedByTheSystem_CoversTheLink()
+            => Assert.True(Create("192.168.1.20/24,2,eth0|2001:db8:1:2::20/128,2,eth0").IsInLocalNetwork(IPAddress.Parse("2001:db8:1:2::99")));
+
+        [Fact]
+        public void IsInLocalNetwork_ServerWithPublicAddressesOnly_TrustsNoNeighbour()
         {
-            var filtered = new NetworkConfiguration
-            {
-                EnableIPv4 = true,
-                EnableRemoteAccess = true,
-                RemoteIPFilter = ["185.10.10.10"],
-                IsRemoteIPFilterBlacklist = false
-            };
-            var configManager = new Mock<IConfigurationManager>();
-            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(filtered);
-            using var nm = new NetworkManager(configManager.Object, new Mock<IConfiguration>().Object, new MockNetworkInterfaceSource(Interfaces), NullLogger<NetworkManager>.Instance);
-            var remote = IPAddress.Parse("79.2.3.4");
-            Assert.Equal(RemoteAccessPolicyResult.RejectDueToNotAllowlistedRemoteIP, nm.ShouldAllowServerAccess(remote));
+            var topology = Create("203.0.113.20/24,2,eth0|2001:db8:1:2::20/64,2,eth0|10.8.0.1/24,3,wg0");
 
-            var cleared = new NetworkConfiguration
-            {
-                EnableIPv4 = true,
-                EnableRemoteAccess = true,
-                RemoteIPFilter = [],
-                IsRemoteIPFilterBlacklist = false
-            };
-            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(cleared);
-            configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, cleared));
+            Assert.False(topology.IsInLocalNetwork(IPAddress.Parse("203.0.113.99")));
+            Assert.False(topology.IsInLocalNetwork(IPAddress.Parse("2001:db8:1:2::99")));
+        }
 
-            Assert.Equal(RemoteAccessPolicyResult.Allow, nm.ShouldAllowServerAccess(remote));
-            Assert.Empty(nm.Topology.RemoteAddressFilter);
+        [Theory]
+        [InlineData(false, "192.168.1.30", true)]
+        [InlineData(false, "79.2.3.4", false)]
+        [InlineData(true, "192.168.1.30", true)]
+        [InlineData(true, "79.2.3.4", true)]
+        public void IsAccessAllowed_RefusesTheOutsideUntilItIsOn(bool enableRemoteAccess, string address, bool expected)
+        {
+            var configuration = new NetworkConfiguration { EnableRemoteAccess = enableRemoteAccess };
+            var topology = NetworkTopology.Create(configuration, new MockNetworkInterfaceSource(Home).GetInterfaces(), NullLogger.Instance);
+
+            Assert.Equal(expected, topology.IsAccessAllowed(IPAddress.Parse(address)));
         }
 
         [Fact]
-        public void ConfigurationUpdate_PublishesANewTopologyInstance()
-        {
-            var config = new NetworkConfiguration { EnableIPv4 = true, LocalNetworkSubnets = ["192.168.1.0/24"] };
-            var configManager = new Mock<IConfigurationManager>();
-            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(config);
-            using var nm = new NetworkManager(configManager.Object, new Mock<IConfiguration>().Object, new MockNetworkInterfaceSource(Interfaces), NullLogger<NetworkManager>.Instance);
-            var before = nm.Topology;
-            Assert.False(nm.IsInLocalNetwork(IPAddress.Parse("10.0.0.5")));
+        public void EnableRemoteAccess_IsOffByDefault()
+            => Assert.False(new NetworkConfiguration().EnableRemoteAccess);
 
-            var updated = new NetworkConfiguration { EnableIPv4 = true, LocalNetworkSubnets = ["10.0.0.0/24"] };
-            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(updated);
-            configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, updated));
+        [Theory]
+        [InlineData("127.0.0.1", "127.0.0.1")]
+        [InlineData("::1", "[::1]")]
+        [InlineData("::ffff:192.168.1.30", "192.168.1.20")]
+        [InlineData("192.168.1.30", "192.168.1.20")]
+        [InlineData("fe80::99", "192.168.1.20")]
+        [InlineData("2001:db8:1:2::99", "192.168.1.20")]
+        public void GetServerAddress_DeviceAtHome_GetsTheAddressThatEveryDeviceKnows(string device, string expected)
+            => Assert.Equal(expected, Create(Home).GetServerAddress(IPAddress.Parse(device)));
 
-            Assert.NotSame(before, nm.Topology);
-            Assert.True(nm.IsInLocalNetwork(IPAddress.Parse("10.0.0.5")));
-            Assert.False(nm.IsInLocalNetwork(IPAddress.Parse("192.168.1.5")));
-
-            // The superseded topology keeps answering from its own configuration.
-            Assert.True(before.IsInLocalNetwork(IPAddress.Parse("192.168.1.5")));
-        }
-
-        [Fact]
-        public void ConfigurationUpdate_DelayedNotification_UsesCurrentConfiguration()
-        {
-            var original = new NetworkConfiguration { EnableIPv4 = true, PublishedServerUriBySubnet = ["all=old.example.org"] };
-            var current = new NetworkConfiguration { EnableIPv4 = true, PublishedServerUriBySubnet = ["all=current.example.org"] };
-            var configManager = new Mock<IConfigurationManager>();
-            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(original);
-            using var nm = new NetworkManager(configManager.Object, new Mock<IConfiguration>().Object, new MockNetworkInterfaceSource(Interfaces), NullLogger<NetworkManager>.Instance);
-
-            configManager.Setup(x => x.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(current);
-            configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, current));
-            configManager.Raise(x => x.NamedConfigurationUpdated += null, new ConfigurationUpdateEventArgs(NetworkConfigurationStore.StoreKey, original));
-
-            Assert.Equal("current.example.org", nm.GetBindAddress(IPAddress.Loopback, out _));
-        }
+        [Theory]
+        [InlineData("192.168.1.208/24,1,eth0|10.0.0.1/24,2,eth1", "10.0.0.9", "10.0.0.1")] // The link of the device.
+        [InlineData("192.168.1.208/24,1,eth0|10.0.0.1/24,2,eth1", "192.168.1.9", "192.168.1.208")]
+        [InlineData("10.0.0.1/8,1,eth0|10.1.0.1/16,2,eth1", "10.1.0.9", "10.1.0.1")] // The narrowest subnet.
+        [InlineData("192.168.1.208/24,1,eth0|203.0.113.20/24,2,eth1", "8.8.8.8", "203.0.113.20")] // Outside.
+        [InlineData("192.168.1.208/24,1,eth0|203.0.113.20/24,2,eth1", "172.16.0.9", "192.168.1.208")] // Another subnet of the home.
+        [InlineData("192.168.1.208/24,1,eth0", "8.8.8.8", "192.168.1.208")] // Behind a router.
+        [InlineData("fd12::20/64,1,eth0", "fd12::9", "[fd12::20]")]
+        [InlineData("169.254.3.4/16,1,eth0|fe80::20/64,1,eth0", "192.168.1.9", "127.0.0.1")] // No address yet.
+        public void GetServerAddress_SeveralAddresses_PicksTheClosest(string interfaces, string device, string expected)
+            => Assert.Equal(expected, Create(interfaces).GetServerAddress(IPAddress.Parse(device)));
 
         [Fact]
-        public void Create_MalformedOverride_DoesNotDropTheFollowingOnes()
+        public void Create_LeavesOutTheLinksOfContainersAndRepeatedAddresses()
         {
-            var config = new NetworkConfiguration
-            {
-                EnableIPv4 = true,
-                LocalNetworkSubnets = ["192.168.1.0/24"],
-                PublishedServerUriBySubnet = ["not-an-override", "external=media.example.org"]
-            };
+            var topology = Create("192.168.1.20/24,2,eth0|192.168.1.20/24,3,br0|172.17.0.1/16,4,veth12ab|192.168.2.20/24,5,vEthernet (Home)|203.0.113.20/24,1,eth1");
 
-            var topology = NetworkTopology.Create(config, null, new MockNetworkInterfaceSource(Interfaces).GetInterfaces(true, false), NullLogger.Instance);
-
-            Assert.Equal("media.example.org", topology.GetBindAddress(IPAddress.Parse("8.8.8.8"), out _));
+            Assert.Equal(["192.168.1.20", "192.168.2.20", "203.0.113.20"], topology.Interfaces.Select(x => x.Address.ToString()));
+            Assert.Equal(["192.168.1.20", "192.168.2.20"], topology.GetInternalBindAddresses().Select(x => x.Address.ToString()));
         }
 
-        [Fact]
-        public void GetBindAddress_OverrideWithPort_ReturnsThePort()
-        {
-            var config = new NetworkConfiguration
-            {
-                EnableIPv4 = true,
-                LocalNetworkSubnets = ["192.168.1.0/24"],
-                PublishedServerUriBySubnet = ["external=media.example.org:8920"]
-            };
-
-            var topology = NetworkTopology.Create(config, null, new MockNetworkInterfaceSource(Interfaces).GetInterfaces(true, false), NullLogger.Instance);
-
-            Assert.Equal("media.example.org", topology.GetBindAddress(IPAddress.Parse("8.8.8.8"), out var port));
-            Assert.Equal(8920, port);
-        }
-
-        [Fact]
-        public void GetBindAddress_UriOverride_IsReturnedWhole()
-        {
-            var config = new NetworkConfiguration
-            {
-                EnableIPv4 = true,
-                LocalNetworkSubnets = ["192.168.1.0/24"],
-                PublishedServerUriBySubnet = ["all=https://media.example.org:8920"]
-            };
-
-            var topology = NetworkTopology.Create(config, null, new MockNetworkInterfaceSource(Interfaces).GetInterfaces(true, false), NullLogger.Instance);
-
-            Assert.Equal("https://media.example.org:8920", topology.GetBindAddress(IPAddress.Parse("192.168.1.20"), out var port));
-            Assert.Null(port);
-        }
-
-        [Fact]
-        public void Create_StartupOverride_ReplacesConfiguredOverrides()
-        {
-            var config = new NetworkConfiguration
-            {
-                EnableIPv4 = true,
-                LocalNetworkSubnets = ["192.168.1.0/24"],
-                PublishedServerUriBySubnet = ["external=media.example.org"]
-            };
-
-            var topology = NetworkTopology.Create(config, "startup.example.org", new MockNetworkInterfaceSource(Interfaces).GetInterfaces(true, false), NullLogger.Instance);
-
-            Assert.Equal("startup.example.org", topology.GetBindAddress(IPAddress.Parse("8.8.8.8"), out _));
-            Assert.Equal("startup.example.org", topology.GetBindAddress(IPAddress.Parse("192.168.1.20"), out _));
-        }
+        private static NetworkTopology Create(string interfaces, string? subnets = null)
+            => NetworkTopology.Create(
+                new NetworkConfiguration { LocalNetworkSubnets = subnets?.Split(',') ?? [] },
+                new MockNetworkInterfaceSource(interfaces).GetInterfaces(),
+                NullLogger.Instance);
     }
 }

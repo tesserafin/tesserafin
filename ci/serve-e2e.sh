@@ -428,14 +428,6 @@ cat > "$CONFIG_DIR/network.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <NetworkConfiguration xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <InternalHttpPort>${PORT}</InternalHttpPort>
-  <PublicHttpPort>${PORT}</PublicHttpPort>
-  <EnableHttps>false</EnableHttps>
-  <RequireHttps>false</RequireHttps>
-  <EnableIPv4>true</EnableIPv4>
-  <EnableIPv6>false</EnableIPv6>
-  <AutoDiscovery>false</AutoDiscovery>
-  <EnableUPnP>false</EnableUPnP>
-  <EnableRemoteAccess>true</EnableRemoteAccess>
 </NetworkConfiguration>
 XML
 
@@ -462,6 +454,8 @@ log "server log:     $LOG_FILE"
 # The specs sign in more often per minute than the server allows one address (SignInRateLimit)
 export TESSERAFIN_SignInRateLimit__PermitsPerWindow=100000
 export TESSERAFIN_SignInRateLimit__PollingPermitsPerWindow=100000
+# This server is not one to find from another device
+export TESSERAFIN_AutoDiscovery=false
 
 dotnet "$SERVER_DLL" \
     --datadir "$DATADIR" \

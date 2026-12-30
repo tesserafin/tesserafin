@@ -40,11 +40,6 @@ namespace Tesserafin.Networking.HappyEyeballs;
 public static class HttpClientExtension
 {
     /// <summary>
-    /// Gets or sets a value indicating whether the client should use IPv6.
-    /// </summary>
-    public static bool UseIPv6 { get; set; } = true;
-
-    /// <summary>
     /// Implements the httpclient callback method.
     /// </summary>
     /// <param name="context">The <see cref="SocketsHttpConnectionContext"/> instance.</param>
@@ -52,7 +47,7 @@ public static class HttpClientExtension
     /// <returns>The http steam.</returns>
     public static async ValueTask<Stream> OnConnect(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
-        if (!UseIPv6)
+        if (!Socket.OSSupportsIPv6)
         {
             return await AttemptConnection(AddressFamily.InterNetwork, context, cancellationToken).ConfigureAwait(false);
         }
@@ -72,26 +67,17 @@ public static class HttpClientExtension
         using var cancelIPv4 = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var tryConnectAsyncIPv4 = AttemptConnection(AddressFamily.InterNetwork, context, cancelIPv4.Token);
 
-        if (await Task.WhenAny(tryConnectAsyncIPv6, tryConnectAsyncIPv4).ConfigureAwait(false) == tryConnectAsyncIPv6)
+        var isIPv6First = await Task.WhenAny(tryConnectAsyncIPv6, tryConnectAsyncIPv4).ConfigureAwait(false) == tryConnectAsyncIPv6;
+        var (first, second, cancelSecond) = isIPv6First
+            ? (tryConnectAsyncIPv6, tryConnectAsyncIPv4, cancelIPv4)
+            : (tryConnectAsyncIPv4, tryConnectAsyncIPv6, cancelIPv6);
+        if (!first.IsCompletedSuccessfully)
         {
-            if (tryConnectAsyncIPv6.IsCompletedSuccessfully)
-            {
-                await cancelIPv4.CancelAsync().ConfigureAwait(false);
-                return tryConnectAsyncIPv6.GetAwaiter().GetResult();
-            }
-
-            return tryConnectAsyncIPv4.GetAwaiter().GetResult();
+            return await second.ConfigureAwait(false);
         }
-        else
-        {
-            if (tryConnectAsyncIPv4.IsCompletedSuccessfully)
-            {
-                await cancelIPv6.CancelAsync().ConfigureAwait(false);
-                return tryConnectAsyncIPv4.GetAwaiter().GetResult();
-            }
 
-            return tryConnectAsyncIPv6.GetAwaiter().GetResult();
-        }
+        await cancelSecond.CancelAsync().ConfigureAwait(false);
+        return await first.ConfigureAwait(false);
     }
 
     private static async Task<Stream> AttemptConnection(AddressFamily addressFamily, SocketsHttpConnectionContext context, CancellationToken cancellationToken)

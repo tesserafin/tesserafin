@@ -10,14 +10,5 @@ public enum RemoteAccessBackendBindPosture
     LoopbackOnly = 1,
 
     /// <summary>A wildcard address.</summary>
-    Wildcard = 2,
-
-    /// <summary>Explicit private addresses.</summary>
-    ExplicitPrivateAddresses = 3,
-
-    /// <summary>Could not be determined.</summary>
-    Unknown = 4,
-
-    /// <summary>Explicit globally routable addresses.</summary>
-    ExplicitGloballyRoutableAddresses = 5
+    Wildcard = 2
 }

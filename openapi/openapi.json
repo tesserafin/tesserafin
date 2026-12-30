@@ -7776,10 +7776,6 @@
         "additionalProperties": false,
         "description": "The network settings of the server.",
         "properties": {
-          "AutoDiscovery": {
-            "description": "Gets or sets a value indicating whether Autodiscovery is enabled.",
-            "type": "boolean"
-          },
           "BaseUrl": {
             "description": "Gets or sets a value used to specify the URL prefix that your Tesserafin instance can be accessed at.",
             "type": "string"
@@ -7789,36 +7785,11 @@
             "type": "string"
           },
           "CertificatePath": {
-            "description": "Gets or sets the filesystem path of an X.509 certificate to use for SSL.",
+            "description": "Gets or sets the path of the administrator\u0027s own certificate, with its private key. The server listens to HTTPS once\nit has one.",
             "type": "string"
           },
-          "EnableHttps": {
-            "description": "Gets or sets a value indicating whether to use HTTPS.",
-            "type": "boolean"
-          },
-          "EnableIPv4": {
-            "description": "Gets or sets a value indicating whether IPv6 is enabled.",
-            "type": "boolean"
-          },
-          "EnableIPv6": {
-            "description": "Gets or sets a value indicating whether IPv6 is enabled.",
-            "type": "boolean"
-          },
-          "EnablePublishedServerUriByRequest": {
-            "description": "Gets or sets a value indicating whether the published server uri is based on information in HTTP requests.",
-            "type": "boolean"
-          },
           "EnableRemoteAccess": {
-            "description": "Gets or sets a value indicating whether access from outside of the LAN is permitted.",
-            "type": "boolean"
-          },
-          "EnableUPnP": {
-            "deprecated": true,
-            "description": "Gets or sets a value indicating whether to enable automatic port forwarding.",
-            "type": "boolean"
-          },
-          "IgnoreVirtualInterfaces": {
-            "description": "Gets or sets a value indicating whether address names that match \u0060NetworkConfiguration.VirtualInterfaceNames\u0060 should be ignored for the purposes of binding.",
+            "description": "Gets or sets a value indicating whether devices outside the home reach the server.",
             "type": "boolean"
           },
           "InternalHttpPort": {
@@ -7831,10 +7802,6 @@
             "format": "int32",
             "type": "integer"
           },
-          "IsRemoteIPFilterBlacklist": {
-            "description": "Gets or sets a value indicating whether \u0060NetworkConfiguration.RemoteIPFilter\u0060 contains a blacklist or a whitelist. Default is a whitelist.",
-            "type": "boolean"
-          },
           "KnownProxies": {
             "description": "Gets or sets the known proxies.",
             "items": {
@@ -7842,50 +7809,8 @@
             },
             "type": "array"
           },
-          "LocalNetworkAddresses": {
-            "description": "Gets or sets the interface addresses which Tesserafin will bind to. If empty, all interfaces will be used.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "LocalNetworkSubnets": {
-            "description": "Gets or sets the subnets that are deemed to make up the LAN.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "PublicHttpPort": {
-            "description": "Gets or sets the public HTTP port.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "PublicHttpsPort": {
-            "description": "Gets or sets the public HTTPS port.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "PublishedServerUriBySubnet": {
-            "description": "Gets or sets the PublishedServerUriBySubnet\nGets or sets PublishedServerUri to advertise for specific subnets.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "RemoteIPFilter": {
-            "description": "Gets or sets the filter for remote IP connectivity. Used in conjunction with \u0060NetworkConfiguration.IsRemoteIPFilterBlacklist\u0060.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "RequireHttps": {
-            "description": "Gets or sets a value indicating whether the server should force connections over HTTPS.",
-            "type": "boolean"
-          },
-          "VirtualInterfaceNames": {
-            "description": "Gets or sets the name prefixes of the interfaces \u0060NetworkConfiguration.IgnoreVirtualInterfaces\u0060 ignores. Values are case-insensitive.",
+            "description": "Gets or sets the subnets that make up the home network. When empty, the server finds them.",
             "items": {
               "type": "string"
             },
@@ -10670,10 +10595,7 @@
         "enum": [
           "None",
           "LoopbackOnly",
-          "Wildcard",
-          "ExplicitPrivateAddresses",
-          "Unknown",
-          "ExplicitGloballyRoutableAddresses"
+          "Wildcard"
         ],
         "type": "string"
       },
@@ -10701,10 +10623,7 @@
             "enum": [
               "None",
               "LoopbackOnly",
-              "Wildcard",
-              "ExplicitPrivateAddresses",
-              "Unknown",
-              "ExplicitGloballyRoutableAddresses"
+              "Wildcard"
             ]
           },
           "SecureBootstrapActive": {
@@ -10894,10 +10813,7 @@
           "SecureBootstrapInactive",
           "BackendLoopbackOnly",
           "BackendWildcardBound",
-          "BackendLanBound",
           "BackendUnixSocketConfigured",
-          "BackendExposureUnknown",
-          "BackendGloballyRoutableBound",
           "BackendStructurallyConstrained",
           "BackendPotentiallyPublic",
           "ListenerObservedOnPort80",
@@ -10971,10 +10887,7 @@
               "SecureBootstrapInactive",
               "BackendLoopbackOnly",
               "BackendWildcardBound",
-              "BackendLanBound",
               "BackendUnixSocketConfigured",
-              "BackendExposureUnknown",
-              "BackendGloballyRoutableBound",
               "BackendStructurallyConstrained",
               "BackendPotentiallyPublic",
               "ListenerObservedOnPort80",
@@ -12780,10 +12693,6 @@
             "description": "Gets or sets the threshold in minutes after a inactive session gets closed automatically.\nIf set to 0 the check for inactive sessions gets disabled.",
             "format": "int32",
             "type": "integer"
-          },
-          "IsPortAuthorized": {
-            "description": "Gets or sets a value indicating whether this instance is port authorized.",
-            "type": "boolean"
           },
           "IsStartupWizardCompleted": {
             "description": "Gets or sets a value indicating whether this instance is first run.",

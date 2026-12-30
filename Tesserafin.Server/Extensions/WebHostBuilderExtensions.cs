@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Extensions;
 using Tesserafin.Model.Net;
+using Tesserafin.Networking.Manager;
 using Tesserafin.Server.Helpers;
 using Tesserafin.Server.Net;
 
@@ -41,7 +42,7 @@ public static class WebHostBuilderExtensions
             .UseKestrel((builderContext, options) =>
             {
                 SetupTesserafinWebServer(
-                    appHost.NetManager.GetAllBindInterfaces(false),
+                    [NetworkTopology.GetListenAddress()],
                     appHost.HttpPort,
                     appHost.ListenWithHttps ? appHost.HttpsPort : null,
                     appHost.Certificate,
@@ -122,7 +123,7 @@ public static class WebHostBuilderExtensions
                 {
                     if (certificate is null)
                     {
-                        throw new InvalidOperationException("Cannot run reefin with https without setting a valid certificate.");
+                        throw new InvalidOperationException("HTTPS needs a certificate.");
                     }
 
                     options.Listen(

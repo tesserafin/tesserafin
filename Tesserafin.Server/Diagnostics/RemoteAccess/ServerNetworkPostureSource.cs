@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
@@ -36,22 +34,18 @@ namespace Tesserafin.Server.Diagnostics.RemoteAccess;
 public sealed class ServerNetworkPostureSource : INetworkPostureSource
 {
     private readonly IServerConfigurationManager _configurationManager;
-    private readonly INetworkManager _networkManager;
     private readonly IConfiguration _startupConfiguration;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ServerNetworkPostureSource"/> class.
     /// </summary>
     /// <param name="configurationManager">The server configuration manager.</param>
-    /// <param name="networkManager">The network manager.</param>
     /// <param name="startupConfiguration">The startup configuration.</param>
     public ServerNetworkPostureSource(
         IServerConfigurationManager configurationManager,
-        INetworkManager networkManager,
         IConfiguration startupConfiguration)
     {
         _configurationManager = configurationManager;
-        _networkManager = networkManager;
         _startupConfiguration = startupConfiguration;
     }
 
@@ -61,25 +55,9 @@ public sealed class ServerNetworkPostureSource : INetworkPostureSource
         var networkConfiguration = _configurationManager.GetNetworkConfiguration();
         var secureBootstrapActive = SecureBootstrap.IsEnabled(_startupConfiguration);
 
-        BackendBindPosture posture;
-        try
-        {
-            var derived = _networkManager.GetAllBindInterfaces(false);
-            if (secureBootstrapActive)
-            {
-                derived = SecureBootstrap.ConstrainToLoopback(derived);
-            }
-
-            posture = ClassifyBindSet(derived);
-        }
-        catch (InvalidOperationException)
-        {
-            posture = BackendBindPosture.Unknown;
-        }
-
         return new BackendPostureObservation(
             secureBootstrapActive,
-            posture,
+            secureBootstrapActive ? BackendBindPosture.LoopbackOnly : BackendBindPosture.Wildcard,
             _startupConfiguration.UseUnixSocket(),
             networkConfiguration.InternalHttpPort,
             networkConfiguration.InternalHttpsPort);
@@ -104,50 +82,5 @@ public sealed class ServerNetworkPostureSource : INetworkPostureSource
             configured,
             parsed,
             probe.ForwardedHeaders != ForwardedHeaders.None);
-    }
-
-    /// <summary>
-    /// Classifies a derived bind set.
-    /// </summary>
-    /// <remarks>
-    /// A wildcard anywhere in the set decides the answer: one wildcard listener accepts on every
-    /// interface regardless of how narrow its neighbours are.
-    /// </remarks>
-    /// <param name="bindSet">The bind set the server would use.</param>
-    /// <returns>The posture.</returns>
-    internal static BackendBindPosture ClassifyBindSet(IReadOnlyList<Tesserafin.Model.Net.IPData> bindSet)
-    {
-        if (bindSet is null || bindSet.Count == 0)
-        {
-            return BackendBindPosture.Unknown;
-        }
-
-        var allLoopback = true;
-        var anyGloballyRoutable = false;
-
-        foreach (var entry in bindSet)
-        {
-            var address = entry.Address;
-
-            if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
-            {
-                return BackendBindPosture.Wildcard;
-            }
-
-            allLoopback &= IPAddress.IsLoopback(address);
-
-            // One globally routable entry decides the answer for the same reason one wildcard
-            // does: the most exposed listener in the set is what the set actually offers.
-            anyGloballyRoutable |= AddressClassifier.Classify(address) == AddressClass.GloballyRoutable;
-        }
-
-        if (allLoopback)
-        {
-            return BackendBindPosture.LoopbackOnly;
-        }
-
-        return anyGloballyRoutable
-            ? BackendBindPosture.ExplicitGloballyRoutableAddresses
-            : BackendBindPosture.ExplicitPrivateAddresses;
     }
 }

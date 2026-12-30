@@ -515,10 +515,6 @@ function Invoke-ServerStart {
 <?xml version="1.0" encoding="utf-8"?>
 <NetworkConfiguration xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <InternalHttpPort>$requestedPort</InternalHttpPort>
-  <PublicHttpPort>$requestedPort</PublicHttpPort>
-  <EnableHttps>false</EnableHttps>
-  <AutoDiscovery>false</AutoDiscovery>
-  <EnableUPnP>false</EnableUPnP>
 </NetworkConfiguration>
 "@
     Set-Content -LiteralPath (Join-Path $dirs.config 'network.xml') `
@@ -543,6 +539,8 @@ function Invoke-ServerStart {
     # wrong directory. Every element is quoted; none of these paths contains a
     # quote itself.
     $quoted = @($arguments | ForEach-Object { '"' + $_ + '"' })
+    # This server is not one to find from another device. The process inherits it.
+    $env:TESSERAFIN_AutoDiscovery = 'false'
     Write-Note ("$Label : starting '$exe'")
     Write-Note ("$Label : state '$StateRoot', requested port $requestedPort")
     $process = Start-Process -FilePath $exe -ArgumentList $quoted -PassThru `

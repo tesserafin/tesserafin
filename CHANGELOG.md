@@ -83,6 +83,15 @@ reasons are under Security and Changed.
   invented ones.
 - The server no longer keeps its own idea of what one Kodi user watched in the NFO files. What another program wrote
   there about it is left alone. Copies of the backdrops in `extrathumbs` are no longer made.
+- **The server is closed to the outside until an administrator opens it**, during the setup or in Dashboard →
+  Networking. It answered any address. A device outside the home gets a message that says so.
+- The network has 8 settings instead of 23. The server listens on every address of the machine, in IPv4 and in
+  IPv6, and gives each device the address that suits it. It finds the home network by itself, with the public IPv6
+  addresses that a router gives to its devices, which counted as outside. The filter of addresses, the choice of the
+  interfaces and the addresses published by subnet are gone. `TESSERAFIN_PublishedServerUrl` stays.
+- An own certificate turns HTTPS on: there is no other switch. It is read before it is saved, so a wrong password
+  is refused at once: it turned HTTPS off at the next start, and only the log said so. A visitor from outside is
+  then always sent to HTTPS, and at home the server keeps its plain address, which no certificate can have.
 - After an update that changes the database, the server keeps the database as it was, until the next such
   update. With it, the version before can start again:
   [how to](./docs/container/A6-versioning-and-upgrades.md#return-to-the-previous-version).

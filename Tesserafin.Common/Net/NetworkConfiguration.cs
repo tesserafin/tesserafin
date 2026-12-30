@@ -15,7 +15,7 @@ public class NetworkConfiguration
     public const int DefaultHttpPort = 8096;
 
     /// <summary>
-    /// The default value for <see cref="PublicHttpsPort"/> and <see cref="InternalHttpsPort"/>.
+    /// The default value for <see cref="InternalHttpsPort"/>.
     /// </summary>
     public const int DefaultHttpsPort = 8920;
 
@@ -55,21 +55,8 @@ public class NetworkConfiguration
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether to use HTTPS.
-    /// </summary>
-    /// <remarks>
-    /// In order for HTTPS to be used, in addition to setting this to true, valid values must also be
-    /// provided for <see cref="CertificatePath"/> and <see cref="CertificatePassword"/>.
-    /// </remarks>
-    public bool EnableHttps { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the server should force connections over HTTPS.
-    /// </summary>
-    public bool RequireHttps { get; set; }
-
-    /// <summary>
-    /// Gets or sets the filesystem path of an X.509 certificate to use for SSL.
+    /// Gets or sets the path of the administrator's own certificate, with its private key. The server listens to HTTPS once
+    /// it has one.
     /// </summary>
     public string CertificatePath { get; set; } = string.Empty;
 
@@ -91,86 +78,17 @@ public class NetworkConfiguration
     public int InternalHttpsPort { get; set; } = DefaultHttpsPort;
 
     /// <summary>
-    /// Gets or sets the public HTTP port.
+    /// Gets or sets a value indicating whether devices outside the home reach the server.
     /// </summary>
-    /// <value>The public HTTP port.</value>
-    public int PublicHttpPort { get; set; } = DefaultHttpPort;
+    public bool EnableRemoteAccess { get; set; }
 
     /// <summary>
-    /// Gets or sets the public HTTPS port.
-    /// </summary>
-    /// <value>The public HTTPS port.</value>
-    public int PublicHttpsPort { get; set; } = DefaultHttpsPort;
-
-    /// <summary>
-    /// Gets or sets a value indicating whether Autodiscovery is enabled.
-    /// </summary>
-    public bool AutoDiscovery { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets a value indicating whether to enable automatic port forwarding.
-    /// </summary>
-    [Obsolete("No longer supported")]
-    public bool EnableUPnP { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether IPv6 is enabled.
-    /// </summary>
-    public bool EnableIPv4 { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets a value indicating whether IPv6 is enabled.
-    /// </summary>
-    public bool EnableIPv6 { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether access from outside of the LAN is permitted.
-    /// </summary>
-    public bool EnableRemoteAccess { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets the subnets that are deemed to make up the LAN.
+    /// Gets or sets the subnets that make up the home network. When empty, the server finds them.
     /// </summary>
     public string[] LocalNetworkSubnets { get; set; } = Array.Empty<string>();
-
-    /// <summary>
-    /// Gets or sets the interface addresses which Tesserafin will bind to. If empty, all interfaces will be used.
-    /// </summary>
-    public string[] LocalNetworkAddresses { get; set; } = Array.Empty<string>();
 
     /// <summary>
     /// Gets or sets the known proxies.
     /// </summary>
     public string[] KnownProxies { get; set; } = Array.Empty<string>();
-
-    /// <summary>
-    /// Gets or sets a value indicating whether address names that match <see cref="VirtualInterfaceNames"/> should be ignored for the purposes of binding.
-    /// </summary>
-    public bool IgnoreVirtualInterfaces { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets the name prefixes of the interfaces <see cref="IgnoreVirtualInterfaces"/> ignores. Values are case-insensitive.
-    /// </summary>
-    public string[] VirtualInterfaceNames { get; set; } = new string[] { "veth" };
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the published server uri is based on information in HTTP requests.
-    /// </summary>
-    public bool EnablePublishedServerUriByRequest { get; set; } = false;
-
-    /// <summary>
-    /// Gets or sets the PublishedServerUriBySubnet
-    /// Gets or sets PublishedServerUri to advertise for specific subnets.
-    /// </summary>
-    public string[] PublishedServerUriBySubnet { get; set; } = Array.Empty<string>();
-
-    /// <summary>
-    /// Gets or sets the filter for remote IP connectivity. Used in conjunction with <seealso cref="IsRemoteIPFilterBlacklist"/>.
-    /// </summary>
-    public string[] RemoteIPFilter { get; set; } = Array.Empty<string>();
-
-    /// <summary>
-    /// Gets or sets a value indicating whether <seealso cref="RemoteIPFilter"/> contains a blacklist or a whitelist. Default is a whitelist.
-    /// </summary>
-    public bool IsRemoteIPFilterBlacklist { get; set; }
 }

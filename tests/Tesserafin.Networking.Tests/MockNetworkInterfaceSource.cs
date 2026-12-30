@@ -20,7 +20,7 @@ namespace Tesserafin.Networking.Tests
             _interfaces = interfaces;
         }
 
-        public IReadOnlyList<IPData> GetInterfaces(bool includeIPv4, bool includeIPv6)
+        public IReadOnlyList<IPData> GetInterfaces()
         {
             var interfaces = new List<IPData>();
             foreach (var details in _interfaces.Split('|', StringSplitOptions.RemoveEmptyEntries))

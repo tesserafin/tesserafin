@@ -31,17 +31,8 @@ public enum RemoteAccessFindingCode
     /// <summary>The backend is bound to a wildcard address.</summary>
     BackendWildcardBound = 11,
 
-    /// <summary>The backend is bound to LAN addresses.</summary>
-    BackendLanBound = 12,
-
     /// <summary>A unix socket is configured.</summary>
     BackendUnixSocketConfigured = 13,
-
-    /// <summary>The backend's exposure could not be determined.</summary>
-    BackendExposureUnknown = 14,
-
-    /// <summary>The backend is bound to a globally routable address.</summary>
-    BackendGloballyRoutableBound = 15,
 
     /// <summary>The backend's binding is structurally constrained.</summary>
     BackendStructurallyConstrained = 16,

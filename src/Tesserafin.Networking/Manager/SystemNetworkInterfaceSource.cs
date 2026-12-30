@@ -28,7 +28,7 @@ public sealed class SystemNetworkInterfaceSource : INetworkInterfaceSource
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<IPData> GetInterfaces(bool includeIPv4, bool includeIPv6)
+    public IReadOnlyList<IPData> GetInterfaces()
     {
         _logger.LogDebug("Refreshing interfaces.");
 
@@ -46,7 +46,7 @@ public sealed class SystemNetworkInterfaceSource : INetworkInterfaceSource
                     var ipProperties = adapter.GetIPProperties();
                     foreach (var info in ipProperties.UnicastAddresses)
                     {
-                        if (includeIPv4 && info.Address.AddressFamily == AddressFamily.InterNetwork)
+                        if (info.Address.AddressFamily == AddressFamily.InterNetwork)
                         {
                             interfaces.Add(new IPData(info.Address, new IPNetwork(info.Address, info.PrefixLength), adapter.Name)
                             {
@@ -55,7 +55,7 @@ public sealed class SystemNetworkInterfaceSource : INetworkInterfaceSource
                                 SupportsMulticast = adapter.SupportsMulticast
                             });
                         }
-                        else if (includeIPv6 && info.Address.AddressFamily == AddressFamily.InterNetworkV6)
+                        else if (info.Address.AddressFamily == AddressFamily.InterNetworkV6)
                         {
                             interfaces.Add(new IPData(info.Address, new IPNetwork(info.Address, info.PrefixLength), adapter.Name)
                             {
@@ -82,15 +82,8 @@ public sealed class SystemNetworkInterfaceSource : INetworkInterfaceSource
         {
             _logger.LogWarning("No interface information available. Using loopback interface(s).");
 
-            if (includeIPv4)
-            {
-                interfaces.Add(new IPData(IPAddress.Loopback, NetworkConstants.IPv4RFC5735Loopback, "lo"));
-            }
-
-            if (includeIPv6)
-            {
-                interfaces.Add(new IPData(IPAddress.IPv6Loopback, NetworkConstants.IPv6RFC4291Loopback, "lo"));
-            }
+            interfaces.Add(new IPData(IPAddress.Loopback, NetworkConstants.IPv4RFC5735Loopback, "lo"));
+            interfaces.Add(new IPData(IPAddress.IPv6Loopback, NetworkConstants.IPv6RFC4291Loopback, "lo"));
         }
 
         _logger.LogDebug("Discovered {NumberOfInterfaces} interfaces.", interfaces.Count);

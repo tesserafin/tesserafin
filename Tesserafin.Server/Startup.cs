@@ -22,6 +22,7 @@ using Prometheus;
 using Tesserafin.Adoption.Extensions;
 using Tesserafin.Api.Auth;
 using Tesserafin.Api.Middleware;
+using Tesserafin.Common.Extensions;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Diagnostics;
@@ -239,9 +240,12 @@ namespace Tesserafin.Server
 
                 mainApp.UseRequestLocalization();
 
-                if (config.RequireHttps && _serverApplicationHost.ListenWithHttps)
+                if (_serverApplicationHost.ListenWithHttps)
                 {
-                    mainApp.UseHttpsRedirection();
+                    // At home, the server is reached by its address, which the certificate does not have.
+                    mainApp.UseWhen(
+                        context => !_serverApplicationHost.NetManager.IsInLocalNetwork(context.GetNormalizedRemoteIP()),
+                        outside => outside.UseHttpsRedirection());
                 }
 
                 if (appConfig.HostWebClient())

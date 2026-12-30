@@ -102,7 +102,7 @@ namespace Tesserafin.Server.Tests.LogForging
         }
 
         [Fact]
-        public async Task Invoke_OrdinaryPath_LogsTheSameLineItLoggedBefore()
+        public async Task Invoke_OrdinaryPath_SaysWhyItIsRefused()
         {
             using var probe = RealFormatterLogProbe.Text();
 
@@ -110,7 +110,7 @@ namespace Tesserafin.Server.Tests.LogForging
 
             var record = Assert.Single(probe.Lines());
             Assert.Contains("Blocking request to %2fItems%2f0f1a by 203.0.113.5", record, StringComparison.Ordinal);
-            Assert.Contains("reason: \"RejectDueToIPBlocklist\"", record, StringComparison.Ordinal);
+            Assert.Contains("access from outside the home is off", record, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -129,8 +129,8 @@ namespace Tesserafin.Server.Tests.LogForging
 
             var networkManager = new Mock<INetworkManager>();
             networkManager
-                .Setup(x => x.ShouldAllowServerAccess(It.IsAny<IPAddress>()))
-                .Returns(RemoteAccessPolicyResult.Allow);
+                .Setup(x => x.IsAccessAllowed(It.IsAny<IPAddress>()))
+                .Returns(true);
 
             await middleware.Invoke(RemoteContext(HostilePath), networkManager.Object);
 
@@ -146,14 +146,14 @@ namespace Tesserafin.Server.Tests.LogForging
 
             var networkManager = new Mock<INetworkManager>();
             networkManager
-                .Setup(x => x.ShouldAllowServerAccess(It.IsAny<IPAddress>()))
-                .Returns(RemoteAccessPolicyResult.RejectDueToIPBlocklist);
+                .Setup(x => x.IsAccessAllowed(It.IsAny<IPAddress>()))
+                .Returns(false);
 
             var context = RemoteContext(requestPath);
 
             await middleware.Invoke(context, networkManager.Object);
 
-            Assert.Equal(StatusCodes.Status503ServiceUnavailable, context.Response.StatusCode);
+            Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
         }
 
         private static DefaultHttpContext RemoteContext(string requestPath)

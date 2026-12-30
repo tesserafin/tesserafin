@@ -34,21 +34,8 @@ public enum RemoteAccessDiagnosticCode
     /// <summary>A configured listener resolves to a wildcard address, so it accepts on every interface.</summary>
     BackendWildcardBound = 11,
 
-    /// <summary>Listeners are bound to explicit private or link-local addresses.</summary>
-    BackendLanBound = 12,
-
     /// <summary>A Unix domain socket is configured for the backend.</summary>
     BackendUnixSocketConfigured = 13,
-
-    /// <summary>The effective bind posture could not be determined.</summary>
-    BackendExposureUnknown = 14,
-
-    /// <summary>
-    /// Listeners are bound to explicit globally routable addresses. Kept apart from
-    /// <see cref="BackendLanBound"/> because binding a public address is a different decision from
-    /// binding a LAN one, and reporting both as "explicit" would hide the difference.
-    /// </summary>
-    BackendGloballyRoutableBound = 15,
 
     /// <summary>
     /// The backend cannot itself accept a connection arriving from off-host. This is a statement

@@ -8,7 +8,6 @@ using Tesserafin.Common.Net;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Extensions;
 using Tesserafin.Model.ApiClient;
-using IConfigurationManager = Tesserafin.Common.Configuration.IConfigurationManager;
 
 namespace Tesserafin.Networking;
 
@@ -18,18 +17,16 @@ namespace Tesserafin.Networking;
 /// <param name="logger">The logger.</param>
 /// <param name="appHost">The server.</param>
 /// <param name="network">Tells which addresses are of the home network.</param>
-/// <param name="configuration">The configuration of the server.</param>
 /// <param name="startup">The configuration given at the start.</param>
 public sealed class AutoDiscoveryHost(
     ILogger<AutoDiscoveryHost> logger,
     IServerApplicationHost appHost,
     INetworkManager network,
-    IConfigurationManager configuration,
     IConfiguration startup) : BackgroundService
 {
     /// <inheritdoc />
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
-        => startup.IsAutoDiscoveryEnabled(configuration.GetNetworkConfiguration())
+        => startup.IsAutoDiscoveryEnabled()
             ? new DiscoveryResponder(logger, (asker, _) => Task.FromResult(Describe(asker))).RunAsync(stoppingToken)
             : Task.CompletedTask;
 

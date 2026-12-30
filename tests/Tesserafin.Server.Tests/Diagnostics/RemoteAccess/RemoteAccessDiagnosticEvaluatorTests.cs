@@ -94,24 +94,6 @@ public sealed class RemoteAccessDiagnosticEvaluatorTests
     }
 
     [Fact]
-    public void ExplicitLanBindIsReported()
-    {
-        var report = RemoteAccessDiagnosticEvaluator.Evaluate(Snapshot(posture: BackendBindPosture.ExplicitPrivateAddresses));
-        Assert.True(report.Has(RemoteAccessDiagnosticCode.BackendLanBound));
-        Assert.False(report.Has(RemoteAccessDiagnosticCode.BackendGloballyRoutableBound));
-    }
-
-    [Fact]
-    public void ExplicitGloballyRoutableBindIsReportedSeparatelyAndAsHigh()
-    {
-        var report = RemoteAccessDiagnosticEvaluator.Evaluate(Snapshot(posture: BackendBindPosture.ExplicitGloballyRoutableAddresses));
-
-        var finding = report.Findings.Single(f => f.Code == RemoteAccessDiagnosticCode.BackendGloballyRoutableBound);
-        Assert.Equal(DiagnosticSeverity.High, finding.Severity);
-        Assert.False(report.Has(RemoteAccessDiagnosticCode.BackendLanBound));
-    }
-
-    [Fact]
     public void SecureBootstrapWithLoopbackOnlyProvesBackendConstraintAndNothingElse()
     {
         // Rule 10. The socket is constrained; the firewall, the name, the certificate and any
@@ -126,34 +108,13 @@ public sealed class RemoteAccessDiagnosticEvaluatorTests
         Assert.True(report.Has(RemoteAccessDiagnosticCode.FirewallStateUnknown));
     }
 
-    [Theory]
-    [InlineData(BackendBindPosture.Wildcard)]
-    [InlineData(BackendBindPosture.ExplicitGloballyRoutableAddresses)]
-    public void ASocketThatWouldAcceptOffHostIsReportedAsPotentiallyPublic(BackendBindPosture posture)
+    [Fact]
+    public void ASocketThatWouldAcceptOffHostIsReportedAsPotentiallyPublic()
     {
-        var report = RemoteAccessDiagnosticEvaluator.Evaluate(Snapshot(posture: posture));
+        var report = RemoteAccessDiagnosticEvaluator.Evaluate(Snapshot(posture: BackendBindPosture.Wildcard));
 
         Assert.True(report.Has(RemoteAccessDiagnosticCode.BackendPotentiallyPublic));
         Assert.False(report.Has(RemoteAccessDiagnosticCode.BackendStructurallyConstrained));
-    }
-
-    [Fact]
-    public void AnUnknownBindPostureIsNeitherConstrainedNorPubliclyExposed()
-    {
-        var report = RemoteAccessDiagnosticEvaluator.Evaluate(Snapshot(posture: BackendBindPosture.Unknown));
-
-        Assert.False(report.Has(RemoteAccessDiagnosticCode.BackendStructurallyConstrained));
-        Assert.False(report.Has(RemoteAccessDiagnosticCode.BackendPotentiallyPublic));
-    }
-
-    [Fact]
-    public void UnknownBindPostureIsReportedAsUnknownNotAsSafe()
-    {
-        var report = RemoteAccessDiagnosticEvaluator.Evaluate(Snapshot(posture: BackendBindPosture.Unknown));
-
-        var finding = report.Findings.Single(f => f.Code == RemoteAccessDiagnosticCode.BackendExposureUnknown);
-        Assert.Equal(DiagnosticConfidence.Unknown, finding.Confidence);
-        Assert.False(report.Has(RemoteAccessDiagnosticCode.BackendLoopbackOnly));
     }
 
     [Fact]

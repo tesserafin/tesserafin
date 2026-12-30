@@ -288,10 +288,8 @@ public static partial class NetworkUtils
     /// </summary>
     /// <param name="host">Host name to parse.</param>
     /// <param name="addresses">Object representing the span, if it has successfully been parsed.</param>
-    /// <param name="isIPv4Enabled"><c>true</c> if IPv4 is enabled.</param>
-    /// <param name="isIPv6Enabled"><c>true</c> if IPv6 is enabled.</param>
     /// <returns><c>true</c> if the parsing is successful, <c>false</c> if not.</returns>
-    public static bool TryParseHost(ReadOnlySpan<char> host, [NotNullWhen(true)] out IPAddress[]? addresses, bool isIPv4Enabled = true, bool isIPv6Enabled = false)
+    public static bool TryParseHost(ReadOnlySpan<char> host, [NotNullWhen(true)] out IPAddress[]? addresses)
     {
         host = host.Trim();
         if (host.IsEmpty)
@@ -306,7 +304,7 @@ public static partial class NetworkUtils
             int i = host.IndexOf(']');
             if (i != -1)
             {
-                return TryParseHost(host[1..(i - 1)], out addresses);
+                return TryParseHost(host[1..i], out addresses);
             }
 
             addresses = Array.Empty<IPAddress>();
@@ -341,13 +339,6 @@ public static partial class NetworkUtils
             // Is an IPv4 or IPv4:port
             if (IPAddress.TryParse(firstPart.AsSpan().LeftPart('/'), out var address))
             {
-                if (((address.AddressFamily == AddressFamily.InterNetwork) && (!isIPv4Enabled && isIPv6Enabled))
-                    || ((address.AddressFamily == AddressFamily.InterNetworkV6) && (isIPv4Enabled && !isIPv6Enabled)))
-                {
-                    addresses = Array.Empty<IPAddress>();
-                    return false;
-                }
-
                 addresses = new[] { address };
 
                 // Host name is an IPv4 address, so fake resolve.

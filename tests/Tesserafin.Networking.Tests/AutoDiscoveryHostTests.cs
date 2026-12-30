@@ -5,7 +5,6 @@ using Moq;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller;
 using Xunit;
-using IConfigurationManager = Tesserafin.Common.Configuration.IConfigurationManager;
 
 namespace Tesserafin.Networking.Tests;
 
@@ -23,7 +22,7 @@ public class AutoDiscoveryHostTests
         appHost.Setup(a => a.GetSmartApiUrl(address)).Returns("http://192.168.1.20:8096");
         appHost.Setup(a => a.SystemId).Returns("id");
         appHost.Setup(a => a.FriendlyName).Returns("Home");
-        using var host = new AutoDiscoveryHost(NullLogger<AutoDiscoveryHost>.Instance, appHost.Object, network.Object, Mock.Of<IConfigurationManager>(), Mock.Of<IConfiguration>());
+        using var host = new AutoDiscoveryHost(NullLogger<AutoDiscoveryHost>.Instance, appHost.Object, network.Object, Mock.Of<IConfiguration>());
 
         Assert.Equal(isAnswered, host.Describe(address) is not null);
     }

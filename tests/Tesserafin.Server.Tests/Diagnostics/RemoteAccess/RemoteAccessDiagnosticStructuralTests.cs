@@ -277,9 +277,9 @@ public sealed class RemoteAccessDiagnosticStructuralTests
         {
             "None",
             "SecureBootstrapActive", "SecureBootstrapInactive",
-            "BackendLoopbackOnly", "BackendWildcardBound", "BackendLanBound",
-            "BackendUnixSocketConfigured", "BackendExposureUnknown",
-            "BackendGloballyRoutableBound", "BackendStructurallyConstrained", "BackendPotentiallyPublic",
+            "BackendLoopbackOnly", "BackendWildcardBound",
+            "BackendUnixSocketConfigured",
+            "BackendStructurallyConstrained", "BackendPotentiallyPublic",
             "ListenerObservedOnPort80", "NoListenerObservedOnPort80",
             "ListenerObservedOnPort443", "NoListenerObservedOnPort443",
             "ListenerInspectionDenied", "ListenerInspectionUnsupported", "ListenerInspectionFailed",

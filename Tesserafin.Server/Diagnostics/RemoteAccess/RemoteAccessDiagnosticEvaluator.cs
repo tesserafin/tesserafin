@@ -81,20 +81,6 @@ public static class RemoteAccessDiagnosticEvaluator
                 // actually see, and it must not be softened by a guess about something it cannot.
                 Add(findings, RemoteAccessDiagnosticCode.BackendWildcardBound, DiagnosticConfidence.Observed, DiagnosticSeverity.High);
                 break;
-
-            case BackendBindPosture.ExplicitPrivateAddresses:
-                Add(findings, RemoteAccessDiagnosticCode.BackendLanBound, DiagnosticConfidence.Observed, DiagnosticSeverity.Advisory);
-                break;
-
-            case BackendBindPosture.ExplicitGloballyRoutableAddresses:
-                // A deliberately chosen public address is still a public address. It is narrower
-                // than a wildcard in intent only, not in what the socket will accept.
-                Add(findings, RemoteAccessDiagnosticCode.BackendGloballyRoutableBound, DiagnosticConfidence.Observed, DiagnosticSeverity.High);
-                break;
-
-            default:
-                Add(findings, RemoteAccessDiagnosticCode.BackendExposureUnknown, DiagnosticConfidence.Unknown, DiagnosticSeverity.Advisory);
-                break;
         }
 
         // The only conclusion the bind set supports on its own. Secure bootstrap plus a loopback
@@ -105,7 +91,7 @@ public static class RemoteAccessDiagnosticEvaluator
         {
             Add(findings, RemoteAccessDiagnosticCode.BackendStructurallyConstrained, DiagnosticConfidence.Derived, DiagnosticSeverity.Informational);
         }
-        else if (backend.Posture is BackendBindPosture.Wildcard or BackendBindPosture.ExplicitGloballyRoutableAddresses)
+        else
         {
             Add(findings, RemoteAccessDiagnosticCode.BackendPotentiallyPublic, DiagnosticConfidence.Derived, DiagnosticSeverity.High);
         }
@@ -254,10 +240,7 @@ public static class RemoteAccessDiagnosticEvaluator
             }
         }
 
-        var backendReachableFromSameHost =
-            snapshot.Backend.Posture is BackendBindPosture.LoopbackOnly or BackendBindPosture.Wildcard;
-
-        if (configuredCount == 0 && ingressPresent && backendReachableFromSameHost)
+        if (configuredCount == 0 && ingressPresent)
         {
             Add(findings, RemoteAccessDiagnosticCode.SameHostProxyLoopbackTrustTrapPossible, DiagnosticConfidence.Derived, DiagnosticSeverity.High);
         }

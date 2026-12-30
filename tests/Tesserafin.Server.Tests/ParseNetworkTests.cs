@@ -1,130 +1,49 @@
-using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
-using Tesserafin.Common.Net;
-using Tesserafin.Networking.Manager;
 using Tesserafin.Server.Extensions;
 using Xunit;
-using IConfigurationManager = Tesserafin.Common.Configuration.IConfigurationManager;
 
 namespace Tesserafin.Server.Tests
 {
     public class ParseNetworkTests
     {
-        public static TheoryData<bool, bool, string[], IPAddress[], IPNetwork[]> TestNetworks_TestData()
-        {
-            var data = new TheoryData<bool, bool, string[], IPAddress[], IPNetwork[]>();
-            data.Add(
-                true,
-                true,
-                new string[] { "192.168.t", "127.0.0.1", "::1", "1234.1232.12.1234" },
-                new IPAddress[] { IPAddress.Loopback, IPAddress.IPv6Loopback },
-                Array.Empty<IPNetwork>());
+        private static readonly Comparer<IPAddress> _byText = Comparer<IPAddress>.Create((a, b) => string.CompareOrdinal(a.ToString(), b.ToString()));
 
-            data.Add(
-                true,
-                false,
-                new string[] { "192.168.x", "127.0.0.1", "1234.1232.12.1234" },
-                new IPAddress[] { IPAddress.Loopback },
-                Array.Empty<IPNetwork>());
-
-            data.Add(
-                true,
-                true,
-                new string[] { "::1" },
-                new IPAddress[] { IPAddress.IPv6Loopback },
-                Array.Empty<IPNetwork>());
-
-            data.Add(
-                false,
-                false,
-                new string[] { "localhost" },
-                Array.Empty<IPAddress>(),
-                Array.Empty<IPNetwork>());
-
-            data.Add(
-                true,
-                false,
-                new string[] { "localhost" },
-                new IPAddress[] { IPAddress.Loopback },
-                Array.Empty<IPNetwork>());
-
-            data.Add(
-                false,
-                true,
-                new string[] { "localhost" },
-                new IPAddress[] { IPAddress.IPv6Loopback },
-                Array.Empty<IPNetwork>());
-
-            data.Add(
-                true,
-                true,
-                new string[] { "localhost" },
-                new IPAddress[] { IPAddress.Loopback, IPAddress.IPv6Loopback },
-                Array.Empty<IPNetwork>());
-            return data;
-        }
+        public static TheoryData<string[], IPAddress[], IPNetwork[]> TestNetworks_TestData()
+            => new()
+            {
+                { ["192.168.t", "127.0.0.1", "::1", "1234.1232.12.1234"], [IPAddress.Loopback, IPAddress.IPv6Loopback], [] },
+                { ["::1"], [IPAddress.IPv6Loopback], [] },
+                { ["10.0.0.0/8", "fd12::/64"], [], [IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("fd12::/64")] },
+                { [], [], [] }
+            };
 
         [Theory]
         [MemberData(nameof(TestNetworks_TestData))]
-        public void TestNetworks(bool ip4, bool ip6, string[] hostList, IPAddress[] knownProxies, IPNetwork[] knownNetworks)
+        public void TestNetworks(string[] hostList, IPAddress[] knownProxies, IPNetwork[] knownNetworks)
         {
-            Assert.SkipWhen(
-                ip6 && hostList.Contains("localhost") && !Dns.GetHostAddresses("localhost").Contains(IPAddress.IPv6Loopback),
-                "localhost has no IPv6 address on this machine.");
+            var options = Read(hostList);
 
-            using var nm = CreateNetworkManager();
+            Assert.Equal(knownProxies.Order(_byText), options.KnownProxies.Order(_byText));
+            Assert.Equal(knownNetworks, options.KnownIPNetworks);
+        }
 
-            var settings = new NetworkConfiguration
-            {
-                EnableIPv4 = ip4,
-                EnableIPv6 = ip6
-            };
+        [Fact]
+        public void AHostName_GivesItsAddressesInBothFamilies()
+            => Assert.Equal(
+                Dns.GetHostAddresses("localhost").Distinct().Order(_byText),
+                Read("localhost").KnownProxies.Order(_byText));
 
-            ForwardedHeadersOptions options = new ForwardedHeadersOptions();
-
-            // Need this here as ::1 and 127.0.0.1 are in them by default.
+        private static ForwardedHeadersOptions Read(params string[] hostList)
+        {
+            // ::1 and 127.0.0.1 are there by default.
+            var options = new ForwardedHeadersOptions();
             options.KnownProxies.Clear();
             options.KnownIPNetworks.Clear();
-
-            ApiServiceCollectionExtensions.AddProxyAddresses(settings, hostList, options);
-
-            Assert.Equal(knownProxies.Length, options.KnownProxies.Count);
-            foreach (var item in knownProxies)
-            {
-                Assert.True(options.KnownProxies.Contains(item));
-            }
-
-            Assert.Equal(knownNetworks.Length, options.KnownIPNetworks.Count);
-            foreach (var item in knownNetworks)
-            {
-                Assert.NotEqual(default, options.KnownIPNetworks.FirstOrDefault(x => x.BaseAddress.Equals(item.BaseAddress) && x.PrefixLength == item.PrefixLength));
-            }
-        }
-
-        private static IConfigurationManager GetMockConfig(NetworkConfiguration conf)
-        {
-            var configManager = new Mock<IConfigurationManager>
-            {
-                CallBase = true
-            };
-            configManager.Setup(x => x.GetConfiguration(It.IsAny<string>())).Returns(conf);
-            return configManager.Object;
-        }
-
-        private static NetworkManager CreateNetworkManager()
-        {
-            var conf = new NetworkConfiguration()
-            {
-                EnableIPv6 = true,
-                EnableIPv4 = true,
-            };
-            var startupConf = new Mock<IConfiguration>();
-            return new NetworkManager(GetMockConfig(conf), startupConf.Object, new NullLogger<NetworkManager>());
+            ApiServiceCollectionExtensions.AddProxyAddresses(hostList, options);
+            return options;
         }
     }
 }

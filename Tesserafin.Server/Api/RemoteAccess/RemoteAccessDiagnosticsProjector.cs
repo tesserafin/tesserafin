@@ -196,9 +196,6 @@ public static class RemoteAccessDiagnosticsProjector
         BackendBindPosture.None => RemoteAccessBackendBindPosture.None,
         BackendBindPosture.LoopbackOnly => RemoteAccessBackendBindPosture.LoopbackOnly,
         BackendBindPosture.Wildcard => RemoteAccessBackendBindPosture.Wildcard,
-        BackendBindPosture.ExplicitPrivateAddresses => RemoteAccessBackendBindPosture.ExplicitPrivateAddresses,
-        BackendBindPosture.Unknown => RemoteAccessBackendBindPosture.Unknown,
-        BackendBindPosture.ExplicitGloballyRoutableAddresses => RemoteAccessBackendBindPosture.ExplicitGloballyRoutableAddresses,
         _ => throw new InvalidOperationException($"Bind posture '{value}' has no intentional wire disposition.")
     };
 
@@ -242,10 +239,7 @@ public static class RemoteAccessDiagnosticsProjector
         RemoteAccessDiagnosticCode.SecureBootstrapInactive => RemoteAccessFindingCode.SecureBootstrapInactive,
         RemoteAccessDiagnosticCode.BackendLoopbackOnly => RemoteAccessFindingCode.BackendLoopbackOnly,
         RemoteAccessDiagnosticCode.BackendWildcardBound => RemoteAccessFindingCode.BackendWildcardBound,
-        RemoteAccessDiagnosticCode.BackendLanBound => RemoteAccessFindingCode.BackendLanBound,
         RemoteAccessDiagnosticCode.BackendUnixSocketConfigured => RemoteAccessFindingCode.BackendUnixSocketConfigured,
-        RemoteAccessDiagnosticCode.BackendExposureUnknown => RemoteAccessFindingCode.BackendExposureUnknown,
-        RemoteAccessDiagnosticCode.BackendGloballyRoutableBound => RemoteAccessFindingCode.BackendGloballyRoutableBound,
         RemoteAccessDiagnosticCode.BackendStructurallyConstrained => RemoteAccessFindingCode.BackendStructurallyConstrained,
         RemoteAccessDiagnosticCode.BackendPotentiallyPublic => RemoteAccessFindingCode.BackendPotentiallyPublic,
         RemoteAccessDiagnosticCode.ListenerObservedOnPort80 => RemoteAccessFindingCode.ListenerObservedOnPort80,

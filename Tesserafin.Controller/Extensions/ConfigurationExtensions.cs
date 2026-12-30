@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
-using Tesserafin.Common.Net;
 
 namespace Tesserafin.Controller.Extensions
 {
@@ -115,10 +114,9 @@ namespace Tesserafin.Controller.Extensions
         /// Whether the server lets the home network find it.
         /// </summary>
         /// <param name="configuration">The configuration given at the start.</param>
-        /// <param name="network">The network settings of the dashboard.</param>
         /// <returns><c>true</c> to answer the applications and the browsers that look for it.</returns>
-        public static bool IsAutoDiscoveryEnabled(this IConfiguration configuration, NetworkConfiguration network)
-            => configuration.GetValue<bool?>(AutoDiscoveryKey) ?? network.AutoDiscovery;
+        public static bool IsAutoDiscoveryEnabled(this IConfiguration configuration)
+            => configuration.GetValue<bool?>(AutoDiscoveryKey) ?? true;
 
         /// <summary>Builds the input probe options shared by FFmpeg and ffprobe.</summary>
         /// <param name="configuration">Server defaults.</param>
