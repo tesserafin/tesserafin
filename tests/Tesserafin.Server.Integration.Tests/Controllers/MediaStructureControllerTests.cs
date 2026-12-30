@@ -1,9 +1,7 @@
 using System;
 using System.Net;
 using System.Net.Http;
-using System.Text.Json;
 using System.Threading.Tasks;
-using Tesserafin.Extensions.Json;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.Controllers
@@ -11,7 +9,6 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
     public sealed class MediaStructureControllerTests : IClassFixture<TesserafinApplicationFactory>
     {
         private readonly TesserafinApplicationFactory _factory;
-        private readonly JsonSerializerOptions _jsonOptions = JsonDefaults.Options;
         private static string? _accessToken;
 
         public MediaStructureControllerTests(TesserafinApplicationFactory factory)
