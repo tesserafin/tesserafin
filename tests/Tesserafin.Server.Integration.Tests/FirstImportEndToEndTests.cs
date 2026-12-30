@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.LibraryStructureDto;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Model.Configuration;
@@ -41,9 +40,8 @@ public sealed class FirstImportEndToEndTests(TesserafinApplicationFactory factor
                 {
                     LibraryOptions = new LibraryOptions
                     {
-                        EnableRealtimeMonitor = false,
                         PathInfos = [new MediaPathInfo(source)],
-                        TypeOptions = [new TypeOptions { Type = nameof(Movie) }]
+                        UseOnlineSources = false
                     }
                 },
                 cancellationToken);

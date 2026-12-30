@@ -13,56 +13,6 @@ namespace Tesserafin.Model.Configuration;
 public class ServerConfiguration : BaseApplicationConfiguration
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="ServerConfiguration" /> class.
-    /// </summary>
-    public ServerConfiguration()
-    {
-        MetadataOptions = new[]
-        {
-            new MetadataOptions()
-            {
-                ItemType = "Book"
-            },
-            new MetadataOptions()
-            {
-                ItemType = "Movie"
-            },
-            new MetadataOptions
-            {
-                ItemType = "MusicVideo",
-                DisabledMetadataFetchers = new[] { "The Open Movie Database" },
-                DisabledImageFetchers = new[] { "The Open Movie Database" }
-            },
-            new MetadataOptions
-            {
-                ItemType = "Series",
-            },
-            new MetadataOptions
-            {
-                ItemType = "MusicAlbum",
-                DisabledMetadataFetchers = new[] { "TheAudioDB" }
-            },
-            new MetadataOptions
-            {
-                ItemType = "MusicArtist",
-                DisabledMetadataFetchers = new[] { "TheAudioDB" }
-            },
-            new MetadataOptions
-            {
-                ItemType = "BoxSet"
-            },
-            new MetadataOptions
-            {
-                ItemType = "Season",
-            },
-            new MetadataOptions
-            {
-                ItemType = "Episode",
-            }
-        };
-    }
-
-    /// <summary>
     /// Gets or sets a value indicating whether to enable prometheus metrics exporting.
     /// </summary>
     public bool EnableMetrics { get; set; } = false;
@@ -161,8 +111,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// </summary>
     /// <value>The image saving convention.</value>
     public ImageSavingConvention ImageSavingConvention { get; set; }
-
-    public MetadataOptions[] MetadataOptions { get; set; }
 
     public bool SkipDeserializationForBasicTypes { get; set; } = true;
 

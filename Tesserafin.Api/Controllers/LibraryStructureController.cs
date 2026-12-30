@@ -154,71 +154,7 @@ public class LibraryStructureController : BaseTesserafinApiController
     }
 
     /// <summary>
-    /// Add a media path to a library.
-    /// </summary>
-    /// <param name="mediaPathDto">The media path dto.</param>
-    /// <param name="refreshLibrary">Whether to refresh the library.</param>
-    /// <returns>A <see cref="NoContentResult"/>.</returns>
-    /// <response code="204">Media path added.</response>
-    /// <exception cref="ArgumentNullException">The name of the library may not be empty.</exception>
-    [HttpPost("Paths")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> AddMediaPath(
-        [FromBody, Required] MediaPathDto mediaPathDto,
-        [FromQuery] bool refreshLibrary = false)
-    {
-        var mediaPath = mediaPathDto.PathInfo ?? new MediaPathInfo(mediaPathDto.Path ?? throw new ArgumentException("PathInfo and Path can't both be null."));
-        await _commands.AddMediaPathAsync(mediaPathDto.Name, mediaPath, refreshLibrary, HttpContext.RequestAborted).ConfigureAwait(false);
-
-        return NoContent();
-    }
-
-    /// <summary>
-    /// Updates a media path.
-    /// </summary>
-    /// <param name="mediaPathRequestDto">The name of the library and path infos.</param>
-    /// <returns>A <see cref="NoContentResult"/>.</returns>
-    /// <response code="204">Media path updated.</response>
-    /// <exception cref="ArgumentNullException">The name of the library may not be empty.</exception>
-    [HttpPost("Paths/Update")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> UpdateMediaPath([FromBody, Required] UpdateMediaPathRequestDto mediaPathRequestDto)
-    {
-        if (string.IsNullOrWhiteSpace(mediaPathRequestDto.Name))
-        {
-            throw new ArgumentNullException(nameof(mediaPathRequestDto), "Name must not be null or empty");
-        }
-
-        await _commands.UpdateMediaPathAsync(mediaPathRequestDto.Name, mediaPathRequestDto.PathInfo, HttpContext.RequestAborted).ConfigureAwait(false);
-        return NoContent();
-    }
-
-    /// <summary>
-    /// Remove a media path.
-    /// </summary>
-    /// <param name="name">The name of the library.</param>
-    /// <param name="path">The path to remove.</param>
-    /// <param name="refreshLibrary">Whether to refresh the library.</param>
-    /// <returns>A <see cref="NoContentResult"/>.</returns>
-    /// <response code="204">Media path removed.</response>
-    /// <exception cref="ArgumentException">The name of the library and path may not be empty.</exception>
-    [HttpDelete("Paths")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> RemoveMediaPath(
-        [FromQuery] string name,
-        [FromQuery] string path,
-        [FromQuery] bool refreshLibrary = false)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-
-        await _commands.RemoveMediaPathAsync(name, path, refreshLibrary, HttpContext.RequestAborted).ConfigureAwait(false);
-
-        return NoContent();
-    }
-
-    /// <summary>
-    /// Update library options.
+    /// Update the options of a library and its folders. The folders that are left out of the options leave the library.
     /// </summary>
     /// <param name="request">The library name and options.</param>
     /// <response code="204">Library updated.</response>

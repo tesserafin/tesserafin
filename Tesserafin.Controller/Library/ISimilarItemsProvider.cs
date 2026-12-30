@@ -1,5 +1,4 @@
 using System;
-using Tesserafin.Model.Configuration;
 
 namespace Tesserafin.Controller.Library;
 
@@ -12,11 +11,6 @@ public interface ISimilarItemsProvider
     /// Gets the name of the provider.
     /// </summary>
     string Name { get; }
-
-    /// <summary>
-    /// Gets the type of the provider.
-    /// </summary>
-    MetadataPluginType Type { get; }
 
     /// <summary>
     /// Gets the cache duration for results from this provider.

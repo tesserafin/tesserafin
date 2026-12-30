@@ -15,13 +15,9 @@ using Tesserafin.Controller.BaseItemManager;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
-using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.Lyrics;
-using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Controller.Subtitles;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Providers;
@@ -37,25 +33,6 @@ namespace Tesserafin.Providers.Tests.Manager
     public class ProviderManagerTests
     {
         private static readonly ILogger<ProviderManager> _logger = new NullLogger<ProviderManager>();
-
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void GetMetadataProviders_OptInRequiresExplicitLibrarySelection(bool includeDisabled)
-        {
-            var provider = new Mock<IRemoteMetadataProvider<Series, SeriesInfo>>();
-            provider.As<ILibraryOptInMetadataProvider>();
-            provider.SetupGet(p => p.Name).Returns("TVmaze");
-            var item = new Series();
-            var baseItemManager = Mock.Of<IBaseItemManager>(manager =>
-                manager.IsMetadataFetcherEnabled(item, It.IsAny<TypeOptions>(), "TVmaze") == true);
-            using var providerManager = GetProviderManager(baseItemManager: baseItemManager);
-            AddParts(providerManager, metadataProviders: [provider.Object]);
-
-            Assert.Empty(providerManager.GetMetadataProviders<Series>(item, new LibraryOptions(), includeDisabled));
-            var options = new LibraryOptions { TypeOptions = [new TypeOptions { Type = "Series", MetadataFetchers = ["tvmaze"] }] };
-            Assert.Same(provider.Object, Assert.Single(providerManager.GetMetadataProviders<Series>(item, options, includeDisabled)));
-        }
 
         public static TheoryData<Mock<IMetadataService>[], int> RefreshSingleItemOrderData()
             => new()
@@ -138,58 +115,37 @@ namespace Tesserafin.Providers.Tests.Manager
             Assert.Equal(expectedResult, actual);
         }
 
-        public static TheoryData<int, int[]?, int[]?, int?[]?, int[]> GetImageProvidersOrderData()
+        public static TheoryData<int?[], int[]> GetImageProvidersOrderData()
             => new()
             {
-                { 3, null, null, null, new[] { 0, 1, 2 } }, // no order options set
-
-                // library options ordering
-                { 3, Array.Empty<int>(), null, null, new[] { 0, 1, 2 } }, // no order provided
-                { 3, new[] { 1 }, null, null, new[] { 1, 0, 2 } }, // one item in order
-                { 3, new[] { 2, 1, 0 }, null, null, new[] { 2, 1, 0 } }, // full reverse order
-
-                // server options ordering
-                { 3, null, Array.Empty<int>(), null, new[] { 0, 1, 2 } }, // no order provided
-                { 3, null, new[] { 1 }, null, new[] { 1, 0, 2 } }, // one item in order
-                { 3, null, new[] { 2, 1, 0 }, null, new[] { 2, 1, 0 } }, // full reverse order
-
-                // IHasOrder ordering
-                { 3, null, null, new int?[] { null, 1, null }, new[] { 1, 0, 2 } }, // one item with defined order
-                { 3, null, null, new int?[] { 2, 1, 0 }, new[] { 2, 1, 0 } }, // full reverse order
-
-                // multiple orders set
-                { 3, new[] { 1 }, new[] { 2, 0, 1 }, null, new[] { 1, 0, 2 } }, // partial library order first, server order ignored
-                { 3, new[] { 1 }, null, new int?[] { 2, 0, 1 }, new[] { 1, 2, 0 } }, // library order first, then orderby
-                { 3, new[] { 2, 1, 0 }, new[] { 1, 2, 0 }, new int?[] { 2, 0, 1 }, new[] { 2, 1, 0 } }, // library order wins
+                { [null, null, null], [0, 1, 2] }, // no order, uses provided order
+                { [null, 1, null], [1, 0, 2] }, // one item with defined order
+                { [2, 1, 0], [2, 1, 0] }, // full reverse order
             };
 
         [Theory]
         [MemberData(nameof(GetImageProvidersOrderData))]
-        public void GetImageProviders_ProviderOrder_MatchesExpected(int providerCount, int[]? libraryOrder, int[]? serverOrder, int?[]? hasOrderOrder, int[] expectedOrder)
+        public void GetImageProviders_ProviderOrder_MatchesExpected(int?[] orders, int[] expectedOrder)
         {
             var item = new Movie();
+            var providerList = orders.Select((order, i) => (IImageProvider)MockIImageProvider<ILocalImageProvider>("Provider" + i, item, order: order)).ToList();
 
-            var nameProvider = new Func<int, string>(i => "Provider" + i);
-
-            var providerList = new List<IImageProvider>();
-            for (var i = 0; i < providerCount; i++)
-            {
-                var order = hasOrderOrder?[i];
-                providerList.Add(MockIImageProvider<ILocalImageProvider>(nameProvider(i), item, order: order));
-            }
-
-            var libraryOptions = CreateLibraryOptions(item.GetType().Name, imageFetcherOrder: libraryOrder?.Select(nameProvider).ToArray());
-            var serverConfiguration = CreateServerConfiguration(item.GetType().Name, imageFetcherOrder: serverOrder?.Select(nameProvider).ToArray());
-
-            using var providerManager = GetProviderManager(serverConfiguration: serverConfiguration, libraryOptions: libraryOptions);
+            using var providerManager = GetProviderManager();
             AddParts(providerManager, imageProviders: providerList);
 
             var refreshOptions = new ImageRefreshOptions(Mock.Of<IDirectoryService>(MockBehavior.Strict));
             var actualProviders = providerManager.GetImageProviders(item, refreshOptions).ToList();
 
-            Assert.Equal(providerList.Count, actualProviders.Count);
-            var actualOrder = actualProviders.Select(i => providerList.IndexOf(i)).ToArray();
-            Assert.Equal(expectedOrder, actualOrder);
+            Assert.Equal(expectedOrder, actualProviders.Select(i => providerList.IndexOf(i)));
+        }
+
+        [Theory]
+        [InlineData(nameof(ILocalImageProvider), true)]
+        [InlineData(nameof(IDynamicImageProvider), true)]
+        [InlineData(nameof(IRemoteImageProvider), false)]
+        public void GetImageProviders_WithoutOnlineSources_KeepsWhatReadsTheMedia(string providerType, bool expected)
+        {
+            GetImageProviders_CanRefreshImages_Tester(providerType, true, expected, goesOnline: false);
         }
 
         [Theory]
@@ -229,7 +185,8 @@ namespace Tesserafin.Providers.Tests.Manager
             bool errorOnSupported = false,
             bool itemLocked = false,
             bool fullRefresh = false,
-            bool baseItemEnabled = true)
+            bool baseItemEnabled = true,
+            bool goesOnline = true)
         {
             var item = new Movie
             {
@@ -252,10 +209,9 @@ namespace Tesserafin.Providers.Tests.Manager
             };
 
             var baseItemManager = new Mock<IBaseItemManager>(MockBehavior.Strict);
-            baseItemManager.Setup(i => i.IsImageFetcherEnabled(item, It.IsAny<TypeOptions>(), providerName))
-                .Returns(baseItemEnabled);
+            baseItemManager.Setup(i => i.UsesFetchers(item)).Returns(baseItemEnabled);
 
-            using var providerManager = GetProviderManager(baseItemManager: baseItemManager.Object);
+            using var providerManager = GetProviderManager(baseItemManager: baseItemManager.Object, goesOnline: goesOnline);
             AddParts(providerManager, imageProviders: new[] { provider });
 
             var actualProviders = providerManager.GetImageProviders(item, refreshOptions).ToArray();
@@ -263,92 +219,33 @@ namespace Tesserafin.Providers.Tests.Manager
             Assert.Equal(expected ? 1 : 0, actualProviders.Length);
         }
 
-        public static TheoryData<string[], int[]?, int[]?, int[]?, int[]?, int?[]?, int[]> GetMetadataProvidersOrderData()
+        public static TheoryData<string[], int?[], int[]> GetMetadataProvidersOrderData()
         {
             var l = nameof(ILocalMetadataProvider);
             var r = nameof(IRemoteMetadataProvider);
             return new()
             {
-                { new[] { l, l, r, r }, null, null, null, null, null, new[] { 0, 1, 2, 3 } }, // no order options set
-
-                // library options ordering
-                { new[] { l, l, r, r }, Array.Empty<int>(), Array.Empty<int>(), null, null, null, new[] { 0, 1, 2, 3 } }, // no order provided
-                // local only
-                { new[] { r, l, l, l }, new[] { 2 }, null, null, null, null, new[] { 2, 0, 1, 3 } }, // one item in order
-                { new[] { r, l, l, l }, new[] { 3, 2, 1 }, null, null, null, null, new[] { 3, 2, 1, 0 } }, // full reverse order
-                // remote only
-                { new[] { l, r, r, r }, null, new[] { 2 }, null, null, null, new[] { 2, 0, 1, 3 } }, // one item in order
-                { new[] { l, r, r, r }, null, new[] { 3, 2, 1 }, null, null, null, new[] { 3, 2, 1, 0 } }, // full reverse order
-                // local and remote, note that results will be interleaved (odd but expected)
-                { new[] { l, l, r, r }, new[] { 1 }, new[] { 3 }, null, null, null, new[] { 1, 3, 0, 2 } }, // one item in each order
-                { new[] { l, l, l, r, r, r }, new[] { 2, 1, 0 }, new[] { 5, 4, 3 }, null, null, null, new[] { 2, 5, 1, 4, 0, 3 } }, // full reverse order
-
-                // // server options ordering
-                { new[] { l, l, r, r }, null, null, Array.Empty<int>(), Array.Empty<int>(), null, new[] { 0, 1, 2, 3 } }, // no order provided
-                // local only
-                { new[] { r, l, l, l }, null, null, new[] { 2 }, null, null, new[] { 2, 0, 1, 3 } }, // one item in order
-                { new[] { r, l, l, l }, null, null, new[] { 3, 2, 1 }, null, null, new[] { 3, 2, 1, 0 } }, // full reverse order
-                // remote only
-                { new[] { l, r, r, r }, null, null, null, new[] { 2 }, null, new[] { 2, 0, 1, 3 } }, // one item in order
-                { new[] { l, r, r, r }, null, null, null, new[] { 3, 2, 1 }, null, new[] { 3, 2, 1, 0 } }, // full reverse order
-                // local and remote, note that results will be interleaved (odd but expected)
-                { new[] { l, l, r, r }, null, null, new[] { 1 }, new[] { 3 }, null, new[] { 1, 3, 0, 2 } }, // one item in each order
-                { new[] { l, l, l, r, r, r }, null, null, new[] { 2, 1, 0 }, new[] { 5, 4, 3 }, null, new[] { 2, 5, 1, 4, 0, 3 } }, // full reverse order
-
-                // IHasOrder ordering (not interleaved, doesn't care about types)
-                { new[] { l, l, r, r }, null, null, null, null, new int?[] { 2, null, 1, null }, new[] { 2, 0, 1, 3 } }, // partially defined
-                { new[] { l, l, r, r }, null, null, null, null, new int?[] { 3, 2, 1, 0 }, new[] { 3, 2, 1, 0 } }, // full reverse order
-
-                // multiple orders set
-                { new[] { l, l, l, r, r, r }, new[] { 1 }, new[] { 4 }, new[] { 2, 1, 0 }, new[] { 5, 4, 3 }, null, new[] { 1, 4, 0, 2, 3, 5 } }, // partial library order first, server order ignored
-                { new[] { l, l, l }, new[] { 1 }, null, null, null, new int?[] { 2, 0, 1 }, new[] { 1, 2, 0 } }, // library order first, then orderby
-                { new[] { l, l, l, r, r, r }, new[] { 2, 1, 0 }, new[] { 5, 4, 3 }, new[] { 1, 2, 0 }, new[] { 4, 5, 3 }, new int?[] { 5, 4, 1, 6, 3, 2 }, new[] { 2, 5, 4, 1, 0, 3 } }, // library order wins (with orderby between local/remote)
+                { [l, l, r, r], [null, null, null, null], [0, 1, 2, 3] }, // no order
+                { [l, l, r, r], [2, null, 1, null], [2, 0, 1, 3] }, // partially defined
+                { [l, l, r, r], [3, 2, 1, 0], [3, 2, 1, 0] }, // full reverse order
             };
         }
 
         [Theory]
         [MemberData(nameof(GetMetadataProvidersOrderData))]
-        public void GetMetadataProviders_ProviderOrder_MatchesExpected(
-            string[] providers,
-            int[]? libraryLocalOrder,
-            int[]? libraryRemoteOrder,
-            int[]? serverLocalOrder,
-            int[]? serverRemoteOrder,
-            int?[]? hasOrderOrder,
-            int[] expectedOrder)
+        public void GetMetadataProviders_ProviderOrder_MatchesExpected(string[] providers, int?[] orders, int[] expectedOrder)
         {
             var item = new MetadataTestItem();
+            var providerList = providers
+                .Select((provider, i) => MockIMetadataProviderMapper<MetadataTestItem, MetadataTestItemInfo>(provider, "Provider" + i, order: orders[i]))
+                .ToList();
 
-            var nameProvider = new Func<int, string>(i => "Provider" + i);
-
-            var providerList = new List<IMetadataProvider<MetadataTestItem>>();
-            for (var i = 0; i < providers.Length; i++)
-            {
-                var order = hasOrderOrder?[i];
-                providerList.Add(MockIMetadataProviderMapper<MetadataTestItem, MetadataTestItemInfo>(providers[i], nameProvider(i), order: order));
-            }
-
-            var libraryOptions = CreateLibraryOptions(
-                item.GetType().Name,
-                localMetadataReaderOrder: libraryLocalOrder?.Select(nameProvider).ToArray(),
-                metadataFetcherOrder: libraryRemoteOrder?.Select(nameProvider).ToArray());
-            var serverConfiguration = CreateServerConfiguration(
-                item.GetType().Name,
-                localMetadataReaderOrder: serverLocalOrder?.Select(nameProvider).ToArray(),
-                metadataFetcherOrder: serverRemoteOrder?.Select(nameProvider).ToArray());
-
-            var baseItemManager = new Mock<IBaseItemManager>(MockBehavior.Strict);
-            baseItemManager.Setup(i => i.IsMetadataFetcherEnabled(item, It.IsAny<TypeOptions>(), It.IsAny<string>()))
-                .Returns(true);
-
-            using var providerManager = GetProviderManager(serverConfiguration: serverConfiguration, baseItemManager: baseItemManager.Object);
+            using var providerManager = GetProviderManager();
             AddParts(providerManager, metadataProviders: providerList);
 
-            var actualProviders = providerManager.GetMetadataProviders<MetadataTestItem>(item, libraryOptions).ToList();
+            var actualProviders = providerManager.GetMetadataProviders<MetadataTestItem>(item).ToList();
 
-            Assert.Equal(providerList.Count, actualProviders.Count);
-            var actualOrder = actualProviders.Select(i => providerList.IndexOf(i)).ToArray();
-            Assert.Equal(expectedOrder, actualOrder);
+            Assert.Equal(expectedOrder, actualProviders.Select(i => providerList.IndexOf(i)));
         }
 
         [Theory]
@@ -383,6 +280,15 @@ namespace Tesserafin.Providers.Tests.Manager
         }
 
         [Theory]
+        [InlineData(nameof(ILocalMetadataProvider), true)]
+        [InlineData(nameof(ICustomMetadataProvider), true)]
+        [InlineData(nameof(IRemoteMetadataProvider), false)]
+        public void GetMetadataProviders_WithoutOnlineSources_KeepsWhatReadsTheMedia(string providerType, bool expected)
+        {
+            GetMetadataProviders_CanRefreshMetadata_Tester(providerType, expected, goesOnline: false);
+        }
+
+        [Theory]
         [InlineData(nameof(IRemoteMetadataProvider), false, true)]
         [InlineData(nameof(ICustomMetadataProvider), false, true)]
         [InlineData(nameof(ILocalMetadataProvider), false, false)]
@@ -408,7 +314,8 @@ namespace Tesserafin.Providers.Tests.Manager
             bool baseItemEnabled = true,
             bool providerForced = false,
             bool supportsLocalMetadata = true,
-            bool ownedItem = false)
+            bool ownedItem = false,
+            bool goesOnline = true)
         {
             var item = new MetadataTestItem
             {
@@ -421,13 +328,12 @@ namespace Tesserafin.Providers.Tests.Manager
             var provider = MockIMetadataProviderMapper<MetadataTestItem, MetadataTestItemInfo>(providerType, providerName, forced: providerForced);
 
             var baseItemManager = new Mock<IBaseItemManager>(MockBehavior.Strict);
-            baseItemManager.Setup(i => i.IsMetadataFetcherEnabled(item, It.IsAny<TypeOptions>(), providerName))
-                .Returns(baseItemEnabled);
+            baseItemManager.Setup(i => i.UsesFetchers(item)).Returns(baseItemEnabled);
 
-            using var providerManager = GetProviderManager(baseItemManager: baseItemManager.Object);
+            using var providerManager = GetProviderManager(baseItemManager: baseItemManager.Object, goesOnline: goesOnline);
             AddParts(providerManager, metadataProviders: new[] { provider });
 
-            var actualProviders = providerManager.GetMetadataProviders<MetadataTestItem>(item, new LibraryOptions()).ToArray();
+            var actualProviders = providerManager.GetMetadataProviders<MetadataTestItem>(item).ToArray();
 
             Assert.Equal(expected ? 1 : 0, actualProviders.Length);
         }
@@ -504,32 +410,32 @@ namespace Tesserafin.Providers.Tests.Manager
             working.Setup(p => p.GetSearchResults(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([new RemoteSearchResult { Name = "Match" }]);
 
-            var response = await SearchMovies([broken.Object, working.Object], "Broken", "Working");
+            var response = await SearchMovies([broken.Object, working.Object]);
 
             Assert.Equal("Match", Assert.Single(response.Results).Name);
             Assert.Equal([new("Broken", state), new("Working", RemoteSearchSourceState.Answered)], response.Sources);
         }
 
+        // The mocks are strict: a search on a provider that must not be asked throws.
         [Fact]
-        public async Task SearchAsync_DoesNotAsk_ADisabledProviderOrOneWithoutKey()
+        public async Task SearchAsync_DoesNotAsk_AProviderWithoutKey()
         {
-            // The mocks are strict: a search on either of them throws.
-            var disabled = SearchProvider("Disabled");
             var keyless = SearchProvider("Keyless");
             keyless.As<IKeyedMetadataProvider>().SetupGet(p => p.IsConfigured).Returns(false);
-            var optIn = SearchProvider("Opt-in");
-            optIn.As<ILibraryOptInMetadataProvider>();
 
-            var response = await SearchMovies([disabled.Object, keyless.Object, optIn.Object], "Keyless");
+            var response = await SearchMovies([keyless.Object]);
 
             Assert.Empty(response.Results);
-            Assert.Equal(
-                [
-                    new("Keyless", RemoteSearchSourceState.NotConfigured),
-                    new("Disabled", RemoteSearchSourceState.Disabled),
-                    new("Opt-in", RemoteSearchSourceState.Disabled)
-                ],
-                response.Sources);
+            Assert.Equal([new("Keyless", RemoteSearchSourceState.NotConfigured)], response.Sources);
+        }
+
+        [Fact]
+        public async Task SearchAsync_AsksNobody_ForALibraryThatStaysOffline()
+        {
+            var response = await SearchMovies([SearchProvider("Any").Object], goesOnline: false);
+
+            Assert.Empty(response.Results);
+            Assert.Equal([new("Any", RemoteSearchSourceState.Disabled)], response.Sources);
         }
 
         private static Mock<IRemoteMetadataProvider<Movie, MovieInfo>> SearchProvider(string name)
@@ -539,70 +445,18 @@ namespace Tesserafin.Providers.Tests.Manager
             return provider;
         }
 
-        private static async Task<RemoteSearchResponse> SearchMovies(IMetadataProvider[] providers, params string[] enabled)
+        private static async Task<RemoteSearchResponse> SearchMovies(IMetadataProvider[] providers, bool goesOnline = true)
         {
-            var flags = new Mock<IBaseItemManager>(MockBehavior.Strict);
-            flags.Setup(f => f.IsMetadataFetcherEnabled(It.IsAny<BaseItem>(), It.IsAny<TypeOptions>(), It.IsAny<string>()))
-                .Returns((BaseItem _, TypeOptions _, string name) => enabled.Contains(name));
             var root = new AggregateFolder { Id = Guid.NewGuid() };
             var movie = new Movie { Id = Guid.NewGuid(), ParentId = root.Id, Path = "/media/film.mkv" };
             var lookup = new Mock<IItemLookupService>(MockBehavior.Strict);
             lookup.Setup(l => l.GetItemById(root.Id)).Returns(root);
             lookup.Setup(l => l.GetItemById(movie.Id)).Returns(movie);
-            using var manager = GetProviderManager(
-                baseItemManager: flags.Object,
-                itemLookup: lookup.Object,
-                libraryOptions: new LibraryOptions { TypeOptions = [new TypeOptions { Type = nameof(Movie), MetadataFetchers = enabled }] });
+            using var manager = GetProviderManager(itemLookup: lookup.Object, goesOnline: goesOnline);
             AddParts(manager, metadataProviders: providers);
             return await ((IRemoteSearchManager)manager).SearchAsync<Movie, MovieInfo>(
                 new RemoteSearchQuery<MovieInfo> { ItemId = movie.Id, SearchInfo = new MovieInfo() },
                 TestContext.Current.CancellationToken);
-        }
-
-        [Fact]
-        public async Task RemoteSearch_UsesEachReferencedLibraryProviderSet_WhenTheProviderCacheIsWarm()
-        {
-            var root = new AggregateFolder { Id = Guid.NewGuid() };
-            var films = new Folder { Id = Guid.NewGuid(), ParentId = root.Id, Path = "/media/films" };
-            var animation = new Folder { Id = Guid.NewGuid(), ParentId = root.Id, Path = "/media/animation" };
-            var first = new Movie { Id = Guid.NewGuid(), ParentId = films.Id, Path = "/media/films/first.mkv" };
-            var second = new Movie { Id = Guid.NewGuid(), ParentId = animation.Id, Path = "/media/animation/second.mkv" };
-            var lookup = new Mock<IItemLookupService>(MockBehavior.Strict);
-            foreach (var item in new BaseItem[] { root, films, animation, first, second })
-            {
-                lookup.Setup(l => l.GetItemById(item.Id)).Returns(item);
-            }
-
-            var options = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
-            options.Setup(o => o.GetLibraryOptions(first)).Returns(Options("Film metadata"));
-            options.Setup(o => o.GetLibraryOptions(second)).Returns(Options("Animation metadata"));
-            var flags = new Mock<IBaseItemManager>(MockBehavior.Strict);
-            flags.Setup(f => f.IsMetadataFetcherEnabled(It.IsAny<BaseItem>(), It.IsAny<TypeOptions>(), It.IsAny<string>())).Returns(true);
-            var filmProvider = Provider("Film metadata");
-            var animationProvider = Provider("Animation metadata");
-            using var manager = GetProviderManager(baseItemManager: flags.Object, itemLookup: lookup.Object, itemOptions: options.Object);
-            AddParts(manager, metadataProviders: [filmProvider, animationProvider]);
-
-            Assert.Equal("Film metadata", Assert.Single(await Search(first)).SearchProviderName);
-            Assert.Equal("Animation metadata", Assert.Single(await Search(second)).SearchProviderName);
-            Assert.Equal("Film metadata", Assert.Single(await Search(first)).SearchProviderName);
-
-            Task<IEnumerable<RemoteSearchResult>> Search(Movie movie)
-                => manager.GetRemoteSearchResults<Movie, MovieInfo>(
-                    new RemoteSearchQuery<MovieInfo> { ItemId = movie.Id, SearchInfo = new MovieInfo() },
-                    TestContext.Current.CancellationToken);
-
-            static LibraryOptions Options(string provider)
-                => new() { TypeOptions = [new TypeOptions { Type = nameof(Movie), MetadataFetchers = [provider] }] };
-
-            static IRemoteMetadataProvider<Movie, MovieInfo> Provider(string name)
-            {
-                var provider = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Strict);
-                provider.SetupGet(p => p.Name).Returns(name);
-                provider.Setup(p => p.GetSearchResults(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
-                    .ReturnsAsync(() => new[] { new RemoteSearchResult { Name = name } });
-                return provider.Object;
-            }
         }
 
         [Fact]
@@ -762,85 +616,17 @@ namespace Tesserafin.Providers.Tests.Manager
             return provider.Object;
         }
 
-        private static LibraryOptions CreateLibraryOptions(
-            string typeName,
-            string[]? imageFetcherOrder = null,
-            string[]? localMetadataReaderOrder = null,
-            string[]? metadataFetcherOrder = null)
-        {
-            var libraryOptions = new LibraryOptions
-            {
-                LocalMetadataReaderOrder = localMetadataReaderOrder
-            };
-
-            // only create type options if populating it with something
-            if (imageFetcherOrder is not null || metadataFetcherOrder is not null)
-            {
-                imageFetcherOrder ??= Array.Empty<string>();
-                metadataFetcherOrder ??= Array.Empty<string>();
-
-                libraryOptions.TypeOptions = new[]
-                {
-                    new TypeOptions
-                    {
-                        Type = typeName,
-                        ImageFetcherOrder = imageFetcherOrder,
-                        MetadataFetcherOrder = metadataFetcherOrder
-                    }
-                };
-            }
-
-            return libraryOptions;
-        }
-
-        private static ServerConfiguration CreateServerConfiguration(
-            string typeName,
-            string[]? imageFetcherOrder = null,
-            string[]? localMetadataReaderOrder = null,
-            string[]? metadataFetcherOrder = null)
-        {
-            var serverConfiguration = new ServerConfiguration();
-
-            // only create type options if populating it with something
-            if (imageFetcherOrder is not null || localMetadataReaderOrder is not null || metadataFetcherOrder is not null)
-            {
-                imageFetcherOrder ??= Array.Empty<string>();
-                localMetadataReaderOrder ??= Array.Empty<string>();
-                metadataFetcherOrder ??= Array.Empty<string>();
-
-                serverConfiguration.MetadataOptions = new[]
-                {
-                    new MetadataOptions
-                    {
-                        ItemType = typeName,
-                        ImageFetcherOrder = imageFetcherOrder,
-                        LocalMetadataReaderOrder = localMetadataReaderOrder,
-                        MetadataFetcherOrder = metadataFetcherOrder
-                    }
-                };
-            }
-
-            return serverConfiguration;
-        }
-
         private static ProviderManager GetProviderManager(
-            ServerConfiguration? serverConfiguration = null,
-            LibraryOptions? libraryOptions = null,
             IBaseItemManager? baseItemManager = null,
             IItemLookupService? itemLookup = null,
-            ILibraryItemOptions? itemOptions = null)
+            bool goesOnline = true)
         {
             var serverConfigurationManager = new Mock<IServerConfigurationManager>(MockBehavior.Strict);
-            serverConfigurationManager.Setup(i => i.Configuration)
-                .Returns(serverConfiguration ?? new ServerConfiguration());
+            serverConfigurationManager.Setup(i => i.Configuration).Returns(new ServerConfiguration());
 
-            if (itemOptions is null)
-            {
-                var options = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
-                options.Setup(i => i.GetLibraryOptions(It.IsAny<BaseItem>()))
-                    .Returns(libraryOptions ?? new LibraryOptions());
-                itemOptions = options.Object;
-            }
+            var itemOptions = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
+            itemOptions.Setup(i => i.MayGoOnline(It.IsAny<BaseItem>())).Returns(goesOnline);
+            baseItemManager ??= Mock.Of<IBaseItemManager>(manager => manager.UsesFetchers(It.IsAny<BaseItem>()));
 
             var writes = Mock.Of<IItemWriteCommands>();
             var images = Mock.Of<IItemImageService>();
@@ -853,23 +639,17 @@ namespace Tesserafin.Providers.Tests.Manager
                 images,
                 deletions,
                 Mock.Of<IFolderValidationServices>(),
-                Mock.Of<ILibraryOptionsStore>(),
-                Mock.Of<IHttpClientFactory>(),
-                Mock.Of<ISubtitleManager>(),
                 serverConfigurationManager.Object,
                 Mock.Of<ILibraryMonitor>(),
                 _logger,
                 Mock.Of<IFileSystem>(),
                 Mock.Of<IServerApplicationPaths>(),
-                itemOptions,
+                itemOptions.Object,
                 repository,
                 itemLookup,
                 Mock.Of<ILibraryScanCoordinator>(),
-                baseItemManager!,
-                Mock.Of<ILyricManager>(),
+                baseItemManager,
                 Mock.Of<IRemoteImageSource>(),
-                Mock.Of<IMediaSegmentManager>(),
-                Mock.Of<ISimilarItemsManager>(),
                 Mock.Of<IItemReadServices>());
 
             return providerManager;

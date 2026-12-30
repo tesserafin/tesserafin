@@ -125,8 +125,7 @@ namespace Tesserafin.Server.Core.Collections
             var libraryOptions = new LibraryOptions
             {
                 PathInfos = [new MediaPathInfo(path)],
-                EnableRealtimeMonitor = false,
-                SaveLocalMetadata = true
+                SaveWithMedia = true
             };
 
             var name = _localizationManager.GetServerLocalizedString("Collections");

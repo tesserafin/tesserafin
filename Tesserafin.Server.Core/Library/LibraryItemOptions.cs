@@ -36,19 +36,16 @@ internal sealed class LibraryItemOptions(
             : new LibraryOptions();
     }
 
-    public bool AnyLibraryOfItsMedia(BaseItem item, Func<TypeOptions, bool> usesSource, bool byDefault)
+    public bool MayGoOnline(BaseItem item)
     {
+        if (item is not (Person or MusicArtist { IsAccessedByName: true }))
+        {
+            return GetLibraryOptions(item).UseOnlineSources;
+        }
+
         return CollectionFolderResolver.GetLibraries(roots.GetUserRootFolder(), lookup)
             .OfType<CollectionFolder>()
-            .Any(library => library.PhysicalFolderIds.Length > 0 && UsesSource(store.Get(library.Path)) && HoldsMedia(library));
-
-        bool UsesSource(LibraryOptions options)
-        {
-            // A library has options for artists, but none for people: any of its types may use the source.
-            return options.GetTypeOptions(item.GetType().Name) is { } own
-                ? usesSource(own)
-                : options.TypeOptions.Length == 0 ? byDefault : options.TypeOptions.Any(usesSource);
-        }
+            .Any(library => library.PhysicalFolderIds.Length > 0 && store.Get(library.Path).UseOnlineSources && HoldsMedia(library));
 
         bool HoldsMedia(CollectionFolder library)
             => items.GetItemIdsList(new InternalItemsQuery

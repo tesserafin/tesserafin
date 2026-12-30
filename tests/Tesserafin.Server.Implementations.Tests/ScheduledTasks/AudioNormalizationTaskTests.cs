@@ -38,7 +38,7 @@ public sealed class AudioNormalizationTaskTests : IDisposable
         root.Setup(r => r.Children).Returns([library]);
         var items = new Mock<ILibraryManager>();
         items.Setup(l => l.RootFolder).Returns(root.Object);
-        items.Setup(l => l.GetLibraryOptions(library)).Returns(new LibraryOptions { EnableLUFSScan = true });
+        items.Setup(l => l.GetLibraryOptions(library)).Returns(new LibraryOptions());
         items.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
             .Returns((InternalItemsQuery query) => query.IncludeItemTypes.Contains(BaseItemKind.Audio) ? [track] : []);
         var persistence = new Mock<IItemPersistenceService>();

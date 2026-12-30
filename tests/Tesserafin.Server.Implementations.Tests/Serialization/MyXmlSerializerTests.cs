@@ -37,12 +37,10 @@ public sealed class MyXmlSerializerTests
     {
         var original = new LibraryOptions
         {
-            Enabled = true,
-            EnablePhotos = true,
             PreferredMetadataLanguage = "en",
-            MetadataCountryCode = "US",
-            SeasonZeroDisplayName = "Specials",
-            AutomaticRefreshIntervalDays = 7,
+            SubtitleDownloadLanguages = ["fra", "eng"],
+            CreatePreviews = false,
+            SaveNfo = true,
         };
 
         var serializer = new MyXmlSerializer();
@@ -52,17 +50,15 @@ public sealed class MyXmlSerializerTests
         var restored = Assert.IsType<LibraryOptions>(
             serializer.DeserializeFromBytes(typeof(LibraryOptions), buffer.ToArray()));
 
-        Assert.True(restored.Enabled);
-        Assert.True(restored.EnablePhotos);
         Assert.Equal("en", restored.PreferredMetadataLanguage);
-        Assert.Equal("US", restored.MetadataCountryCode);
-        Assert.Equal("Specials", restored.SeasonZeroDisplayName);
-        Assert.Equal(7, restored.AutomaticRefreshIntervalDays);
+        Assert.Equal<string>(["fra", "eng"], restored.SubtitleDownloadLanguages!);
+        Assert.False(restored.CreatePreviews);
+        Assert.True(restored.SaveNfo);
     }
 
     [Theory]
-    [InlineData("<LibraryOptions><Enabled>true</Enabled>")]
-    [InlineData("<LibraryOptions><Enabled>true</Disabled></LibraryOptions>")]
+    [InlineData("<LibraryOptions><SaveNfo>true</SaveNfo>")]
+    [InlineData("<LibraryOptions><SaveNfo>true</SaveWithMedia></LibraryOptions>")]
     [InlineData("not xml at all")]
     [InlineData("")]
     [InlineData("<?xml version=\"1.0\"?>")]
@@ -86,7 +82,7 @@ public sealed class MyXmlSerializerTests
         const string Document = """
             <?xml version="1.0"?>
             <!DOCTYPE LibraryOptions [ <!ENTITY harmless "x"> ]>
-            <LibraryOptions><SeasonZeroDisplayName>&harmless;</SeasonZeroDisplayName></LibraryOptions>
+            <LibraryOptions><PreferredMetadataLanguage>&harmless;</PreferredMetadataLanguage></LibraryOptions>
             """;
 
         AssertDtdIsProhibited(Document);
@@ -107,7 +103,7 @@ public sealed class MyXmlSerializerTests
               <!ENTITY e "&d;&d;&d;&d;&d;&d;&d;&d;&d;&d;">
               <!ENTITY f "&e;&e;&e;&e;&e;&e;&e;&e;&e;&e;">
             ]>
-            <LibraryOptions><SeasonZeroDisplayName>&f;</SeasonZeroDisplayName></LibraryOptions>
+            <LibraryOptions><PreferredMetadataLanguage>&f;</PreferredMetadataLanguage></LibraryOptions>
             """;
 
         var stopwatch = Stopwatch.StartNew();
@@ -131,7 +127,7 @@ public sealed class MyXmlSerializerTests
             var document = $"""
                 <?xml version="1.0"?>
                 <!DOCTYPE LibraryOptions [ <!ENTITY leak SYSTEM "file://{secretFile}"> ]>
-                <LibraryOptions><SeasonZeroDisplayName>&leak;</SeasonZeroDisplayName></LibraryOptions>
+                <LibraryOptions><PreferredMetadataLanguage>&leak;</PreferredMetadataLanguage></LibraryOptions>
                 """;
 
             var exception = AssertDtdIsProhibited(document);
@@ -174,7 +170,7 @@ public sealed class MyXmlSerializerTests
             var document = $"""
                 <?xml version="1.0"?>
                 <!DOCTYPE LibraryOptions SYSTEM "http://127.0.0.1:{port}/external.dtd">
-                <LibraryOptions><SeasonZeroDisplayName>x</SeasonZeroDisplayName></LibraryOptions>
+                <LibraryOptions><PreferredMetadataLanguage>x</PreferredMetadataLanguage></LibraryOptions>
                 """;
 
             AssertDtdIsProhibited(document);
@@ -226,13 +222,13 @@ public sealed class MyXmlSerializerTests
         // the caller already holds in memory. Pin that a large-but-finite document still completes
         // rather than degenerating.
         var padding = new string('x', 4 * 1024 * 1024);
-        var document = $"<LibraryOptions><SeasonZeroDisplayName>{padding}</SeasonZeroDisplayName></LibraryOptions>";
+        var document = $"<LibraryOptions><PreferredMetadataLanguage>{padding}</PreferredMetadataLanguage></LibraryOptions>";
 
         var serializer = new MyXmlSerializer();
         var restored = Assert.IsType<LibraryOptions>(
             serializer.DeserializeFromBytes(typeof(LibraryOptions), Encoding.UTF8.GetBytes(document)));
 
-        Assert.Equal(padding.Length, restored.SeasonZeroDisplayName.Length);
+        Assert.Equal(padding.Length, restored.PreferredMetadataLanguage?.Length);
     }
 
     [Fact]
@@ -240,9 +236,9 @@ public sealed class MyXmlSerializerTests
     {
         const string Document = """
             <LibraryOptions unexpectedAttribute="1">
-              <Enabled>true</Enabled>
+              <SaveNfo>true</SaveNfo>
               <ThisElementDoesNotExist><Nested>1</Nested></ThisElementDoesNotExist>
-              <SeasonZeroDisplayName>Specials</SeasonZeroDisplayName>
+              <PreferredMetadataLanguage>fr</PreferredMetadataLanguage>
             </LibraryOptions>
             """;
 
@@ -252,15 +248,15 @@ public sealed class MyXmlSerializerTests
 
         // Unknown content is dropped, not merged: an attacker who could write one of these files
         // still cannot reach a member the model does not declare.
-        Assert.True(restored.Enabled);
-        Assert.Equal("Specials", restored.SeasonZeroDisplayName);
+        Assert.True(restored.SaveNfo);
+        Assert.Equal("fr", restored.PreferredMetadataLanguage);
     }
 
     [Fact]
     public void DeserializeFromBytes_ForeignNamespace_IsNotAcceptedAsTheDocumentRoot()
     {
         const string Document = """
-            <LibraryOptions xmlns="urn:not-tesserafin"><Enabled>true</Enabled></LibraryOptions>
+            <LibraryOptions xmlns="urn:not-tesserafin"><SaveNfo>true</SaveNfo></LibraryOptions>
             """;
 
         var serializer = new MyXmlSerializer();
@@ -273,29 +269,29 @@ public sealed class MyXmlSerializerTests
     public void DeserializeFromBytes_UnknownEnumValue_IsRejected()
     {
         const string Document = """
-            <LibraryOptions><AllowEmbeddedSubtitles>NotAMemberOfTheEnum</AllowEmbeddedSubtitles></LibraryOptions>
+            <EncodingOptions><HardwareAccelerationType>NotAMemberOfTheEnum</HardwareAccelerationType></EncodingOptions>
             """;
 
         var serializer = new MyXmlSerializer();
 
         // A value outside the declared enumeration is refused rather than coerced to the default.
         Assert.Throws<InvalidOperationException>(
-            () => serializer.DeserializeFromBytes(typeof(LibraryOptions), Encoding.UTF8.GetBytes(Document)));
+            () => serializer.DeserializeFromBytes(typeof(EncodingOptions), Encoding.UTF8.GetBytes(Document)));
     }
 
     [Theory]
     // An empty document: every member falls back to its constructor default.
     [InlineData("<LibraryOptions />")]
     // A document written before members were added: the missing ones keep their defaults.
-    [InlineData("<LibraryOptions><Enabled>false</Enabled></LibraryOptions>")]
+    [InlineData("<LibraryOptions><SaveNfo>false</SaveNfo></LibraryOptions>")]
     // A document carrying the xsi/xsd declarations the serializer itself emits.
     [InlineData("""
         <LibraryOptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-          <Enabled>true</Enabled>
+          <SaveNfo>true</SaveNfo>
         </LibraryOptions>
         """)]
     // A byte-order mark, as written by some external editors.
-    [InlineData("﻿<LibraryOptions><Enabled>true</Enabled></LibraryOptions>")]
+    [InlineData("﻿<LibraryOptions><SaveNfo>true</SaveNfo></LibraryOptions>")]
     public void DeserializeFromBytes_HistoricalDocument_StillLoads(string document)
     {
         var serializer = new MyXmlSerializer();

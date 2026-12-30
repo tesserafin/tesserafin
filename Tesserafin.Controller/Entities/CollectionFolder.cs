@@ -11,7 +11,6 @@ using System.Threading.Tasks;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 
 namespace Tesserafin.Controller.Entities
@@ -86,17 +85,6 @@ namespace Tesserafin.Controller.Entities
             {
                 folder.InvalidateCatalogueChildren(lookup);
             }
-        }
-
-        public override bool IsVisible(User user, bool skipAllowedTagsCheck, IStandaloneVisibilityService tagVisibility)
-        {
-            var options = tagVisibility.GetLibraryOptions(this);
-            if (options.Enabled)
-            {
-                return base.IsVisible(user, skipAllowedTagsCheck, tagVisibility);
-            }
-
-            return false;
         }
 
         public override bool IsSaveLocalMetadataEnabled()

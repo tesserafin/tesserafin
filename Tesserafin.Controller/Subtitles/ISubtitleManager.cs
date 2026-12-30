@@ -84,12 +84,5 @@ namespace Tesserafin.Controller.Subtitles
         /// <param name="index">Subtitle index.</param>
         /// <returns>A task.</returns>
         Task DeleteSubtitles(BaseItem item, int index);
-
-        /// <summary>
-        /// Gets the providers.
-        /// </summary>
-        /// <param name="item">The media item.</param>
-        /// <returns>Subtitles providers.</returns>
-        SubtitleProviderInfo[] GetSupportedProviders(BaseItem item);
     }
 }

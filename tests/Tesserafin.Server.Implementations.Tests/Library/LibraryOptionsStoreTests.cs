@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Server.Core.Library;
 using Tesserafin.Server.Core.Serialization;
@@ -42,8 +40,6 @@ public sealed class LibraryOptionsStoreTests : IDisposable
     {
         var media = Path.Combine(_dataPath, "media", "movies");
         var options = new LibraryOptions { PreferredMetadataLanguage = "fr", PathInfos = [new MediaPathInfo(media)] };
-        var updates = new List<LibraryOptionsUpdatedEventArgs>();
-        _store.Updated += (_, e) => updates.Add(e);
 
         _store.Save(_library, options);
 
@@ -52,9 +48,6 @@ public sealed class LibraryOptionsStoreTests : IDisposable
         Assert.DoesNotContain(_dataPath, xml, StringComparison.Ordinal);
         Assert.Equal(media, options.PathInfos[0].Path);
         Assert.Same(options, _store.Get(_library));
-        var update = Assert.Single(updates);
-        Assert.Equal(_library, update.LibraryPath);
-        Assert.Same(options, update.LibraryOptions);
 
         _store.Invalidate();
         var reloaded = _store.Get(_library);
@@ -101,19 +94,16 @@ public sealed class LibraryOptionsStoreTests : IDisposable
     }
 
     [Fact]
-    public void FailedSave_KeepsThePublishedOptions_AndRaisesNothing()
+    public void FailedSave_KeepsThePublishedOptions()
     {
         var published = new LibraryOptions { PreferredMetadataLanguage = "fr" };
         _store.Save(_library, published);
         var file = Path.Combine(_library, "options.xml");
         File.Delete(file);
         Directory.CreateDirectory(file);
-        var raised = false;
-        _store.Updated += (_, _) => raised = true;
 
         Assert.ThrowsAny<Exception>(() => _store.Save(_library, new LibraryOptions { PreferredMetadataLanguage = "de" }));
 
         Assert.Same(published, _store.Get(_library));
-        Assert.False(raised);
     }
 }

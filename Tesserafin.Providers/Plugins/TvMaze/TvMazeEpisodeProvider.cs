@@ -16,7 +16,7 @@ namespace Tesserafin.Providers.Plugins.TvMaze;
 /// Fetches titles and air dates for numbered episodes in their original broadcast order.
 /// </summary>
 /// <param name="client">The shared TVmaze client.</param>
-public sealed class TvMazeEpisodeProvider(TvMazeClient client) : IRemoteMetadataProvider<Episode, EpisodeInfo>, ILibraryOptInMetadataProvider, IHasOrder
+public sealed class TvMazeEpisodeProvider(TvMazeClient client) : IRemoteMetadataProvider<Episode, EpisodeInfo>, IHasOrder
 {
     /// <inheritdoc />
     public string Name => TvMazeClient.ProviderName;

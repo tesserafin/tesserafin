@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Data.Entities;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 
 namespace Tesserafin.Controller.Library;
@@ -22,14 +21,6 @@ public interface ISimilarItemsManager
     void AddParts(IEnumerable<ISimilarItemsProvider> providers);
 
     /// <summary>
-    /// Gets the similar items providers for a specific item type.
-    /// </summary>
-    /// <typeparam name="T">The item type.</typeparam>
-    /// <returns>The list of similar items providers for that type.</returns>
-    IReadOnlyList<ISimilarItemsProvider> GetSimilarItemsProviders<T>()
-        where T : BaseItem;
-
-    /// <summary>
     /// Gets similar items for the specified item.
     /// </summary>
     /// <param name="item">The source item to find similar items for.</param>
@@ -37,7 +28,6 @@ public interface ISimilarItemsManager
     /// <param name="user">The user context.</param>
     /// <param name="dtoOptions">The DTO options.</param>
     /// <param name="limit">Maximum number of results.</param>
-    /// <param name="libraryOptions">The library options for provider configuration.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The list of similar items.</returns>
     Task<IReadOnlyList<BaseItem>> GetSimilarItemsAsync(
@@ -46,7 +36,6 @@ public interface ISimilarItemsManager
         User? user,
         DtoOptions dtoOptions,
         int? limit,
-        LibraryOptions? libraryOptions,
         CancellationToken cancellationToken);
 
     /// <summary>

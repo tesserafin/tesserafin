@@ -675,7 +675,7 @@ seed_instance() { # $1 = base url, $2 = scratch dir
       "${base}/Library/VirtualFolders?name=$(urlenc "$1")&collectionType=$2&paths=$(urlenc "$3")&refreshLibrary=$4" \
       -H 'Content-Type: application/json' \
       -H "Authorization: ${AUTH_HEADER}, Token=\"${token}\"" \
-      -d "{\"LibraryOptions\":{\"EnableRealtimeMonitor\":false,\"EnableChapterImageExtraction\":false,\"ExtractChapterImagesDuringLibraryScan\":false,\"PathInfos\":[{\"Path\":\"$3\"}]}}" >/dev/null
+      -d "{\"LibraryOptions\":{\"CreatePreviews\":false,\"PathInfos\":[{\"Path\":\"$3\"}]}}" >/dev/null
   }
   # EXACTLY ONE of these may request a refresh, and it must be the last: a
   # refresh scans the WHOLE library root, and two of them race and cancel each

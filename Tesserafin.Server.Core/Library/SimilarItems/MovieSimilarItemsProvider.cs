@@ -13,7 +13,6 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Server.Implementations.Item;
 using BaseItemDto = Tesserafin.Controller.Entities.BaseItem;
 
@@ -72,9 +71,6 @@ public sealed class MovieSimilarItemsProvider : ILocalSimilarItemsProvider<Movie
 
     /// <inheritdoc/>
     public string Name => "Local Genre/Tag";
-
-    /// <inheritdoc/>
-    public MetadataPluginType Type => MetadataPluginType.LocalSimilarityProvider;
 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<BaseItemDto>> GetSimilarItemsAsync(Movie item, SimilarItemsQuery query, CancellationToken cancellationToken)

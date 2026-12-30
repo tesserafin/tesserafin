@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Lyrics;
@@ -20,7 +19,6 @@ using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Lyrics;
-using Tesserafin.Model.Providers;
 
 namespace Tesserafin.Providers.Lyric;
 
@@ -105,14 +103,7 @@ public class LyricManager : ILyricManager
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var providers = _lyricProviders
-            .Where(i => !request.DisabledLyricFetchers.Contains(i.Name, StringComparer.OrdinalIgnoreCase))
-            .OrderBy(i =>
-            {
-                var index = request.LyricFetcherOrder.IndexOf(i.Name);
-                return index == -1 ? int.MaxValue : index;
-            })
-            .ToArray();
+        var providers = _lyricProviders;
 
         // If not searching all, search one at a time until something is found
         if (!request.SearchAllProviders)
@@ -273,17 +264,6 @@ public class LyricManager : ILyricManager
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<LyricProviderInfo> GetSupportedProviders(BaseItem item)
-    {
-        if (item is not Audio)
-        {
-            return [];
-        }
-
-        return _lyricProviders.Select(p => new LyricProviderInfo { Name = p.Name, Id = GetProviderId(p.Name) }).ToList();
-    }
-
-    /// <inheritdoc />
     public async Task<LyricDto?> GetLyricsAsync(Audio audio, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audio);
@@ -396,7 +376,7 @@ public class LyricManager : ILyricManager
         string format,
         Stream lyricStream)
     {
-        var saveInMediaFolder = libraryOptions.SaveLyricsWithMedia;
+        var saveInMediaFolder = libraryOptions.SaveWithMedia;
 
         var memoryStream = new MemoryStream();
         await using (memoryStream.ConfigureAwait(false))

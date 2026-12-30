@@ -6,7 +6,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Model.Configuration;
@@ -134,9 +133,7 @@ public class EpisodeMetadataServiceTests
     private sealed class TestEpisodeMetadataService : EpisodeMetadataService
     {
         public TestEpisodeMetadataService(
-            IMediaEncoder? encoder = null,
             IItemNamingService? naming = null,
-            IMediaSourceManager? sources = null,
             IItemLookupService? lookup = null,
             IItemRepository? repository = null)
             : base(
@@ -150,8 +147,6 @@ public class EpisodeMetadataServiceTests
                 Mock.Of<IItemNamingService>(),
                 Mock.Of<IExternalDataManager>(),
                 repository ?? Mock.Of<IItemRepository>(),
-                encoder ?? Mock.Of<IMediaEncoder>(),
-                sources ?? Mock.Of<IMediaSourceManager>(),
                 Mock.Of<ILocalizationManager>(),
                 lookup ?? Mock.Of<IItemLookupService>(),
                 Mock.Of<ICollectionFolderResolver>(MockBehavior.Strict))

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -14,13 +13,9 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Dto;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
-using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.Lyrics;
-using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Controller.Subtitles;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
@@ -29,12 +24,7 @@ using Tesserafin.Model.Extensions;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Providers;
 using TMDbLib.Objects.Exceptions;
-using Book = Tesserafin.Controller.Entities.Book;
-using Episode = Tesserafin.Controller.Entities.TV.Episode;
-using Movie = Tesserafin.Controller.Entities.Movies.Movie;
 using MusicAlbum = Tesserafin.Controller.Entities.Audio.MusicAlbum;
-using Season = Tesserafin.Controller.Entities.TV.Season;
-using Series = Tesserafin.Controller.Entities.TV.Series;
 
 namespace Tesserafin.Providers.Manager
 {
@@ -49,7 +39,6 @@ namespace Tesserafin.Providers.Manager
         private readonly IItemImageService _images;
         private readonly IRemoteImageSource _remoteImages;
         private readonly IItemDeletionCommands _deletions;
-        private readonly ILibraryOptionsStore _libraryOptions;
         private readonly Lock _refreshQueueLock = new();
         private readonly ILogger<ProviderManager> _logger;
         private readonly ILibraryMonitor _libraryMonitor;
@@ -60,21 +49,10 @@ namespace Tesserafin.Providers.Manager
         private readonly IItemReadServices _itemReads;
         private readonly IItemLookupService _itemLookup;
         private readonly ILibraryScanCoordinator _scans;
-        private readonly ISubtitleManager _subtitleManager;
-        private readonly ILyricManager _lyricManager;
         private readonly IServerConfigurationManager _configurationManager;
         private readonly IBaseItemManager _baseItemManager;
         private readonly CancellationTokenSource _disposeCancellationTokenSource = new();
         private readonly PriorityQueue<(Guid ItemId, MetadataRefreshOptions RefreshOptions), RefreshPriority> _refreshQueue = new();
-        private readonly IMediaSegmentManager _mediaSegmentManager;
-        private readonly ISimilarItemsManager _similarItemsManager;
-
-        /// <summary>
-        /// Cache for ordered metadata providers per library/item type combination.
-        /// Key: (LibraryPath, ItemTypeName, IncludeDisabled, ForceEnableInternetMetadata).
-        /// Value: Array of ordered metadata providers (before per-item filtering).
-        /// </summary>
-        private readonly ConcurrentDictionary<MetadataProviderCacheKey, IMetadataProvider[]> _metadataProviderCache = new();
 
         private IImageProvider[] _imageProviders = [];
         private IMetadataService[] _metadataServices = [];
@@ -92,9 +70,6 @@ namespace Tesserafin.Providers.Manager
         /// <param name="images">Explicit image preparation and commit lifecycle.</param>
         /// <param name="deletions">Item deletion operations.</param>
         /// <param name="validation">The services folder validation runs with.</param>
-        /// <param name="libraryOptions">The persisted library options, whose updates invalidate cached provider choices.</param>
-        /// <param name="httpClientFactory">The Http client factory.</param>
-        /// <param name="subtitleManager">The subtitle manager.</param>
         /// <param name="configurationManager">The configuration manager.</param>
         /// <param name="libraryMonitor">The library monitor.</param>
         /// <param name="logger">The logger.</param>
@@ -105,10 +80,7 @@ namespace Tesserafin.Providers.Manager
         /// <param name="itemRepository">Catalogue reads for album refresh.</param>
         /// <param name="itemLookup">Catalogue identity and hierarchy lookup.</param>
         /// <param name="baseItemManager">The BaseItem manager.</param>
-        /// <param name="lyricManager">The lyric manager.</param>
         /// <param name="remoteImages">The image-only HTTP source.</param>
-        /// <param name="mediaSegmentManager">The media segment manager.</param>
-        /// <param name="similarItemsManager">The similar items manager.</param>
         /// <param name="itemReads">The catalogue context for an item entering metadata refresh.</param>
         public ProviderManager(
             IItemWriteCommands writes,
@@ -116,9 +88,6 @@ namespace Tesserafin.Providers.Manager
             IItemImageService images,
             IItemDeletionCommands deletions,
             IFolderValidationServices validation,
-            ILibraryOptionsStore libraryOptions,
-            IHttpClientFactory httpClientFactory,
-            ISubtitleManager subtitleManager,
             IServerConfigurationManager configurationManager,
             ILibraryMonitor libraryMonitor,
             ILogger<ProviderManager> logger,
@@ -129,10 +98,7 @@ namespace Tesserafin.Providers.Manager
             IItemLookupService itemLookup,
             ILibraryScanCoordinator scans,
             IBaseItemManager baseItemManager,
-            ILyricManager lyricManager,
             IRemoteImageSource remoteImages,
-            IMediaSegmentManager mediaSegmentManager,
-            ISimilarItemsManager similarItemsManager,
             IItemReadServices itemReads)
         {
             _validation = validation;
@@ -140,7 +106,6 @@ namespace Tesserafin.Providers.Manager
             _metadataExporter = metadataExporter;
             _images = images;
             _deletions = deletions;
-            _libraryOptions = libraryOptions;
             _logger = logger;
             _configurationManager = configurationManager;
             _libraryMonitor = libraryMonitor;
@@ -151,14 +116,8 @@ namespace Tesserafin.Providers.Manager
             _itemReads = itemReads;
             _itemLookup = itemLookup;
             _scans = scans;
-            _subtitleManager = subtitleManager;
             _baseItemManager = baseItemManager;
-            _lyricManager = lyricManager;
             _remoteImages = remoteImages;
-            _mediaSegmentManager = mediaSegmentManager;
-            _similarItemsManager = similarItemsManager;
-
-            _libraryOptions.Updated += OnLibraryOptionsUpdated;
         }
 
         /// <inheritdoc/>
@@ -372,38 +331,23 @@ namespace Tesserafin.Providers.Manager
         }
 
         private IEnumerable<IRemoteImageProvider> GetRemoteImageProviders(BaseItem item, bool includeDisabled)
-        {
-            var options = GetMetadataOptions(item);
-            var libraryOptions = _itemOptions.GetLibraryOptions(item);
-
-            return GetImageProvidersInternal(
-                item,
-                libraryOptions,
-                options,
-                new ImageRefreshOptions(new DirectoryService(_fileSystem)),
-                includeDisabled).OfType<IRemoteImageProvider>();
-        }
+            => GetImageProviders(item, new ImageRefreshOptions(new DirectoryService(_fileSystem)), includeDisabled).OfType<IRemoteImageProvider>();
 
         /// <inheritdoc/>
         public IEnumerable<IImageProvider> GetImageProviders(BaseItem item, ImageRefreshOptions refreshOptions)
-        {
-            return GetImageProvidersInternal(item, _itemOptions.GetLibraryOptions(item), GetMetadataOptions(item), refreshOptions, false);
-        }
+            => GetImageProviders(item, refreshOptions, false);
 
-        private IEnumerable<IImageProvider> GetImageProvidersInternal(BaseItem item, LibraryOptions libraryOptions, MetadataOptions options, ImageRefreshOptions refreshOptions, bool includeDisabled)
+        private IEnumerable<IImageProvider> GetImageProviders(BaseItem item, ImageRefreshOptions refreshOptions, bool includeDisabled)
         {
-            var typeOptions = libraryOptions.GetTypeOptions(item.GetType().Name);
-            var fetcherOrder = typeOptions?.ImageFetcherOrder ?? options.ImageFetcherOrder;
-
-            return _imageProviders.Where(i => CanRefreshImages(i, item, typeOptions, refreshOptions, includeDisabled))
-                .OrderBy(i => GetConfiguredOrder(fetcherOrder, i.Name))
-                .ThenBy(GetDefaultOrder);
+            // Asked once: for an artist or a person, the answer reads the libraries.
+            var mayGoOnline = new Lazy<bool>(() => _itemOptions.MayGoOnline(item));
+            return _imageProviders.Where(i => CanRefreshImages(i, item, mayGoOnline, refreshOptions, includeDisabled)).OrderBy(GetDefaultOrder);
         }
 
         private bool CanRefreshImages(
             IImageProvider provider,
             BaseItem item,
-            TypeOptions? libraryTypeOptions,
+            Lazy<bool> mayGoOnline,
             ImageRefreshOptions refreshOptions,
             bool includeDisabled)
         {
@@ -430,51 +374,19 @@ namespace Tesserafin.Providers.Manager
                 return false;
             }
 
-            var isEnabled = _baseItemManager.IsImageFetcherEnabled(item, libraryTypeOptions, provider.Name);
-            return provider is not IRemoteImageProvider
-                ? isEnabled
-                : IsOnlineSourceEnabled(item, libraryTypeOptions, type => type.ImageFetchers.Contains(provider.Name, StringComparer.OrdinalIgnoreCase), isEnabled);
+            return _baseItemManager.UsesFetchers(item) && (provider is not IRemoteImageProvider || mayGoOnline.Value);
         }
 
         /// <inheritdoc />
-        public IEnumerable<IMetadataProvider<T>> GetMetadataProviders<T>(BaseItem item, LibraryOptions libraryOptions)
+        public IEnumerable<IMetadataProvider<T>> GetMetadataProviders<T>(BaseItem item)
             where T : BaseItem
-        {
-            var globalMetadataOptions = GetMetadataOptions(item);
-            var libraryPath = GetLibraryPathForItem(item);
+            => GetMetadataProviders<T>(item, new Lazy<bool>(() => _itemOptions.MayGoOnline(item)), false);
 
-            return GetMetadataProvidersInternal<T>(item, libraryOptions, globalMetadataOptions, false, false, libraryPath);
-        }
-
-        /// <summary>
-        /// Gets metadata providers for the specified item.
-        /// </summary>
-        /// <typeparam name="T">The item type.</typeparam>
-        /// <param name="item">The item.</param>
-        /// <param name="libraryOptions">The library options.</param>
-        /// <param name="includeDisabled">Whether to include disabled providers.</param>
-        /// <returns>The metadata providers.</returns>
-        public IEnumerable<IMetadataProvider<T>> GetMetadataProviders<T>(BaseItem item, LibraryOptions libraryOptions, bool includeDisabled)
+        private IEnumerable<IMetadataProvider<T>> GetMetadataProviders<T>(BaseItem item, Lazy<bool> mayGoOnline, bool includeDisabled)
             where T : BaseItem
-        {
-            var globalMetadataOptions = GetMetadataOptions(item);
-            var libraryPath = GetLibraryPathForItem(item);
-
-            return GetMetadataProvidersInternal<T>(item, libraryOptions, globalMetadataOptions, includeDisabled, false, libraryPath);
-        }
-
-        private string GetLibraryPathForItem(BaseItem item)
-        {
-            if (item is CollectionFolder collectionFolder)
-            {
-                return collectionFolder.Path ?? string.Empty;
-            }
-
-            var topParent = item.IsTopParentVia(_itemLookup)
-                ? item
-                : item.GetParents(_itemLookup).FirstOrDefault(parent => parent.IsTopParentVia(_itemLookup));
-            return topParent?.Path ?? string.Empty;
-        }
+            => _metadataProviders.OfType<IMetadataProvider<T>>()
+                .Where(i => CanRefreshMetadata(i, item, mayGoOnline, includeDisabled))
+                .OrderBy(GetDefaultOrder);
 
         /// <inheritdoc />
         public IEnumerable<IMetadataSaver> GetMetadataSavers(BaseItem item, LibraryOptions libraryOptions)
@@ -482,94 +394,9 @@ namespace Tesserafin.Providers.Manager
             return _metadataExporter.GetSavers(item, libraryOptions, ItemUpdateType.MetadataEdit, false);
         }
 
-        private IEnumerable<IMetadataProvider<T>> GetMetadataProvidersInternal<T>(BaseItem item, LibraryOptions libraryOptions, MetadataOptions globalMetadataOptions, bool includeDisabled, bool forceEnableInternetMetadata, string libraryPath)
-            where T : BaseItem
-        {
-            var typeOptions = libraryOptions.GetTypeOptions(item.GetType().Name);
-
-            var orderedProviders = GetOrCreateOrderedProviders<T>(item.GetType().Name, libraryOptions, globalMetadataOptions, includeDisabled, forceEnableInternetMetadata, libraryPath);
-
-            return orderedProviders.Where(i => CanRefreshMetadata(i, item, typeOptions, includeDisabled, forceEnableInternetMetadata));
-        }
-
-        private IMetadataProvider<T>[] GetOrCreateOrderedProviders<T>(
-            string itemTypeName,
-            LibraryOptions libraryOptions,
-            MetadataOptions globalMetadataOptions,
-            bool includeDisabled,
-            bool forceEnableInternetMetadata,
-            string libraryPath)
-            where T : BaseItem
-        {
-            var cacheKey = new MetadataProviderCacheKey(libraryPath, itemTypeName, includeDisabled, forceEnableInternetMetadata);
-            if (_metadataProviderCache.TryGetValue(cacheKey, out var cachedProviders))
-            {
-                return cachedProviders.OfType<IMetadataProvider<T>>().ToArray();
-            }
-
-            var localMetadataReaderOrder = libraryOptions.LocalMetadataReaderOrder ?? globalMetadataOptions.LocalMetadataReaderOrder;
-            var typeOptions = libraryOptions.GetTypeOptions(itemTypeName);
-            var metadataFetcherOrder = typeOptions?.MetadataFetcherOrder ?? globalMetadataOptions.MetadataFetcherOrder;
-
-            var orderedProviders = _metadataProviders.OfType<IMetadataProvider<T>>()
-                .Where(i => CanRefreshMetadataForCache(i, typeOptions, includeDisabled, forceEnableInternetMetadata))
-                .OrderBy(i =>
-                    // local and remote providers will be interleaved in the final order
-                    // only relative order within a type matters: consumers of the list filter to one or the other
-                    i switch
-                    {
-                        ILocalMetadataProvider => GetConfiguredOrder(localMetadataReaderOrder, i.Name),
-                        IRemoteMetadataProvider => GetConfiguredOrder(metadataFetcherOrder, i.Name),
-                        // Default to end
-                        _ => int.MaxValue
-                    })
-                .ThenBy(GetDefaultOrder)
-                .ToArray();
-
-            _metadataProviderCache.TryAdd(cacheKey, orderedProviders.Cast<IMetadataProvider>().ToArray());
-
-            return orderedProviders;
-        }
-
-        private static bool CanRefreshMetadataForCache(
-            IMetadataProvider provider,
-            TypeOptions? libraryTypeOptions,
-            bool includeDisabled,
-            bool forceEnableInternetMetadata)
-        {
-            if (includeDisabled)
-            {
-                return true;
-            }
-
-            if (forceEnableInternetMetadata || provider is not IRemoteMetadataProvider)
-            {
-                return true;
-            }
-
-            if (libraryTypeOptions?.MetadataFetchers is { Length: > 0 } metadataFetchers)
-            {
-                return metadataFetchers.Contains(provider.Name, StringComparer.OrdinalIgnoreCase);
-            }
-
-            return true;
-        }
-
-        private bool CanRefreshMetadata(
-            IMetadataProvider provider,
-            BaseItem item,
-            TypeOptions? libraryTypeOptions,
-            bool includeDisabled,
-            bool forceEnableInternetMetadata)
+        private bool CanRefreshMetadata(IMetadataProvider provider, BaseItem item, Lazy<bool> mayGoOnline, bool includeDisabled)
         {
             if (!item.SupportsLocalMetadata && provider is ILocalMetadataProvider)
-            {
-                return false;
-            }
-
-            if (!forceEnableInternetMetadata
-                && provider is ILibraryOptInMetadataProvider
-                && libraryTypeOptions?.MetadataFetchers.Contains(provider.Name, StringComparer.OrdinalIgnoreCase) != true)
             {
                 return false;
             }
@@ -585,37 +412,7 @@ namespace Tesserafin.Providers.Manager
                 return false;
             }
 
-            if (forceEnableInternetMetadata || provider is not IRemoteMetadataProvider)
-            {
-                return true;
-            }
-
-            return IsOnlineSourceEnabled(
-                item,
-                libraryTypeOptions,
-                type => type.MetadataFetchers.Contains(provider.Name, StringComparer.OrdinalIgnoreCase),
-                _baseItemManager.IsMetadataFetcherEnabled(item, libraryTypeOptions, provider.Name));
-        }
-
-        /// <summary>
-        /// The name of an artist or a person is sent to a source only if a library that holds their media uses it.
-        /// </summary>
-        private bool IsOnlineSourceEnabled(BaseItem item, TypeOptions? libraryTypeOptions, Func<TypeOptions, bool> usesSource, bool isEnabled)
-            => libraryTypeOptions is null && (item is MusicArtist or Person)
-                ? _itemOptions.AnyLibraryOfItsMedia(item, usesSource, isEnabled)
-                : isEnabled;
-
-        private static int GetConfiguredOrder(string[] order, string providerName)
-        {
-            var index = Array.IndexOf(order, providerName);
-
-            if (index != -1)
-            {
-                return index;
-            }
-
-            // default to end
-            return int.MaxValue;
+            return provider is not IRemoteMetadataProvider || (_baseItemManager.UsesFetchers(item) && mayGoOnline.Value);
         }
 
         private static int GetDefaultOrder(object provider)
@@ -628,154 +425,6 @@ namespace Tesserafin.Providers.Manager
             // after items that want to be first (~0) but before items that want to be last (~100)
             return 50;
         }
-
-        /// <inheritdoc/>
-        public MetadataPluginSummary[] GetAllMetadataPlugins()
-        {
-            return new[]
-            {
-                GetPluginSummary<Movie>(),
-                GetPluginSummary<BoxSet>(),
-                GetPluginSummary<Book>(),
-                GetPluginSummary<Series>(),
-                GetPluginSummary<Season>(),
-                GetPluginSummary<Episode>(),
-                GetPluginSummary<MusicAlbum>(),
-                GetPluginSummary<MusicArtist>(),
-                GetPluginSummary<Audio>(),
-                GetPluginSummary<AudioBook>(),
-                GetPluginSummary<Studio>(),
-                GetPluginSummary<MusicVideo>(),
-                GetPluginSummary<Video>()
-            };
-        }
-
-        private MetadataPluginSummary GetPluginSummary<T>()
-            where T : BaseItem, new()
-        {
-            // Give it a dummy path just so that it looks like a file system item
-            var dummy = new T
-            {
-                Path = Path.Combine(_appPaths.InternalMetadataPath, "dummy"),
-                ParentId = Guid.NewGuid()
-            };
-
-            var options = GetMetadataOptions(dummy);
-
-            var summary = new MetadataPluginSummary
-            {
-                ItemType = typeof(T).Name
-            };
-
-            var libraryOptions = new LibraryOptions();
-
-            var imageProviders = GetImageProvidersInternal(
-                dummy,
-                libraryOptions,
-                options,
-                new ImageRefreshOptions(new DirectoryService(_fileSystem)),
-                true).ToList();
-
-            var pluginList = summary.Plugins.ToList();
-
-            AddMetadataPlugins(pluginList, dummy, libraryOptions, options);
-            AddImagePlugins(pluginList, imageProviders);
-
-            // Subtitle fetchers
-            var subtitleProviders = _subtitleManager.GetSupportedProviders(dummy);
-            pluginList.AddRange(subtitleProviders.Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = MetadataPluginType.SubtitleFetcher
-            }));
-
-            // Lyric fetchers
-            var lyricProviders = _lyricManager.GetSupportedProviders(dummy);
-            pluginList.AddRange(lyricProviders.Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = MetadataPluginType.LyricFetcher
-            }));
-
-            // Media segment providers
-            var mediaSegmentProviders = _mediaSegmentManager.GetSupportedProviders(dummy);
-            pluginList.AddRange(mediaSegmentProviders.Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = MetadataPluginType.MediaSegmentProvider
-            }));
-
-            // Similar items providers
-            var similarItemsProviders = _similarItemsManager.GetSimilarItemsProviders<T>();
-            pluginList.AddRange(similarItemsProviders.Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = i.Type
-            }));
-
-            summary.Plugins = pluginList.ToArray();
-
-            var supportedImageTypes = imageProviders.OfType<IRemoteImageProvider>()
-                .SelectMany(i => i.GetSupportedImages(dummy))
-                .ToList();
-
-            supportedImageTypes.AddRange(imageProviders.OfType<IDynamicImageProvider>()
-                .SelectMany(i => i.GetSupportedImages(dummy)));
-
-            summary.SupportedImageTypes = supportedImageTypes.Distinct().ToArray();
-
-            return summary;
-        }
-
-        private void AddMetadataPlugins<T>(List<MetadataPlugin> list, T item, LibraryOptions libraryOptions, MetadataOptions options)
-            where T : BaseItem
-        {
-            var libraryPath = GetLibraryPathForItem(item);
-            var providers = GetMetadataProvidersInternal<T>(item, libraryOptions, options, true, true, libraryPath).ToList();
-
-            // Locals
-            list.AddRange(providers.Where(i => i is ILocalMetadataProvider).Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = MetadataPluginType.LocalMetadataProvider
-            }));
-
-            // Fetchers
-            list.AddRange(providers.OfType<IRemoteMetadataProvider>().Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = MetadataPluginType.MetadataFetcher,
-                RequiresLibraryOptIn = i is ILibraryOptInMetadataProvider
-            }));
-
-            // Savers
-            list.AddRange(_metadataExporter.GetSavers(item, libraryOptions, ItemUpdateType.MetadataEdit, true).OrderBy(i => i.Name).Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = MetadataPluginType.MetadataSaver
-            }));
-        }
-
-        private void AddImagePlugins(List<MetadataPlugin> list, List<IImageProvider> imageProviders)
-        {
-            // Locals
-            list.AddRange(imageProviders.Where(i => i is ILocalImageProvider).Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = MetadataPluginType.LocalImageProvider
-            }));
-
-            // Fetchers
-            list.AddRange(imageProviders.Where(i => i is IDynamicImageProvider || (i is IRemoteImageProvider)).Select(i => new MetadataPlugin
-            {
-                Name = i.Name,
-                Type = MetadataPluginType.ImageFetcher
-            }));
-        }
-
-        /// <inheritdoc/>
-        public MetadataOptions GetMetadataOptions(BaseItem item)
-            => _configurationManager.GetMetadataOptionsForType(item.GetType().Name) ?? new MetadataOptions();
 
         /// <inheritdoc/>
         public async Task<IEnumerable<RemoteSearchResult>> GetRemoteSearchResults<TItemType, TLookupType>(RemoteSearchQuery<TLookupType> searchInfo, CancellationToken cancellationToken)
@@ -802,7 +451,8 @@ namespace Tesserafin.Providers.Manager
             where TItemType : BaseItem, new()
             where TLookupType : ItemLookupInfo
         {
-            LibraryOptions libraryOptions;
+            // Without an item, a person asks: no library has a say.
+            var mayGoOnline = new Lazy<bool>(true);
 
             if (referenceItem is null)
             {
@@ -816,17 +466,15 @@ namespace Tesserafin.Providers.Manager
                 dummy.SetParent(new Folder());
 
                 referenceItem = dummy;
-                libraryOptions = new LibraryOptions();
             }
             else
             {
-                libraryOptions = _itemOptions.GetLibraryOptions(referenceItem);
+                var item = referenceItem;
+                mayGoOnline = new Lazy<bool>(() => _itemOptions.MayGoOnline(item));
             }
 
-            var options = GetMetadataOptions(referenceItem);
-            var libraryPath = GetLibraryPathForItem(referenceItem);
-            var enabled = GetSearchProviders(searchInfo.IncludeDisabledProviders, false);
-            var disabled = GetSearchProviders(true, true).Except(enabled).ToArray();
+            var enabled = GetSearchProviders(searchInfo.IncludeDisabledProviders);
+            var disabled = GetSearchProviders(true).Except(enabled).ToArray();
 
             if (string.IsNullOrWhiteSpace(searchInfo.SearchInfo.MetadataLanguage))
             {
@@ -895,8 +543,8 @@ namespace Tesserafin.Providers.Manager
             sources.AddRange(disabled.Select(i => new RemoteSearchSource(i.Name, RemoteSearchSourceState.Disabled)));
             return new RemoteSearchResponse(resultList, sources);
 
-            IRemoteSearchProvider<TLookupType>[] GetSearchProviders(bool includeDisabled, bool includeOptIn)
-                => GetMetadataProvidersInternal<TItemType>(referenceItem, libraryOptions, options, includeDisabled, includeOptIn, libraryPath)
+            IRemoteSearchProvider<TLookupType>[] GetSearchProviders(bool includeDisabled)
+                => GetMetadataProviders<TItemType>(referenceItem, mayGoOnline, includeDisabled)
                     .OfType<IRemoteSearchProvider<TLookupType>>()
                     .Where(i => string.IsNullOrEmpty(searchInfo.SearchProviderName)
                         || string.Equals(i.Name, searchInfo.SearchProviderName, StringComparison.OrdinalIgnoreCase))
@@ -1127,8 +775,6 @@ namespace Tesserafin.Providers.Manager
 
             if (disposing)
             {
-                _libraryOptions.Updated -= OnLibraryOptionsUpdated;
-
                 if (!_disposeCancellationTokenSource.IsCancellationRequested)
                 {
                     _disposeCancellationTokenSource.Cancel();
@@ -1139,38 +785,5 @@ namespace Tesserafin.Providers.Manager
 
             _disposed = true;
         }
-
-        private void OnLibraryOptionsUpdated(object? sender, LibraryOptionsUpdatedEventArgs e)
-        {
-            var keysToRemove = _metadataProviderCache.Keys
-                .Where(k => string.Equals(k.LibraryPath, e.LibraryPath, StringComparison.Ordinal))
-                .ToList();
-
-            foreach (var key in keysToRemove)
-            {
-                _metadataProviderCache.TryRemove(key, out _);
-            }
-
-            _logger.LogDebug("Invalidated metadata provider cache for library: {LibraryPath}", e.LibraryPath.ToSingleLogLine());
-        }
-
-        internal void ClearMetadataProviderCache()
-        {
-            _metadataProviderCache.Clear();
-            _logger.LogDebug("Cleared entire metadata provider cache");
-        }
-
-        /// <summary>
-        /// Cache key for metadata provider lookups.
-        /// </summary>
-        /// <param name="LibraryPath">The library path for the collection folder.</param>
-        /// <param name="ItemTypeName">The item type name.</param>
-        /// <param name="IncludeDisabled">Whether to include disabled providers.</param>
-        /// <param name="ForceEnableInternetMetadata">Whether internet metadata is force-enabled.</param>
-        private readonly record struct MetadataProviderCacheKey(
-            string LibraryPath,
-            string ItemTypeName,
-            bool IncludeDisabled,
-            bool ForceEnableInternetMetadata);
     }
 }

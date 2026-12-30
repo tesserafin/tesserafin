@@ -13,7 +13,6 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Server.Implementations.Item;
 
 namespace Tesserafin.Server.Core.Library.Search;
@@ -61,9 +60,6 @@ public class SqlSearchProvider : IInternalSearchProvider
 
     /// <inheritdoc/>
     public string Name => "Database";
-
-    /// <inheritdoc/>
-    public MetadataPluginType Type => MetadataPluginType.SearchProvider;
 
     /// <inheritdoc/>
     public int Priority => 100; // Low priority - runs as fallback

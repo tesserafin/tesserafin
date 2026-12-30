@@ -440,8 +440,7 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Movies
         {
             var multiDiscFolders = new List<FileSystemMetadata>();
 
-            var libraryOptions = args.LibraryOptions;
-            var supportPhotos = collectionType == CollectionType.homevideos && libraryOptions.EnablePhotos;
+            var supportPhotos = collectionType == CollectionType.homevideos;
             var photos = new List<FileSystemMetadata>();
 
             // Search for a folder rip

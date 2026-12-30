@@ -107,19 +107,6 @@ public class ConfigurationController : BaseTesserafinApiController
     }
 
     /// <summary>
-    /// Gets a default MetadataOptions object.
-    /// </summary>
-    /// <response code="200">Metadata options returned.</response>
-    /// <returns>Default MetadataOptions.</returns>
-    [HttpGet("Configuration/MetadataOptions/Default")]
-    [Authorize(Policy = Policies.RequiresElevation)]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<MetadataOptions> GetDefaultMetadataOptions()
-    {
-        return new MetadataOptions();
-    }
-
-    /// <summary>
     /// Updates branding configuration.
     /// </summary>
     /// <param name="configuration">Branding configuration.</param>

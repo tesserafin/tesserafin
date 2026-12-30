@@ -98,10 +98,9 @@ public class TrickplayProvider : ICustomMetadataProvider<Episode>,
     private Task<ItemUpdateType> FetchInternal(Video video, MetadataRefreshOptions options, CancellationToken cancellationToken)
     {
         var libraryOptions = _libraryOptions.GetLibraryOptions(video);
-        bool? enableDuringScan = libraryOptions?.ExtractTrickplayImagesDuringLibraryScan;
         bool replace = options.RegenerateTrickplay && options.MetadataRefreshMode > MetadataRefreshMode.Default;
 
-        if (libraryOptions is null || !enableDuringScan.GetValueOrDefault(false))
+        if (!libraryOptions.CreatePreviews)
         {
             return Task.FromResult(ItemUpdateType.None);
         }

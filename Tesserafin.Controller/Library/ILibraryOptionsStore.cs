@@ -1,12 +1,10 @@
-using System;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Model.Configuration;
 
 namespace Tesserafin.Controller.Library
 {
     /// <summary>
-    /// Owns each library's persisted options (<c>options.xml</c> in the library folder): reading, caching,
-    /// writing and change notification.
+    /// Owns each library's persisted options (<c>options.xml</c> in the library folder): reading, caching
+    /// and writing.
     /// </summary>
     /// <remarks>
     /// A leaf service: implementations depend on serialization and application paths only, never on
@@ -15,11 +13,6 @@ namespace Tesserafin.Controller.Library
     public interface ILibraryOptionsStore
     {
         /// <summary>
-        /// Occurs after a library's options were saved.
-        /// </summary>
-        event EventHandler<LibraryOptionsUpdatedEventArgs>? Updated;
-
-        /// <summary>
         /// Gets the options of the library stored at <paramref name="libraryPath"/>.
         /// </summary>
         /// <param name="libraryPath">The library folder path.</param>
@@ -27,8 +20,7 @@ namespace Tesserafin.Controller.Library
         LibraryOptions Get(string libraryPath);
 
         /// <summary>
-        /// Writes the options of the library stored at <paramref name="libraryPath"/>, caches them and raises
-        /// <see cref="Updated"/>.
+        /// Writes the options of the library stored at <paramref name="libraryPath"/> and caches them.
         /// </summary>
         /// <param name="libraryPath">The library folder path.</param>
         /// <param name="options">The options.</param>

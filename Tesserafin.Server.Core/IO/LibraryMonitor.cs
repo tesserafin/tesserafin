@@ -10,6 +10,7 @@ using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
+using Tesserafin.Data.Enums;
 using Tesserafin.Model.IO;
 using Tesserafin.Server.Core.Library;
 
@@ -122,9 +123,8 @@ namespace Tesserafin.Server.Core.IO
                 return false;
             }
 
-            var options = _libraryOptions.GetLibraryOptions(item);
-
-            return options is not null && options.EnableRealtimeMonitor;
+            // Nobody but the server writes in the folder of the collections.
+            return _libraryOptions.GetContentType(item) != CollectionType.boxsets;
         }
 
         /// <inheritdoc />

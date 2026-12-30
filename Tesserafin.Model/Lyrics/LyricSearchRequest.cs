@@ -48,16 +48,6 @@ public class LyricSearchRequest : IHasProviderIds
     public bool SearchAllProviders { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets the list of disabled lyric fetcher names.
-    /// </summary>
-    public IReadOnlyList<string> DisabledLyricFetchers { get; set; } = [];
-
-    /// <summary>
-    /// Gets or sets the order of lyric fetchers.
-    /// </summary>
-    public IReadOnlyList<string> LyricFetcherOrder { get; set; } = [];
-
-    /// <summary>
     /// Gets or sets a value indicating whether this request is automated.
     /// </summary>
     public bool IsAutomated { get; set; }

@@ -15,9 +15,6 @@ namespace Tesserafin.Controller.Subtitles
         {
             SearchAllProviders = true;
             ProviderIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            DisabledSubtitleFetchers = Array.Empty<string>();
-            SubtitleFetcherOrder = Array.Empty<string>();
         }
 
         public string Language { get; set; }
@@ -47,10 +44,6 @@ namespace Tesserafin.Controller.Subtitles
         public Dictionary<string, string> ProviderIds { get; set; }
 
         public bool SearchAllProviders { get; set; }
-
-        public string[] DisabledSubtitleFetchers { get; set; }
-
-        public string[] SubtitleFetcherOrder { get; set; }
 
         public bool IsAutomated { get; set; }
     }

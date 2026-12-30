@@ -91,7 +91,7 @@ public partial class TrickplayManager : ITrickplayManager
     /// <inheritdoc />
     public async Task MoveGeneratedTrickplayDataAsync(Video video, LibraryOptions libraryOptions, CancellationToken cancellationToken)
     {
-        if (libraryOptions is null || !libraryOptions.EnableTrickplayImageExtraction || !CanGenerateTrickplay(video))
+        if (libraryOptions is null || !libraryOptions.CreatePreviews || !CanGenerateTrickplay(video))
         {
             return;
         }
@@ -103,7 +103,7 @@ public partial class TrickplayManager : ITrickplayManager
             var existingResolution = resolution.Key;
             var tileWidth = resolution.Value.TileWidth;
             var tileHeight = resolution.Value.TileHeight;
-            var shouldBeSavedWithMedia = libraryOptions is not null && libraryOptions.SaveTrickplayWithMedia;
+            var shouldBeSavedWithMedia = libraryOptions.SaveWithMedia;
             var localOutputDir = new DirectoryInfo(GetTrickplayDirectory(video, tileWidth, tileHeight, existingResolution, false));
             var mediaOutputDir = new DirectoryInfo(GetTrickplayDirectory(video, tileWidth, tileHeight, existingResolution, true));
             if (shouldBeSavedWithMedia && localOutputDir.Exists)
@@ -293,7 +293,7 @@ public partial class TrickplayManager : ITrickplayManager
             return;
         }
 
-        var saveWithMedia = libraryOptions.SaveTrickplayWithMedia;
+        var saveWithMedia = libraryOptions.SaveWithMedia;
 
         // Catalog any existing trickplay folders on disk before any prune/generate. This picks up
         // user-placed files even when their (width, tile dims) don't match those of the server.
@@ -309,12 +309,12 @@ public partial class TrickplayManager : ITrickplayManager
 
             // When extraction is disabled and files live next to media, treat them as user-managed:
             // discovery above already catalogued whatever is on disk, leave it alone.
-            if (!libraryOptions.EnableTrickplayImageExtraction && !replace && saveWithMedia)
+            if (!libraryOptions.CreatePreviews && !replace && saveWithMedia)
             {
                 return;
             }
 
-            if (!libraryOptions.EnableTrickplayImageExtraction || replace)
+            if (!libraryOptions.CreatePreviews || replace)
             {
                 // Prune existing data
                 if (Directory.Exists(trickplayDirectory))

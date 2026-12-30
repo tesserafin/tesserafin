@@ -43,9 +43,8 @@ public sealed class UserDataConservationEndToEndTests(TesserafinApplicationFacto
             {
                 LibraryOptions = new LibraryOptions
                 {
-                    EnableRealtimeMonitor = false,
                     PathInfos = [new MediaPathInfo(directory)],
-                    TypeOptions = [new TypeOptions { Type = nameof(Movie) }],
+                    UseOnlineSources = false,
                 },
             };
             using var added = await admin.PostAsJsonAsync("Library/VirtualFolders?collectionType=movies&refreshLibrary=false&name=" + Uri.EscapeDataString(LibraryName), body, JsonDefaults.Options, cancellationToken);

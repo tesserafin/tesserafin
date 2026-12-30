@@ -43,7 +43,7 @@ public sealed class LibraryStructureReaderTests
         files.Setup(f => f.GetFilePaths(orphan, It.IsAny<string[]>(), true, false)).Returns(Array.Empty<string>());
         var host = new Mock<IServerApplicationHost>();
         host.Setup(h => h.ExpandVirtualPath(It.IsAny<string>())).Returns((string p) => "expanded/" + p);
-        var options = new LibraryOptions { SaveLocalMetadata = true };
+        var options = new LibraryOptions { SaveWithMedia = true };
         var policy = new Mock<ILibraryItemOptions>();
         policy.Setup(p => p.GetLibraryOptions(library)).Returns(options);
         var reader = new LibraryStructureReader(configuration.Object, files.Object, host.Object, roots.Object, Mock.Of<IItemLookupService>(), policy.Object, NullLogger<LibraryStructureReader>.Instance);

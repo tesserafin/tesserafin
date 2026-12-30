@@ -59,9 +59,8 @@ public sealed class ChapterIntroEndToEndTests(E2eApplicationFactory factory) : I
             {
                 LibraryOptions = new LibraryOptions
                 {
-                    EnableRealtimeMonitor = false,
                     PathInfos = [new MediaPathInfo(television)],
-                    TypeOptions = [new TypeOptions { Type = nameof(Series) }, new TypeOptions { Type = nameof(Season) }, new TypeOptions { Type = nameof(Episode) }],
+                    UseOnlineSources = false,
                 },
             };
             using var added = await client.PostAsJsonAsync("Library/VirtualFolders?collectionType=tvshows&refreshLibrary=false&name=ChapterIntros", body, JsonDefaults.Options, cancellationToken);

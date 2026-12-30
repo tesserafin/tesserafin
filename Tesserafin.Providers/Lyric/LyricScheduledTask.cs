@@ -100,6 +100,11 @@ public class LyricScheduledTask : IScheduledTask
         foreach (var library in _roots.GetRootFolder().Children.ToList())
         {
             var libraryOptions = _libraryOptions.GetLibraryOptions(library);
+            if (!libraryOptions.UseOnlineSources)
+            {
+                continue;
+            }
+
             var itemQuery = new InternalItemsQuery
             {
                 Recursive = true,
@@ -137,9 +142,7 @@ public class LyricScheduledTask : IScheduledTask
                                         AlbumArtistsNames = audioItem.AlbumArtists,
                                         ArtistNames = audioItem.Artists,
                                         Duration = audioItem.RunTimeTicks,
-                                        IsAutomated = true,
-                                        DisabledLyricFetchers = libraryOptions.DisabledLyricFetchers,
-                                        LyricFetcherOrder = libraryOptions.LyricFetcherOrder
+                                        IsAutomated = true
                                     },
                                     cancellationToken)
                                 .ConfigureAwait(false);

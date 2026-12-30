@@ -550,7 +550,7 @@ add_library() {
     # the last call may ask for it.
     api POST "/Library/VirtualFolders?name=$(urlenc "$1")&collectionType=$2&paths=$(urlenc "$3")&refreshLibrary=$4" \
         -H 'Content-Type: application/json' \
-        -d '{"LibraryOptions":{"EnableRealtimeMonitor":false,"EnableChapterImageExtraction":false,"ExtractChapterImagesDuringLibraryScan":false}}' \
+        -d '{"LibraryOptions":{"CreatePreviews":false}}' \
         >/dev/null
     log "library '$1' (collectionType=$2, refreshLibrary=$4) created over $3"
 }

@@ -16,7 +16,7 @@ namespace Tesserafin.Providers.Plugins.TvMaze;
 /// Identifies series and supplies their catalogue titles and premiere dates.
 /// </summary>
 /// <param name="client">The shared TVmaze client.</param>
-public sealed class TvMazeSeriesProvider(TvMazeClient client) : IRemoteMetadataProvider<Series, SeriesInfo>, ILibraryOptInMetadataProvider, IHasOrder
+public sealed class TvMazeSeriesProvider(TvMazeClient client) : IRemoteMetadataProvider<Series, SeriesInfo>, IHasOrder
 {
     /// <inheritdoc />
     public string Name => TvMazeClient.ProviderName;

@@ -56,8 +56,7 @@ public class MediaSegmentsController : BaseTesserafinApiController
             return NotFound();
         }
 
-        var libraryOptions = _libraryManager.GetLibraryOptions(item);
-        var items = await _mediaSegmentManager.GetSegmentsAsync(item, includeSegmentTypes, libraryOptions).ConfigureAwait(false);
+        var items = await _mediaSegmentManager.GetSegmentsAsync(item, includeSegmentTypes).ConfigureAwait(false);
         return Ok(new QueryResult<MediaSegmentDto>(items.ToArray()));
     }
 }

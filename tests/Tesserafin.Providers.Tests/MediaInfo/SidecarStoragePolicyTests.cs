@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -37,7 +36,7 @@ public sealed class SidecarStoragePolicyTests
         using var storage = new Storage();
         var video = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(storage.MediaDirectory, "film.mkv") };
         var itemOptions = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
-        itemOptions.Setup(o => o.GetLibraryOptions(video)).Returns(new LibraryOptions { SaveSubtitlesWithMedia = besideMedia });
+        itemOptions.Setup(o => o.GetLibraryOptions(video)).Returns(new LibraryOptions { SaveWithMedia = besideMedia });
         var manager = CreateSubtitleManager(storage, itemOptions.Object);
 
         await manager.UploadSubtitle(video, Subtitle());
@@ -47,7 +46,7 @@ public sealed class SidecarStoragePolicyTests
     }
 
     [Fact]
-    public async Task AutomatedSubtitle_UsesTheSearchPolicyForTheSavedFile()
+    public async Task AutomatedSubtitle_IsSavedWhereTheLibrarySays()
     {
         using var storage = new Storage();
         var video = new CompleteMovie { Id = Guid.NewGuid(), Path = Path.Combine(storage.MediaDirectory, "film.mkv") };
@@ -55,24 +54,20 @@ public sealed class SidecarStoragePolicyTests
         var settings = new LibraryOptions
         {
             SubtitleDownloadLanguages = ["eng"],
-            SaveSubtitlesWithMedia = false,
-            DisabledSubtitleFetchers = ["Blocked"],
-            SubtitleFetcherOrder = ["Preferred"]
+            SaveWithMedia = false
         };
         var itemOptions = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
-        var blocked = Provider("Blocked");
         var preferred = Provider("Preferred");
         preferred.Setup(p => p.Search(It.Is<SubtitleSearchRequest>(r => r.Language == "eng" && r.IsAutomated), token))
             .ReturnsAsync(new[] { new RemoteSubtitleInfo { Id = "match", ProviderName = "Preferred" } });
         preferred.Setup(p => p.GetSubtitles("match", token)).ReturnsAsync(Subtitle);
-        var manager = CreateSubtitleManager(storage, itemOptions.Object, blocked.Object, preferred.Object);
+        var manager = CreateSubtitleManager(storage, itemOptions.Object, preferred.Object);
         var downloader = new SubtitleDownloader(NullLogger.Instance, manager);
 
         var downloaded = await downloader.DownloadSubtitles(video, [], settings, true, token);
 
         Assert.Equal("eng", Assert.Single(downloaded));
         await storage.AssertSidecarAsync(video, "film.eng.srt", false, SubtitleText);
-        blocked.Verify(p => p.Search(It.IsAny<SubtitleSearchRequest>(), It.IsAny<CancellationToken>()), Times.Never);
         itemOptions.VerifyNoOtherCalls();
     }
 
@@ -85,7 +80,7 @@ public sealed class SidecarStoragePolicyTests
         var upload = new Audio { Id = Guid.NewGuid(), Path = Path.Combine(storage.MediaDirectory, "upload.mp3") };
         var embedded = new Audio { Id = Guid.NewGuid(), Path = Path.Combine(storage.MediaDirectory, "embedded.mp3") };
         var itemOptions = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
-        itemOptions.Setup(o => o.GetLibraryOptions(upload)).Returns(new LibraryOptions { SaveLyricsWithMedia = besideMedia });
+        itemOptions.Setup(o => o.GetLibraryOptions(upload)).Returns(new LibraryOptions { SaveWithMedia = besideMedia });
         var manager = new LyricManager(
             new Lazy<IProviderManager>(Mock.Of<IProviderManager>),
             itemOptions.Object,
@@ -99,7 +94,7 @@ public sealed class SidecarStoragePolicyTests
 
         using var text = new MemoryStream(Encoding.UTF8.GetBytes(LyricText));
         Assert.NotNull(await manager.SaveLyricAsync(upload, "lrc", text));
-        Assert.NotNull(await manager.SaveLyricAsync(embedded, new LibraryOptions { SaveLyricsWithMedia = !besideMedia }, "lrc", LyricText));
+        Assert.NotNull(await manager.SaveLyricAsync(embedded, new LibraryOptions { SaveWithMedia = !besideMedia }, "lrc", LyricText));
 
         await storage.AssertSidecarAsync(upload, "upload.lrc", besideMedia, LyricText);
         await storage.AssertSidecarAsync(embedded, "embedded.lrc", !besideMedia, LyricText);

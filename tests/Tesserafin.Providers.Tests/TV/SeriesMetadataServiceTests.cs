@@ -77,7 +77,7 @@ public sealed class SeriesMetadataServiceTests
         lookup.Setup(l => l.GetItemById(parent.Id)).Returns(parent);
         var collections = new Mock<ICollectionFolderResolver>(MockBehavior.Strict);
         collections.Setup(c => c.GetCollectionFolders(series)).Returns([first, second]);
-        var options = new LibraryOptions { EnableAutomaticSeriesGrouping = true, PreferredMetadataLanguage = libraryLanguage };
+        var options = new LibraryOptions { PreferredMetadataLanguage = libraryLanguage };
         var itemOptions = Mock.Of<ILibraryItemOptions>(o => o.GetLibraryOptions(series) == options);
         var configuration = new ServerConfiguration { PreferredMetadataLanguage = "fr" };
         var server = Mock.Of<IServerConfigurationManager>(c => c.Configuration == configuration);
@@ -95,28 +95,12 @@ public sealed class SeriesMetadataServiceTests
         collections.Verify(c => c.GetCollectionFolders(series), Times.Once());
     }
 
-    [Fact]
-    public void PresentationKey_UsesItemIdWhenGroupingIsDisabled()
-    {
-        var series = new Series { Id = Guid.NewGuid() };
-        series.ProviderIds["Tvdb"] = "tvdb-2";
-        var lookup = Mock.Of<IItemLookupService>(MockBehavior.Strict);
-        var options = new LibraryOptions { EnableAutomaticSeriesGrouping = false };
-        var service = new TestSeriesMetadataService(
-            Mock.Of<IItemRepository>(MockBehavior.Strict),
-            lookup,
-            CreateLinks(lookup),
-            Mock.Of<ILibraryItemOptions>(o => o.GetLibraryOptions(series) == options));
-
-        Assert.Equal(series.Id.ToString("N"), service.ReadPresentationKey(series));
-    }
-
     [Theory]
     [InlineData(0, 1, "it", "NL")]
     [InlineData(1, 0, "nl", "IT")]
-    [InlineData(2, 3, "de", "PT")]
-    [InlineData(3, 4, "pt", "FR")]
-    [InlineData(4, 2, "fr", "DE")]
+    [InlineData(2, 3, "de", "FR")]
+    [InlineData(3, 2, "pt", "DE")]
+    [InlineData(4, 3, "fr", "FR")]
     public void LookupInfo_ResolvesLanguageAndCountryIndependently(
         int languageSource,
         int countrySource,
@@ -143,8 +127,7 @@ public sealed class SeriesMetadataServiceTests
         };
         var options = new LibraryOptions
         {
-            PreferredMetadataLanguage = languageSource <= 3 ? "pt" : null,
-            MetadataCountryCode = countrySource <= 3 ? "PT" : null
+            PreferredMetadataLanguage = languageSource <= 3 ? "pt" : null
         };
         var configuration = new ServerConfiguration { PreferredMetadataLanguage = "fr", MetadataCountryCode = "FR" };
         var lookup = new Mock<IItemLookupService>(MockBehavior.Strict);

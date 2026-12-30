@@ -6,7 +6,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Enums;
-using Tesserafin.Model.Configuration;
 
 namespace Tesserafin.Server.Core.Library.SimilarItems;
 
@@ -28,9 +27,6 @@ public class MusicAlbumSimilarItemsProvider : ILocalSimilarItemsProvider<MusicAl
 
     /// <inheritdoc/>
     public string Name => "Local Genre/Tag";
-
-    /// <inheritdoc/>
-    public MetadataPluginType Type => MetadataPluginType.LocalSimilarityProvider;
 
     /// <inheritdoc/>
     public Task<IReadOnlyList<BaseItem>> GetSimilarItemsAsync(MusicAlbum item, SimilarItemsQuery query, CancellationToken cancellationToken)

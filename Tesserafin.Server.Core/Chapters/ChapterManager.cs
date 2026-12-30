@@ -81,7 +81,7 @@ public class ChapterManager : IChapterManager
             return false;
         }
 
-        if (libraryOptions is null || !libraryOptions.EnableChapterImageExtraction)
+        if (libraryOptions is null || !libraryOptions.CreatePreviews)
         {
             return false;
         }
@@ -218,7 +218,7 @@ public class ChapterManager : IChapterManager
                 chapter.ImageDateModified = _fileSystem.GetLastWriteTimeUtc(path);
                 changesMade = true;
             }
-            else if (libraryOptions?.EnableChapterImageExtraction != true)
+            else if (libraryOptions?.CreatePreviews != true)
             {
                 // We have an image for the current chapter but the user has disabled chapter image extraction -> delete this chapter's image
                 chapter.ImagePath = null;

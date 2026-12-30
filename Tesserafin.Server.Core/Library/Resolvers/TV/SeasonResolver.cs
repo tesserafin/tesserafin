@@ -95,7 +95,7 @@ namespace Tesserafin.Server.Core.Library.Resolvers.TV
                 {
                     var seasonNumber = season.IndexNumber.Value;
                     season.Name = seasonNumber == 0 ?
-                        args.LibraryOptions.SeasonZeroDisplayName :
+                        _localization.GetServerLocalizedString("NameSeasonSpecials") :
                         string.Format(
                             CultureInfo.InvariantCulture,
                             _localization.GetServerLocalizedString("NameSeasonNumber"),

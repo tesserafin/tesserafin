@@ -1,12 +1,9 @@
 using System;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Tesserafin.Api.Models.LibraryStructureDto;
 using Tesserafin.Extensions.Json;
-using Tesserafin.Model.Configuration;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.Controllers
@@ -54,62 +51,6 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
 
             using var postContent = new ByteArrayContent(Array.Empty<byte>());
             var response = await client.PostAsync("Library/VirtualFolders/Name?name=doesnt+exist&newName=test", postContent, TestContext.Current.CancellationToken);
-
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        }
-
-        [Fact]
-        public async Task AddMediaPath_PathDoesntExist_ReturnsNotFound()
-        {
-            var client = _factory.CreateClient();
-            client.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(client));
-
-            var data = new MediaPathDto()
-            {
-                Name = "Test",
-                Path = "/this/path/doesnt/exist"
-            };
-
-            var response = await client.PostAsJsonAsync("Library/VirtualFolders/Paths", data, _jsonOptions, TestContext.Current.CancellationToken);
-
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        }
-
-        [Fact]
-        public async Task UpdateMediaPath_WhiteSpaceName_ReturnsBadRequest()
-        {
-            var client = _factory.CreateClient();
-            client.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(client));
-
-            var data = new UpdateMediaPathRequestDto()
-            {
-                Name = " ",
-                PathInfo = new MediaPathInfo("test")
-            };
-
-            var response = await client.PostAsJsonAsync("Library/VirtualFolders/Paths/Update", data, _jsonOptions, TestContext.Current.CancellationToken);
-
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        }
-
-        [Fact]
-        public async Task RemoveMediaPath_WhiteSpaceName_ReturnsBadRequest()
-        {
-            var client = _factory.CreateClient();
-            client.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(client));
-
-            var response = await client.DeleteAsync("Library/VirtualFolders/Paths?name=+", TestContext.Current.CancellationToken);
-
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        }
-
-        [Fact]
-        public async Task RemoveMediaPath_PathDoesntExist_ReturnsNotFound()
-        {
-            var client = _factory.CreateClient();
-            client.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(client));
-
-            var response = await client.DeleteAsync("Library/VirtualFolders/Paths?name=none&path=%2Fthis%2Fpath%2Fdoesnt%2Fexist", TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }

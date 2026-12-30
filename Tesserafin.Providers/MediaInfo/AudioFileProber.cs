@@ -19,7 +19,6 @@ using Tesserafin.Extensions;
 using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
-using Tesserafin.Model.Extensions;
 using Tesserafin.Model.MediaInfo;
 using static Tesserafin.Extensions.StringExtensions;
 
@@ -209,13 +208,12 @@ namespace Tesserafin.Providers.MediaInfo
             {
                 var people = new List<PersonInfo>();
                 string[]? albumArtists = null;
-                if (libraryOptions.PreferNonstandardArtistsTag)
+
+                // Taggers name every artist in these, and write "A feat. B" in the usual one.
+                TryGetSanitizedAdditionalFields(track, "ALBUMARTISTS", out var albumArtistsTagString);
+                if (albumArtistsTagString is not null)
                 {
-                    TryGetSanitizedAdditionalFields(track, "ALBUMARTISTS", out var albumArtistsTagString);
-                    if (albumArtistsTagString is not null)
-                    {
-                        albumArtists = albumArtistsTagString.Split(InternalValueSeparator);
-                    }
+                    albumArtists = albumArtistsTagString.Split(InternalValueSeparator);
                 }
 
                 if (albumArtists is null || albumArtists.Length == 0)
@@ -223,29 +221,16 @@ namespace Tesserafin.Providers.MediaInfo
                     albumArtists = string.IsNullOrEmpty(trackAlbumArtist) ? [] : trackAlbumArtist.Split(InternalValueSeparator);
                 }
 
-                if (libraryOptions.UseCustomTagDelimiters)
-                {
-                    albumArtists = albumArtists.SelectMany(a => SplitWithCustomDelimiter(a, libraryOptions.GetCustomTagDelimiters(), libraryOptions.DelimiterWhitelist)).ToArray();
-                }
-
                 string[]? performers = null;
-                if (libraryOptions.PreferNonstandardArtistsTag)
+                TryGetSanitizedAdditionalFields(track, "ARTISTS", out var artistsTagString);
+                if (artistsTagString is not null)
                 {
-                    TryGetSanitizedAdditionalFields(track, "ARTISTS", out var artistsTagString);
-                    if (artistsTagString is not null)
-                    {
-                        performers = artistsTagString.Split(InternalValueSeparator);
-                    }
+                    performers = artistsTagString.Split(InternalValueSeparator);
                 }
 
                 if (performers is null || performers.Length == 0)
                 {
                     performers = string.IsNullOrEmpty(trackArist) ? [] : trackArist.Split(InternalValueSeparator);
-                }
-
-                if (libraryOptions.UseCustomTagDelimiters)
-                {
-                    performers = performers.SelectMany(p => SplitWithCustomDelimiter(p, libraryOptions.GetCustomTagDelimiters(), libraryOptions.DelimiterWhitelist)).ToArray();
                 }
 
                 var isAudioBook = audio is AudioBook;
@@ -418,11 +403,6 @@ namespace Tesserafin.Providers.MediaInfo
             {
                 var genres = string.IsNullOrEmpty(trackGenre) ? [] : trackGenre.Split(InternalValueSeparator).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-                if (libraryOptions.UseCustomTagDelimiters)
-                {
-                    genres = genres.SelectMany(g => SplitWithCustomDelimiter(g, libraryOptions.GetCustomTagDelimiters(), libraryOptions.DelimiterWhitelist)).ToArray();
-                }
-
                 genres = genres.Trimmed().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
                 if (options.ReplaceAllMetadata || audio.Genres is null || audio.Genres.Length == 0 || audio.Genres.All(string.IsNullOrWhiteSpace))
@@ -479,7 +459,7 @@ namespace Tesserafin.Providers.MediaInfo
                      || TryGetSanitizedAdditionalFields(track, "MusicBrainz Artist Id", out musicBrainzArtistTag))
                     && !string.IsNullOrEmpty(musicBrainzArtistTag))
                 {
-                    var id = GetFirstMusicBrainzId(musicBrainzArtistTag, libraryOptions.UseCustomTagDelimiters, libraryOptions.GetCustomTagDelimiters(), libraryOptions.DelimiterWhitelist);
+                    var id = GetFirstMusicBrainzId(musicBrainzArtistTag);
                     audio.TrySetProviderId(MetadataProvider.MusicBrainzArtist, id);
                 }
             }
@@ -490,7 +470,7 @@ namespace Tesserafin.Providers.MediaInfo
                      || TryGetSanitizedAdditionalFields(track, "MusicBrainz Album Artist Id", out musicBrainzReleaseArtistIdTag))
                     && !string.IsNullOrEmpty(musicBrainzReleaseArtistIdTag))
                 {
-                    var id = GetFirstMusicBrainzId(musicBrainzReleaseArtistIdTag, libraryOptions.UseCustomTagDelimiters, libraryOptions.GetCustomTagDelimiters(), libraryOptions.DelimiterWhitelist);
+                    var id = GetFirstMusicBrainzId(musicBrainzReleaseArtistIdTag);
                     audio.TrySetProviderId(MetadataProvider.MusicBrainzAlbumArtist, id);
                 }
             }
@@ -501,7 +481,7 @@ namespace Tesserafin.Providers.MediaInfo
                      || TryGetSanitizedAdditionalFields(track, "MusicBrainz Album Id", out musicBrainzReleaseIdTag))
                     && !string.IsNullOrEmpty(musicBrainzReleaseIdTag))
                 {
-                    var id = GetFirstMusicBrainzId(musicBrainzReleaseIdTag, libraryOptions.UseCustomTagDelimiters, libraryOptions.GetCustomTagDelimiters(), libraryOptions.DelimiterWhitelist);
+                    var id = GetFirstMusicBrainzId(musicBrainzReleaseIdTag);
                     audio.TrySetProviderId(MetadataProvider.MusicBrainzAlbum, id);
                 }
             }
@@ -512,7 +492,7 @@ namespace Tesserafin.Providers.MediaInfo
                      || TryGetSanitizedAdditionalFields(track, "MusicBrainz Release Group Id", out musicBrainzReleaseGroupIdTag))
                     && !string.IsNullOrEmpty(musicBrainzReleaseGroupIdTag))
                 {
-                    var id = GetFirstMusicBrainzId(musicBrainzReleaseGroupIdTag, libraryOptions.UseCustomTagDelimiters, libraryOptions.GetCustomTagDelimiters(), libraryOptions.DelimiterWhitelist);
+                    var id = GetFirstMusicBrainzId(musicBrainzReleaseGroupIdTag);
                     audio.TrySetProviderId(MetadataProvider.MusicBrainzReleaseGroup, id);
                 }
             }
@@ -523,7 +503,7 @@ namespace Tesserafin.Providers.MediaInfo
                      || TryGetSanitizedAdditionalFields(track, "MusicBrainz Release Track Id", out trackMbId))
                     && !string.IsNullOrEmpty(trackMbId))
                 {
-                    var id = GetFirstMusicBrainzId(trackMbId, libraryOptions.UseCustomTagDelimiters, libraryOptions.GetCustomTagDelimiters(), libraryOptions.DelimiterWhitelist);
+                    var id = GetFirstMusicBrainzId(trackMbId);
                     audio.TrySetProviderId(MetadataProvider.MusicBrainzTrack, id);
                 }
             }
@@ -575,44 +555,10 @@ namespace Tesserafin.Providers.MediaInfo
             }
         }
 
-        private List<string> SplitWithCustomDelimiter(string val, char[] tagDelimiters, string[] whitelist)
-        {
-            var items = new List<string>();
-            var temp = val;
-            foreach (var whitelistItem in whitelist)
-            {
-                if (string.IsNullOrWhiteSpace(whitelistItem))
-                {
-                    continue;
-                }
-
-                var originalTemp = temp;
-                temp = temp.Replace(whitelistItem, string.Empty, StringComparison.OrdinalIgnoreCase);
-
-                if (!string.Equals(temp, originalTemp, StringComparison.OrdinalIgnoreCase))
-                {
-                    items.Add(whitelistItem);
-                }
-            }
-
-            var items2 = temp.Split(tagDelimiters, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).DistinctNames();
-            items.AddRange(items2);
-
-            return items;
-        }
-
         // MusicBrainz IDs are multi-value tags, so we need to split them
         // However, our current provider can only have one single ID, which means we need to pick the first one
-        private string? GetFirstMusicBrainzId(string tag, bool useCustomTagDelimiters, char[] tagDelimiters, string[] whitelist)
-        {
-            var val = tag.Split(InternalValueSeparator).FirstOrDefault();
-            if (val is not null && useCustomTagDelimiters)
-            {
-                val = SplitWithCustomDelimiter(val, tagDelimiters, whitelist).FirstOrDefault();
-            }
-
-            return val;
-        }
+        private static string? GetFirstMusicBrainzId(string tag)
+            => tag.Split(InternalValueSeparator).FirstOrDefault();
 
         private string? GetSanitizedStringTag(string? tag, string filePath)
         {

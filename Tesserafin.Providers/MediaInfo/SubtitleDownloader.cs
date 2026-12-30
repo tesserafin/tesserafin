@@ -97,15 +97,7 @@ namespace Tesserafin.Providers.MediaInfo
             }
 
             // There's already a default audio stream for this language
-            if (libraryOptions.SkipSubtitlesIfAudioTrackMatches &&
-                defaultAudioStreams.Any(i => string.Equals(i.Language, language, StringComparison.OrdinalIgnoreCase)))
-            {
-                return false;
-            }
-
-            // There's an internal subtitle stream for this language
-            if (libraryOptions.SkipSubtitlesIfEmbeddedSubtitlesPresent &&
-                mediaStreams.Any(i => i.Type == MediaStreamType.Subtitle && !i.IsExternal && string.Equals(i.Language, language, StringComparison.OrdinalIgnoreCase)))
+            if (defaultAudioStreams.Any(i => string.Equals(i.Language, language, StringComparison.OrdinalIgnoreCase)))
             {
                 return false;
             }
@@ -124,9 +116,7 @@ namespace Tesserafin.Providers.MediaInfo
                 // Stop as soon as we find something
                 SearchAllProviders = false,
 
-                IsPerfectMatch = libraryOptions.RequirePerfectSubtitleMatch,
-                DisabledSubtitleFetchers = libraryOptions.DisabledSubtitleFetchers,
-                SubtitleFetcherOrder = libraryOptions.SubtitleFetcherOrder,
+                IsPerfectMatch = true,
                 IsAutomated = isAutomated
             };
 

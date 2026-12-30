@@ -93,7 +93,7 @@ internal sealed class LibraryStructureCommands : ILibraryStructureCommands
                 _libraryOptions.Save(path, options);
                 foreach (var source in options.PathInfos)
                 {
-                    AddMediaPathInternal(selectedName, source, false);
+                    CreateShortcut(path, source);
                 }
             },
             refreshLibrary,
@@ -158,29 +158,13 @@ internal sealed class LibraryStructureCommands : ILibraryStructureCommands
         return result;
     }
 
-    public Task AddMediaPathAsync(string name, MediaPathInfo path, bool refreshLibrary, CancellationToken cancellationToken)
-        => ChangeAsync(() => AddMediaPathInternal(name, path, true), refreshLibrary, false, cancellationToken);
-
-    public Task UpdateMediaPathAsync(string name, MediaPathInfo path, CancellationToken cancellationToken)
-        => ChangeAsync(
-            () =>
-            {
-                ArgumentNullException.ThrowIfNull(path);
-                var library = ExistingLibrary(name);
-                var options = Clone(_libraryOptions.Get(library));
-                SyncLibraryOptionsToLocations(library, options);
-                _libraryOptions.Save(library, options);
-            },
-            false,
-            false,
-            cancellationToken);
-
     public Task RemoveMediaPathAsync(string name, string path, bool refreshLibrary, CancellationToken cancellationToken)
         => ChangeAsync(() => RemoveMediaPath(name, path), refreshLibrary, true, cancellationToken);
 
     public async Task<bool> UpdateLibraryOptionsAsync(Guid id, LibraryOptions options, CancellationToken cancellationToken)
     {
         var found = false;
+        var foldersChanged = false;
         await ChangeAsync(
             () =>
             {
@@ -197,26 +181,42 @@ internal sealed class LibraryStructureCommands : ILibraryStructureCommands
                     throw new ArgumentException("The item is not a library definition.");
                 }
 
-                var old = _libraryOptions.Get(library);
-                foreach (var source in options.PathInfos)
+                var folders = LibraryPathReader.ReadLocations(library, _fileSystem, _appHost, _logger);
+                if (folders.Length > 0 && options.PathInfos.Length == 0)
                 {
-                    if (!old.PathInfos.Any(path => string.Equals(path.Path, source.Path, StringComparison.Ordinal)))
-                    {
-                        ValidateSource(source);
-                    }
+                    // Options without their folders would empty the library. Removing the library is another request.
+                    throw new ArgumentException("A library keeps at least one folder.");
                 }
 
-                foreach (var source in options.PathInfos.Where(source => !old.PathInfos.Any(path => string.Equals(path.Path, source.Path, StringComparison.Ordinal))))
+                var added = options.PathInfos.Where(source => !folders.Contains(source.Path, StringComparer.Ordinal)).ToArray();
+                foreach (var source in added)
+                {
+                    ValidateSource(source);
+                }
+
+                foreach (var source in added)
                 {
                     CreateShortcut(library, source);
                 }
 
                 _libraryOptions.Save(library, options);
+                var removed = folders.Except(options.PathInfos.Select(source => source.Path), StringComparer.Ordinal).ToArray();
+                foreach (var path in removed)
+                {
+                    DeleteShortcut(library, path);
+                }
+
+                foldersChanged = added.Length > 0 || removed.Length > 0;
                 found = true;
             },
             false,
-            false,
+            true,
             cancellationToken).ConfigureAwait(false);
+        if (foldersChanged)
+        {
+            _scans.RequestScan();
+        }
+
         return found;
     }
 
@@ -243,59 +243,6 @@ internal sealed class LibraryStructureCommands : ILibraryStructureCommands
 
     private static LibraryOptions Clone(LibraryOptions options)
         => JsonSerializer.Deserialize<LibraryOptions>(JsonSerializer.SerializeToUtf8Bytes(options, JsonDefaults.Options), JsonDefaults.Options)!;
-
-    private void AddMediaPathInternal(string virtualFolderName, MediaPathInfo pathInfo, bool saveLibraryOptions)
-    {
-        ArgumentNullException.ThrowIfNull(pathInfo);
-
-        var path = pathInfo.Path;
-
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            throw new ArgumentException(nameof(path));
-        }
-
-        if (!Directory.Exists(path))
-        {
-            throw new FileNotFoundException("The path does not exist.");
-        }
-
-        var rootFolderPath = _configurationManager.ApplicationPaths.DefaultUserViewsPath;
-        var virtualFolderPath = ExistingLibrary(virtualFolderName);
-
-        CreateShortcut(virtualFolderPath, pathInfo);
-
-        if (saveLibraryOptions)
-        {
-            var libraryOptions = Clone(_libraryOptions.Get(virtualFolderPath));
-
-            libraryOptions.PathInfos = [.. libraryOptions.PathInfos, pathInfo];
-
-            SyncLibraryOptionsToLocations(virtualFolderPath, libraryOptions);
-
-            _libraryOptions.Save(virtualFolderPath, libraryOptions);
-        }
-    }
-
-    private void SyncLibraryOptionsToLocations(string virtualFolderPath, LibraryOptions options)
-    {
-        var locations = LibraryPathReader.ReadLocations(virtualFolderPath, _fileSystem, _appHost, _logger);
-
-        if (locations.Length > 0 && locations.Length != options.PathInfos.Length)
-        {
-            var list = options.PathInfos.ToList();
-
-            foreach (var location in locations)
-            {
-                if (!list.Any(i => string.Equals(i.Path, location, StringComparison.Ordinal)))
-                {
-                    list.Add(new MediaPathInfo(location));
-                }
-            }
-
-            options.PathInfos = list.ToArray();
-        }
-    }
 
     private void RemoveContentTypeOverrides(string path)
     {
@@ -330,38 +277,28 @@ internal sealed class LibraryStructureCommands : ILibraryStructureCommands
     {
         ArgumentException.ThrowIfNullOrEmpty(mediaPath);
 
-        var rootFolderPath = _configurationManager.ApplicationPaths.DefaultUserViewsPath;
-        var virtualFolderPath = ExistingLibrary(virtualFolderName);
+        var library = ExistingLibrary(virtualFolderName);
+        DeleteShortcut(library, mediaPath);
 
-        if (!Directory.Exists(virtualFolderPath))
-        {
-            throw new FileNotFoundException(
-                string.Format(CultureInfo.InvariantCulture, "The media collection {0} does not exist", virtualFolderName));
-        }
+        var options = Clone(_libraryOptions.Get(library));
+        options.PathInfos = options.PathInfos.Where(i => !string.Equals(i.Path, mediaPath, StringComparison.Ordinal)).ToArray();
+        _libraryOptions.Save(library, options);
+    }
 
-        var shortcut = _fileSystem.GetFilePaths(virtualFolderPath, true)
+    private void DeleteShortcut(string library, string mediaPath)
+    {
+        var shortcut = _fileSystem.GetFilePaths(library, true)
             .Where(i => Path.GetExtension(i.AsSpan()).Equals(ShortcutFileExtension, StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault(f => _appHost.ExpandVirtualPath(_fileSystem.ResolveShortcut(f)).Equals(mediaPath, StringComparison.OrdinalIgnoreCase));
-
-        if (!string.IsNullOrEmpty(shortcut))
+            .FirstOrDefault(f => _appHost.ExpandVirtualPath(_fileSystem.ResolveShortcut(f)).Equals(mediaPath, StringComparison.Ordinal));
+        if (shortcut is not null)
         {
             _fileSystem.DeleteFile(shortcut);
         }
-
-        var libraryOptions = Clone(_libraryOptions.Get(virtualFolderPath));
-
-        libraryOptions.PathInfos = libraryOptions
-            .PathInfos
-            .Where(i => !string.Equals(i.Path, mediaPath, StringComparison.Ordinal))
-            .ToArray();
-
-        _libraryOptions.Save(virtualFolderPath, libraryOptions);
     }
 
     private void CreateShortcut(string virtualFolderPath, MediaPathInfo pathInfo)
     {
         var path = pathInfo.Path;
-        var rootFolderPath = _configurationManager.ApplicationPaths.DefaultUserViewsPath;
 
         var shortcutFilename = Path.GetFileNameWithoutExtension(path);
 

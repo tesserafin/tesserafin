@@ -49,11 +49,6 @@ public class CollectionPostScanTask : ILibraryPostScanTask
 
         foreach (var library in _libraryManager.RootFolder.Children)
         {
-            if (!_libraryManager.GetLibraryOptions(library).AutomaticallyAddToCollection)
-            {
-                continue;
-            }
-
             var startIndex = 0;
             var pagesize = 1000;
 

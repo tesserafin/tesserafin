@@ -23,6 +23,7 @@ namespace Tesserafin.Providers.TV;
 /// </summary>
 public class SeasonMetadataService : MetadataService<Season, SeasonInfo>
 {
+    private readonly ILocalizationManager _localization;
     private readonly IItemListingServices _listing;
     private readonly IItemLookupService _lookup;
     private readonly ICollectionFolderResolver _collections;
@@ -61,6 +62,7 @@ public class SeasonMetadataService : MetadataService<Season, SeasonInfo>
         ICollectionFolderResolver collections)
         : base(writes, peopleCommands, serverConfigurationManager, logger, providerManager, fileSystem, itemOptions, itemNamingService, externalDataManager, itemRepository, localizationManager)
     {
+        _localization = localizationManager;
         _listing = listing;
         _lookup = lookup;
         _collections = collections;
@@ -91,7 +93,7 @@ public class SeasonMetadataService : MetadataService<Season, SeasonInfo>
 
         if (item.IndexNumber == 0 && !item.IsLocked && !item.LockedFields.Contains(MetadataField.Name))
         {
-            var seasonZeroDisplayName = ItemOptions.GetLibraryOptions(item).SeasonZeroDisplayName;
+            var seasonZeroDisplayName = _localization.GetServerLocalizedString("NameSeasonSpecials");
 
             if (!string.Equals(item.Name, seasonZeroDisplayName, StringComparison.OrdinalIgnoreCase))
             {

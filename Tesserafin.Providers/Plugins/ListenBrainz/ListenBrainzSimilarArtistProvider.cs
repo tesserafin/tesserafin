@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Providers.Plugins.ListenBrainz.Api;
 
@@ -40,9 +39,6 @@ public class ListenBrainzSimilarArtistProvider : IRemoteSimilarItemsProvider<Mus
 
     /// <inheritdoc/>
     public string Name => "ListenBrainz";
-
-    /// <inheritdoc/>
-    public MetadataPluginType Type => MetadataPluginType.SimilarityProvider;
 
     /// <inheritdoc/>
     public TimeSpan? CacheDuration

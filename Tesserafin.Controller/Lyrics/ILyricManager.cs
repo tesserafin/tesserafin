@@ -3,11 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Lyrics;
-using Tesserafin.Model.Providers;
 
 namespace Tesserafin.Controller.Lyrics;
 
@@ -102,13 +100,6 @@ public interface ILyricManager
     /// <param name="audio">The audio file to remove lyrics from.</param>
     /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
     Task DeleteLyricsAsync(Audio audio);
-
-    /// <summary>
-    /// Get the list of lyric providers.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    /// <returns>Lyric providers.</returns>
-    IReadOnlyList<LyricProviderInfo> GetSupportedProviders(BaseItem item);
 
     /// <summary>
     /// Get the existing lyric for the audio.

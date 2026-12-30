@@ -42,12 +42,8 @@ public class FFProbeVideoInfoTests
         _fFProbeVideoInfo = fixture.Create<FFProbeVideoInfo>();
     }
 
-    [Theory]
-    [InlineData(EmbeddedSubtitleOptions.AllowAll, true, true, true)]
-    [InlineData(EmbeddedSubtitleOptions.AllowText, false, true, false)]
-    [InlineData(EmbeddedSubtitleOptions.AllowImage, true, false, true)]
-    [InlineData(EmbeddedSubtitleOptions.AllowNone, false, false, false)]
-    public async Task ProbeVideo_UsesOneLibraryPolicyForTitleAndPersistedSubtitles(EmbeddedSubtitleOptions subtitles, bool embeddedTitle, bool expectText, bool expectImage)
+    [Fact]
+    public async Task ProbeVideo_KeepsTheTitleOfTheFile_AndEverySubtitle()
     {
         var video = new Video
         {
@@ -57,11 +53,7 @@ public class FFProbeVideoInfoTests
         };
         var token = TestContext.Current.CancellationToken;
         var itemOptions = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
-        itemOptions.Setup(o => o.GetLibraryOptions(video)).Returns(new LibraryOptions
-        {
-            AllowEmbeddedSubtitles = subtitles,
-            EnableEmbeddedTitles = embeddedTitle
-        });
+        itemOptions.Setup(o => o.GetLibraryOptions(video)).Returns(new LibraryOptions());
         var encoder = new Mock<IMediaEncoder>(MockBehavior.Strict);
         encoder.Setup(e => e.GetMediaInfo(It.Is<MediaInfoRequest>(request => request.MediaSource.Path == video.Path), token))
             .ReturnsAsync(new ProbeMediaInfo
@@ -89,20 +81,9 @@ public class FFProbeVideoInfoTests
 
         await prober.ProbeVideo(video, refresh, token);
 
-        Assert.Equal(embeddedTitle ? "Embedded title" : "File title", video.Name);
-        Assert.Equal(expectText || expectImage, video.HasSubtitles);
-        var expectedCodecs = new List<string> { "h264" };
-        if (expectText)
-        {
-            expectedCodecs.Add("subrip");
-        }
-
-        if (expectImage)
-        {
-            expectedCodecs.Add("hdmv_pgs_subtitle");
-        }
-
-        Assert.Equal(expectedCodecs, saved.Select(stream => stream.Codec));
+        Assert.Equal("File title", video.Name);
+        Assert.True(video.HasSubtitles);
+        Assert.Equal(["h264", "subrip", "hdmv_pgs_subtitle"], saved.Select(stream => stream.Codec));
         streams.Verify(r => r.SaveMediaStreams(video.Id, It.IsAny<IReadOnlyList<MediaStream>>(), token), Times.Once);
         itemOptions.Verify(o => o.GetLibraryOptions(video), Times.Once);
     }

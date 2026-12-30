@@ -81,7 +81,7 @@ namespace Tesserafin.Controller.Entities.TV
 
         public override string CreatePresentationUniqueKey()
         {
-            var key = GetGroupingKey(GetEffectiveLibraryOptions().EnableAutomaticSeriesGrouping);
+            var key = GetGroupingKey();
             return key is null
                 ? base.CreatePresentationUniqueKey()
                 : FormatGroupingKey(key, GetPreferredMetadataLanguage(), GetContainingLibraries());
@@ -99,7 +99,7 @@ namespace Tesserafin.Controller.Entities.TV
             ICollectionFolderResolver collections,
             ServerConfiguration configuration)
         {
-            var key = GetGroupingKey(options.EnableAutomaticSeriesGrouping);
+            var key = GetGroupingKey();
             if (key is null)
             {
                 return base.CreatePresentationUniqueKey();
@@ -115,13 +115,8 @@ namespace Tesserafin.Controller.Entities.TV
             return FormatGroupingKey(key, language, libraries);
         }
 
-        private string GetGroupingKey(bool enableAutomaticSeriesGrouping)
+        private string GetGroupingKey()
         {
-            if (!enableAutomaticSeriesGrouping)
-            {
-                return null;
-            }
-
             var keys = GetUserDataKeys();
             return keys.Count > 1 ? keys[0] : null;
         }

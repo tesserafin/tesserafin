@@ -29,7 +29,7 @@ public sealed class LibraryStructureCommandsEndToEndTests(TesserafinApplicationF
         var reader = factory.Services.GetRequiredService<ILibraryStructureReader>();
         var name = "read-structure-" + Guid.NewGuid().ToString("N");
         var options = Options(sources.First);
-        options.SaveLocalMetadata = true;
+        options.SaveWithMedia = true;
         await commands.AddVirtualFolderAsync(name, CollectionTypeOptions.movies, options, false, TestContext.Current.CancellationToken);
         try
         {
@@ -45,7 +45,7 @@ public sealed class LibraryStructureCommandsEndToEndTests(TesserafinApplicationF
                 Assert.Equal(direct.ItemId, folder.ItemId);
                 Assert.Equal(CollectionTypeOptions.movies, folder.CollectionType);
                 Assert.Equal(sources.First, Assert.Single(folder.Locations));
-                Assert.True(folder.LibraryOptions.SaveLocalMetadata);
+                Assert.True(folder.LibraryOptions.SaveWithMedia);
                 Assert.NotNull(folder.RefreshStatus);
             }
 
@@ -72,39 +72,33 @@ public sealed class LibraryStructureCommandsEndToEndTests(TesserafinApplicationF
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         }
 
-        using (var response = await client.PostAsJsonAsync("Library/VirtualFolders/Paths", new MediaPathDto { Name = name, PathInfo = new MediaPathInfo(sources.Second) }, TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        }
-
-        using (var response = await client.PostAsJsonAsync("Library/VirtualFolders/Paths/Update", new UpdateMediaPathRequestDto { Name = name, PathInfo = new MediaPathInfo(sources.Second) }, TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        }
-
         var folder = factory.Services.GetRequiredService<ILibraryStructureReader>().GetVirtualFolders().Single(folder => folder.Name == name);
-        Assert.Equal(2, folder.Locations.Length);
+        var id = Guid.Parse(folder.ItemId);
         var options = Options(sources.First, sources.Second);
-        options.EnableRealtimeMonitor = false;
-        options.SaveLocalMetadata = true;
-        using (var response = await client.PostAsJsonAsync("Library/VirtualFolders/LibraryOptions", new UpdateLibraryOptionsDto { Id = Guid.Parse(folder.ItemId), LibraryOptions = options }, TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        }
+        options.SaveWithMedia = true;
+        await SaveAsync(options);
+        folder = factory.Services.GetRequiredService<ILibraryStructureReader>().GetVirtualFolders().Single(folder => folder.Name == name);
+        Assert.Equal([sources.First, sources.Second], folder.Locations);
+        Assert.True(folder.LibraryOptions.SaveWithMedia);
+
+        options.PathInfos = [new MediaPathInfo(sources.First), new MediaPathInfo(sources.Missing)];
+        await SaveAsync(options, HttpStatusCode.NotFound);
+        options.PathInfos = [];
+        await SaveAsync(options, HttpStatusCode.BadRequest);
+        folder = factory.Services.GetRequiredService<ILibraryStructureReader>().GetVirtualFolders().Single(folder => folder.Name == name);
+        Assert.Equal([sources.First, sources.Second], folder.Locations);
+
+        options.PathInfos = [new MediaPathInfo(sources.First)];
+        await SaveAsync(options);
 
         using (var response = await client.PostAsync($"Library/VirtualFolders/Name?name={name}&newName={renamed}", null, TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         }
 
-        using (var response = await client.DeleteAsync($"Library/VirtualFolders/Paths?name={renamed}&path={Uri.EscapeDataString(sources.Second)}", TestContext.Current.CancellationToken))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        }
-
         folder = factory.Services.GetRequiredService<ILibraryStructureReader>().GetVirtualFolders().Single(folder => folder.Name == renamed);
         Assert.Equal(sources.First, Assert.Single(folder.Locations));
-        Assert.True(folder.LibraryOptions.SaveLocalMetadata);
+        Assert.True(folder.LibraryOptions.SaveWithMedia);
         using (var response = await client.DeleteAsync("Library/VirtualFolders?name=" + renamed, TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
@@ -112,6 +106,12 @@ public sealed class LibraryStructureCommandsEndToEndTests(TesserafinApplicationF
 
         Assert.DoesNotContain(factory.Services.GetRequiredService<ILibraryStructureReader>().GetVirtualFolders(), folder => folder.Name == name || folder.Name == renamed);
         sources.AssertMediaUntouched();
+
+        async Task SaveAsync(LibraryOptions wanted, HttpStatusCode expected = HttpStatusCode.NoContent)
+        {
+            using var response = await client.PostAsJsonAsync("Library/VirtualFolders/LibraryOptions", new UpdateLibraryOptionsDto { Id = id, LibraryOptions = wanted }, TestContext.Current.CancellationToken);
+            Assert.Equal(expected, response.StatusCode);
+        }
     }
 
     [Theory]
@@ -158,7 +158,7 @@ public sealed class LibraryStructureCommandsEndToEndTests(TesserafinApplicationF
         try
         {
             var changed = Options(sources.First);
-            changed.SaveLocalMetadata = true;
+            changed.SaveWithMedia = true;
             var failure = Record.Exception(() => store.Save(path, changed));
             Assert.True(failure is IOException or UnauthorizedAccessException);
             Assert.Same(previous, store.Get(path));
@@ -181,7 +181,7 @@ public sealed class LibraryStructureCommandsEndToEndTests(TesserafinApplicationF
             store.Invalidate();
         }
 
-        Assert.False(store.Get(path).SaveLocalMetadata);
+        Assert.False(store.Get(path).SaveWithMedia);
         await commands.RemoveVirtualFolderAsync(name, false, TestContext.Current.CancellationToken);
         sources.AssertMediaUntouched();
     }
@@ -194,7 +194,7 @@ public sealed class LibraryStructureCommandsEndToEndTests(TesserafinApplicationF
     }
 
     private static LibraryOptions Options(params string[] paths)
-        => new() { Enabled = false, EnableRealtimeMonitor = false, PathInfos = paths.Select(path => new MediaPathInfo(path)).ToArray() };
+        => new() { PathInfos = paths.Select(path => new MediaPathInfo(path)).ToArray() };
 
     private sealed class Sources : IDisposable
     {
@@ -211,6 +211,8 @@ public sealed class LibraryStructureCommandsEndToEndTests(TesserafinApplicationF
         public string First { get; }
 
         public string Second { get; }
+
+        public string Missing => Path.Combine(_root, "missing");
 
         public void AssertMediaUntouched()
         {

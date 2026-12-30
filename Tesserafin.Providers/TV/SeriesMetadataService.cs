@@ -129,10 +129,7 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
         await base.AfterMetadataRefresh(item, refreshOptions, cancellationToken).ConfigureAwait(false);
 
         // Note that this only updates the children's SeriesPresentationUniqueKey and SeasonId, not the ParentIndexNumber
-        if (ItemOptions.GetLibraryOptions(item).EnableAutomaticSeriesGrouping)
-        {
-            await UpdateSeriesChildrenInfoAsync(item, cancellationToken).ConfigureAwait(false);
-        }
+        await UpdateSeriesChildrenInfoAsync(item, cancellationToken).ConfigureAwait(false);
 
         await RemoveObsoleteEpisodes(item, cancellationToken).ConfigureAwait(false);
         await RemoveObsoleteSeasons(item, cancellationToken).ConfigureAwait(false);
@@ -468,7 +465,7 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
             seasonName = seasonNumber switch
             {
                 null => _localizationManager.GetServerLocalizedString("NameSeasonUnknown"),
-                0 => ItemOptions.GetLibraryOptions(series).SeasonZeroDisplayName,
+                0 => _localizationManager.GetServerLocalizedString("NameSeasonSpecials"),
                 _ => string.Format(CultureInfo.InvariantCulture, _localizationManager.GetServerLocalizedString("NameSeasonNumber"), seasonNumber.Value)
             };
         }

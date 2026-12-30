@@ -1434,7 +1434,7 @@ namespace Tesserafin.Controller.Entities
                 () => scope?.GetParents(this) ?? GetParents(),
                 () => scope?.GetCollectionFolders(this) ?? GetContainingLibraries(),
                 static item => item.PreferredMetadataCountryCode,
-                () => (scope is null ? GetEffectiveLibraryOptions() : scope.GetLibraryOptions(this))?.MetadataCountryCode,
+                static () => null,
                 () => scope is null
                     ? (ReadServices?.MetadataDefaults ?? ItemMetadataDefaults.BuiltIn).CountryCode
                     : scope.GetServerMetadataCountryCode());
@@ -1487,7 +1487,7 @@ namespace Tesserafin.Controller.Entities
                 ReadParents,
                 ReadLibraries,
                 static item => item.PreferredMetadataCountryCode,
-                () => ReadOptions()?.MetadataCountryCode,
+                static () => null,
                 () => configuration.MetadataCountryCode);
             return (language, country);
         }
@@ -1534,7 +1534,7 @@ namespace Tesserafin.Controller.Entities
                 return false;
             }
 
-            return GetEffectiveLibraryOptions().SaveLocalMetadata;
+            return GetEffectiveLibraryOptions().SaveWithMedia;
         }
 
         /// <summary>

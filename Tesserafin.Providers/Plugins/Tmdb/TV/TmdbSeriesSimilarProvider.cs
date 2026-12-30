@@ -6,7 +6,6 @@ using System.Threading;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 
 namespace Tesserafin.Providers.Plugins.Tmdb.TV;
@@ -32,9 +31,6 @@ public class TmdbSeriesSimilarProvider : IRemoteSimilarItemsProvider<Series>
 
     /// <inheritdoc/>
     public string Name => TmdbUtils.ProviderName;
-
-    /// <inheritdoc/>
-    public MetadataPluginType Type => MetadataPluginType.SimilarityProvider;
 
     /// <inheritdoc/>
     public TimeSpan? CacheDuration

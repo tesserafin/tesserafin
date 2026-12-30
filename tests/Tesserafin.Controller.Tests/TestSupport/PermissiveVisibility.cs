@@ -3,7 +3,6 @@ using Moq;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
-using Tesserafin.Model.Configuration;
 
 namespace Tesserafin.Controller.Tests.TestSupport;
 
@@ -24,7 +23,6 @@ internal static class PermissiveVisibility
         scope.Setup(s => s.GetParents(It.IsAny<BaseItem>())).Returns(Array.Empty<BaseItem>());
         scope.Setup(s => s.GetCollectionFolders(It.IsAny<BaseItem>())).Returns(Array.Empty<Folder>());
         scope.Setup(s => s.GetLibraryIds()).Returns(Array.Empty<Guid>());
-        scope.Setup(s => s.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(new LibraryOptions());
         scope.Setup(s => s.GetCollectionGrouping()).Returns(grouping);
         return scope.Object;
     }

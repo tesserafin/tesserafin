@@ -66,7 +66,7 @@ public class TrickplayController : BaseTesserafinApiController
             return NotFound();
         }
 
-        var saveWithMedia = _libraryManager.GetLibraryOptions(item).SaveTrickplayWithMedia;
+        var saveWithMedia = _libraryManager.GetLibraryOptions(item).SaveWithMedia;
         var path = await _trickplayManager.GetTrickplayTilePathAsync(item, width, index, saveWithMedia).ConfigureAwait(false);
         if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
         {

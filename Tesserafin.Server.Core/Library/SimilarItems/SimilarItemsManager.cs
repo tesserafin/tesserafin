@@ -16,7 +16,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions.Json;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
@@ -32,6 +31,7 @@ public class SimilarItemsManager : ISimilarItemsManager
     private readonly ILogger<SimilarItemsManager> _logger;
     private readonly IServerApplicationPaths _appPaths;
     private readonly ILibraryManager _libraryManager;
+    private readonly ILibraryItemOptions _itemOptions;
     private readonly IItemPeopleService _itemPeopleService;
     private readonly IFileSystem _fileSystem;
     private readonly IServerConfigurationManager _serverConfigurationManager;
@@ -43,6 +43,7 @@ public class SimilarItemsManager : ISimilarItemsManager
     /// <param name="logger">The logger.</param>
     /// <param name="appPaths">The server application paths.</param>
     /// <param name="libraryManager">The library manager.</param>
+    /// <param name="itemOptions">Tells whether an item may be looked up online.</param>
     /// <param name="itemPeopleService">The item people service.</param>
     /// <param name="fileSystem">The file system.</param>
     /// <param name="serverConfigurationManager">The server configuration manager.</param>
@@ -50,6 +51,7 @@ public class SimilarItemsManager : ISimilarItemsManager
         ILogger<SimilarItemsManager> logger,
         IServerApplicationPaths appPaths,
         ILibraryManager libraryManager,
+        ILibraryItemOptions itemOptions,
         IItemPeopleService itemPeopleService,
         IFileSystem fileSystem,
         IServerConfigurationManager serverConfigurationManager)
@@ -57,6 +59,7 @@ public class SimilarItemsManager : ISimilarItemsManager
         _logger = logger;
         _appPaths = appPaths;
         _libraryManager = libraryManager;
+        _itemOptions = itemOptions;
         _itemPeopleService = itemPeopleService;
         _fileSystem = fileSystem;
         _serverConfigurationManager = serverConfigurationManager;
@@ -69,24 +72,12 @@ public class SimilarItemsManager : ISimilarItemsManager
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<ISimilarItemsProvider> GetSimilarItemsProviders<T>()
-        where T : BaseItem
-    {
-        var itemType = typeof(T);
-        return _similarItemsProviders
-            .Where(p => (p is ILocalSimilarItemsProvider local && local.Supports(itemType))
-                || (p is IRemoteSimilarItemsProvider remote && remote.Supports(itemType)))
-            .ToList();
-    }
-
-    /// <inheritdoc/>
     public async Task<IReadOnlyList<BaseItem>> GetSimilarItemsAsync(
         BaseItem item,
         IReadOnlyList<Guid> excludeArtistIds,
         User? user,
         DtoOptions dtoOptions,
         int? limit,
-        LibraryOptions? libraryOptions,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -102,29 +93,14 @@ public class SimilarItemsManager : ISimilarItemsManager
             dtoOptions.Fields = dtoOptions.Fields.Concat([ItemFields.ProviderIds]).ToArray();
         }
 
-        // Local providers are always enabled. Remote providers must be explicitly enabled.
-        var localProviders = _similarItemsProviders
-            .OfType<ILocalSimilarItemsProvider>()
-            .Where(p => p.Supports(itemType))
+        // The online sources complete what the server finds by itself.
+        var orderedProviders = _similarItemsProviders
+            .Where(p => p is ILocalSimilarItemsProvider local && local.Supports(itemType))
             .ToList();
-        var remoteProviders = _similarItemsProviders
-            .OfType<IRemoteSimilarItemsProvider>()
-            .Where(p => p.Supports(itemType));
-        var matchingProviders = new List<ISimilarItemsProvider>(localProviders);
-
-        var typeOptions = libraryOptions?.GetTypeOptions(itemType.Name);
-        if (typeOptions?.SimilarItemProviders?.Length > 0)
+        if (_itemOptions.MayGoOnline(item))
         {
-            matchingProviders.AddRange(remoteProviders
-                .Where(p => typeOptions.SimilarItemProviders.Contains(p.Name, StringComparer.OrdinalIgnoreCase)));
+            orderedProviders.AddRange(_similarItemsProviders.Where(p => p is IRemoteSimilarItemsProvider remote && remote.Supports(itemType)));
         }
-
-        var orderConfig = typeOptions?.SimilarItemProviderOrder is { Length: > 0 } order
-            ? order
-            : typeOptions?.SimilarItemProviders;
-        var orderedProviders = matchingProviders
-            .OrderBy(p => GetConfiguredSimilarProviderOrder(orderConfig, p.Name))
-            .ToList();
 
         var allResults = new List<(BaseItem Item, float Score)>();
         var excludeIds = new HashSet<Guid> { item.Id };
@@ -537,17 +513,6 @@ public class SimilarItemsManager : ISimilarItemsManager
         var priorityBoost = Math.Max(0, 10 - providerOrder) * 0.005f;
 
         return Math.Clamp(baseScore + priorityBoost, 0f, 1f);
-    }
-
-    private static int GetConfiguredSimilarProviderOrder(string[]? orderConfig, string providerName)
-    {
-        if (orderConfig is null || orderConfig.Length == 0)
-        {
-            return int.MaxValue;
-        }
-
-        var index = Array.FindIndex(orderConfig, name => string.Equals(name, providerName, StringComparison.OrdinalIgnoreCase));
-        return index >= 0 ? index : int.MaxValue;
     }
 
     private string GetSimilarItemsCachePath(string providerName, string baseItemType, Guid itemId)

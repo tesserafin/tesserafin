@@ -43,7 +43,6 @@ public sealed class StandaloneVisibilityTests
 {
     private readonly Dictionary<Guid, BaseItem> _items = [];
     private readonly List<Folder> _libraries = [];
-    private readonly Dictionary<string, LibraryOptions> _options = [];
     private readonly ActiveRecordings _activeRecordings = new();
     private readonly Mock<IItemRepository> _repository;
     private readonly IItemReadServices _readServices;
@@ -79,8 +78,7 @@ public sealed class StandaloneVisibilityTests
         fixture.Register(() => rootProvider);
 
         var store = new Mock<ILibraryOptionsStore>();
-        store.Setup(s => s.Get(It.IsAny<string>()))
-            .Returns((string library) => _options.GetValueOrDefault(System.IO.Path.Combine(library, "options.xml")) ?? new LibraryOptions());
+        store.Setup(s => s.Get(It.IsAny<string>())).Returns(new LibraryOptions());
         var resolver = new Tesserafin.Server.Core.Library.CollectionFolderResolver(lookup, rootProvider);
         fixture.Register<ICollectionFolderResolver>(() => resolver);
         fixture.Register(() => store.Object);
@@ -98,7 +96,7 @@ public sealed class StandaloneVisibilityTests
         var localization = new Mock<ILocalizationManager>();
         localization.Setup(l => l.GetRatingScore(It.IsAny<string>(), It.IsAny<string?>()))
             .Returns((string rating, string? country) => _scores?.GetRatingScore(rating, country)!);
-        _access = new Tesserafin.Server.Core.Library.ItemAccessService(lookup, new Tesserafin.Server.Core.Library.TagVisibilityService(lookup, resolver, rootProvider, repository.Object, localization.Object, configuration.Object, _activeRecordings, libraryOptions, Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.TagVisibilityService>.Instance));
+        _access = new Tesserafin.Server.Core.Library.ItemAccessService(lookup, new Tesserafin.Server.Core.Library.TagVisibilityService(lookup, resolver, rootProvider, repository.Object, localization.Object, configuration.Object, _activeRecordings, Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.TagVisibilityService>.Instance));
 
         _repository = repository;
         _readServices = new Tesserafin.Server.Implementations.Item.ItemReadServices(
@@ -245,15 +243,6 @@ public sealed class StandaloneVisibilityTests
     }
 
     [Fact]
-    public void DisabledLibraryRequestedDirectly_IsHidden()
-    {
-        var movies = AddLibrary("Movies", "/media/movies");
-        _options[System.IO.Path.Combine(movies.Path, "options.xml")] = new LibraryOptions { Enabled = false };
-
-        AssertVisible(movies, User(all: true), false);
-    }
-
-    [Fact]
     public void ForbiddenParent_HidesTheItem_EvenWhenItsLibraryAdmitsIt()
     {
         // The parent is a blocked library folder that is not the item's library: only the parent check
@@ -267,19 +256,6 @@ public sealed class StandaloneVisibilityTests
         AssertVisible(movie, User(blocked: [blockedParent.Id]), false);
         AssertVisible(movie, User(enabled: [movies.Id]), false);
         AssertVisible(movie, User(enabled: [movies.Id, blockedParent.Id]), true);
-    }
-
-    [Fact]
-    public void DisabledLibraryAsParent_HidesTheItem()
-    {
-        AddLibrary("Movies", "/media/movies");
-        var top = Add(new Folder { Path = "/media/movies" });
-        var disabled = AddLibrary("Disabled", "/media/elsewhere");
-        disabled.ParentId = top.Id;
-        _options[System.IO.Path.Combine(disabled.Path, "options.xml")] = new LibraryOptions { Enabled = false };
-        var movie = AddMovie(disabled, "/media/movies/a.mkv");
-
-        AssertVisible(movie, User(all: true), false);
     }
 
     [Fact]
@@ -441,7 +417,7 @@ public sealed class StandaloneVisibilityTests
     }
 
     [Fact]
-    public void RatedItem_WithoutACountryCodeOnItsChain_TakesItsFirstLibrarysOptions_ThenTheServers()
+    public void RatedItem_WithoutACountryCodeOnItsChain_TakesALibrarys_ThenTheServers()
     {
         var movies = AddLibrary("Movies", "/media/movies");
         var vault = AddLibrary("Vault", "/media/vault", "/media/movies");
@@ -452,30 +428,25 @@ public sealed class StandaloneVisibilityTests
             && l.GetRatingScore("R", "DE") == new ParentalRatingScore(18, null)
             && l.GetRatingScore("R", "US") == new ParentalRatingScore(17, null));
 
-        // The options are cached by library path on first read: the instances are mutated afterwards.
-        var moviesOptions = _options[System.IO.Path.Combine(movies.Path, "options.xml")] = new LibraryOptions();
-        _options[System.IO.Path.Combine(vault.Path, "options.xml")] = new LibraryOptions { MetadataCountryCode = "DE" };
         saga.OfficialRating = "R";
         var teen = User(all: true);
         teen.MaxParentalRatingScore = 17;
 
-        // Saga belongs to Movies then Vault: only the first library's options are read, so Vault's DE is
-        // ignored and Movies' empty code falls back to the server's (US).
+        // The first library with a country decides; without one, the server's (US).
         AssertVisible(saga, teen, true);
-        moviesOptions.MetadataCountryCode = "FR";
+        vault.PreferredMetadataCountryCode = "DE";
         AssertVisible(saga, teen, false);
-        moviesOptions.MetadataCountryCode = null;
+        vault.PreferredMetadataCountryCode = null;
         _configuration.Configuration.MetadataCountryCode = "FR";
         AssertVisible(saga, teen, false);
         _configuration.Configuration.MetadataCountryCode = "US";
 
-        // A library requested directly reads its own options, even outside the user root.
+        // A library requested directly has its own, even outside the user root.
         movies.OfficialRating = "R";
         AssertVisible(movies, teen, true);
-        moviesOptions.MetadataCountryCode = "FR";
+        movies.PreferredMetadataCountryCode = "FR";
         AssertVisible(movies, teen, false);
-        var orphan = Add(new CollectionFolder { Path = "/config/root/Orphan", PhysicalLocationsList = ["/media/orphan"], OfficialRating = "R" });
-        _options[System.IO.Path.Combine(orphan.Path, "options.xml")] = new LibraryOptions { MetadataCountryCode = "FR" };
+        var orphan = Add(new CollectionFolder { Path = "/config/root/Orphan", PhysicalLocationsList = ["/media/orphan"], OfficialRating = "R", PreferredMetadataCountryCode = "FR" });
         Assert.Empty(_manager.GetCollectionFolders(orphan));
         AssertVisible(orphan, teen, false);
     }
@@ -643,13 +614,10 @@ public sealed class StandaloneVisibilityTests
     }
 
     [Fact]
-    public void BoxSet_DisabledOrTaggedLibrary_IsNotTheUsers()
+    public void BoxSet_TaggedLibrary_IsNotTheUsers()
     {
         var movies = AddLibrary("Movies", "/media/movies");
         var boxSet = AddBoxSet(MovieIn(movies));
-
-        var disabled = AddLibrary("Disabled", "/media/disabled");
-        _options[System.IO.Path.Combine(disabled.Path, "options.xml")] = new LibraryOptions { Enabled = false };
 
         movies.Tags = ["vault only"];
         AssertVisible(boxSet, User(all: true, blockedTags: ["vault only"]), false);
@@ -660,7 +628,6 @@ public sealed class StandaloneVisibilityTests
         Sets().Tags = [];
         movies.Tags = ["vault only"];
         AssertVisible(boxSet, User(all: true, allowedTags: ["other"]), false);
-        AssertVisible(AddBoxSet(MovieIn(disabled)), User(all: true), false);
 
         // The libraries are checked with the allowed tags too: a box set carrying the user's allowed tag
         // still needs a library that carries one. (Under the aggregate root, as in production, a library
@@ -834,13 +801,12 @@ public sealed class StandaloneVisibilityTests
 
 #pragma warning disable CS0618 // the legacy LinkedChild path is the data under test
     [Fact]
-    public void AccessPath_BoxSet_LegacyLinkedChildrenAndLibraryOptions_DecideWithAStaticThatThrowsOnEveryCall()
+    public void AccessPath_BoxSet_LegacyLinkedChildrenAndLibraryCountry_DecideWithAStaticThatThrowsOnEveryCall()
     {
         var (saga, movies, vault, kids) = ProductionLikeGraph();
 
-        // No country code on any chain: the rating reads the first library's options. Kids' are set before
-        // the first read (they are cached by path).
-        var kidsOptions = _options[System.IO.Path.Combine(kids.Path, "options.xml")] = new LibraryOptions { MetadataCountryCode = "US" };
+        // No country code on any chain: the rating reads the library's.
+        kids.PreferredMetadataCountryCode = "US";
         Scores(l =>
             l.GetRatingScore("R", "US") == new ParentalRatingScore(17, null)
             && l.GetRatingScore("PG", "US") == new ParentalRatingScore(10, null)
@@ -881,8 +847,8 @@ public sealed class StandaloneVisibilityTests
         Assert.Equal(family.Id, boxSet.LinkedChildren[0].ItemId);
         Assert.Equal(saga.Id, boxSet.LinkedChildren[1].ItemId);
 
-        // Kids' options now rate the family movie above the maximum too: every child is restricted.
-        kidsOptions.MetadataCountryCode = "FR";
+        // Kids now rates the family movie above the maximum too: every child is restricted.
+        kids.PreferredMetadataCountryCode = "FR";
         Assert.All(users.Select(Access), Assert.False);
     }
 #pragma warning restore CS0618

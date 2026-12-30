@@ -60,8 +60,7 @@ namespace Tesserafin.Server.Core.Library.Resolvers
                 // Must be an image file within a photo collection
                 var collectionType = args.CollectionType;
 
-                if (collectionType == CollectionType.photos
-                    || (collectionType == CollectionType.homevideos && args.LibraryOptions.EnablePhotos))
+                if (collectionType is CollectionType.photos or CollectionType.homevideos)
                 {
                     if (IsImageFile(args.Path, _imageProcessor))
                     {

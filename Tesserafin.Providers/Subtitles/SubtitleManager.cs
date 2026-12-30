@@ -87,12 +87,7 @@ namespace Tesserafin.Providers.Subtitles
 
             var contentType = request.ContentType;
             var providers = _subtitleProviders
-                .Where(i => i.SupportedMediaTypes.Contains(contentType) && !request.DisabledSubtitleFetchers.Contains(i.Name, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(i =>
-                {
-                    var index = request.SubtitleFetcherOrder.IndexOf(i.Name);
-                    return index == -1 ? int.MaxValue : index;
-                })
+                .Where(i => i.SupportedMediaTypes.Contains(contentType))
                 .ToArray();
 
             // If not searching all, search one at a time until something is found
@@ -202,7 +197,7 @@ namespace Tesserafin.Providers.Subtitles
             LibraryOptions libraryOptions,
             SubtitleResponse response)
         {
-            var saveInMediaFolder = libraryOptions.SaveSubtitlesWithMedia;
+            var saveInMediaFolder = libraryOptions.SaveWithMedia;
 
             var memoryStream = new MemoryStream();
             await using (memoryStream.ConfigureAwait(false))
@@ -417,34 +412,6 @@ namespace Tesserafin.Providers.Subtitles
             id = parts[^1];
 
             return provider.GetSubtitles(id, cancellationToken);
-        }
-
-        /// <inheritdoc />
-        public SubtitleProviderInfo[] GetSupportedProviders(BaseItem item)
-        {
-            VideoContentType mediaType;
-
-            if (item is Episode)
-            {
-                mediaType = VideoContentType.Episode;
-            }
-            else if (item is Movie)
-            {
-                mediaType = VideoContentType.Movie;
-            }
-            else
-            {
-                // These are the only supported types
-                return Array.Empty<SubtitleProviderInfo>();
-            }
-
-            return _subtitleProviders
-                .Where(i => i.SupportedMediaTypes.Contains(mediaType))
-                .Select(i => new SubtitleProviderInfo
-                {
-                    Name = i.Name,
-                    Id = GetProviderId(i.Name)
-                }).ToArray();
         }
     }
 }

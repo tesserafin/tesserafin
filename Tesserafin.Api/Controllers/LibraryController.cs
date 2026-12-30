@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Api.Attributes;
-using Tesserafin.Api.Auth.FirstTimeSetupPolicy;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
 using Tesserafin.Api.ModelBinders;
@@ -33,7 +32,6 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Activity;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
@@ -586,7 +584,6 @@ public class LibraryController : BaseTesserafinApiController
     {
         var items = _libraryManager.GetUserRootFolder().Children
             .Concat(_libraryManager.RootFolder.VirtualChildren)
-            .Where(i => _libraryManager.GetLibraryOptions(i).Enabled)
             .OrderBy(i => i.SortName)
             .ToList();
 
@@ -871,16 +868,12 @@ public class LibraryController : BaseTesserafinApiController
 
         var dtoOptions = new DtoOptions { Fields = fields };
 
-        // Get library options for provider configuration
-        var libraryOptions = _libraryManager.GetLibraryOptions(item);
-
         var itemsResult = await _similarItemsManager.GetSimilarItemsAsync(
             item,
             excludeArtistIds,
             user,
             dtoOptions,
             limit,
-            libraryOptions,
             cancellationToken).ConfigureAwait(false);
 
         var returnList = _dtoService.GetBaseItemDtos(itemsResult, dtoOptions, user);
@@ -889,139 +882,6 @@ public class LibraryController : BaseTesserafinApiController
             0,
             itemsResult.Count,
             returnList);
-    }
-
-    /// <summary>
-    /// Gets the library options info.
-    /// </summary>
-    /// <param name="libraryContentType">Library content type.</param>
-    /// <param name="isNewLibrary">Whether this is a new library.</param>
-    /// <response code="200">Library options info returned.</response>
-    /// <returns>Library options info.</returns>
-    [HttpGet("Libraries/AvailableOptions")]
-    [Authorize(Policy = Policies.FirstTimeSetupOrDefault)]
-    [FirstTimeSetupEndpoint]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<LibraryOptionsResultDto> GetLibraryOptionsInfo(
-        [FromQuery] CollectionType? libraryContentType,
-        [FromQuery] bool isNewLibrary = false)
-    {
-        var result = new LibraryOptionsResultDto();
-
-        var types = GetRepresentativeItemTypes(libraryContentType);
-        var typesList = types.ToList();
-
-        var plugins = _providerManager.GetAllMetadataPlugins()
-            .Where(i => types.Contains(i.ItemType, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(i => typesList.IndexOf(i.ItemType))
-            .ToList();
-
-        result.MetadataSavers = plugins
-            .SelectMany(i => i.Plugins.Where(p => p.Type == MetadataPluginType.MetadataSaver))
-            .Select(i => new LibraryOptionInfoDto
-            {
-                Name = i.Name,
-                DefaultEnabled = IsSaverEnabledByDefault(i.Name, types, isNewLibrary)
-            })
-            .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        result.MetadataReaders = plugins
-            .SelectMany(i => i.Plugins.Where(p => p.Type == MetadataPluginType.LocalMetadataProvider))
-            .Select(i => new LibraryOptionInfoDto
-            {
-                Name = i.Name,
-                DefaultEnabled = true
-            })
-            .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        result.SubtitleFetchers = plugins
-            .SelectMany(i => i.Plugins.Where(p => p.Type == MetadataPluginType.SubtitleFetcher))
-            .Select(i => new LibraryOptionInfoDto
-            {
-                Name = i.Name,
-                DefaultEnabled = true
-            })
-            .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        result.LyricFetchers = plugins
-            .SelectMany(i => i.Plugins.Where(p => p.Type == MetadataPluginType.LyricFetcher))
-            .Select(i => new LibraryOptionInfoDto
-            {
-                Name = i.Name,
-                DefaultEnabled = true
-            })
-            .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        result.MediaSegmentProviders = plugins
-            .SelectMany(i => i.Plugins.Where(p => p.Type == MetadataPluginType.MediaSegmentProvider))
-            .Select(i => new LibraryOptionInfoDto
-            {
-                Name = i.Name,
-                DefaultEnabled = true
-            })
-            .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        var typeOptions = new List<LibraryTypeOptionsDto>();
-
-        foreach (var type in types)
-        {
-            TypeOptions.DefaultImageOptions.TryGetValue(type, out var defaultImageOptions);
-
-            typeOptions.Add(new LibraryTypeOptionsDto
-            {
-                Type = type,
-
-                MetadataFetchers = plugins
-                    .Where(i => string.Equals(i.ItemType, type, StringComparison.OrdinalIgnoreCase))
-                    .SelectMany(i => i.Plugins.Where(p => p.Type == MetadataPluginType.MetadataFetcher))
-                    .Select(i => new LibraryOptionInfoDto
-                    {
-                        Name = i.Name,
-                        DefaultEnabled = (isNewLibrary || !i.RequiresLibraryOptIn) && IsMetadataFetcherEnabledByDefault(i.Name, type, isNewLibrary)
-                    })
-                    .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-                    .ToArray(),
-
-                ImageFetchers = plugins
-                    .Where(i => string.Equals(i.ItemType, type, StringComparison.OrdinalIgnoreCase))
-                    .SelectMany(i => i.Plugins.Where(p => p.Type == MetadataPluginType.ImageFetcher))
-                    .Select(i => new LibraryOptionInfoDto
-                    {
-                        Name = i.Name,
-                        DefaultEnabled = IsImageFetcherEnabledByDefault(i.Name, type, isNewLibrary)
-                    })
-                    .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-                    .ToArray(),
-
-                SimilarItemProviders = plugins
-                    .Where(i => string.Equals(i.ItemType, type, StringComparison.OrdinalIgnoreCase))
-                    .SelectMany(i => i.Plugins.Where(p => p.Type == MetadataPluginType.LocalSimilarityProvider || p.Type == MetadataPluginType.SimilarityProvider))
-                    .Select(i => new LibraryOptionInfoDto
-                    {
-                        Name = i.Name,
-                        DefaultEnabled = i.Type == MetadataPluginType.LocalSimilarityProvider
-                    })
-                    .DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-                    .ToArray(),
-
-                SupportedImageTypes = plugins
-                    .Where(i => string.Equals(i.ItemType, type, StringComparison.OrdinalIgnoreCase))
-                    .SelectMany(i => i.SupportedImageTypes ?? Array.Empty<ImageType>())
-                    .Distinct()
-                    .ToArray(),
-
-                DefaultImageOptions = defaultImageOptions ?? Array.Empty<ImageOption>()
-            });
-        }
-
-        result.TypeOptions = typeOptions.ToArray();
-
-        return result;
     }
 
     private BaseItem? TranslateParentItem(BaseItem item, User user)
@@ -1066,57 +926,5 @@ public class LibraryController : BaseTesserafinApiController
             CollectionType.musicvideos => new[] { "MusicVideo" },
             _ => new[] { "Series", "Season", "Episode", "Movie" }
         };
-    }
-
-    private bool IsSaverEnabledByDefault(string name, string[] itemTypes, bool isNewLibrary)
-    {
-        if (isNewLibrary)
-        {
-            return false;
-        }
-
-        var metadataOptions = _serverConfigurationManager.Configuration.MetadataOptions
-            .Where(i => itemTypes.Contains(i.ItemType ?? string.Empty, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-
-        return metadataOptions.Length == 0 || metadataOptions.Any(i => !i.DisabledMetadataSavers.Contains(name, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private bool IsMetadataFetcherEnabledByDefault(string name, string type, bool isNewLibrary)
-    {
-        if (isNewLibrary)
-        {
-            if (string.Equals(name, "TheMovieDb", StringComparison.OrdinalIgnoreCase))
-            {
-                return !string.Equals(type, "MusicVideo", StringComparison.OrdinalIgnoreCase);
-            }
-
-            // TVmaze needs no key: it names the series and their episodes, and gives the series a poster, when TheMovieDb has none.
-            return string.Equals(name, "TVmaze", StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(name, "TheAudioDB", StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(name, "MusicBrainz", StringComparison.OrdinalIgnoreCase);
-        }
-
-        var metadataOptions = _serverConfigurationManager.GetMetadataOptionsForType(type);
-        return metadataOptions is null || !metadataOptions.DisabledMetadataFetchers.Contains(name, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private bool IsImageFetcherEnabledByDefault(string name, string type, bool isNewLibrary)
-    {
-        if (isNewLibrary)
-        {
-            if (string.Equals(name, "TheMovieDb", StringComparison.OrdinalIgnoreCase))
-            {
-                return !string.Equals(type, "MusicVideo", StringComparison.OrdinalIgnoreCase);
-            }
-
-            return string.Equals(name, "Screen Grabber", StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(name, "TVmaze", StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(name, "TheAudioDB", StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(name, "Image Extractor", StringComparison.OrdinalIgnoreCase);
-        }
-
-        var metadataOptions = _serverConfigurationManager.GetMetadataOptionsForType(type);
-        return metadataOptions is null || !metadataOptions.DisabledImageFetchers.Contains(name, StringComparison.OrdinalIgnoreCase);
     }
 }

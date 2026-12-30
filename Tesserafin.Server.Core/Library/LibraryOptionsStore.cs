@@ -4,7 +4,6 @@ using System.IO;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
 using Tesserafin.Extensions;
@@ -43,9 +42,6 @@ namespace Tesserafin.Server.Core.Library
         }
 
         /// <inheritdoc />
-        public event EventHandler<LibraryOptionsUpdatedEventArgs>? Updated;
-
-        /// <inheritdoc />
         public LibraryOptions Get(string libraryPath)
         {
             ArgumentException.ThrowIfNullOrEmpty(libraryPath);
@@ -69,8 +65,6 @@ namespace Tesserafin.Server.Core.Library
 
             _xmlSerializer.SerializeToFile(stored, Path.Combine(libraryPath, FileName));
             _cache[libraryPath] = options;
-
-            Updated?.Invoke(this, new LibraryOptionsUpdatedEventArgs(libraryPath, options));
         }
 
         /// <inheritdoc />

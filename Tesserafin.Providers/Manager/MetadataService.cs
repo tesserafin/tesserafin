@@ -120,9 +120,9 @@ namespace Tesserafin.Providers.Manager
             var hasRefreshedMetadata = true;
             var hasRefreshedImages = true;
 
-            var requiresRefresh = libraryOptions.AutomaticRefreshIntervalDays > 0 && (DateTime.UtcNow - item.DateLastRefreshed).TotalDays >= libraryOptions.AutomaticRefreshIntervalDays;
+            var requiresRefresh = false;
 
-            if (!requiresRefresh && refreshOptions.MetadataRefreshMode != MetadataRefreshMode.None)
+            if (refreshOptions.MetadataRefreshMode != MetadataRefreshMode.None)
             {
                 // TODO: If this returns true, should we instead just change metadata refresh mode to Full?
                 requiresRefresh = ItemRefreshCheck.RequiresRefresh(item, RefreshServices);
@@ -178,16 +178,11 @@ namespace Tesserafin.Providers.Manager
             // Next run metadata providers
             if (refreshOptions.MetadataRefreshMode != MetadataRefreshMode.None)
             {
-                var providers = GetProviders(item, libraryOptions, refreshOptions, isFirstRefresh, requiresRefresh)
+                var providers = GetProviders(item, refreshOptions, isFirstRefresh, requiresRefresh)
                     .ToList();
 
                 if (providers.Count > 0 || isFirstRefresh || requiresRefresh)
                 {
-                    if (await BeforeMetadataRefreshAsync(itemOfType, libraryOptions, refreshOptions, cancellationToken).ConfigureAwait(false))
-                    {
-                        updateType |= ItemUpdateType.MetadataImport;
-                    }
-
                     if (BeforeMetadataRefresh(itemOfType, refreshOptions.ReplaceAllMetadata))
                     {
                         updateType |= ItemUpdateType.MetadataImport;
@@ -223,7 +218,7 @@ namespace Tesserafin.Providers.Manager
 
                 if (providers.Count > 0)
                 {
-                    var result = await ImageProvider.RefreshImages(itemOfType, libraryOptions, providers, refreshOptions, cancellationToken).ConfigureAwait(false);
+                    var result = await ImageProvider.RefreshImages(itemOfType, providers, refreshOptions, cancellationToken).ConfigureAwait(false);
 
                     updateType |= result.UpdateType;
                     if (result.Failures > 0)
@@ -314,18 +309,6 @@ namespace Tesserafin.Providers.Manager
                 await PeopleCommands.UpdateAsync(baseItem, result.People, cancellationToken).ConfigureAwait(false);
             }
         }
-
-        /// <summary>
-        /// Reads metadata the item's own media carries, before <see cref="ItemMetadataPreparation.Prepare"/>
-        /// and the providers run. Services, not the entity, own any I/O this needs.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="libraryOptions">The options of the item's library.</param>
-        /// <param name="refreshOptions">The refresh options.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns><c>true</c> when the item changed.</returns>
-        protected virtual Task<bool> BeforeMetadataRefreshAsync(TItemType item, LibraryOptions libraryOptions, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken)
-            => Task.FromResult(false);
 
         /// <summary>Normalises the item's own metadata before providers run.</summary>
         /// <param name="item">The item.</param>
@@ -667,15 +650,14 @@ namespace Tesserafin.Providers.Manager
         /// Gets the providers.
         /// </summary>
         /// <param name="item">A media item.</param>
-        /// <param name="libraryOptions">The LibraryOptions to use.</param>
         /// <param name="options">The MetadataRefreshOptions to use.</param>
         /// <param name="isFirstRefresh">Specifies first refresh mode.</param>
         /// <param name="requiresRefresh">Specifies refresh mode.</param>
         /// <returns>IEnumerable{`0}.</returns>
-        protected IEnumerable<IMetadataProvider> GetProviders(BaseItem item, LibraryOptions libraryOptions, MetadataRefreshOptions options, bool isFirstRefresh, bool requiresRefresh)
+        protected IEnumerable<IMetadataProvider> GetProviders(BaseItem item, MetadataRefreshOptions options, bool isFirstRefresh, bool requiresRefresh)
         {
             // Get providers to refresh
-            var providers = ProviderManager.GetMetadataProviders<TItemType>(item, libraryOptions).ToList();
+            var providers = ProviderManager.GetMetadataProviders<TItemType>(item).ToList();
 
             var metadataRefreshMode = options.MetadataRefreshMode;
 

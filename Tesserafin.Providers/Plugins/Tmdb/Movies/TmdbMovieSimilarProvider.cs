@@ -5,7 +5,6 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Library;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Movie = Tesserafin.Controller.Entities.Movies.Movie;
 
@@ -32,9 +31,6 @@ public class TmdbMovieSimilarProvider : IRemoteSimilarItemsProvider<Movie>
 
     /// <inheritdoc/>
     public string Name => TmdbUtils.ProviderName;
-
-    /// <inheritdoc/>
-    public MetadataPluginType Type => MetadataPluginType.SimilarityProvider;
 
     /// <inheritdoc/>
     public TimeSpan? CacheDuration

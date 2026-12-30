@@ -63,8 +63,10 @@ namespace Tesserafin.Server.Integration.Tests
         /// <c>[Required]</c>. No existing schema's <c>required</c> array moves.
         /// 48 since RFC-0012 P2: <c>AuthenticateWithPasskeyRequest</c> (<c>CeremonyId</c>,
         /// <c>Credential</c>), explicit <c>[Required]</c>.
+        /// 46 since the folders of a library are saved with its options: <c>MediaPathDto</c> and
+        /// <c>UpdateMediaPathRequestDto</c> are gone.
         /// </remarks>
-        private const int RequiredOutsideNamespace = 48;
+        private const int RequiredOutsideNamespace = 46;
 
         /// <summary>
         /// The 18 members, across 8 schemas, that are primary-constructor parameters of

@@ -27,33 +27,20 @@ namespace Tesserafin.Providers.Tests.MediaInfo;
 
 public sealed class ScheduledSidecarDownloadTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Subtitles_FilterEachLanguageAndProcessEachVideoOnce(bool skipMatchingTracks)
+    [Fact]
+    public async Task Subtitles_FilterEachLanguageAndProcessEachVideoOnce()
     {
         var token = TestContext.Current.CancellationToken;
         var folder = new Folder { Id = Guid.NewGuid() };
-        var disabledFolder = new Folder { Id = Guid.NewGuid() };
+        var otherFolder = new Folder { Id = Guid.NewGuid() };
+        var offline = new Folder { Id = Guid.NewGuid() };
         var movie = new CompleteMovie { Id = Guid.NewGuid(), Path = "film.mkv" };
         string[] languages = ["eng", "fra"];
         var options = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
-        options.Setup(o => o.GetLibraryOptions(folder)).Returns(new LibraryOptions
-        {
-            SubtitleDownloadLanguages = languages,
-            SkipSubtitlesIfAudioTrackMatches = skipMatchingTracks,
-            SkipSubtitlesIfEmbeddedSubtitlesPresent = skipMatchingTracks
-        });
-        options.Setup(o => o.GetLibraryOptions(disabledFolder)).Returns(new LibraryOptions
-        {
-            SubtitleDownloadLanguages = languages,
-            DisabledSubtitleFetchers = ["provider"]
-        });
-        options.Setup(o => o.GetLibraryOptions(movie)).Returns(new LibraryOptions
-        {
-            SubtitleDownloadLanguages = languages,
-            SubtitleFetcherOrder = ["Preferred"]
-        });
+        options.Setup(o => o.GetLibraryOptions(folder)).Returns(new LibraryOptions { SubtitleDownloadLanguages = languages });
+        options.Setup(o => o.GetLibraryOptions(otherFolder)).Returns(new LibraryOptions());
+        options.Setup(o => o.GetLibraryOptions(offline)).Returns(new LibraryOptions { SubtitleDownloadLanguages = languages, UseOnlineSources = false });
+        options.Setup(o => o.GetLibraryOptions(movie)).Returns(new LibraryOptions { SubtitleDownloadLanguages = languages });
         var selectedLanguages = new List<string>();
         var queries = new Mock<IItemQueryService>(MockBehavior.Strict);
         queries.Setup(q => q.GetItemList(It.IsAny<InternalItemsQuery>())).Returns((InternalItemsQuery query) =>
@@ -65,10 +52,10 @@ public sealed class ScheduledSidecarDownloadTests
             Assert.Equal([BaseItemKind.Episode, BaseItemKind.Movie], query.IncludeItemTypes);
             Assert.Equal(MediaType.Video, Assert.Single(query.MediaTypes));
             Assert.Equal(SourceType.Library, Assert.Single(query.SourceTypes));
-            var language = skipMatchingTracks ? query.HasNoSubtitleTrackWithLanguage : query.HasNoExternalSubtitleTrackWithLanguage;
+            var language = query.HasNoExternalSubtitleTrackWithLanguage;
             Assert.NotNull(language);
-            Assert.Equal(skipMatchingTracks ? language : null, query.HasNoAudioTrackWithLanguage);
-            Assert.Null(skipMatchingTracks ? query.HasNoExternalSubtitleTrackWithLanguage : query.HasNoSubtitleTrackWithLanguage);
+            Assert.Equal(language, query.HasNoAudioTrackWithLanguage);
+            Assert.Null(query.HasNoSubtitleTrackWithLanguage);
             selectedLanguages.Add(language);
             return new BaseItem[] { movie };
         });
@@ -78,7 +65,7 @@ public sealed class ScheduledSidecarDownloadTests
         mediaSources.Setup(s => s.GetMediaStreams(It.Is<MediaStreamQuery>(q => q.ItemId.Equals(movie.Id)))).Returns([]);
         var task = new SubtitleScheduledTask(
             Mock.Of<IProviderManager>(),
-            PhysicalRoot(folder, disabledFolder),
+            PhysicalRoot(folder, otherFolder, offline),
             options.Object,
             queries.Object,
             subtitles.Object,
@@ -96,7 +83,7 @@ public sealed class ScheduledSidecarDownloadTests
         {
             subtitles.Verify(
                 s => s.SearchSubtitles(
-                    It.Is<SubtitleSearchRequest>(r => r.IsAutomated && r.Language == language && r.SubtitleFetcherOrder[0] == "Preferred"),
+                    It.Is<SubtitleSearchRequest>(r => r.IsAutomated && r.IsPerfectMatch && r.Language == language),
                     token),
                 Times.Once);
         }
@@ -107,11 +94,13 @@ public sealed class ScheduledSidecarDownloadTests
     {
         var token = TestContext.Current.CancellationToken;
         var folder = new Folder { Id = Guid.NewGuid() };
+        var offline = new Folder { Id = Guid.NewGuid() };
         var song = new Audio { Id = Guid.NewGuid(), Name = "Song", Path = "song.mp3" };
         var songsWithLyrics = Enumerable.Range(0, 100).Select(_ => new Audio { Id = Guid.NewGuid() }).ToArray();
-        var settings = new LibraryOptions { DisabledLyricFetchers = ["Blocked"], LyricFetcherOrder = ["Preferred"] };
+        var settings = new LibraryOptions();
         var options = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
         options.Setup(o => o.GetLibraryOptions(folder)).Returns(settings);
+        options.Setup(o => o.GetLibraryOptions(offline)).Returns(new LibraryOptions { UseOnlineSources = false });
         var count = new Mock<IItemCountService>(MockBehavior.Strict);
         count.Setup(c => c.GetCount(It.Is<InternalItemsQuery>(q => q.ParentId.Equals(Guid.Empty) && q.Recursive
             && q.IsVirtualItem == false && q.IncludeItemTypes.SequenceEqual(new[] { BaseItemKind.Audio })
@@ -144,7 +133,7 @@ public sealed class ScheduledSidecarDownloadTests
         lyrics.Setup(l => l.SearchLyricsAsync(It.IsAny<LyricSearchRequest>(), token)).ReturnsAsync(new[] { match });
         lyrics.Setup(l => l.DownloadLyricsAsync(song, settings, match.Id, token)).ReturnsAsync(match.Lyrics);
         var task = new LyricScheduledTask(
-            PhysicalRoot(folder),
+            PhysicalRoot(offline, folder),
             options.Object,
             queries.Object,
             count.Object,
@@ -159,8 +148,7 @@ public sealed class ScheduledSidecarDownloadTests
         Assert.Equal([0, 100, 200], pageOffsets);
         lyrics.Verify(
             l => l.SearchLyricsAsync(
-                It.Is<LyricSearchRequest>(r => r.IsAutomated && r.MediaPath == song.Path
-                    && r.DisabledLyricFetchers == settings.DisabledLyricFetchers && r.LyricFetcherOrder == settings.LyricFetcherOrder),
+                It.Is<LyricSearchRequest>(r => r.IsAutomated && r.MediaPath == song.Path),
                 token),
             Times.Once);
         lyrics.Verify(l => l.DownloadLyricsAsync(song, settings, match.Id, token), Times.Once);

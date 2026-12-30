@@ -7,16 +7,16 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Mime;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Entities.Audio;
+using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
@@ -27,12 +27,9 @@ using Xunit;
 
 namespace Tesserafin.Providers.Tests.Manager
 {
-    public partial class ItemImageProviderTests
+    public class ItemImageProviderTests
     {
         private static readonly CompositeFormat _testDataImagePath = CompositeFormat.Parse("Test Data/Images/blank{0}.jpg");
-
-        [GeneratedRegex("[0-9]+")]
-        private static partial Regex NumbersRegex();
 
         [Fact]
         public void ValidateImages_PhotoEmptyProviders_NoChange()
@@ -217,8 +214,6 @@ namespace Tesserafin.Providers.Tests.Manager
         {
             var item = GetItemWithImages(imageType, imageCount, false);
 
-            var libraryOptions = GetLibraryOptions(item, imageType, imageCount);
-
             var imageResponse = new DynamicImageResponse
             {
                 HasImage = true,
@@ -243,7 +238,7 @@ namespace Tesserafin.Providers.Tests.Manager
                 : new ImageRefreshOptions(Mock.Of<IDirectoryService>());
 
             var itemImageProvider = GetItemImageProvider(null, new Mock<IFileSystem>());
-            var result = await itemImageProvider.RefreshImages(item, libraryOptions, new List<IImageProvider> { dynamicProvider.Object }, refreshOptions, CancellationToken.None);
+            var result = await itemImageProvider.RefreshImages(item, new List<IImageProvider> { dynamicProvider.Object }, refreshOptions, CancellationToken.None);
 
             Assert.Equal(forceRefresh, result.UpdateType.HasFlag(ItemUpdateType.ImageUpdate));
             if (forceRefresh)
@@ -259,19 +254,17 @@ namespace Tesserafin.Providers.Tests.Manager
         }
 
         [Theory]
-        [InlineData(ImageType.Primary, 1, true, MediaProtocol.Http)]
-        [InlineData(ImageType.Backdrop, 2, true, MediaProtocol.Http)]
-        [InlineData(ImageType.Primary, 1, true, MediaProtocol.File)]
-        [InlineData(ImageType.Backdrop, 2, true, MediaProtocol.File)]
-        [InlineData(ImageType.Primary, 1, false, MediaProtocol.File)]
-        [InlineData(ImageType.Backdrop, 2, false, MediaProtocol.File)]
-        public async Task RefreshImages_EmptyItemPopulatedProviderDynamic_AddsImages(ImageType imageType, int imageCount, bool responseHasPath, MediaProtocol protocol)
+        [InlineData(ImageType.Primary, true, MediaProtocol.Http)]
+        [InlineData(ImageType.Backdrop, true, MediaProtocol.Http)]
+        [InlineData(ImageType.Primary, true, MediaProtocol.File)]
+        [InlineData(ImageType.Backdrop, true, MediaProtocol.File)]
+        [InlineData(ImageType.Primary, false, MediaProtocol.File)]
+        [InlineData(ImageType.Backdrop, false, MediaProtocol.File)]
+        public async Task RefreshImages_EmptyItemPopulatedProviderDynamic_AddsImages(ImageType imageType, bool responseHasPath, MediaProtocol protocol)
         {
             // Has to exist for querying DateModified time on file, results stored but not checked so not populating
 
             var item = new Video();
-
-            var libraryOptions = GetLibraryOptions(item, imageType, imageCount);
 
             // Path must exist if set: is read in as a stream by AsyncFile.OpenRead
             var imageResponse = new DynamicImageResponse
@@ -299,7 +292,7 @@ namespace Tesserafin.Providers.Tests.Manager
                 .Callback<BaseItem, string, string, ImageType, int?, bool?, CancellationToken>((callbackItem, _, _, callbackType, _, _, _) => callbackItem.SetImagePath(callbackType, 0, new FileSystemMetadata()))
                 .Returns(Task.CompletedTask);
             var itemImageProvider = GetItemImageProvider(providerManager.Object, null);
-            var result = await itemImageProvider.RefreshImages(item, libraryOptions, new List<IImageProvider> { dynamicProvider.Object }, refreshOptions, CancellationToken.None);
+            var result = await itemImageProvider.RefreshImages(item, new List<IImageProvider> { dynamicProvider.Object }, refreshOptions, CancellationToken.None);
 
             Assert.True(result.UpdateType.HasFlag(ItemUpdateType.ImageUpdate));
             // dynamic provider unable to return multiple images
@@ -313,15 +306,11 @@ namespace Tesserafin.Providers.Tests.Manager
         [Theory]
         [InlineData(ImageType.Primary, 1, false)]
         [InlineData(ImageType.Backdrop, 1, false)]
-        [InlineData(ImageType.Backdrop, 2, false)]
         [InlineData(ImageType.Primary, 1, true)]
         [InlineData(ImageType.Backdrop, 1, true)]
-        [InlineData(ImageType.Backdrop, 2, true)]
         public async Task RefreshImages_PopulatedItemPopulatedProviderRemote_UpdatesImagesIfForced(ImageType imageType, int imageCount, bool forceRefresh)
         {
             var item = GetItemWithImages(imageType, imageCount, false);
-
-            var libraryOptions = GetLibraryOptions(item, imageType, imageCount);
 
             var remoteProvider = new Mock<IRemoteImageProvider>(MockBehavior.Strict);
             remoteProvider.Setup(rp => rp.Name).Returns("MockRemoteProvider");
@@ -350,7 +339,7 @@ namespace Tesserafin.Providers.Tests.Manager
             providerManager.Setup(pm => pm.GetAvailableRemoteImages(It.IsAny<BaseItem>(), It.IsAny<RemoteImageQuery>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(remoteInfo);
             var itemImageProvider = GetItemImageProvider(providerManager.Object, new Mock<IFileSystem>());
-            var result = await itemImageProvider.RefreshImages(item, libraryOptions, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
+            var result = await itemImageProvider.RefreshImages(item, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
 
             Assert.Equal(forceRefresh, result.UpdateType.HasFlag(ItemUpdateType.ImageUpdate));
             Assert.Equal(imageCount, item.GetImages(imageType).Count());
@@ -379,9 +368,6 @@ namespace Tesserafin.Providers.Tests.Manager
             // Set path and media source manager so images will be downloaded (EnableImageStub will return false)
             var item = GetItemWithImages(imageType, initialImageCount, false);
             item.Path = "non-empty path";
-
-            // seek 2 so it won't short-circuit out of downloading when populated
-            var libraryOptions = GetLibraryOptions(item, imageType, 2);
 
             const string Content = "Content";
             var remoteProvider = new Mock<IRemoteImageProvider>(MockBehavior.Strict);
@@ -426,19 +412,18 @@ namespace Tesserafin.Providers.Tests.Manager
             fileSystem.Setup(fs => fs.GetFileInfo(It.IsAny<string>()))
                 .Returns(new FileSystemMetadata { Length = Content.Length });
             var itemImageProvider = GetItemImageProvider(providerManager.Object, fileSystem);
-            var result = await itemImageProvider.RefreshImages(item, libraryOptions, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
+            var result = await itemImageProvider.RefreshImages(item, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
 
             Assert.Equal(initialImageCount == 0 || fullRefresh, result.UpdateType.HasFlag(ItemUpdateType.ImageUpdate));
             Assert.Equal(targetImageCount, item.GetImages(imageType).Count());
         }
 
         [Theory]
-        [MemberData(nameof(GetImageTypesWithCount))]
-        public async Task RefreshImages_EmptyItemPopulatedProviderRemoteExtras_LimitsImages(ImageType imageType, int imageCount)
+        [InlineData(ImageType.Primary)]
+        [InlineData(ImageType.Backdrop)]
+        public async Task RefreshImages_EmptyItemPopulatedProviderRemoteExtras_TakesTheFirstImage(ImageType imageType)
         {
             var item = new Video();
-
-            var libraryOptions = GetLibraryOptions(item, imageType, imageCount);
 
             var remoteProvider = new Mock<IRemoteImageProvider>(MockBehavior.Strict);
             remoteProvider.Setup(rp => rp.Name).Returns("MockRemoteProvider");
@@ -447,8 +432,7 @@ namespace Tesserafin.Providers.Tests.Manager
 
             var refreshOptions = new ImageRefreshOptions(Mock.Of<IDirectoryService>());
 
-            // populate remote with double the required images to verify count is trimmed to the library option count
-            var remoteInfoCount = imageCount * 2;
+            const int remoteInfoCount = 2;
             var remoteInfo = new RemoteImageInfo[remoteInfoCount];
             for (int i = 0; i < remoteInfoCount; i++)
             {
@@ -463,17 +447,10 @@ namespace Tesserafin.Providers.Tests.Manager
             providerManager.Setup(pm => pm.GetAvailableRemoteImages(It.IsAny<BaseItem>(), It.IsAny<RemoteImageQuery>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(remoteInfo);
             var itemImageProvider = GetItemImageProvider(providerManager.Object, null);
-            var result = await itemImageProvider.RefreshImages(item, libraryOptions, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
+            var result = await itemImageProvider.RefreshImages(item, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
 
             Assert.True(result.UpdateType.HasFlag(ItemUpdateType.ImageUpdate));
-            var actualImages = item.GetImages(imageType).ToList();
-            Assert.Equal(imageCount, actualImages.Count);
-            // images from the provider manager are sorted by preference (earlier images are higher priority) so we can verify that low url numbers are chosen
-            foreach (var image in actualImages)
-            {
-                var index = int.Parse(NumbersRegex().Match(image.Path).ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture);
-                Assert.True(index < imageCount);
-            }
+            Assert.Equal("image url 0", Assert.Single(item.GetImages(imageType)).Path);
         }
 
         [Theory]
@@ -481,8 +458,6 @@ namespace Tesserafin.Providers.Tests.Manager
         public async Task RefreshImages_PopulatedItemEmptyProviderRemoteFullRefresh_DoesntClearImages(ImageType imageType, int imageCount)
         {
             var item = GetItemWithImages(imageType, imageCount, false);
-
-            var libraryOptions = GetLibraryOptions(item, imageType, imageCount);
 
             var remoteProvider = new Mock<IRemoteImageProvider>(MockBehavior.Strict);
             remoteProvider.Setup(rp => rp.Name).Returns("MockRemoteProvider");
@@ -496,40 +471,45 @@ namespace Tesserafin.Providers.Tests.Manager
             };
 
             var itemImageProvider = GetItemImageProvider(Mock.Of<IProviderManager>(), null);
-            var result = await itemImageProvider.RefreshImages(item, libraryOptions, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
+            var result = await itemImageProvider.RefreshImages(item, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
 
             Assert.False(result.UpdateType.HasFlag(ItemUpdateType.ImageUpdate));
             Assert.Equal(imageCount, item.GetImages(imageType).Count());
         }
 
         [Theory]
-        [InlineData(9, false)]
-        [InlineData(10, true)]
-        [InlineData(null, true)]
-        public async Task RefreshImages_ProviderRemote_FiltersByWidth(int? remoteImageWidth, bool expectedToUpdate)
+        [InlineData(typeof(Video), ImageType.Primary, true)]
+        [InlineData(typeof(Video), ImageType.Banner, false)]
+        [InlineData(typeof(Series), ImageType.Banner, true)]
+        [InlineData(typeof(Video), ImageType.Disc, false)]
+        [InlineData(typeof(Video), ImageType.Backdrop, true)]
+        [InlineData(typeof(Episode), ImageType.Backdrop, false)]
+        [InlineData(typeof(MusicAlbum), ImageType.Backdrop, false)]
+        [InlineData(typeof(Season), ImageType.Thumb, false)]
+        public async Task RefreshImages_ProviderRemote_LeavesWhatNoPageShows(Type itemType, ImageType imageType, bool expected)
         {
-            var imageType = ImageType.Primary;
+            var item = (BaseItem)Activator.CreateInstance(itemType)!;
+            var remoteProvider = new Mock<IRemoteImageProvider>(MockBehavior.Strict);
+            remoteProvider.Setup(rp => rp.Name).Returns("MockRemoteProvider");
+            remoteProvider.Setup(rp => rp.GetSupportedImages(item)).Returns([imageType]);
+            var providerManager = new Mock<IProviderManager>(MockBehavior.Strict);
+            providerManager.Setup(pm => pm.GetAvailableRemoteImages(item, It.IsAny<RemoteImageQuery>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new RemoteImageInfo { Type = imageType, Url = "image url" }]);
 
+            await GetItemImageProvider(providerManager.Object, null)
+                .RefreshImages(item, [remoteProvider.Object], new ImageRefreshOptions(Mock.Of<IDirectoryService>()), CancellationToken.None);
+
+            Assert.Equal(expected, item.HasImage(imageType, 0));
+        }
+
+        [Theory]
+        [InlineData(ImageType.Backdrop, 1279, false)]
+        [InlineData(ImageType.Backdrop, 1280, true)]
+        [InlineData(ImageType.Backdrop, null, true)]
+        [InlineData(ImageType.Primary, 9, true)]
+        public async Task RefreshImages_ProviderRemote_RefusesNarrowBackdrops(ImageType imageType, int? remoteImageWidth, bool expectedToUpdate)
+        {
             var item = new Video();
-
-            var libraryOptions = new LibraryOptions
-            {
-                TypeOptions = new[]
-                {
-                    new TypeOptions
-                    {
-                        Type = item.GetType().Name,
-                        ImageOptions = new[]
-                        {
-                            new ImageOption
-                            {
-                                Type = imageType,
-                                MinWidth = 10
-                            }
-                        }
-                    }
-                }
-            };
 
             var remoteProvider = new Mock<IRemoteImageProvider>(MockBehavior.Strict);
             remoteProvider.Setup(rp => rp.Name).Returns("MockRemoteProvider");
@@ -553,7 +533,7 @@ namespace Tesserafin.Providers.Tests.Manager
             providerManager.Setup(pm => pm.GetAvailableRemoteImages(It.IsAny<BaseItem>(), It.IsAny<RemoteImageQuery>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(remoteInfo);
             var itemImageProvider = GetItemImageProvider(providerManager.Object, null);
-            var result = await itemImageProvider.RefreshImages(item, libraryOptions, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
+            var result = await itemImageProvider.RefreshImages(item, new List<IImageProvider> { remoteProvider.Object }, refreshOptions, CancellationToken.None);
 
             Assert.Equal(expectedToUpdate, result.UpdateType.HasFlag(ItemUpdateType.ImageUpdate));
         }
@@ -628,31 +608,6 @@ namespace Tesserafin.Providers.Tests.Manager
             }
 
             return images;
-        }
-
-        /// <summary>
-        /// Generates a <see cref="LibraryOptions"/> object that will allow for the requested number of images for the target type.
-        /// </summary>
-        private static LibraryOptions GetLibraryOptions(BaseItem item, ImageType type, int count)
-        {
-            return new LibraryOptions
-            {
-                TypeOptions = new[]
-                {
-                    new TypeOptions
-                    {
-                        Type = item.GetType().Name,
-                        ImageOptions = new[]
-                        {
-                            new ImageOption
-                            {
-                                Type = type,
-                                Limit = count,
-                            }
-                        }
-                    }
-                }
-            };
         }
     }
 }

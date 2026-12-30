@@ -51,10 +51,10 @@ public sealed class AlbumMetadataServiceTests
         first.PreferredMetadataCountryCode = null;
         linked.PreferredMetadataLanguage = null;
         linked.PreferredMetadataCountryCode = null;
-        var linkedLibrary = new CollectionFolder { PreferredMetadataLanguage = "ja" };
+        var linkedLibrary = new CollectionFolder { PreferredMetadataCountryCode = "JP" };
         var collections = new Mock<ICollectionFolderResolver>(MockBehavior.Strict);
         collections.Setup(c => c.GetCollectionFolders(linked)).Returns([linkedLibrary]);
-        var linkedOptions = new LibraryOptions { MetadataCountryCode = "JP" };
+        var linkedOptions = new LibraryOptions { PreferredMetadataLanguage = "ja" };
         var itemOptions = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
         itemOptions.Setup(o => o.GetLibraryOptions(linked)).Returns(linkedOptions);
 

@@ -320,7 +320,7 @@
                 "$ref": "#/components/schemas/LibraryOptions"
               }
             ],
-            "description": "Gets or sets library options.",
+            "description": "What an administrator chooses for a library. Everything else is decided by the server.",
             "nullable": true
           }
         },
@@ -4437,16 +4437,6 @@
         ],
         "type": "string"
       },
-      "EmbeddedSubtitleOptions": {
-        "description": "An enum representing the options to disable embedded subs.",
-        "enum": [
-          "AllowAll",
-          "AllowText",
-          "AllowImage",
-          "AllowNone"
-        ],
-        "type": "string"
-      },
       "EncoderPreset": {
         "description": "Enum containing encoder presets.",
         "enum": [
@@ -5402,45 +5392,6 @@
         },
         "type": "object"
       },
-      "ImageOption": {
-        "additionalProperties": false,
-        "properties": {
-          "Limit": {
-            "description": "Gets or sets the limit.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "MinWidth": {
-            "description": "Gets or sets the minimum width.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "Type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ImageType"
-              }
-            ],
-            "description": "Gets or sets the type.",
-            "enum": [
-              "Primary",
-              "Art",
-              "Backdrop",
-              "Banner",
-              "Logo",
-              "Thumb",
-              "Disc",
-              "Box",
-              "Screenshot",
-              "Menu",
-              "Chapter",
-              "BoxRear",
-              "Profile"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "ImageOrientation": {
         "enum": [
           "TopLeft",
@@ -5888,265 +5839,45 @@
         ],
         "type": "string"
       },
-      "LibraryOptionInfoDto": {
-        "additionalProperties": false,
-        "description": "Library option info dto.",
-        "properties": {
-          "DefaultEnabled": {
-            "description": "Gets or sets a value indicating whether default enabled.",
-            "type": "boolean"
-          },
-          "Name": {
-            "description": "Gets or sets name.",
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "LibraryOptions": {
         "additionalProperties": false,
+        "description": "What an administrator chooses for a library. Everything else is decided by the server.",
         "properties": {
-          "AllowEmbeddedSubtitles": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/EmbeddedSubtitleOptions"
-              }
-            ],
-            "description": "An enum representing the options to disable embedded subs.",
-            "enum": [
-              "AllowAll",
-              "AllowText",
-              "AllowImage",
-              "AllowNone"
-            ]
-          },
-          "AutomaticRefreshIntervalDays": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "AutomaticallyAddToCollection": {
+          "CreatePreviews": {
+            "description": "Gets or sets a value indicating whether the server makes the images shown on the timeline and for the chapters.",
             "type": "boolean"
-          },
-          "CustomTagDelimiters": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "DelimiterWhitelist": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "DisabledLocalMetadataReaders": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "DisabledLyricFetchers": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "DisabledMediaSegmentProviders": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "DisabledSubtitleFetchers": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "EnableAutomaticSeriesGrouping": {
-            "type": "boolean"
-          },
-          "EnableChapterImageExtraction": {
-            "type": "boolean"
-          },
-          "EnableEmbeddedEpisodeInfos": {
-            "type": "boolean"
-          },
-          "EnableEmbeddedExtrasTitles": {
-            "type": "boolean"
-          },
-          "EnableEmbeddedTitles": {
-            "type": "boolean"
-          },
-          "EnableInternetProviders": {
-            "deprecated": true,
-            "type": "boolean"
-          },
-          "EnableLUFSScan": {
-            "type": "boolean"
-          },
-          "EnablePhotos": {
-            "type": "boolean"
-          },
-          "EnableRealtimeMonitor": {
-            "type": "boolean"
-          },
-          "EnableTrickplayImageExtraction": {
-            "type": "boolean"
-          },
-          "Enabled": {
-            "type": "boolean"
-          },
-          "ExtractChapterImagesDuringLibraryScan": {
-            "type": "boolean"
-          },
-          "ExtractTrickplayImagesDuringLibraryScan": {
-            "type": "boolean"
-          },
-          "LocalMetadataReaderOrder": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "LyricFetcherOrder": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "MediaSegmentProviderOrder": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "MetadataCountryCode": {
-            "description": "Gets or sets the metadata country code.",
-            "nullable": true,
-            "type": "string"
-          },
-          "MetadataSavers": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
           },
           "PathInfos": {
+            "description": "Gets or sets the folders of the library.",
             "items": {
               "$ref": "#/components/schemas/MediaPathInfo"
             },
             "type": "array"
           },
-          "PreferNonstandardArtistsTag": {
-            "default": false,
-            "type": "boolean"
-          },
           "PreferredMetadataLanguage": {
-            "description": "Gets or sets the preferred metadata language.",
+            "description": "Gets or sets the language of the titles and the descriptions, or \u0060null\u0060 for the language of the server.",
             "nullable": true,
             "type": "string"
           },
-          "RequirePerfectSubtitleMatch": {
+          "SaveNfo": {
+            "description": "Gets or sets a value indicating whether the descriptions are written in NFO files next to the media.",
             "type": "boolean"
           },
-          "SaveLocalMetadata": {
-            "type": "boolean"
-          },
-          "SaveLyricsWithMedia": {
-            "default": false,
-            "type": "boolean"
-          },
-          "SaveSubtitlesWithMedia": {
-            "type": "boolean"
-          },
-          "SaveTrickplayWithMedia": {
-            "default": false,
-            "type": "boolean"
-          },
-          "SeasonZeroDisplayName": {
-            "type": "string"
-          },
-          "SkipSubtitlesIfAudioTrackMatches": {
-            "type": "boolean"
-          },
-          "SkipSubtitlesIfEmbeddedSubtitlesPresent": {
+          "SaveWithMedia": {
+            "description": "Gets or sets a value indicating whether images, subtitles, lyrics and previews are saved next to the media.",
             "type": "boolean"
           },
           "SubtitleDownloadLanguages": {
+            "description": "Gets or sets the languages of the subtitles to download, or \u0060null\u0060 to download none.",
             "items": {
               "type": "string"
             },
             "nullable": true,
             "type": "array"
           },
-          "SubtitleFetcherOrder": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "TypeOptions": {
-            "items": {
-              "$ref": "#/components/schemas/TypeOptions"
-            },
-            "type": "array"
-          },
-          "UseCustomTagDelimiters": {
-            "default": false,
+          "UseOnlineSources": {
+            "description": "Gets or sets a value indicating whether titles, images, subtitles and lyrics are looked up in\nthe online sources.",
             "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "LibraryOptionsResultDto": {
-        "additionalProperties": false,
-        "description": "Library options result dto.",
-        "properties": {
-          "LyricFetchers": {
-            "description": "Gets or sets the list of lyric fetchers.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryOptionInfoDto"
-            },
-            "type": "array"
-          },
-          "MediaSegmentProviders": {
-            "description": "Gets or sets the list of MediaSegment Providers.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryOptionInfoDto"
-            },
-            "type": "array"
-          },
-          "MetadataReaders": {
-            "description": "Gets or sets the metadata readers.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryOptionInfoDto"
-            },
-            "type": "array"
-          },
-          "MetadataSavers": {
-            "description": "Gets or sets the metadata savers.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryOptionInfoDto"
-            },
-            "type": "array"
-          },
-          "SubtitleFetchers": {
-            "description": "Gets or sets the subtitle fetchers.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryOptionInfoDto"
-            },
-            "type": "array"
-          },
-          "TypeOptions": {
-            "description": "Gets or sets the type options.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryTypeOptionsDto"
-            },
-            "type": "array"
           }
         },
         "type": "object"
@@ -6177,53 +5908,6 @@
           "Id",
           "Name"
         ],
-        "type": "object"
-      },
-      "LibraryTypeOptionsDto": {
-        "additionalProperties": false,
-        "description": "Library type options dto.",
-        "properties": {
-          "DefaultImageOptions": {
-            "description": "Gets or sets the default image options.",
-            "items": {
-              "$ref": "#/components/schemas/ImageOption"
-            },
-            "type": "array"
-          },
-          "ImageFetchers": {
-            "description": "Gets or sets the image fetchers.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryOptionInfoDto"
-            },
-            "type": "array"
-          },
-          "MetadataFetchers": {
-            "description": "Gets or sets the metadata fetchers.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryOptionInfoDto"
-            },
-            "type": "array"
-          },
-          "SimilarItemProviders": {
-            "description": "Gets or sets the similar item providers.",
-            "items": {
-              "$ref": "#/components/schemas/LibraryOptionInfoDto"
-            },
-            "type": "array"
-          },
-          "SupportedImageTypes": {
-            "description": "Gets or sets the supported image types.",
-            "items": {
-              "$ref": "#/components/schemas/ImageType"
-            },
-            "type": "array"
-          },
-          "Type": {
-            "description": "Gets or sets the type.",
-            "nullable": true,
-            "type": "string"
-          }
-        },
         "type": "object"
       },
       "LibraryUpdateInfo": {
@@ -6805,35 +6489,6 @@
             "type": "string"
           }
         },
-        "type": "object"
-      },
-      "MediaPathDto": {
-        "additionalProperties": false,
-        "description": "Media Path dto.",
-        "properties": {
-          "Name": {
-            "description": "Gets or sets the name of the library.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "Path": {
-            "description": "Gets or sets the path to add.",
-            "nullable": true,
-            "type": "string"
-          },
-          "PathInfo": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MediaPathInfo"
-              }
-            ],
-            "description": "Gets or sets the path info.",
-            "nullable": true
-          }
-        },
-        "required": [
-          "Name"
-        ],
         "type": "object"
       },
       "MediaPathInfo": {
@@ -7821,59 +7476,6 @@
           "OfficialRating"
         ],
         "type": "string"
-      },
-      "MetadataOptions": {
-        "additionalProperties": false,
-        "description": "The metadata settings of one kind of item.",
-        "properties": {
-          "DisabledImageFetchers": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "DisabledMetadataFetchers": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "DisabledMetadataSavers": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "ImageFetcherOrder": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "ItemType": {
-            "nullable": true,
-            "type": "string"
-          },
-          "LocalMetadataReaderOrder": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "MetadataFetcherOrder": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          }
-        },
-        "type": "object"
       },
       "MetadataProviderSettings": {
         "additionalProperties": false,
@@ -13272,12 +12874,6 @@
             "description": "Gets or sets the metadata country code.",
             "type": "string"
           },
-          "MetadataOptions": {
-            "items": {
-              "$ref": "#/components/schemas/MetadataOptions"
-            },
-            "type": "array"
-          },
           "MetadataPath": {
             "description": "Gets or sets the metadata path.",
             "type": "string"
@@ -15573,65 +15169,6 @@
         },
         "type": "object"
       },
-      "TypeOptions": {
-        "additionalProperties": false,
-        "properties": {
-          "ImageFetcherOrder": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "ImageFetchers": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "ImageOptions": {
-            "items": {
-              "$ref": "#/components/schemas/ImageOption"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "MetadataFetcherOrder": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "MetadataFetchers": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "SimilarItemProviderOrder": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "SimilarItemProviders": {
-            "items": {
-              "type": "string"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "Type": {
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "UnratedItem": {
         "description": "An enum representing an unrated item.",
         "enum": [
@@ -15684,34 +15221,10 @@
                 "$ref": "#/components/schemas/LibraryOptions"
               }
             ],
-            "description": "Gets or sets library options.",
+            "description": "What an administrator chooses for a library. Everything else is decided by the server.",
             "nullable": true
           }
         },
-        "type": "object"
-      },
-      "UpdateMediaPathRequestDto": {
-        "additionalProperties": false,
-        "description": "Update library options dto.",
-        "properties": {
-          "Name": {
-            "description": "Gets or sets the library name.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "PathInfo": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MediaPathInfo"
-              }
-            ],
-            "description": "Gets or sets library folder path information."
-          }
-        },
-        "required": [
-          "Name",
-          "PathInfo"
-        ],
         "type": "object"
       },
       "UpdatePlaylistDto": {
@@ -16770,6 +16283,7 @@
                 "$ref": "#/components/schemas/LibraryOptions"
               }
             ],
+            "description": "What an administrator chooses for a library. Everything else is decided by the server.",
             "nullable": true
           },
           "Locations": {
@@ -32952,113 +32466,6 @@
         ]
       }
     },
-    "/Libraries/AvailableOptions": {
-      "get": {
-        "operationId": "GetLibraryOptionsInfo",
-        "parameters": [
-          {
-            "description": "Library content type.",
-            "in": "query",
-            "name": "libraryContentType",
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/CollectionType"
-                }
-              ],
-              "enum": [
-                "unknown",
-                "movies",
-                "tvshows",
-                "music",
-                "musicvideos",
-                "trailers",
-                "homevideos",
-                "boxsets",
-                "books",
-                "photos",
-                "livetv",
-                "playlists",
-                "folders"
-              ]
-            }
-          },
-          {
-            "description": "Whether this is a new library.",
-            "in": "query",
-            "name": "isNewLibrary",
-            "schema": {
-              "default": false,
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LibraryOptionsResultDto"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/LibraryOptionsResultDto"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/LibraryOptionsResultDto"
-                }
-              }
-            },
-            "description": "Library options info returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "FirstTimeSetupOrDefault",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Gets the library options info.",
-        "tags": [
-          "Library"
-        ]
-      }
-    },
     "/Library/Media/Updated": {
       "post": {
         "operationId": "PostUpdatedMedia",
@@ -34001,7 +33408,7 @@
             ]
           }
         ],
-        "summary": "Update library options.",
+        "summary": "Update the options of a library and its folders. The folders that are left out of the options leave the library.",
         "tags": [
           "LibraryStructure"
         ]
@@ -34121,270 +33528,6 @@
           }
         ],
         "summary": "Renames a virtual folder.",
-        "tags": [
-          "LibraryStructure"
-        ]
-      }
-    },
-    "/Library/VirtualFolders/Paths": {
-      "delete": {
-        "operationId": "RemoveMediaPath",
-        "parameters": [
-          {
-            "description": "The name of the library.",
-            "in": "query",
-            "name": "name",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The path to remove.",
-            "in": "query",
-            "name": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Whether to refresh the library.",
-            "in": "query",
-            "name": "refreshLibrary",
-            "schema": {
-              "default": false,
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Media path removed."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "FirstTimeSetupOrElevated",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Remove a media path.",
-        "tags": [
-          "LibraryStructure"
-        ]
-      },
-      "post": {
-        "operationId": "AddMediaPath",
-        "parameters": [
-          {
-            "description": "Whether to refresh the library.",
-            "in": "query",
-            "name": "refreshLibrary",
-            "schema": {
-              "default": false,
-              "type": "boolean"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/MediaPathDto"
-                  }
-                ],
-                "description": "Media Path dto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/MediaPathDto"
-                  }
-                ],
-                "description": "Media Path dto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/MediaPathDto"
-                  }
-                ],
-                "description": "Media Path dto."
-              }
-            }
-          },
-          "description": "The media path dto.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Media path added."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "FirstTimeSetupOrElevated",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Add a media path to a library.",
-        "tags": [
-          "LibraryStructure"
-        ]
-      }
-    },
-    "/Library/VirtualFolders/Paths/Update": {
-      "post": {
-        "operationId": "UpdateMediaPath",
-        "requestBody": {
-          "content": {
-            "application/*\u002Bjson": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/UpdateMediaPathRequestDto"
-                  }
-                ],
-                "description": "Update library options dto."
-              }
-            },
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/UpdateMediaPathRequestDto"
-                  }
-                ],
-                "description": "Update library options dto."
-              }
-            },
-            "text/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/UpdateMediaPathRequestDto"
-                  }
-                ],
-                "description": "Update library options dto."
-              }
-            }
-          },
-          "description": "The name of the library and path infos.",
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Media path updated."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "FirstTimeSetupOrElevated",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Updates a media path.",
         "tags": [
           "LibraryStructure"
         ]
@@ -48989,75 +48132,6 @@
           }
         ],
         "summary": "Updates branding configuration.",
-        "tags": [
-          "System"
-        ]
-      }
-    },
-    "/System/Configuration/MetadataOptions/Default": {
-      "get": {
-        "operationId": "GetDefaultMetadataOptions",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MetadataOptions"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/MetadataOptions"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/MetadataOptions"
-                }
-              }
-            },
-            "description": "Metadata options returned."
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "503": {
-            "content": {
-              "text/html": {}
-            },
-            "description": "The server is currently starting or is temporarily not available.",
-            "headers": {
-              "Message": {
-                "allowEmptyValue": true,
-                "description": "A short plain-text reason why the server is not available.",
-                "schema": {
-                  "format": "text",
-                  "type": "string"
-                }
-              },
-              "Retry-After": {
-                "allowEmptyValue": true,
-                "description": "A hint for when to retry the operation in full seconds.",
-                "schema": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomAuthentication": [
-              "RequiresElevation",
-              "DefaultAuthorization"
-            ]
-          }
-        ],
-        "summary": "Gets a default MetadataOptions object.",
         "tags": [
           "System"
         ]

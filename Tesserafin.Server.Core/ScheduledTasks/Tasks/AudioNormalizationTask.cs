@@ -79,7 +79,7 @@ public partial class AudioNormalizationTask : IScheduledTask
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         var numComplete = 0;
-        var libraries = _libraryManager.RootFolder.Children.Where(library => _libraryManager.GetLibraryOptions(library).EnableLUFSScan).ToArray();
+        var libraries = _libraryManager.RootFolder.Children.ToArray();
         double percent = 0;
 
         foreach (var library in libraries)

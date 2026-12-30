@@ -119,21 +119,9 @@ namespace Tesserafin.Controller.Providers
         /// Gets the metadata providers for the provided item.
         /// </summary>
         /// <param name="item">The item.</param>
-        /// <param name="libraryOptions">The library options.</param>
         /// <typeparam name="T">The type of metadata provider.</typeparam>
         /// <returns>The metadata providers.</returns>
-        IEnumerable<IMetadataProvider<T>> GetMetadataProviders<T>(BaseItem item, LibraryOptions libraryOptions)
-            where T : BaseItem;
-
-        /// <summary>
-        /// Gets the metadata providers for the provided item.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="libraryOptions">The library options.</param>
-        /// <param name="includeDisabled">Whether to include disabled providers.</param>
-        /// <typeparam name="T">The type of metadata provider.</typeparam>
-        /// <returns>The metadata providers.</returns>
-        IEnumerable<IMetadataProvider<T>> GetMetadataProviders<T>(BaseItem item, LibraryOptions libraryOptions, bool includeDisabled)
+        IEnumerable<IMetadataProvider<T>> GetMetadataProviders<T>(BaseItem item)
             where T : BaseItem;
 
         /// <summary>
@@ -143,12 +131,6 @@ namespace Tesserafin.Controller.Providers
         /// <param name="libraryOptions">The library options.</param>
         /// <returns>The metadata savers.</returns>
         IEnumerable<IMetadataSaver> GetMetadataSavers(BaseItem item, LibraryOptions libraryOptions);
-
-        /// <summary>
-        /// Gets all metadata plugins.
-        /// </summary>
-        /// <returns>IEnumerable{MetadataPlugin}.</returns>
-        MetadataPluginSummary[] GetAllMetadataPlugins();
 
         /// <summary>
         /// Gets the external urls.
@@ -163,13 +145,6 @@ namespace Tesserafin.Controller.Providers
         /// <param name="item">The item.</param>
         /// <returns>IEnumerable{ExternalIdInfo}.</returns>
         IEnumerable<ExternalIdInfo> GetExternalIdInfos(IHasProviderIds item);
-
-        /// <summary>
-        /// Gets the metadata options.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <returns>MetadataOptions.</returns>
-        MetadataOptions GetMetadataOptions(BaseItem item);
 
         /// <summary>
         /// Gets the remote search results.

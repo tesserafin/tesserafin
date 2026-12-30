@@ -17,7 +17,6 @@ using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
@@ -32,6 +31,8 @@ namespace Tesserafin.Providers.Manager
     /// </summary>
     public class ItemImageProvider
     {
+        private const int MinBackdropWidth = 1280;
+
         private readonly ILogger _logger;
         private readonly IProviderManager _providerManager;
         private readonly IFileSystem _fileSystem;
@@ -137,14 +138,12 @@ namespace Tesserafin.Providers.Manager
         /// Refreshes from the providers according to the given options.
         /// </summary>
         /// <param name="item">The <see cref="BaseItem"/> to gather images for.</param>
-        /// <param name="libraryOptions">The library options.</param>
         /// <param name="providers">The providers to query for images.</param>
         /// <param name="refreshOptions">The refresh options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The refresh result.</returns>
         public async Task<RefreshResult> RefreshImages(
             BaseItem item,
-            LibraryOptions libraryOptions,
             IEnumerable<IImageProvider> providers,
             ImageRefreshOptions refreshOptions,
             CancellationToken cancellationToken)
@@ -157,24 +156,21 @@ namespace Tesserafin.Providers.Manager
 
             var result = new RefreshResult { UpdateType = ItemUpdateType.None };
 
-            var typeName = item.GetType().Name;
-            var typeOptions = libraryOptions.GetTypeOptions(typeName) ?? new TypeOptions { Type = typeName };
-
-            // track library limits, adding buffer to allow lazy replacing of current images
-            var backdropLimit = typeOptions.GetLimit(ImageType.Backdrop) + oldBackdropImages.Length;
+            // One backdrop, with a buffer to allow lazy replacing of current images
+            var backdropLimit = (Wants(item, ImageType.Backdrop) ? 1 : 0) + oldBackdropImages.Length;
             var downloadedImages = new List<ImageType>();
 
             foreach (var provider in providers)
             {
                 if (provider is IRemoteImageProvider remoteProvider)
                 {
-                    await RefreshFromProvider(item, remoteProvider, refreshOptions, typeOptions, backdropLimit, downloadedImages, result, cancellationToken).ConfigureAwait(false);
+                    await RefreshFromProvider(item, remoteProvider, refreshOptions, backdropLimit, downloadedImages, result, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
                 if (provider is IDynamicImageProvider dynamicImageProvider)
                 {
-                    await RefreshFromProvider(item, dynamicImageProvider, refreshOptions, typeOptions, downloadedImages, result, cancellationToken).ConfigureAwait(false);
+                    await RefreshFromProvider(item, dynamicImageProvider, refreshOptions, downloadedImages, result, cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -188,13 +184,25 @@ namespace Tesserafin.Providers.Manager
         }
 
         /// <summary>
+        /// Tells whether an image is of use: what no page shows is not downloaded.
+        /// </summary>
+        private static bool Wants(BaseItem item, ImageType type)
+            => type switch
+            {
+                ImageType.Art or ImageType.Disc => false,
+                ImageType.Banner => item is Series,
+                ImageType.Backdrop => item is not (MusicAlbum or Season or Episode),
+                ImageType.Thumb => item is not Season,
+                _ => true
+            };
+
+        /// <summary>
         /// Refreshes from a dynamic provider.
         /// </summary>
         private async Task RefreshFromProvider(
             BaseItem item,
             IDynamicImageProvider provider,
             ImageRefreshOptions refreshOptions,
-            TypeOptions savedOptions,
             List<ImageType> downloadedImages,
             RefreshResult result,
             CancellationToken cancellationToken)
@@ -205,7 +213,7 @@ namespace Tesserafin.Providers.Manager
 
                 foreach (var imageType in images)
                 {
-                    if (!savedOptions.IsEnabled(imageType))
+                    if (!Wants(item, imageType))
                     {
                         continue;
                     }
@@ -269,7 +277,6 @@ namespace Tesserafin.Providers.Manager
         /// <param name="item">The item.</param>
         /// <param name="provider">The provider.</param>
         /// <param name="refreshOptions">The refresh options.</param>
-        /// <param name="savedOptions">The saved options.</param>
         /// <param name="backdropLimit">The backdrop limit.</param>
         /// <param name="downloadedImages">The downloaded images.</param>
         /// <param name="result">The result.</param>
@@ -279,7 +286,6 @@ namespace Tesserafin.Providers.Manager
             BaseItem item,
             IRemoteImageProvider provider,
             ImageRefreshOptions refreshOptions,
-            TypeOptions savedOptions,
             int backdropLimit,
             List<ImageType> downloadedImages,
             RefreshResult result,
@@ -294,7 +300,7 @@ namespace Tesserafin.Providers.Manager
 
                 if (!refreshOptions.ReplaceAllImages &&
                     refreshOptions.ReplaceImages.Count == 0 &&
-                    ContainsImages(item, provider.GetSupportedImages(item).ToList(), savedOptions, backdropLimit))
+                    ContainsImages(item, provider.GetSupportedImages(item).ToList(), backdropLimit))
                 {
                     return;
                 }
@@ -311,19 +317,17 @@ namespace Tesserafin.Providers.Manager
                     cancellationToken).ConfigureAwait(false);
 
                 var list = images.ToList();
-                int minWidth;
 
                 foreach (var imageType in _singularImages)
                 {
-                    if (!savedOptions.IsEnabled(imageType))
+                    if (!Wants(item, imageType))
                     {
                         continue;
                     }
 
                     if (!item.HasImage(imageType) || (refreshOptions.IsReplacingImage(imageType) && !downloadedImages.Contains(imageType)))
                     {
-                        minWidth = savedOptions.GetMinWidth(imageType);
-                        var downloaded = await DownloadImage(item, provider, result, list, minWidth, imageType, cancellationToken).ConfigureAwait(false);
+                        var downloaded = await DownloadImage(item, provider, result, list, imageType, cancellationToken).ConfigureAwait(false);
 
                         if (downloaded)
                         {
@@ -332,9 +336,8 @@ namespace Tesserafin.Providers.Manager
                     }
                 }
 
-                minWidth = savedOptions.GetMinWidth(ImageType.Backdrop);
                 var listWithNoLangFirst = list.OrderByDescending(i => string.IsNullOrEmpty(i.Language));
-                await DownloadMultiImages(item, ImageType.Backdrop, refreshOptions, backdropLimit, provider, result, listWithNoLangFirst, minWidth, cancellationToken).ConfigureAwait(false);
+                await DownloadMultiImages(item, ImageType.Backdrop, refreshOptions, backdropLimit, provider, result, listWithNoLangFirst, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -352,16 +355,15 @@ namespace Tesserafin.Providers.Manager
         /// </summary>
         /// <param name="item">The item.</param>
         /// <param name="images">The images.</param>
-        /// <param name="savedOptions">The saved options.</param>
         /// <param name="backdropLimit">The backdrop limit.</param>
         /// <returns><c>true</c> if the specified item contains images; otherwise, <c>false</c>.</returns>
-        private bool ContainsImages(BaseItem item, List<ImageType> images, TypeOptions savedOptions, int backdropLimit)
+        private bool ContainsImages(BaseItem item, List<ImageType> images, int backdropLimit)
         {
             // Using .Any causes the creation of a DisplayClass aka. variable capture
             for (var i = 0; i < _singularImages.Length; i++)
             {
                 var type = _singularImages[i];
-                if (images.Contains(type) && !item.HasImage(type) && savedOptions.GetLimit(type) > 0)
+                if (images.Contains(type) && !item.HasImage(type) && Wants(item, type))
                 {
                     return false;
                 }
@@ -555,12 +557,11 @@ namespace Tesserafin.Providers.Manager
             IRemoteImageProvider provider,
             RefreshResult result,
             IEnumerable<RemoteImageInfo> images,
-            int minWidth,
             ImageType type,
             CancellationToken cancellationToken)
         {
             var eligibleImages = images
-                .Where(i => i.Type == type && (i.Width is null || i.Width >= minWidth))
+                .Where(i => i.Type == type)
                 .ToList();
 
             if (EnableImageStub(item) && eligibleImages.Count > 0)
@@ -666,7 +667,7 @@ namespace Tesserafin.Providers.Manager
                 newIndex);
         }
 
-        private async Task DownloadMultiImages(BaseItem item, ImageType imageType, ImageRefreshOptions refreshOptions, int limit, IRemoteImageProvider provider, RefreshResult result, IEnumerable<RemoteImageInfo> images, int minWidth, CancellationToken cancellationToken)
+        private async Task DownloadMultiImages(BaseItem item, ImageType imageType, ImageRefreshOptions refreshOptions, int limit, IRemoteImageProvider provider, RefreshResult result, IEnumerable<RemoteImageInfo> images, CancellationToken cancellationToken)
         {
             foreach (var image in images.Where(i => i.Type == imageType))
             {
@@ -675,7 +676,7 @@ namespace Tesserafin.Providers.Manager
                     break;
                 }
 
-                if (image.Width.HasValue && image.Width.Value < minWidth)
+                if (image.Width.HasValue && image.Width.Value < MinBackdropWidth)
                 {
                     continue;
                 }

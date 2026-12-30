@@ -1,17 +1,12 @@
 using System;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Configuration;
-using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.IO;
 using Tesserafin.Controller.Library;
-using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Model.Configuration;
-using Tesserafin.Model.Dlna;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Model.IO;
@@ -24,8 +19,6 @@ namespace Tesserafin.Providers.TV;
 /// </summary>
 public class EpisodeMetadataService : MetadataService<Episode, EpisodeInfo>
 {
-    private readonly IMediaEncoder _mediaEncoder;
-    private readonly IMediaSourceManager _mediaSourceManager;
     private readonly IItemLookupService _lookup;
     private readonly ICollectionFolderResolver _collections;
 
@@ -42,8 +35,6 @@ public class EpisodeMetadataService : MetadataService<Episode, EpisodeInfo>
     /// <param name="itemNamingService">Instance of the <see cref="IItemNamingService"/> interface.</param>
     /// <param name="externalDataManager">Instance of the <see cref="IExternalDataManager"/> interface.</param>
     /// <param name="itemRepository">Instance of the <see cref="IItemRepository"/> interface.</param>
-    /// <param name="mediaEncoder">Reads the episode information embedded in the file.</param>
-    /// <param name="mediaSourceManager">Supplies the episode's media source to read.</param>
     /// <param name="localizationManager">Instance of the <see cref="ILocalizationManager"/> interface.</param>
     /// <param name="lookup">The item identity lookup.</param>
     /// <param name="collections">The library membership resolver.</param>
@@ -58,72 +49,13 @@ public class EpisodeMetadataService : MetadataService<Episode, EpisodeInfo>
         IItemNamingService itemNamingService,
         IExternalDataManager externalDataManager,
         IItemRepository itemRepository,
-        IMediaEncoder mediaEncoder,
-        IMediaSourceManager mediaSourceManager,
         ILocalizationManager localizationManager,
         IItemLookupService lookup,
         ICollectionFolderResolver collections)
         : base(writes, peopleCommands, serverConfigurationManager, logger, providerManager, fileSystem, itemOptions, itemNamingService, externalDataManager, itemRepository, localizationManager)
     {
-        _mediaEncoder = mediaEncoder;
-        _mediaSourceManager = mediaSourceManager;
         _lookup = lookup;
         _collections = collections;
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// With <see cref="LibraryOptions.EnableEmbeddedEpisodeInfos"/>, an unlocked library or Live TV mp4 episode
-    /// takes its season, episode and show names from the file's own tags. A probe failure is logged and leaves
-    /// the episode unchanged; cancellation propagates.
-    /// </remarks>
-    protected override async Task<bool> BeforeMetadataRefreshAsync(Episode item, LibraryOptions libraryOptions, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken)
-    {
-        if (item.IsLocked
-            || item.SourceType is not (SourceType.Library or SourceType.LiveTV)
-            || !libraryOptions.EnableEmbeddedEpisodeInfos
-            || !string.Equals(item.Container, "mp4", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        Tesserafin.Model.MediaInfo.MediaInfo mediaInfo;
-        try
-        {
-            mediaInfo = await _mediaEncoder.GetMediaInfo(
-                new MediaInfoRequest
-                {
-                    MediaSource = _mediaSourceManager.GetStaticMediaSources(item, false)[0],
-                    MediaType = DlnaProfileType.Video
-                },
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Logger.LogError(ex, "Error reading the episode information with ffprobe. Episode: {EpisodeInfo}", item.Path);
-            return false;
-        }
-
-        var changed = false;
-        if (mediaInfo.ParentIndexNumber > 0 && item.ParentIndexNumber != mediaInfo.ParentIndexNumber)
-        {
-            item.ParentIndexNumber = mediaInfo.ParentIndexNumber;
-            changed = true;
-        }
-
-        if (mediaInfo.IndexNumber > 0 && item.IndexNumber != mediaInfo.IndexNumber)
-        {
-            item.IndexNumber = mediaInfo.IndexNumber;
-            changed = true;
-        }
-
-        if (!string.IsNullOrEmpty(mediaInfo.ShowName) && !string.Equals(item.SeriesName, mediaInfo.ShowName, StringComparison.Ordinal))
-        {
-            item.SeriesName = mediaInfo.ShowName;
-            changed = true;
-        }
-
-        return changed;
     }
 
     /// <inheritdoc />

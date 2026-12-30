@@ -250,18 +250,6 @@ namespace Tesserafin.Providers.MediaInfo
                 video.Video3DFormat ??= mediaInfo.Video3DFormat;
             }
 
-            if (libraryOptions.AllowEmbeddedSubtitles == EmbeddedSubtitleOptions.AllowText || libraryOptions.AllowEmbeddedSubtitles == EmbeddedSubtitleOptions.AllowNone)
-            {
-                _logger.LogDebug("Disabling embedded image subtitles for {Path} due to DisableEmbeddedImageSubtitles setting", video.Path);
-                mediaStreams.RemoveAll(i => i.Type == MediaStreamType.Subtitle && !i.IsExternal && !i.IsTextSubtitleStream);
-            }
-
-            if (libraryOptions.AllowEmbeddedSubtitles == EmbeddedSubtitleOptions.AllowImage || libraryOptions.AllowEmbeddedSubtitles == EmbeddedSubtitleOptions.AllowNone)
-            {
-                _logger.LogDebug("Disabling embedded text subtitles for {Path} due to DisableEmbeddedTextSubtitles setting", video.Path);
-                mediaStreams.RemoveAll(i => i.Type == MediaStreamType.Subtitle && !i.IsExternal && i.IsTextSubtitleStream);
-            }
-
             var videoStream = mediaStreams.FirstOrDefault(i => i.Type == MediaStreamType.Video);
 
             video.Height = videoStream?.Height ?? 0;
@@ -285,13 +273,8 @@ namespace Tesserafin.Providers.MediaInfo
 
                 NormalizeChapterNames(chapters);
 
-                var extractDuringScan = false;
-                if (libraryOptions is not null)
-                {
-                    extractDuringScan = libraryOptions.ExtractChapterImagesDuringLibraryScan;
-                }
-
-                await _chapterManager.RefreshChapterImages(video, options.DirectoryService, chapters, extractDuringScan, false, cancellationToken).ConfigureAwait(false);
+                // The images are made at night: the scan does not wait for them.
+                await _chapterManager.RefreshChapterImages(video, options.DirectoryService, chapters, false, false, cancellationToken).ConfigureAwait(false);
 
                 _chapterManager.SaveChapters(video, chapters);
             }
@@ -468,15 +451,6 @@ namespace Tesserafin.Providers.MediaInfo
 
             if (!video.IsLocked && !video.LockedFields.Contains(MetadataField.Name))
             {
-                if (!string.IsNullOrWhiteSpace(data.Name) && libraryOptions.EnableEmbeddedTitles)
-                {
-                    // Separate option to use the embedded name for extras because it will often be the same name as the movie
-                    if (!video.ExtraType.HasValue || libraryOptions.EnableEmbeddedExtrasTitles)
-                    {
-                        video.Name = data.Name;
-                    }
-                }
-
                 if (!string.IsNullOrWhiteSpace(data.ForcedSortName))
                 {
                     video.ForcedSortName = data.ForcedSortName;
@@ -549,7 +523,7 @@ namespace Tesserafin.Providers.MediaInfo
             var enableSubtitleDownloading = options.MetadataRefreshMode == MetadataRefreshMode.Default ||
                                             options.MetadataRefreshMode == MetadataRefreshMode.FullRefresh;
 
-            if (enableSubtitleDownloading && libraryOptions.SubtitleDownloadLanguages is not null)
+            if (enableSubtitleDownloading && libraryOptions is { UseOnlineSources: true, SubtitleDownloadLanguages: not null })
             {
                 var downloadedLanguages = await new SubtitleDownloader(
                     _logger,

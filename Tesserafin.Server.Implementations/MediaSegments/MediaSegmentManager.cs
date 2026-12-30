@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Persistence;
@@ -19,7 +18,6 @@ using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions;
 using Tesserafin.Model;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.MediaSegments;
 
 namespace Tesserafin.Server.Implementations.MediaSegments;
@@ -59,15 +57,9 @@ public class MediaSegmentManager : IMediaSegmentManager
     }
 
     /// <inheritdoc/>
-    public async Task RunSegmentPluginProviders(BaseItem baseItem, LibraryOptions libraryOptions, bool forceOverwrite, CancellationToken cancellationToken)
+    public async Task RunSegmentPluginProviders(BaseItem baseItem, bool forceOverwrite, CancellationToken cancellationToken)
     {
         var providers = _segmentProviders
-            .Where(e => !libraryOptions.DisabledMediaSegmentProviders.Contains(e.Name, StringComparer.OrdinalIgnoreCase))
-            .OrderBy(i =>
-                {
-                    var index = libraryOptions.MediaSegmentProviderOrder.IndexOf(i.Name);
-                    return index == -1 ? int.MaxValue : index;
-                })
             .ToList();
 
         if (providers.Count == 0)
@@ -221,7 +213,7 @@ public class MediaSegmentManager : IMediaSegmentManager
     }
 
     /// <inheritdoc />
-    public async Task<IEnumerable<MediaSegmentDto>> GetSegmentsAsync(BaseItem? item, IEnumerable<MediaSegmentType>? typeFilter, LibraryOptions libraryOptions, bool filterByProvider = true)
+    public async Task<IEnumerable<MediaSegmentDto>> GetSegmentsAsync(BaseItem? item, IEnumerable<MediaSegmentType>? typeFilter, bool filterByProvider = true)
     {
         if (item is null)
         {
@@ -244,8 +236,7 @@ public class MediaSegmentManager : IMediaSegmentManager
             if (filterByProvider)
             {
                 var providerIds = _segmentProviders
-                    .Where(e => !libraryOptions.DisabledMediaSegmentProviders.Contains(e.Name, StringComparer.OrdinalIgnoreCase))
-                    .Select(f => GetProviderId(f.Name))
+                        .Select(f => GetProviderId(f.Name))
                     .ToArray();
                 query = query.Where(e => providerIds.Contains(e.SegmentProviderId));
             }
@@ -256,8 +247,7 @@ public class MediaSegmentManager : IMediaSegmentManager
                 .ToArrayAsync().ConfigureAwait(false);
             var result = segments.Select(Map);
             if ((types is null || types.Contains(MediaSegmentType.Intro))
-                && (!filterByProvider || !libraryOptions.DisabledMediaSegmentProviders.Contains(ChapterProviderName, StringComparer.OrdinalIgnoreCase))
-                && !segments.Any(segment => segment.Type == MediaSegmentType.Intro)
+                    && !segments.Any(segment => segment.Type == MediaSegmentType.Intro)
                 && GetChapterIntro(item) is { } intro)
             {
                 return result.Append(intro).OrderBy(segment => segment.StartTicks).ToArray();
@@ -352,18 +342,6 @@ public class MediaSegmentManager : IMediaSegmentManager
     public bool IsTypeSupported(BaseItem baseItem)
     {
         return baseItem.MediaType is global::Tesserafin.Data.Enums.MediaType.Video or global::Tesserafin.Data.Enums.MediaType.Audio;
-    }
-
-    /// <inheritdoc/>
-    public IEnumerable<(string Name, string Id)> GetSupportedProviders(BaseItem item)
-    {
-        if (item is not (Video or Audio))
-        {
-            return [];
-        }
-
-        var providers = _segmentProviders.Select(p => (p.Name, GetProviderId(p.Name)));
-        return item is Episode ? providers.Append((ChapterProviderName, GetProviderId(ChapterProviderName))) : providers;
     }
 
     private string GetProviderId(string name)

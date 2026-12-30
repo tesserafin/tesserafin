@@ -33,21 +33,6 @@ public interface ILibraryStructureCommands
     /// <returns>The operation, including reconciliation and monitor restoration.</returns>
     Task<LibraryRenameResult> RenameVirtualFolderAsync(string name, string newName, bool refreshLibrary, CancellationToken cancellationToken);
 
-    /// <summary>Adds a source directory and persists its path options.</summary>
-    /// <param name="name">The library name.</param>
-    /// <param name="path">The source directory and its options.</param>
-    /// <param name="refreshLibrary">Whether to queue a full scan after reconciliation.</param>
-    /// <param name="cancellationToken">Cancellation for admission; committed edits are reconciled before cancellation is reported.</param>
-    /// <returns>The operation, including reconciliation and monitor restoration.</returns>
-    Task AddMediaPathAsync(string name, MediaPathInfo path, bool refreshLibrary, CancellationToken cancellationToken);
-
-    /// <summary>Synchronizes library options with the stored source directory references.</summary>
-    /// <param name="name">The library name.</param>
-    /// <param name="path">The source directory and its options.</param>
-    /// <param name="cancellationToken">Cancellation for admission; committed edits are reconciled before cancellation is reported.</param>
-    /// <returns>The operation, including reconciliation and monitor restoration.</returns>
-    Task UpdateMediaPathAsync(string name, MediaPathInfo path, CancellationToken cancellationToken);
-
     /// <summary>Removes a source directory reference without deleting source files.</summary>
     /// <param name="name">The library name.</param>
     /// <param name="path">The source directory and its options.</param>
@@ -56,7 +41,10 @@ public interface ILibraryStructureCommands
     /// <returns>The operation, including reconciliation and monitor restoration.</returns>
     Task RemoveMediaPathAsync(string name, string path, bool refreshLibrary, CancellationToken cancellationToken);
 
-    /// <summary>Updates a library's options; returns false if the library no longer exists.</summary>
+    /// <summary>
+    /// Updates a library's options and its folders, then scans the libraries if the folders changed;
+    /// returns false if the library no longer exists.
+    /// </summary>
     /// <param name="id">The collection folder identifier.</param>
     /// <param name="options">The library options.</param>
     /// <param name="cancellationToken">Cancellation for admission; committed edits are reconciled before cancellation is reported.</param>

@@ -35,7 +35,7 @@ public sealed class LibraryStructureControllerTests : IClassFixture<TesserafinAp
         {
             LibraryOptions = new LibraryOptions()
             {
-                Enabled = false
+                SaveNfo = true
             }
         };
 
@@ -71,7 +71,7 @@ public sealed class LibraryStructureControllerTests : IClassFixture<TesserafinAp
         {
             LibraryOptions = new LibraryOptions()
             {
-                Enabled = false
+                SaveNfo = true
             }
         };
 
@@ -89,8 +89,8 @@ public sealed class LibraryStructureControllerTests : IClassFixture<TesserafinAp
 
         var options = library.LibraryOptions;
         Assert.NotNull(options);
-        Assert.False(options.Enabled);
-        options.Enabled = true;
+        Assert.True(options.SaveNfo);
+        options.SaveNfo = false;
 
         var body = new UpdateLibraryOptionsDto()
         {
@@ -138,7 +138,7 @@ public sealed class LibraryStructureControllerTests : IClassFixture<TesserafinAp
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(client));
 
-        var body = new AddVirtualFolderDto() { LibraryOptions = new LibraryOptions() { Enabled = false } };
+        var body = new AddVirtualFolderDto() { LibraryOptions = new LibraryOptions() };
 
         using var response = await client.PostAsJsonAsync(
             "Library/VirtualFolders?name=" + Uri.EscapeDataString(name),
@@ -219,7 +219,7 @@ public sealed class LibraryStructureControllerTests : IClassFixture<TesserafinAp
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.AddAuthHeader(_accessToken ??= await AuthHelper.CompleteStartupAsync(client));
 
-        var body = new AddVirtualFolderDto() { LibraryOptions = new LibraryOptions() { Enabled = false } };
+        var body = new AddVirtualFolderDto() { LibraryOptions = new LibraryOptions() };
 
         using var response = await client.PostAsJsonAsync(
             "Library/VirtualFolders?name=" + Uri.EscapeDataString(Name),

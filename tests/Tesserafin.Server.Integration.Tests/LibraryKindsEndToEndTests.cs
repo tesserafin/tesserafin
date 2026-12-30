@@ -5,7 +5,6 @@ using System.Net.Http.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Tesserafin.Api.Models.LibraryStructureDto;
-using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.Library;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Configuration;
@@ -35,9 +34,8 @@ public sealed class LibraryKindsEndToEndTests(TesserafinApplicationFactory facto
             {
                 LibraryOptions = new LibraryOptions
                 {
-                    EnableRealtimeMonitor = false,
                     PathInfos = [new MediaPathInfo(source)],
-                    TypeOptions = [new TypeOptions { Type = nameof(Series) }, new TypeOptions { Type = nameof(Season) }, new TypeOptions { Type = nameof(Episode) }]
+                    UseOnlineSources = false
                 }
             };
             using var created = await client.PostAsJsonAsync("Library/VirtualFolders?collectionType=tvshows&name=kinds", body, cancellationToken);

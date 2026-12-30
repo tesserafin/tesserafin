@@ -400,7 +400,6 @@ public sealed class VisibleContentProbeTests
                 localization.Object,
                 _config.Object,
                 new Tesserafin.Controller.LiveTv.ActiveRecordings(),
-                Mock.Of<ILibraryItemOptions>(o => o.GetLibraryOptions(It.IsAny<BaseItem>()) == new LibraryOptions()),
                 NullLogger<TagVisibilityService>.Instance);
             Scope = scope;
             Probe = new VisibleContentProbe(lookup.Object, injectedRepository.Object, scope);

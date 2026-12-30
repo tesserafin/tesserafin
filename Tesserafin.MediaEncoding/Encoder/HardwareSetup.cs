@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ public sealed class HardwareSetup : IDisposable
     private readonly IMediaEncoder _mediaEncoder;
     private readonly HardwareTrialRunner _trials;
     private readonly ILogger<HardwareSetup> _logger;
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Cancelled trials release it after Dispose, and its wait handle is never used.")]
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stopping = new();
     private (bool Enabled, HardwareAccelerationType Type, string? VaapiDevice, string? QsvDevice) _tried;
@@ -68,8 +70,6 @@ public sealed class HardwareSetup : IDisposable
         _configurationManager.NamedConfigurationUpdated -= OnConfigurationUpdated;
         _stopping.Cancel();
         _stopping.Dispose();
-
-        // Not the gate: trials that were running release it once they are cancelled. It holds no handle.
     }
 
     /// <summary>

@@ -73,6 +73,10 @@ reasons are under Security and Changed.
 - The limits of a resume position are no longer settings: it is kept from 5 to 90 % of a video, and beyond five
   minutes from each end of an audiobook. This holds for a video of less than five minutes too, which was marked
   as watched a few seconds after its start.
+- A library has 7 options instead of 42: its folders, its language, the languages of its subtitles, the previews, the
+  online sources, the NFO files, and whether images and subtitles are saved next to the media. The server decides the
+  rest: it watches the folders, measures the loudness of the music, and groups the films of a saga. One request saves
+  the folders and the options together, and a library keeps at least one folder.
 - After an update that changes the database, the server keeps the database as it was, until the next such
   update. With it, the version before can start again:
   [how to](./docs/container/A6-versioning-and-upgrades.md#return-to-the-previous-version).

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Tesserafin.Model.Configuration;
 
 namespace Tesserafin.Controller.Library;
 
@@ -14,11 +13,6 @@ public interface ISearchProvider
     /// Gets the name of the provider.
     /// </summary>
     string Name { get; }
-
-    /// <summary>
-    /// Gets the type of the provider.
-    /// </summary>
-    MetadataPluginType Type { get; }
 
     /// <summary>
     /// Gets the priority of the provider. Lower values execute first.

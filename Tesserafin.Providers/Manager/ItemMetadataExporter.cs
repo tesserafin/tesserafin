@@ -5,9 +5,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Playlists;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Configuration;
@@ -15,12 +16,10 @@ using Tesserafin.Model.Configuration;
 namespace Tesserafin.Providers.Manager;
 
 /// <summary>Owns sidecar export selection and file watcher coordination.</summary>
-/// <param name="configuration">Metadata configuration.</param>
 /// <param name="options">Effective library options.</param>
 /// <param name="writes">Shared filesystem write suppression.</param>
 /// <param name="logger">The logger.</param>
 public sealed class ItemMetadataExporter(
-    IServerConfigurationManager configuration,
     ILibraryItemOptions options,
     ILibraryWriteTracker writes,
     ILogger<ItemMetadataExporter> logger) : IItemMetadataExporter
@@ -106,8 +105,6 @@ public sealed class ItemMetadataExporter(
 
     private bool IsEnabled(IMetadataSaver saver, BaseItem item, LibraryOptions libraryOptions, ItemUpdateType updateType, bool includeDisabled)
     {
-        var options = configuration.GetMetadataOptionsForType(item.GetType().Name) ?? new MetadataOptions();
-
         try
         {
             if (!saver.IsEnabledFor(item, updateType))
@@ -115,44 +112,16 @@ public sealed class ItemMetadataExporter(
                 return false;
             }
 
-            if (!includeDisabled)
+            // The server keeps the collections and the playlists in files of its own.
+            if (includeDisabled || libraryOptions.SaveNfo || item is BoxSet or Playlist)
             {
-                if (libraryOptions.MetadataSavers is null)
-                {
-                    if (options.DisabledMetadataSavers.Contains(saver.Name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return false;
-                    }
-
-                    if (!item.IsSaveLocalMetadataEnabled())
-                    {
-                        if (updateType >= ItemUpdateType.MetadataEdit)
-                        {
-                            // Manual edit occurred
-                            // Even if save local is off, save locally anyway if the metadata file already exists
-                            if (saver is not IMetadataFileSaver fileSaver || !File.Exists(fileSaver.GetSavePath(item)))
-                            {
-                                return false;
-                            }
-                        }
-                        else
-                        {
-                            // Manual edit did not occur
-                            // Since local metadata saving is disabled, consider it disabled
-                            return false;
-                        }
-                    }
-                }
-                else
-                {
-                    if (!libraryOptions.MetadataSavers.Contains(saver.Name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return false;
-                    }
-                }
+                return true;
             }
 
-            return true;
+            // A file that is there is read again: it gets what a person changed.
+            return updateType >= ItemUpdateType.MetadataEdit
+                && saver is IMetadataFileSaver fileSaver
+                && File.Exists(fileSaver.GetSavePath(item));
         }
         catch (Exception ex)
         {

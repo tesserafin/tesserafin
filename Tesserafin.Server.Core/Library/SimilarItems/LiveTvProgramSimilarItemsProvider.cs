@@ -7,7 +7,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Data.Enums;
-using Tesserafin.Model.Configuration;
 
 namespace Tesserafin.Server.Core.Library.SimilarItems;
 
@@ -34,9 +33,6 @@ public class LiveTvProgramSimilarItemsProvider : ILocalSimilarItemsProvider<Live
 
     /// <inheritdoc/>
     public string Name => "Local Genre/Tag";
-
-    /// <inheritdoc/>
-    public MetadataPluginType Type => MetadataPluginType.LocalSimilarityProvider;
 
     /// <inheritdoc/>
     public Task<IReadOnlyList<BaseItem>> GetSimilarItemsAsync(LiveTvProgram item, SimilarItemsQuery query, CancellationToken cancellationToken)

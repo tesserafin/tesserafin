@@ -20,23 +20,18 @@ namespace Tesserafin.Providers.Tests.TV;
 public sealed class SeasonMetadataServiceTests
 {
     [Fact]
-    public void BeforeSave_UsesEachLibrarysSpecialsName_AndPreservesALockedName()
+    public void BeforeSave_NamesTheSpecialsInTheLanguageOfTheServer_AndPreservesALockedName()
     {
-        var first = Specials();
-        var second = Specials();
+        var specials = Specials();
         var locked = Specials();
         locked.LockedFields = [MetadataField.Name];
-        var options = new Mock<ILibraryItemOptions>(MockBehavior.Strict);
-        options.Setup(o => o.GetLibraryOptions(first)).Returns(new LibraryOptions { SeasonZeroDisplayName = "Hors-série" });
-        options.Setup(o => o.GetLibraryOptions(second)).Returns(new LibraryOptions { SeasonZeroDisplayName = "Bonus" });
-        var service = new TestSeasonMetadataService(options.Object);
+        var localization = Mock.Of<ILocalizationManager>(l => l.GetServerLocalizedString("NameSeasonSpecials") == "Hors-série");
+        var service = new TestSeasonMetadataService(Mock.Of<ILibraryItemOptions>(), localization: localization);
 
-        Assert.True(service.Prepare(first).HasFlag(ItemUpdateType.MetadataEdit));
-        Assert.True(service.Prepare(second).HasFlag(ItemUpdateType.MetadataEdit));
+        Assert.True(service.Prepare(specials).HasFlag(ItemUpdateType.MetadataEdit));
         Assert.False(service.Prepare(locked).HasFlag(ItemUpdateType.MetadataEdit));
 
-        Assert.Equal("Hors-série", first.Name);
-        Assert.Equal("Bonus", second.Name);
+        Assert.Equal("Hors-série", specials.Name);
         Assert.Equal("Original", locked.Name);
     }
 
@@ -98,7 +93,8 @@ public sealed class SeasonMetadataServiceTests
     private sealed class TestSeasonMetadataService(
         ILibraryItemOptions itemOptions,
         IItemLookupService? lookup = null,
-        IItemNamingService? naming = null)
+        IItemNamingService? naming = null,
+        ILocalizationManager? localization = null)
         : SeasonMetadataService(
             Mock.Of<IItemWriteCommands>(),
             Mock.Of<IItemPeopleCommands>(),
@@ -110,7 +106,7 @@ public sealed class SeasonMetadataServiceTests
             naming ?? Mock.Of<IItemNamingService>(),
             Mock.Of<IExternalDataManager>(),
             Mock.Of<IItemRepository>(),
-            Mock.Of<ILocalizationManager>(),
+            localization ?? Mock.Of<ILocalizationManager>(),
             Mock.Of<IItemListingServices>(),
             lookup ?? Mock.Of<IItemLookupService>(),
             Mock.Of<ICollectionFolderResolver>(MockBehavior.Strict))

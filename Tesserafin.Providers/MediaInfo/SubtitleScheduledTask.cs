@@ -76,6 +76,11 @@ namespace Tesserafin.Providers.MediaInfo
         /// <inheritdoc />
         public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
         {
+            if (_subtitleProviders.Length == 0)
+            {
+                return;
+            }
+
             var types = new[] { BaseItemKind.Episode, BaseItemKind.Movie };
 
             var dict = new Dictionary<Guid, BaseItem>();
@@ -84,27 +89,13 @@ namespace Tesserafin.Providers.MediaInfo
             {
                 var libraryOptions = _libraryOptions.GetLibraryOptions(library);
 
-                string[] subtitleDownloadLanguages;
-                bool skipIfEmbeddedSubtitlesPresent;
-                bool skipIfAudioTrackMatches;
-
-                if (libraryOptions.SubtitleDownloadLanguages is null)
+                if (libraryOptions is not { UseOnlineSources: true, SubtitleDownloadLanguages: not null })
                 {
                     // Skip this library if subtitle download languages are not configured
                     continue;
                 }
 
-                if (_subtitleProviders.All(provider => libraryOptions.DisabledSubtitleFetchers.Contains(provider.Name, StringComparer.OrdinalIgnoreCase)))
-                {
-                    // Skip this library if all subtitle providers are disabled
-                    continue;
-                }
-
-                subtitleDownloadLanguages = libraryOptions.SubtitleDownloadLanguages;
-                skipIfEmbeddedSubtitlesPresent = libraryOptions.SkipSubtitlesIfEmbeddedSubtitlesPresent;
-                skipIfAudioTrackMatches = libraryOptions.SkipSubtitlesIfAudioTrackMatches;
-
-                foreach (var lang in subtitleDownloadLanguages)
+                foreach (var lang in libraryOptions.SubtitleDownloadLanguages)
                 {
                     var query = new InternalItemsQuery
                     {
@@ -118,21 +109,8 @@ namespace Tesserafin.Providers.MediaInfo
                         IncludeOwnedItems = true
                     };
 
-                    if (skipIfAudioTrackMatches)
-                    {
-                        query.HasNoAudioTrackWithLanguage = lang;
-                    }
-
-                    if (skipIfEmbeddedSubtitlesPresent)
-                    {
-                        // Exclude if it already has any subtitles of the same language
-                        query.HasNoSubtitleTrackWithLanguage = lang;
-                    }
-                    else
-                    {
-                        // Exclude if it already has external subtitles of the same language
-                        query.HasNoExternalSubtitleTrackWithLanguage = lang;
-                    }
+                    query.HasNoAudioTrackWithLanguage = lang;
+                    query.HasNoExternalSubtitleTrackWithLanguage = lang;
 
                     var videosByLanguage = _itemQueries.GetItemList(query);
 

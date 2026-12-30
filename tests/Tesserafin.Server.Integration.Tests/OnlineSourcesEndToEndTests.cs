@@ -18,13 +18,13 @@ using Xunit;
 namespace Tesserafin.Server.Integration.Tests;
 
 /// <summary>
-/// An artist or a person is in no library: their name goes to an online source only if a library that holds their
-/// media uses it.
+/// An artist or a person is in no library: their name goes online only if a library that holds their media uses
+/// the online sources.
 /// </summary>
 public sealed class OnlineSourcesEndToEndTests(TesserafinApplicationFactory factory) : IClassFixture<TesserafinApplicationFactory>
 {
     [Fact]
-    public async Task NamesOfArtistsAndPeople_GoOnlyToTheSourcesOfTheLibrariesOfTheirMedia()
+    public async Task NamesOfArtistsAndPeople_GoOnline_OnlyIfALibraryOfTheirMediaDoes()
     {
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.AddAuthHeader(await AuthHelper.CompleteStartupAsync(client));
@@ -42,9 +42,8 @@ public sealed class OnlineSourcesEndToEndTests(TesserafinApplicationFactory fact
                 {
                     LibraryOptions = new LibraryOptions
                     {
-                        EnableRealtimeMonitor = false,
                         PathInfos = [new MediaPathInfo(folder)],
-                        TypeOptions = [new TypeOptions { Type = nameof(Movie) }, new TypeOptions { Type = nameof(MusicArtist) }]
+                        UseOnlineSources = false
                     }
                 };
                 using var created = await client.PostAsJsonAsync($"Library/VirtualFolders?name={name}", body, cancellationToken);
@@ -59,14 +58,10 @@ public sealed class OnlineSourcesEndToEndTests(TesserafinApplicationFactory fact
 
             var store = services.GetRequiredService<ILibraryOptionsStore>();
             var options = store.Get(Library("open").Path);
-            options.TypeOptions =
-            [
-                new TypeOptions { Type = nameof(Movie), MetadataFetchers = ["TheMovieDb"], ImageFetchers = ["TheMovieDb"] },
-                new TypeOptions { Type = nameof(MusicArtist), MetadataFetchers = ["MusicBrainz"] }
-            ];
+            options.UseOnlineSources = true;
             store.Save(Library("open").Path, options);
 
-            Assert.Equal(["TheMovieDb", "TheMovieDb", "MusicBrainz"], Sources("Alice"));
+            Assert.Equal(["TheMovieDb", "TheMovieDb", "MusicBrainz", "TheAudioDB", "TheAudioDB"], Sources("Alice"));
             Assert.Empty(Sources("Bob"));
         }
         finally
@@ -98,9 +93,9 @@ public sealed class OnlineSourcesEndToEndTests(TesserafinApplicationFactory fact
             var artist = services.GetRequiredService<IItemWriteCommands>().GetOrCreateNamedItem<MusicArtist>(name, cancellationToken);
             return
             [
-                .. providers.GetMetadataProviders<Person>(person, new LibraryOptions()).OfType<IRemoteMetadataProvider>().Select(provider => provider.Name),
+                .. providers.GetMetadataProviders<Person>(person).OfType<IRemoteMetadataProvider>().Select(provider => provider.Name),
                 .. RemoteImages(person),
-                .. providers.GetMetadataProviders<MusicArtist>(artist, new LibraryOptions()).OfType<IRemoteMetadataProvider>().Select(provider => provider.Name),
+                .. providers.GetMetadataProviders<MusicArtist>(artist).OfType<IRemoteMetadataProvider>().Select(provider => provider.Name),
                 .. RemoteImages(artist)
             ];
 
