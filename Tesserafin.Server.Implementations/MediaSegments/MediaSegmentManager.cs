@@ -71,7 +71,7 @@ public class MediaSegmentManager(IDbContextFactory<TesserafinDbContext> dbProvid
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             if (intro is { } found)
             {
-                if (stored.Exists(e => e.StartTicks == found.Start && e.EndTicks == found.End))
+                if (stored is [var only] && only.StartTicks == found.Start && only.EndTicks == found.End)
                 {
                     return;
                 }

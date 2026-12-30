@@ -120,7 +120,10 @@ public class IntroFinder(
                 episode.Words ??= await ReadAsync(episode, cancellationToken).ConfigureAwait(false);
             }
 
-            await CompareAsync(episodes[i], around, cancellationToken).ConfigureAwait(false);
+            if (!episodes[i].IsOutOfReach)
+            {
+                await CompareAsync(episodes[i], around, cancellationToken).ConfigureAwait(false);
+            }
 
             // The first of them is no neighbour of the next one. What was read is kept once it was compared, so
             // that a stop in between loses nothing.
@@ -183,11 +186,8 @@ public class IntroFinder(
                 return AudioFingerprint.Compute(await File.ReadAllBytesAsync(output, cancellationToken).ConfigureAwait(false));
             }
 
-            if (result.TimedOut || !File.Exists(path))
-            {
-                throw new IOException($"Could not read {path}.");
-            }
-
+            // A drive that is away or too slow today says nothing about the file.
+            episode.IsOutOfReach = result.TimedOut || !File.Exists(path);
             logger.LogWarning("Could not listen to {Path}: {Error}", path, result.StandardError);
         }
         finally
@@ -195,16 +195,18 @@ public class IntroFinder(
             File.Delete(output);
         }
 
-        // Nothing in common with any other. It is read again when the file changes.
+        // Nothing in common with any other.
         return [];
     }
 
     private void Keep(Beginning episode)
     {
-        if (episode.IsNew)
+        if (episode is { IsNew: true, IsOutOfReach: false })
         {
             Directory.CreateDirectory(Path.GetDirectoryName(episode.CachePath)!);
-            File.WriteAllBytes(episode.CachePath, MemoryMarshal.AsBytes(episode.Words.AsSpan()));
+            var unfinished = episode.CachePath + ".tmp";
+            File.WriteAllBytes(unfinished, MemoryMarshal.AsBytes(episode.Words.AsSpan()));
+            File.Move(unfinished, episode.CachePath, overwrite: true);
             episode.IsNew = false;
         }
 
@@ -218,11 +220,14 @@ public class IntroFinder(
             "intros",
             string.Create(CultureInfo.InvariantCulture, $"{episode.Id:N}-{episode.DateModified.Ticks:x}-{episode.Size:x}-{Version}"));
 
-    /// <summary>Whether it was never looked at. What was is marked as in use: the cache drops the rest after a month.</summary>
+    /// <summary>
+    /// Whether it was never looked at. What was is marked as in use: the cache drops the rest after a month. That
+    /// includes the files that could not be decoded, which get another chance.
+    /// </summary>
     private static bool IsNew(string cachePath)
     {
         var file = new FileInfo(cachePath);
-        if (file.Exists && file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-7))
+        if (file.Exists && file.Length > 0 && file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-7))
         {
             file.LastWriteTimeUtc = DateTime.UtcNow;
         }
@@ -238,6 +243,9 @@ public class IntroFinder(
         public string CachePath { get; } = cachePath;
 
         public bool IsNew { get; set; } = IsNew(cachePath);
+
+        /// <summary>Gets or sets a value indicating whether it could not be read this time.</summary>
+        public bool IsOutOfReach { get; set; }
 
         public uint[]? Words { get; set; }
     }

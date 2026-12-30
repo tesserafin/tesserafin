@@ -41,7 +41,7 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
             var season = Directory.CreateDirectory(Path.Combine(television, "Theme Series", "Season 01")).FullName;
             string PathOf(int episode) => Path.Combine(season, $"Theme Series S01E0{episode}.mkv");
 
-            // The fourth has no intro.
+            // The fourth has no intro. The fifth is not a film, and the sixth is away: they stop nothing.
             var coldOpens = new[] { 0, 12, 31 };
             for (var i = 0; i < coldOpens.Length; i++)
             {
@@ -53,11 +53,15 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
             {
                 LibraryOptions = new LibraryOptions { PathInfos = [new MediaPathInfo(television)], UseOnlineSources = false },
             };
+            await EndToEndMediaFixtures.CreateEpisodeAsync(PathOf(5), 5, 20, introSeconds: 25);
+            File.Copy(PathOf(5), PathOf(6));
             using var added = await client.PostAsJsonAsync("Library/VirtualFolders?collectionType=tvshows&refreshLibrary=false&name=Themes", body, JsonDefaults.Options, cancellationToken);
             added.EnsureSuccessStatusCode();
             await scans.ScanAsync(new Progress<double>(), cancellationToken);
             Assert.Empty(await IntrosOf(1));
 
+            await File.WriteAllTextAsync(PathOf(5), "not a film", cancellationToken);
+            File.Move(PathOf(6), PathOf(6) + ".away");
             await finder.FindAsync(new Progress<double>(), cancellationToken);
             for (var i = 0; i < coldOpens.Length; i++)
             {
@@ -70,9 +74,15 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
 
             Assert.Empty(await IntrosOf(4));
 
-            // Nothing is read a second time.
+            Assert.Empty(await IntrosOf(5));
+
+            // What is away is tried again. Nothing else is read a second time.
+            Assert.Equal(5, Directory.GetFiles(cache).Length);
+            File.Move(PathOf(6) + ".away", PathOf(6));
+            await finder.FindAsync(new Progress<double>(), cancellationToken);
+            Assert.Single(await IntrosOf(6));
             var kept = Directory.GetFiles(cache);
-            Assert.Equal(4, kept.Length);
+            Assert.Equal(6, kept.Length);
             var written = kept.Select(File.GetLastWriteTimeUtc).ToArray();
             await finder.FindAsync(new Progress<double>(), cancellationToken);
             Assert.Equal(written, kept.Select(File.GetLastWriteTimeUtc));
