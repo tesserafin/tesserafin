@@ -35,8 +35,18 @@ public sealed class LimitedConcurrencyLibraryScheduler : ILimitedConcurrencyLibr
         _logger = logger;
     }
 
-    /// <summary>Gets how many items may be processed at a time.</summary>
-    internal int Limit { get; init; } = Math.Max(2, Environment.ProcessorCount / 2);
+    /// <summary>
+    /// Gets how many items may be processed at a time. Each may read a whole film and hold a decoder, so the
+    /// disk and the memory set the limit on a computer with many cores.
+    /// </summary>
+    internal int Limit { get; init; } = DefaultLimit(Environment.ProcessorCount);
+
+    /// <summary>
+    /// Gets how many items are processed at a time on a computer with this many cores.
+    /// </summary>
+    /// <param name="cores">The number of cores.</param>
+    /// <returns>Half of the cores, from 2 to 8.</returns>
+    internal static int DefaultLimit(int cores) => Math.Clamp(cores / 2, 2, 8);
 
     /// <inheritdoc/>
     public async Task Enqueue<T>(T[] data, Func<T, IProgress<double>, Task> worker, IProgress<double> progress, CancellationToken cancellationToken)

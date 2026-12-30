@@ -138,6 +138,16 @@ public sealed class LimitedConcurrencyLibrarySchedulerTests : IDisposable
     private static Task Run(LimitedConcurrencyLibraryScheduler scheduler, int[] items, Func<int, Task> work, CancellationToken cancellationToken)
         => scheduler.Enqueue(items, (item, _) => work(item), new Recorder(), cancellationToken);
 
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(4, 2)]
+    [InlineData(12, 6)]
+    [InlineData(48, 8)]
+    public void DefaultLimit_ManyCores_StaysWithinWhatADiskCanServe(int cores, int expected)
+    {
+        Assert.Equal(expected, LimitedConcurrencyLibraryScheduler.DefaultLimit(cores));
+    }
+
     private static void InterlockedMax(ref int target, int value)
     {
         int seen;
