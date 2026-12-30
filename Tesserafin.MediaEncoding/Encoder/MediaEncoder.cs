@@ -855,9 +855,12 @@ namespace Tesserafin.MediaEncoding.Encoder
             {
                 var directory = await ExtractAsync("-skip_frame nokey ").ConfigureAwait(false);
 
-                // The images stop at the last key frame. One may be missing there; many are when key frames are rare.
-                var covered = interval * (Directory.GetFiles(directory).Length + 2);
-                if (covered.Ticks >= 0.9 * (mediaSource.RunTimeTicks ?? 0))
+                // The images stop at the last key frame: a tenth of the film may be without any, and one more image
+                // of a film that is not very short. More are missing when key frames are rare.
+                var runTime = TimeSpan.FromTicks(mediaSource.RunTimeTicks ?? 0);
+                var tenth = runTime / 10;
+                var missing = runTime - (interval * Directory.GetFiles(directory).Length);
+                if (missing <= tenth + (tenth < interval ? tenth : interval))
                 {
                     return directory;
                 }

@@ -1,5 +1,7 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Entities.TV;
@@ -24,18 +26,22 @@ public class TrickplayProvider : ICustomMetadataProvider<Episode>,
 {
     private readonly ITrickplayManager _trickplayManager;
     private readonly ILibraryItemOptions _libraryOptions;
+    private readonly ILogger<TrickplayProvider> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TrickplayProvider"/> class.
     /// </summary>
     /// <param name="trickplayManager">The trickplay manager.</param>
     /// <param name="libraryOptions">The effective library settings.</param>
+    /// <param name="logger">The logger.</param>
     public TrickplayProvider(
         ITrickplayManager trickplayManager,
-        ILibraryItemOptions libraryOptions)
+        ILibraryItemOptions libraryOptions,
+        ILogger<TrickplayProvider> logger)
     {
         _trickplayManager = trickplayManager;
         _libraryOptions = libraryOptions;
+        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -100,10 +106,22 @@ public class TrickplayProvider : ICustomMetadataProvider<Episode>,
             return Task.FromResult(ItemUpdateType.None);
         }
 
-        // The scan does not wait for it.
-        _ = _trickplayManager.RefreshTrickplayDataAsync(video, replace, libraryOptions, cancellationToken);
+        // The scan does not wait for it. What a stopped scan leaves out is made by the nightly task.
+        _ = CreateAsync();
 
         // The core doesn't need to trigger any save operations over this
         return Task.FromResult(ItemUpdateType.None);
+
+        async Task CreateAsync()
+        {
+            try
+            {
+                await _trickplayManager.RefreshTrickplayDataAsync(video, replace, libraryOptions, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "The preview images of {Path} could not be made", video.Path);
+            }
+        }
     }
 }

@@ -60,12 +60,16 @@ public sealed class MediaEncoderImageTests
 
     /// <summary>A film with one key frame a second is read by its key frames; one with a single key frame is read whole.</summary>
     /// <param name="keyFrameEvery">The number of pictures from one key frame to the next, at two a second.</param>
+    /// <param name="interval">The seconds from one image to the next.</param>
     /// <param name="wholeFilm">Whether every picture has to be read.</param>
     /// <returns>The test.</returns>
     [Theory]
-    [InlineData(2, false)]
-    [InlineData(600, true)]
-    public async Task IntervalImages_CoverTheWholeFilm_HoweverRareItsKeyFrames(int keyFrameEvery, bool wholeFilm)
+    [InlineData(2, 1, false)]
+    [InlineData(600, 1, true)]
+    [InlineData(2, 10, false)]
+    [InlineData(24, 10, true)]
+    [InlineData(600, 10, true)]
+    public async Task IntervalImages_CoverTheWholeFilm_HoweverRareItsKeyFrames(int keyFrameEvery, int interval, bool wholeFilm)
     {
         using var context = FfmpegImageSchedulerTests.Context();
         var (source, video) = await Fixture(context, seconds: 20, keyFrameEvery);
@@ -74,10 +78,10 @@ public sealed class MediaEncoderImageTests
         using var encoder = Encoder(context, context.Runner, logger.Object);
         var helper = new EncodingHelper(Mock.Of<IApplicationPaths>(), encoder, Mock.Of<ISubtitleEncoder>(), new ConfigurationBuilder().Build(), Mock.Of<Tesserafin.Common.Configuration.IConfigurationManager>(), context.Paths.Object);
 
-        var directory = await encoder.ExtractVideoImagesOnInterval(source, video, 32, TimeSpan.FromSeconds(1), helper, TestContext.Current.CancellationToken);
+        var directory = await encoder.ExtractVideoImagesOnInterval(source, video, 32, TimeSpan.FromSeconds(interval), helper, TestContext.Current.CancellationToken);
 
-        Assert.InRange(Directory.GetFiles(directory, "*.jpg").Length, 19, 21);
-        Assert.Equal(wholeFilm, logger.Invocations.Any(call => call.Arguments[2]?.ToString()?.Contains("too rare", StringComparison.Ordinal) == true));
+        Assert.InRange(Directory.GetFiles(directory, "*.jpg").Length, (20 / interval) - 1 + (interval / 10), (20 / interval) + 1);
+        Assert.Equal(wholeFilm, logger.Invocations.Any(call => call.Arguments[2]?.ToString()?.Contains("reading every frame", StringComparison.Ordinal) == true));
         Assert.Single(Directory.GetDirectories(context.Root));
     }
 
