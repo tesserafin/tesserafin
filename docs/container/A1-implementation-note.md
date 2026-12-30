@@ -71,9 +71,9 @@ provenance. `global.json` pins the SDK to `10.0.0` (`rollForward: latestMinor`).
   socket, no setuid needs.
 
 ## Exposed ports
-- `EXPOSE 8096` (HTTP; `NetworkConfiguration.DefaultHttpPort`). HTTPS (`8920`)
-  is left unexposed until a certificate is configured. UDP discovery ports are
-  intentionally not published (not required for the A1 API gate).
+- `EXPOSE 8096 8920` (HTTP for the home, HTTPS for the access from outside; see
+  [remote access](../remote-access.md)). UDP discovery ports are intentionally not
+  published (not required for the A1 API gate).
 
 ## Runtime paths (env prefix `TESSERAFIN_`)
 Set explicitly so the container never depends on `$HOME`/XDG:

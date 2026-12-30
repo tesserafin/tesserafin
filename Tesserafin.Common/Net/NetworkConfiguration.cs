@@ -83,6 +83,12 @@ public class NetworkConfiguration
     public bool EnableRemoteAccess { get; set; }
 
     /// <summary>
+    /// Gets or sets the domain that leads to the home, such as <c>media.example.org</c>. When empty, the server uses
+    /// its address on the Internet.
+    /// </summary>
+    public string Domain { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the subnets that make up the home network. When empty, the server finds them.
     /// </summary>
     public string[] LocalNetworkSubnets { get; set; } = Array.Empty<string>();

@@ -22,7 +22,6 @@ using Prometheus;
 using Tesserafin.Adoption.Extensions;
 using Tesserafin.Api.Auth;
 using Tesserafin.Api.Middleware;
-using Tesserafin.Common.Extensions;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Diagnostics;
@@ -32,6 +31,7 @@ using Tesserafin.LiveTv.Recordings;
 using Tesserafin.MediaEncoding.Hls.Extensions;
 using Tesserafin.Networking;
 using Tesserafin.Networking.HappyEyeballs;
+using Tesserafin.Networking.Https;
 using Tesserafin.Networking.LocalName;
 using Tesserafin.Providers.Plugins.MusicBrainz;
 using Tesserafin.Server.Core.EntryPoints;
@@ -77,10 +77,6 @@ namespace Tesserafin.Server
             // Singleton is correct despite the per-request value: the accessor is stateless and
             // reads the ambient HttpContext through IHttpContextAccessor on every call.
             services.AddSingleton<IRequestCorrelationAccessor, HttpRequestCorrelationAccessor>();
-            services.AddHttpsRedirection(options =>
-            {
-                options.HttpsPort = _serverApplicationHost.HttpsPort;
-            });
 
             services.AddTesserafinApi(_serverConfigurationManager.GetNetworkConfiguration());
             services.AddTesserafinDbContext(_serverApplicationHost.ConfigurationManager, _configuration);
@@ -92,11 +88,7 @@ namespace Tesserafin.Server
             services.AddTesserafinApiAuthorization();
             services.AddSignInRateLimit();
 
-            // R1-P (#248): the R1-A remote-access diagnostic engine and its production sources.
-            // Registered here rather than inside AddTesserafinApi so that the HTTP surface and the
-            // engine's own composition stay separable in review.
             services.AddPlaybackCredentials();
-            services.AddRemoteAccessDiagnostics();
 
             var productHeader = new ProductInfoHeaderValue(
                 _serverApplicationHost.Name.Replace(' ', '-'),
@@ -194,6 +186,7 @@ namespace Tesserafin.Server
             services.AddHostedService<RecordingsHost>();
             services.AddHostedService<AutoDiscoveryHost>();
             services.AddHostedService<LocalNameHost>();
+            services.AddHostedService(provider => provider.GetRequiredService<RemoteAccessHost>());
             services.AddHostedService<LibraryChangedNotifier>();
             services.AddHostedService<UserDataChangeNotifier>();
             services.AddHostedService<RecordingNotifier>();
@@ -240,13 +233,7 @@ namespace Tesserafin.Server
 
                 mainApp.UseRequestLocalization();
 
-                if (_serverApplicationHost.ListenWithHttps)
-                {
-                    // At home, the server is reached by its address, which the certificate does not have.
-                    mainApp.UseWhen(
-                        context => !_serverApplicationHost.NetManager.IsInLocalNetwork(context.GetNormalizedRemoteIP()),
-                        outside => outside.UseHttpsRedirection());
-                }
+                mainApp.UseMiddleware<OutsideAccessMiddleware>();
 
                 if (appConfig.HostWebClient())
                 {
@@ -296,7 +283,6 @@ namespace Tesserafin.Server
                 });
                 mainApp.UseAuthorization();
 
-                mainApp.UseIPBasedAccessValidation();
                 mainApp.UseWebSocketHandler();
                 mainApp.UseServerStartupMessage();
 

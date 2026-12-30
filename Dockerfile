@@ -266,8 +266,8 @@ ENV TESSERAFIN_DATA_DIR=/data \
     ASPNETCORE_HTTP_PORTS="" \
     APP_UID=""
 
-# Real HTTP port (HTTPS 8920 stays off until a certificate is configured).
-EXPOSE 8096
+# HTTP for the home, HTTPS for the access from outside.
+EXPOSE 8096 8920
 VOLUME ["/config", "/cache", "/data"]
 
 # OCI provenance labels (all inputs deterministic per commit).

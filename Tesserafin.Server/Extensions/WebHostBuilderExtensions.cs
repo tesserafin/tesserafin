@@ -2,15 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
-using System.Security.Cryptography.X509Certificates;
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Extensions;
 using Tesserafin.Model.Net;
+using Tesserafin.Networking.Https;
 using Tesserafin.Networking.Manager;
 using Tesserafin.Server.Helpers;
 using Tesserafin.Server.Net;
@@ -44,8 +45,8 @@ public static class WebHostBuilderExtensions
                 SetupTesserafinWebServer(
                     [NetworkTopology.GetListenAddress()],
                     appHost.HttpPort,
-                    appHost.ListenWithHttps ? appHost.HttpsPort : null,
-                    appHost.Certificate,
+                    appHost.HttpsPort,
+                    options.ApplicationServices.GetRequiredService<ServerCertificates>(),
                     startupConfig,
                     appPaths,
                     logger,
@@ -60,19 +61,18 @@ public static class WebHostBuilderExtensions
     /// </summary>
     /// <param name="addresses">The IP addresses that should be listend to.</param>
     /// <param name="httpPort">The http port.</param>
-    /// <param name="httpsPort">If set the https port. If set you must also set the certificate.</param>
-    /// <param name="certificate">The certificate used for https port.</param>
+    /// <param name="httpsPort">The https port.</param>
+    /// <param name="certificates">What to show on the https port, or <c>null</c> to leave it closed.</param>
     /// <param name="startupConfig">The startup config.</param>
     /// <param name="appPaths">The app paths.</param>
     /// <param name="logger">A logger.</param>
     /// <param name="builderContext">The kestrel build pipeline context.</param>
     /// <param name="options">The kestrel server options.</param>
-    /// <exception cref="InvalidOperationException">Will be thrown when a https port is set but no or an invalid certificate is provided.</exception>
     public static void SetupTesserafinWebServer(
         IReadOnlyList<IPData> addresses,
         int httpPort,
-        int? httpsPort,
-        X509Certificate2? certificate,
+        int httpsPort,
+        ServerCertificates? certificates,
         IConfiguration startupConfig,
         IApplicationPaths appPaths,
         ILogger logger,
@@ -93,45 +93,26 @@ public static class WebHostBuilderExtensions
                 "Secure bootstrap is active: every HTTP listener is confined to loopback. This is not public access, and the server is not reachable from another host until an operator configures one deliberately.");
         }
 
-        bool flagged = false;
         foreach (var netAdd in bindAddresses)
         {
             var address = netAdd.Address;
             logger.LogInformation("Kestrel is listening on {Address}", address.Equals(IPAddress.IPv6Any) ? "all interfaces" : address);
-            options.Listen(netAdd.Address, httpPort);
-            if (httpsPort.HasValue)
+            options.Listen(address, httpPort);
+            if (certificates is null)
             {
-                if (builderContext.HostingEnvironment.IsDevelopment())
-                {
-                    try
-                    {
-                        options.Listen(
-                            address,
-                            httpsPort.Value,
-                            listenOptions => listenOptions.UseHttps());
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        if (!flagged)
-                        {
-                            logger.LogWarning("Failed to listen to HTTPS using the ASP.NET Core HTTPS development certificate. Please ensure it has been installed and set as trusted");
-                            flagged = true;
-                        }
-                    }
-                }
-                else
-                {
-                    if (certificate is null)
-                    {
-                        throw new InvalidOperationException("HTTPS needs a certificate.");
-                    }
-
-                    options.Listen(
-                        address,
-                        httpsPort.Value,
-                        listenOptions => listenOptions.UseHttps(certificate));
-                }
+                continue;
             }
+
+            // The port is open even without a certificate: the server gets one while it runs. Another program may have
+            // the port, and the devices of the home do not need it.
+            certificates.IsPortInUse = !IsFree(address, httpsPort);
+            if (certificates.IsPortInUse)
+            {
+                logger.LogError("HTTPS is off, because another program uses the port {Port}", httpsPort);
+                continue;
+            }
+
+            options.Listen(address, httpsPort, listenOptions => listenOptions.UseHttps(certificates.Configure));
         }
 
         // Bind to unix socket (only on unix systems)
@@ -147,6 +128,26 @@ public static class WebHostBuilderExtensions
 
             options.ListenUnixSocket(socketPath);
             logger.LogInformation("Kestrel listening to unix socket {SocketPath}", socketPath);
+        }
+    }
+
+    private static bool IsFree(IPAddress address, int port)
+    {
+        try
+        {
+            using var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            if (address.Equals(IPAddress.IPv6Any))
+            {
+                socket.DualMode = true;
+            }
+
+            socket.Bind(new IPEndPoint(address, port));
+            socket.Listen();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
         }
     }
 }

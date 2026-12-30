@@ -22,6 +22,19 @@ public sealed class NetworkConfigurationStoreTests : IDisposable
     public void Validate_RefusesPortsThatCannotBeOpened(int http, int https, bool isValid)
         => Assert.Equal(isValid, IsValid(new NetworkConfiguration { InternalHttpPort = http, InternalHttpsPort = https }));
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("media.example.org", true)]
+    [InlineData("médiathèque.example.org", true)]
+    [InlineData("tesserafin", false)]
+    [InlineData("tesserafin.", false)]
+    [InlineData("203.0.113.5", false)]
+    [InlineData("https://media.example.org", false)]
+    [InlineData("media.example.org/web", false)]
+    [InlineData("media.example.org:443", false)]
+    public void Validate_RefusesWhatNoAuthorityCertifies(string domain, bool isValid)
+        => Assert.Equal(isValid, IsValid(new NetworkConfiguration { Domain = domain }));
+
     [Fact]
     public void Validate_ReadsTheNewCertificate()
     {

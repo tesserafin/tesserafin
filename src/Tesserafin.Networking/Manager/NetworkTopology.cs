@@ -25,6 +25,11 @@ public sealed class NetworkTopology
     /// </summary>
     private const string ContainerLinkPrefix = "veth";
 
+    /// <summary>
+    /// The start of the names of the interfaces of Tailscale, a private network between the devices of a person.
+    /// </summary>
+    private const string TailscalePrefix = "tailscale";
+
     private static readonly IPNetwork[] _homeRanges =
     [
         NetworkConstants.IPv4RFC5735Loopback,
@@ -34,6 +39,19 @@ public sealed class NetworkTopology
         NetworkConstants.IPv6RFC4291Loopback,
         NetworkConstants.IPv6RFC4291SiteLocal,
         NetworkConstants.IPv6RFC4193UniqueLocal
+    ];
+
+    /// <summary>
+    /// The IPv4 ranges that no router of the Internet knows.
+    /// </summary>
+    private static readonly IPNetwork[] _notOnTheInternet =
+    [
+        NetworkConstants.IPv4RFC5735Loopback,
+        NetworkConstants.IPv4RFC1918PrivateClassA,
+        NetworkConstants.IPv4RFC1918PrivateClassB,
+        NetworkConstants.IPv4RFC1918PrivateClassC,
+        NetworkConstants.IPv4RFC3927LinkLocal,
+        NetworkConstants.IPv4RFC6598Shared
     ];
 
     private readonly ILogger _logger;
@@ -172,6 +190,17 @@ public sealed class NetworkTopology
     }
 
     /// <summary>
+    /// Gets the address of the server on the Internet, if one of its interfaces has it.
+    /// </summary>
+    /// <returns>An IPv4 address, or <c>null</c> behind a router.</returns>
+    public IPAddress? GetPublicAddress()
+        => Interfaces
+            .Where(x => x.AddressFamily == AddressFamily.InterNetwork && !_notOnTheInternet.Any(range => range.Contains(x.Address)))
+            .OrderBy(x => x.Index)
+            .Select(x => x.Address)
+            .FirstOrDefault();
+
+    /// <summary>
     /// Writes the topology to the log.
     /// </summary>
     /// <param name="logLevel">The level to log at.</param>
@@ -191,13 +220,20 @@ public sealed class NetworkTopology
     {
         IReadOnlyList<IPNetwork> lan = NetworkUtils.TryParseToSubnets(subnets, out var configured, false, logger) && configured.Count > 0
             ? configured.Select(x => x.Subnet).ToArray()
-            : [.. _homeRanges, .. FindIPv6HomeSubnets(interfaces)];
+            : [.. _homeRanges, .. FindIPv6HomeSubnets(interfaces), .. FindTailscaleSubnets(interfaces)];
         IReadOnlyList<IPNetwork> excluded = NetworkUtils.TryParseToSubnets(subnets, out var exclusions, true, logger)
             ? exclusions.Select(x => x.Subnet).ToArray()
             : [];
 
         return (lan, excluded);
     }
+
+    /// <summary>
+    /// Finds the IPv4 range of Tailscale. An Internet provider may use the same one for its clients, so it is of the
+    /// home only on a server that has Tailscale. Its IPv6 addresses are private ones.
+    /// </summary>
+    private static IPNetwork[] FindTailscaleSubnets(IPData[] interfaces)
+        => interfaces.Any(x => x.Name.StartsWith(TailscalePrefix, StringComparison.OrdinalIgnoreCase)) ? [NetworkConstants.IPv4RFC6598Shared] : [];
 
     /// <summary>
     /// Finds the public IPv6 subnets of the home. The devices of a home have public IPv6 addresses, which look like any

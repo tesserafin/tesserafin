@@ -40,7 +40,13 @@ public class NetworkConfigurationStore : ConfigurationStore, IValidatingConfigur
 
         if (updated.CertificatePath != current.CertificatePath || updated.CertificatePassword != current.CertificatePassword)
         {
-            OwnCertificate.Load(updated)?.Dispose();
+            OwnCertificate.Load(updated);
+        }
+
+        // A certificate authority knows only the names of the Internet, and they all have a dot.
+        if (!string.IsNullOrEmpty(updated.Domain) && (Uri.CheckHostName(updated.Domain) != UriHostNameType.Dns || !updated.Domain.Trim('.').Contains('.', StringComparison.Ordinal)))
+        {
+            throw new ArgumentException("The domain must be a name such as media.example.org.", nameof(newConfig));
         }
     }
 }

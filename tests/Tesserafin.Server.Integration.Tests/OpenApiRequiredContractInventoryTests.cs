@@ -65,8 +65,10 @@ namespace Tesserafin.Server.Integration.Tests
         /// <c>Credential</c>), explicit <c>[Required]</c>.
         /// 46 since the folders of a library are saved with its options: <c>MediaPathDto</c> and
         /// <c>UpdateMediaPathRequestDto</c> are gone.
+        /// 45 since the server checks from outside whether it is reached:
+        /// <c>RemoteAccessDiagnosticsRequestDto</c> is gone.
         /// </remarks>
-        private const int RequiredOutsideNamespace = 46;
+        private const int RequiredOutsideNamespace = 45;
 
         /// <summary>
         /// The 18 members, across 8 schemas, that are primary-constructor parameters of

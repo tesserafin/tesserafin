@@ -113,6 +113,9 @@ public sealed class NetworkManager : INetworkManager, IDisposable
     public string GetServerAddress(IPAddress device) => _topology.GetServerAddress(device);
 
     /// <inheritdoc/>
+    public IPAddress? GetPublicAddress() => _topology.GetPublicAddress();
+
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed)

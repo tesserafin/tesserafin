@@ -63,6 +63,11 @@ public static class NetworkConstants
     public static readonly IPNetwork IPv4RFC3927LinkLocal = new IPNetwork(IPAddress.Parse("169.254.0.0"), 16);
 
     /// <summary>
+    /// IPv4 addresses that an Internet provider shares between its clients, as defined in RFC 6598. Tailscale uses them too.
+    /// </summary>
+    public static readonly IPNetwork IPv4RFC6598Shared = new IPNetwork(IPAddress.Parse("100.64.0.0"), 10);
+
+    /// <summary>
     /// IPv6 loopback as defined in RFC 4291.
     /// </summary>
     public static readonly IPNetwork IPv6RFC4291Loopback = new IPNetwork(IPAddress.IPv6Loopback, 128);

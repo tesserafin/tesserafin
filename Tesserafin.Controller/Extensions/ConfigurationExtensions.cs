@@ -26,6 +26,11 @@ namespace Tesserafin.Controller.Extensions
         public const string AutoDiscoveryKey = "AutoDiscovery";
 
         /// <summary>
+        /// The key for the address of the certificate authority, for a test authority or one of a company.
+        /// </summary>
+        public const string CertificateAuthorityKey = "CertificateAuthority";
+
+        /// <summary>
         /// The key for a setting that indicates whether the application should host web client content.
         /// </summary>
         public const string HostWebClientKey = "hostwebclient";
@@ -193,5 +198,13 @@ namespace Tesserafin.Controller.Extensions
         /// <returns><c>true</c> if every listener must be constrained to loopback, otherwise <c>false</c>.</returns>
         public static bool UseSecureBootstrap(this IConfiguration configuration)
             => configuration.GetValue<bool>(SecureBootstrapKey);
+
+        /// <summary>
+        /// Gets the address of the certificate authority from the <see cref="IConfiguration"/>.
+        /// </summary>
+        /// <param name="configuration">The configuration to read the setting from.</param>
+        /// <returns>The address where the authority describes itself (RFC 8555, section 7.1.1).</returns>
+        public static Uri GetCertificateAuthority(this IConfiguration configuration)
+            => configuration.GetValue<Uri>(CertificateAuthorityKey) ?? new Uri("https://acme-v02.api.letsencrypt.org/directory");
     }
 }

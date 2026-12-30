@@ -17,6 +17,12 @@ namespace Tesserafin.Common.Net
         string GetServerAddress(IPAddress device);
 
         /// <summary>
+        /// Gets the address of the server on the Internet, if one of its interfaces has it.
+        /// </summary>
+        /// <returns>An IPv4 address, or <c>null</c> behind a router.</returns>
+        IPAddress? GetPublicAddress();
+
+        /// <summary>
         /// Returns true if the address is part of the home network.
         /// </summary>
         /// <param name="address">IP address or host name to check.</param>

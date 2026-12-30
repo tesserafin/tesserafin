@@ -456,6 +456,8 @@ export TESSERAFIN_SignInRateLimit__PermitsPerWindow=100000
 export TESSERAFIN_SignInRateLimit__PollingPermitsPerWindow=100000
 # This server is not one to find from another device
 export TESSERAFIN_AutoDiscovery=false
+# A test that opens the server to the outside must not ask the real authority for a certificate.
+export TESSERAFIN_CertificateAuthority="${TESSERAFIN_CertificateAuthority:-http://127.0.0.1:9/directory}"
 
 dotnet "$SERVER_DLL" \
     --datadir "$DATADIR" \

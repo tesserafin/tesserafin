@@ -9,9 +9,9 @@ using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Reflection;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -69,6 +69,7 @@ using Tesserafin.Model.System;
 using Tesserafin.Model.Tasks;
 using Tesserafin.Naming.Common;
 using Tesserafin.Naming.Video;
+using Tesserafin.Networking.Https;
 using Tesserafin.Networking.Manager;
 using Tesserafin.Networking.Udp;
 using Tesserafin.Photos;
@@ -268,11 +269,6 @@ namespace Tesserafin.Server.Core
         /// <inheritdoc/>
         public string Name => ApplicationProductName;
 
-        public X509Certificate2 Certificate { get; private set; }
-
-        /// <inheritdoc/>
-        public bool ListenWithHttps => Certificate is not null;
-
         public string FriendlyName =>
             string.IsNullOrEmpty(ConfigurationManager.Configuration.ServerName)
                 ? Environment.MachineName
@@ -445,14 +441,6 @@ namespace Tesserafin.Server.Core
             }
 
             _networkAtStart = GetRestartSettings(networkConfiguration);
-            try
-            {
-                Certificate = OwnCertificate.Load(networkConfiguration);
-            }
-            catch (ArgumentException ex)
-            {
-                Logger.LogError(ex, "HTTPS is off, because of the certificate {CertificateLocation}", networkConfiguration.CertificatePath);
-            }
 
             RegisterServices(serviceCollection);
         }
@@ -502,6 +490,9 @@ namespace Tesserafin.Server.Core
             serviceCollection.AddSingleton<IComicProvider, InternalComicInfoProvider>();
 
             serviceCollection.AddSingleton(NetManager);
+            serviceCollection.AddSingleton<ServerCertificates>();
+            serviceCollection.AddSingleton<RemoteAccessHost>();
+            serviceCollection.AddSingleton<IRemoteAccess>(provider => provider.GetRequiredService<RemoteAccessHost>());
 
             serviceCollection.AddSingleton<ITaskManager, TaskManager>();
 
@@ -807,9 +798,7 @@ namespace Tesserafin.Server.Core
                 configuration.InternalHttpPort,
                 configuration.InternalHttpsPort,
                 configuration.BaseUrl,
-                string.Join(',', configuration.KnownProxies),
-                configuration.CertificatePath,
-                configuration.CertificatePassword);
+                string.Join(',', configuration.KnownProxies));
 
         /// <summary>
         /// Notifies the kernel that a change has been made that requires a restart.
@@ -884,25 +873,29 @@ namespace Tesserafin.Server.Core
                 return PublishedServerUrl.Trim('/');
             }
 
-            var address = NetManager.GetServerAddress(remoteAddr);
-
-            // The certificate is made for the name that is used from outside. At home, the server is reached by its address.
-            return ListenWithHttps && !NetManager.IsInLocalNetwork(remoteAddr)
-                ? BuildUrl(Uri.UriSchemeHttps, address, HttpsPort)
-                : BuildUrl(Uri.UriSchemeHttp, address, HttpPort);
+            // At home, the server is reached by its address, which no certificate has.
+            return BuildUrl(NetManager.GetServerAddress(remoteAddr), HttpPort);
         }
 
         /// <inheritdoc/>
         public string GetSmartApiUrl(HttpRequest request)
-            => GetSmartApiUrl(request.HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback);
+        {
+            // Who came through HTTPS used the name that the certificate has.
+            if (string.IsNullOrEmpty(PublishedServerUrl) && request.IsHttps)
+            {
+                return UriHelper.BuildAbsolute(request.Scheme, request.Host, request.PathBase).TrimEnd('/');
+            }
+
+            return GetSmartApiUrl(request.HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback);
+        }
 
         /// <inheritdoc/>
         public string GetApiUrlForLocalAccess()
-            => BuildUrl(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), HttpPort);
+            => BuildUrl(IPAddress.Loopback.ToString(), HttpPort);
 
         // If no BaseUrl is set then UriBuilder appends a trailing slash, but if there is no BaseUrl it does not.
-        private string BuildUrl(string scheme, string host, int port)
-            => new UriBuilder(scheme, host, port, ConfigurationManager.GetNetworkConfiguration().BaseUrl).ToString().TrimEnd('/');
+        private string BuildUrl(string host, int port)
+            => new UriBuilder(Uri.UriSchemeHttp, host, port, ConfigurationManager.GetNetworkConfiguration().BaseUrl).ToString().TrimEnd('/');
 
         /// <inheritdoc />
         public void Dispose()

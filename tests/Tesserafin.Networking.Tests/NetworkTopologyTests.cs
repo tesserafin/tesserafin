@@ -51,6 +51,20 @@ namespace Tesserafin.Networking.Tests
         public void IsInLocalNetwork_NothingConfigured_FindsTheHome(string address, bool expected)
             => Assert.Equal(expected, Create(Home).IsInLocalNetwork(IPAddress.Parse(address)));
 
+        [Theory]
+        [InlineData(Home, false)]
+        [InlineData(Home + "|100.100.3.4/32,5,tailscale0", true)]
+        [InlineData(Home + "|100.100.3.4/32,5,Tailscale", true)]
+        public void IsInLocalNetwork_DeviceOfTailscale_IsOfTheHomeIfTheServerHasIt(string interfaces, bool expected)
+            => Assert.Equal(expected, Create(interfaces).IsInLocalNetwork(IPAddress.Parse("100.90.1.2")));
+
+        [Theory]
+        [InlineData(Home, null)]
+        [InlineData("127.0.0.1/8,1,lo|100.70.0.9/10,2,eth0|169.254.3.4/16,3,eth1", null)]
+        [InlineData("10.0.0.5/8,2,eth0|203.0.113.9/24,3,eth1", "203.0.113.9")]
+        public void GetPublicAddress_GivesTheAddressOfTheInternetOnly(string interfaces, string? expected)
+            => Assert.Equal(expected, Create(interfaces).GetPublicAddress()?.ToString());
+
         [Fact]
         public void IsInLocalNetwork_SingleAddressReportedByTheSystem_CoversTheLink()
             => Assert.True(Create("192.168.1.20/24,2,eth0|2001:db8:1:2::20/128,2,eth0").IsInLocalNetwork(IPAddress.Parse("2001:db8:1:2::99")));

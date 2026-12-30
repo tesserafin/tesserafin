@@ -28,11 +28,6 @@ namespace Tesserafin.Controller
         int HttpsPort { get; }
 
         /// <summary>
-        /// Gets a value indicating whether the server should listen on an HTTPS port.
-        /// </summary>
-        bool ListenWithHttps { get; }
-
-        /// <summary>
         /// Gets the name of the friendly.
         /// </summary>
         /// <value>The name of the friendly.</value>

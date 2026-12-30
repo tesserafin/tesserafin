@@ -126,7 +126,7 @@ public sealed class SecureBootstrapBindingTests
         TesserafinWebHost.SetupTesserafinWebServer(
             addresses,
             httpPort,
-            null,
+            8920,
             null,
             startupConfig,
             Mock.Of<IApplicationPaths>(),

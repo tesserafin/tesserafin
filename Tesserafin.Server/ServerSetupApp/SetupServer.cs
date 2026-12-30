@@ -122,7 +122,7 @@ public sealed class SetupServer : IDisposable
                                     Extensions.WebHostBuilderExtensions.SetupTesserafinWebServer(
                                         [NetworkTopology.GetListenAddress()],
                                         config.InternalHttpPort,
-                                        null,
+                                        config.InternalHttpsPort,
                                         null,
                                         _startupConfiguration,
                                         _applicationPaths,
