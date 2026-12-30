@@ -129,6 +129,34 @@ public sealed class RemoteAccessHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Update_NobodyTellsTheAddress_KeepsTheCertificate()
+    {
+        _settings.Domain = string.Empty;
+        _authority.Life = TimeSpan.FromDays(6);
+        await UpdateAsync();
+
+        _authority.PublicAddress = null;
+        await UpdateAsync();
+
+        Assert.Equal(RemoteAccessState.Ready, _host.GetInfo().State);
+        Assert.Equal("https://203.0.113.5", _host.GetInfo().Address);
+        Assert.Single(_authority.Orders);
+        await AssertTrustedAsync("203.0.113.5");
+    }
+
+    [Fact]
+    public async Task Update_NobodyTellsTheAddressOfANewServer_SaysSo()
+    {
+        _settings.Domain = string.Empty;
+        _authority.PublicAddress = null;
+
+        await UpdateAsync();
+
+        Assert.Equal(RemoteAccessProblem.NoPublicAddress, _host.GetInfo().Problem);
+        Assert.Empty(_authority.Orders);
+    }
+
+    [Fact]
     public async Task Update_AddressOfTheServerIsPublic_UsesIt()
     {
         _settings.Domain = string.Empty;

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Tesserafin.Common.Configuration;
 
 namespace Tesserafin.Common.Net;
@@ -43,11 +44,31 @@ public class NetworkConfigurationStore : ConfigurationStore, IValidatingConfigur
             OwnCertificate.Load(updated);
         }
 
-        // A certificate authority knows only the names of the Internet, and they all have a dot.
         // The browsers of the server itself can use passkeys on localhost.
-        if (!string.IsNullOrEmpty(updated.Domain) && updated.Domain != "localhost" && (Uri.CheckHostName(updated.Domain) != UriHostNameType.Dns || !updated.Domain.Trim('.').Contains('.', StringComparison.Ordinal)))
+        if (!string.IsNullOrEmpty(updated.Domain) && updated.Domain != "localhost" && !IsInternetDomain(updated.Domain))
         {
             throw new ArgumentException("The domain must be a name such as media.example.org.", nameof(newConfig));
+        }
+    }
+
+    /// <summary>
+    /// A certificate authority knows only the names of the Internet: they all have a dot, and a form in ASCII.
+    /// </summary>
+    private static bool IsInternetDomain(string domain)
+    {
+        if (Uri.CheckHostName(domain) != UriHostNameType.Dns || !domain.Trim('.').Contains('.', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            new IdnMapping().GetAscii(domain);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
         }
     }
 }

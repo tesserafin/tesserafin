@@ -75,7 +75,10 @@ internal sealed class FakeCertificateAuthority : HttpMessageHandler, IHttpClient
     /// </summary>
     public bool ForgetsNonce { get; set; }
 
-    public string PublicAddress { get; set; } = "203.0.113.5";
+    /// <summary>
+    /// Gets or sets the address of the home, or <c>null</c> when nobody tells it.
+    /// </summary>
+    public string? PublicAddress { get; set; } = "203.0.113.5";
 
     /// <summary>
     /// Gets what was ordered, as <c>type value profile</c>.
@@ -94,7 +97,9 @@ internal sealed class FakeCertificateAuthority : HttpMessageHandler, IHttpClient
         var url = request.RequestUri!;
         if (url.Host == "api.ipify.org")
         {
-            return new HttpResponseMessage { Content = new StringContent(PublicAddress) };
+            return PublicAddress is null
+                ? throw new HttpRequestException("Nobody answers.")
+                : new HttpResponseMessage { Content = new StringContent(PublicAddress) };
         }
 
         if (request.Method != HttpMethod.Post)

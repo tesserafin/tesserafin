@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -174,6 +175,9 @@ public sealed class RemoteAccessHost : BackgroundService, IRemoteAccess
     private static string? GetName(X509Certificate2Collection? chain, string? name)
         => chain is not null && name is not null && chain[0].MatchesHostname(name, allowWildcards: false, allowCommonName: false) ? name : null;
 
+    private static string? GetAddress(X509Certificate2Collection? chain)
+        => chain?[0].Extensions.OfType<X509SubjectAlternativeNameExtension>().SelectMany(x => x.EnumerateIPAddresses()).FirstOrDefault()?.ToString();
+
     private static RemoteAccessProblem Explain(AcmeException exception)
         => exception.ErrorType switch
         {
@@ -218,8 +222,9 @@ public sealed class RemoteAccessHost : BackgroundService, IRemoteAccess
         var isRetryWanted = _isRetryWanted;
         _isRetryWanted = false;
 
-        var name = await GetOutsideNameAsync(settings, cancellationToken).ConfigureAwait(false);
+        // When nobody tells the address of the home, it is most likely still the one of the certificate.
         var chain = LoadCertificate();
+        var name = await GetOutsideNameAsync(settings, cancellationToken).ConfigureAwait(false) ?? GetAddress(chain);
         var now = _time.GetUtcNow();
         if (GetName(chain, name) is null || chain![0].NotAfter <= now)
         {

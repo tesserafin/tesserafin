@@ -26,6 +26,7 @@ public sealed class NetworkConfigurationStoreTests : IDisposable
     [InlineData("", true)]
     [InlineData("media.example.org", true)]
     [InlineData("médiathèque.example.org", true)]
+    [InlineData("xn--0.example.org", false)]
     [InlineData("tesserafin", false)]
     [InlineData("tesserafin.", false)]
     [InlineData("203.0.113.5", false)]
