@@ -21,7 +21,7 @@ using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
-public sealed class ChapterIntroEndToEndTests(E2eApplicationFactory factory) : IClassFixture<E2eApplicationFactory>
+public sealed class ChapterSegmentsEndToEndTests(E2eApplicationFactory factory) : IClassFixture<E2eApplicationFactory>
 {
     [Fact(Timeout = 180_000)]
     public async Task ScanAndReadSegments_UsesEachEpisodesOwnBoundaries()
@@ -43,18 +43,19 @@ public sealed class ChapterIntroEndToEndTests(E2eApplicationFactory factory) : I
 
             var episodes = new[]
             {
-                (File: "Chapter Series S01E01.mkv", Label: "Intro", Start: 0, End: 4_000),
-                (File: "Chapter Series S01E02.mkv", Label: "Intro", Start: 1_000, End: 6_000),
-                (File: "Chapter Series S01E03.mkv", Label: "Prologue", Start: 0, End: 4_000),
+                (File: "Chapter Series S01E01.mkv", Label: "Intro", Start: 0, End: 4_000, Credits: 0),
+                (File: "Chapter Series S01E02.mkv", Label: "Intro", Start: 1_000, End: 6_000, Credits: 7_000),
+                (File: "Chapter Series S01E03.mkv", Label: "Prologue", Start: 0, End: 4_000, Credits: 0),
             };
 
             foreach (var episode in episodes)
             {
                 var coldOpen = episode.Start == 0 ? string.Empty : Chapter("Cold open", 0, episode.Start);
+                var lastChapter = episode.Credits == 0 ? string.Empty : Chapter("End Credits", episode.Credits, 8_500);
                 await EndToEndMediaFixtures.MuxChaptersAsync(
                     source,
                     Path.Combine(season, episode.File),
-                    coldOpen + Chapter(episode.Label, episode.Start, episode.End) + Chapter("Story", episode.End, 8_500),
+                    coldOpen + Chapter(episode.Label, episode.Start, episode.End) + Chapter("Story", episode.End, episode.Credits == 0 ? 8_500 : episode.Credits) + lastChapter,
                     cancellationToken);
             }
 
@@ -84,15 +85,15 @@ public sealed class ChapterIntroEndToEndTests(E2eApplicationFactory factory) : I
                     continue;
                 }
 
-                var intro = Assert.Single(result.Items);
+                var intro = Assert.Single(result.Items, segment => segment.Type == MediaSegmentType.Intro);
                 Assert.Equal(episode.Id, intro.ItemId);
-                Assert.Equal(MediaSegmentType.Intro, intro.Type);
                 Assert.Equal(TimeSpan.FromMilliseconds(expectation.Start).Ticks, intro.StartTicks);
                 Assert.Equal(TimeSpan.FromMilliseconds(expectation.End).Ticks, intro.EndTicks);
 
                 var outros = await client.GetFromJsonAsync<QueryResult<MediaSegmentDto>>(route + "?includeSegmentTypes=Outro", JsonDefaults.Options, cancellationToken);
                 Assert.NotNull(outros);
-                Assert.Empty(outros.Items);
+                (long, long)[] expectedCredits = expectation.Credits == 0 ? [] : [(TimeSpan.FromMilliseconds(expectation.Credits).Ticks, episode.RunTimeTicks!.Value)];
+                Assert.Equal(expectedCredits, outros.Items.Select(segment => (segment.StartTicks, segment.EndTicks)));
             }
 
             var firstPath = Path.Combine(season, episodes[0].File);

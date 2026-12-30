@@ -21,10 +21,10 @@ using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 
-public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : IClassFixture<E2eApplicationFactory>
+public sealed class DetectedSegmentsEndToEndTests(E2eApplicationFactory factory) : IClassFixture<E2eApplicationFactory>
 {
     [Fact(Timeout = 240_000)]
-    public async Task FindIntros_InNewAndReplacedEpisodes_OffersThemUntilTheFileChanges()
+    public async Task Find_InNewAndReplacedEpisodes_OffersIntrosAndCreditsUntilTheFileChanges()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var client = factory.CreateClient();
@@ -32,8 +32,8 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
         client.DefaultRequestHeaders.AddAuthHeader(token);
         var scans = factory.Services.GetRequiredService<ILibraryScanCoordinator>();
         var catalogue = factory.Services.GetRequiredService<IItemRepository>();
-        var finder = factory.Services.GetRequiredService<IIntroFinder>();
-        var cache = Path.Combine(factory.Services.GetRequiredService<IApplicationPaths>().CachePath, "intros");
+        var finder = factory.Services.GetRequiredService<ISegmentFinder>();
+        var cache = Path.Combine(factory.Services.GetRequiredService<IApplicationPaths>().CachePath, "segments");
 
         var directory = Directory.CreateTempSubdirectory("detected-intro-").FullName;
         try
@@ -42,11 +42,12 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
             var season = Directory.CreateDirectory(Path.Combine(television, "Theme Series", "Season 01")).FullName;
             string PathOf(int episode) => Path.Combine(season, $"Theme Series S01E0{episode}.mkv");
 
-            // The fourth has no intro. The fifth is not a film, and the sixth is away: they stop nothing.
+            // The second has a scene after the credits. The fourth has no intro and no credits. The fifth is not a film, and the sixth is away: they stop nothing.
             var coldOpens = new[] { 0, 12, 31 };
+            var lastScenes = new[] { 0, 14, 0 };
             for (var i = 0; i < coldOpens.Length; i++)
             {
-                await EndToEndMediaFixtures.CreateEpisodeAsync(PathOf(i + 1), i + 1, coldOpens[i], introSeconds: 25);
+                await EndToEndMediaFixtures.CreateEpisodeAsync(PathOf(i + 1), i + 1, coldOpens[i], introSeconds: 25, creditsSeconds: 40, lastSceneSeconds: lastScenes[i]);
             }
 
             await EndToEndMediaFixtures.CreateEpisodeAsync(PathOf(4), 4, 20, introSeconds: 0);
@@ -67,29 +68,44 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
             for (var i = 0; i < coldOpens.Length; i++)
             {
                 var intro = Assert.Single(await IntrosOf(i + 1));
-                Assert.Equal(MediaSegmentType.Intro, intro.Type);
                 Assert.Equal(MediaSegmentOrigin.Detected, intro.Origin);
                 Assert.InRange(TimeSpan.FromTicks(intro.StartTicks).TotalSeconds, coldOpens[i] - 0.5, coldOpens[i] + 1);
                 Assert.InRange(TimeSpan.FromTicks(intro.EndTicks).TotalSeconds, coldOpens[i] + 23.5, coldOpens[i] + 25.25);
+
+                var credits = Assert.Single(await SegmentsOf(i + 1, MediaSegmentType.Outro));
+                var end = EndToEndMediaFixtures.EpisodeSeconds - lastScenes[i];
+                Assert.Equal(MediaSegmentOrigin.Detected, credits.Origin);
+                Assert.InRange(TimeSpan.FromTicks(credits.StartTicks).TotalSeconds, end - 40.5, end - 39);
+                if (lastScenes[i] == 0)
+                {
+                    // Nothing is left, so a player offers the next episode.
+                    Assert.Equal(EpisodeOf(i + 1).RunTimeTicks, credits.EndTicks);
+                }
+                else
+                {
+                    Assert.InRange(TimeSpan.FromTicks(credits.EndTicks).TotalSeconds, end - 2, end);
+                }
             }
 
-            Assert.Empty(await IntrosOf(4));
-
-            Assert.Empty(await IntrosOf(5));
+            foreach (var episode in new[] { 4, 5 })
+            {
+                Assert.Empty(await IntrosOf(episode));
+                Assert.Empty(await SegmentsOf(episode, MediaSegmentType.Outro));
+            }
 
             // What is away is tried again. Nothing else is read a second time.
-            Assert.Equal(5, Directory.GetFiles(cache).Length);
+            Assert.Equal(2 * 5, Directory.GetFiles(cache).Length);
             File.Move(PathOf(6) + ".away", PathOf(6));
             await finder.FindAsync(new Progress<double>(), cancellationToken);
             Assert.Single(await IntrosOf(6));
             var kept = Directory.GetFiles(cache);
-            Assert.Equal(6, kept.Length);
+            Assert.Equal(2 * 6, kept.Length);
             var written = kept.Select(File.GetLastWriteTimeUtc).ToArray();
             await finder.FindAsync(new Progress<double>(), cancellationToken);
             Assert.Equal(written, kept.Select(File.GetLastWriteTimeUtc));
 
             // "No intro" is not found again.
-            var third = Assert.Single(catalogue.GetItemList(new InternalItemsQuery { Path = PathOf(3) })).Id;
+            var third = EpisodeOf(3).Id;
             using var refused = await client.PutAsJsonAsync($"MediaSegments/{third}/Intro", new SegmentTimesDto { StartTicks = 0, EndTicks = 0 }, JsonDefaults.Options, cancellationToken);
             refused.EnsureSuccessStatusCode();
 
@@ -103,10 +119,13 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
             Assert.InRange(TimeSpan.FromTicks(Assert.Single(await IntrosOf(2)).StartTicks).TotalSeconds, 11.5, 13);
             Assert.Empty(await IntrosOf(3));
 
-            async Task<IReadOnlyList<MediaSegmentDto>> IntrosOf(int episode)
+            BaseItem EpisodeOf(int episode) => Assert.Single(catalogue.GetItemList(new InternalItemsQuery { Path = PathOf(episode) }));
+
+            Task<IReadOnlyList<MediaSegmentDto>> IntrosOf(int episode) => SegmentsOf(episode, MediaSegmentType.Intro);
+
+            async Task<IReadOnlyList<MediaSegmentDto>> SegmentsOf(int episode, MediaSegmentType type)
             {
-                var item = Assert.Single(catalogue.GetItemList(new InternalItemsQuery { Path = PathOf(episode) }));
-                var result = await client.GetFromJsonAsync<QueryResult<MediaSegmentDto>>($"MediaSegments/{item.Id}", JsonDefaults.Options, cancellationToken);
+                var result = await client.GetFromJsonAsync<QueryResult<MediaSegmentDto>>($"MediaSegments/{EpisodeOf(episode).Id}?includeSegmentTypes={type}", JsonDefaults.Options, cancellationToken);
                 return result!.Items;
             }
         }

@@ -20,25 +20,26 @@ using Tesserafin.Model.Entities;
 namespace Tesserafin.Server.Implementations.MediaSegments;
 
 /// <summary>
-/// Finds the intros of the series: a passage of sound that is in the beginning of several episodes in a row.
+/// Finds the intros and the credits of the series: a passage of sound that is in the beginning of several episodes in
+/// a row, or in their end.
 /// </summary>
 /// <remarks>
-/// An episode is only compared with its neighbours, so a series can change its intro whenever it wants, and an
-/// episode with an intro of its own gets none. The fingerprints are kept in the cache: an episode is read once.
+/// An episode is only compared with its neighbours, so a series can change its music whenever it wants, and an
+/// episode with a music of its own gets nothing. The fingerprints are kept in the cache: an episode is read once.
 /// </remarks>
 /// <param name="items">The items of the libraries.</param>
-/// <param name="segments">Where the intros are stored.</param>
+/// <param name="segments">Where they are stored.</param>
 /// <param name="mediaEncoder">The FFmpeg build.</param>
 /// <param name="ffmpeg">Runs FFmpeg.</param>
 /// <param name="paths">The application paths.</param>
 /// <param name="logger">The logger.</param>
-public class IntroFinder(
+public class SegmentFinder(
     IItemQueryService items,
     IMediaSegmentManager segments,
     IMediaEncoder mediaEncoder,
     IFfmpegProcessRunner ffmpeg,
     IApplicationPaths paths,
-    ILogger<IntroFinder> logger) : IIntroFinder
+    ILogger<SegmentFinder> logger) : ISegmentFinder
 {
     /// <summary>Raise it when a fingerprint or a comparison would give something else: all is looked at again.</summary>
     private const int Version = 1;
@@ -49,13 +50,13 @@ public class IntroFinder(
     /// </summary>
     private const int Neighbours = 8;
 
-    /// <summary>The words of the shortest intro that is worth a button.</summary>
+    /// <summary>The words of the shortest passage that is worth a button.</summary>
     private const int Shortest = 15 * AudioFingerprint.WordsPerSecond;
 
     /// <summary>The words of the longest. More in common than that, and it is the same episode twice.</summary>
     private const int Longest = 150 * AudioFingerprint.WordsPerSecond;
 
-    private static readonly TimeSpan _longestBeginning = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan _longestPart = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan _shortestEpisode = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan _margin = TimeSpan.FromSeconds(0.5);
     private static readonly TimeSpan _longestRead = TimeSpan.FromMinutes(10);
@@ -76,11 +77,14 @@ public class IntroFinder(
             });
             try
             {
-                await FindAsync(episodes.OfType<Episode>().Where(IsComparable), cancellationToken).ConfigureAwait(false);
+                foreach (var type in new[] { MediaSegmentType.Intro, MediaSegmentType.Outro })
+                {
+                    await FindAsync(type, episodes.OfType<Episode>().Where(IsComparable), cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (IOException ex)
             {
-                logger.LogWarning(ex, "Could not look for the intro of {Series}, trying again next time", series[i].Path);
+                logger.LogWarning(ex, "Could not look for the intros and the credits of {Series}, trying again next time", series[i].Path);
             }
 
             progress.Report(100.0 * (i + 1) / series.Count);
@@ -94,12 +98,12 @@ public class IntroFinder(
             && episode.LinkedAlternateVersions.Length == 0
             && episode.RunTimeTicks > _shortestEpisode.Ticks;
 
-    private async Task FindAsync(IEnumerable<Episode> series, CancellationToken cancellationToken)
+    private async Task FindAsync(MediaSegmentType type, IEnumerable<Episode> series, CancellationToken cancellationToken)
     {
         var episodes = series
             .OrderBy(episode => episode.ParentIndexNumber)
             .ThenBy(episode => episode.IndexNumber)
-            .Select(episode => new Beginning(episode, GetCachePath(episode)))
+            .Select(episode => new Part(episode, type, GetCachePath(episode, type)))
             .ToList();
         if (episodes.Count <= RecurringPassages.Peers || episodes.TrueForAll(episode => !episode.IsNew))
         {
@@ -137,7 +141,7 @@ public class IntroFinder(
         }
     }
 
-    private async Task CompareAsync(Beginning episode, List<Beginning> around, CancellationToken cancellationToken)
+    private async Task CompareAsync(Part episode, List<Part> around, CancellationToken cancellationToken)
     {
         var passages = RecurringPassages.Find(
             episode.Words!,
@@ -145,23 +149,23 @@ public class IntroFinder(
             Shortest);
 
         // With two passages, one may be a summary of what happened before: which one is the intro is a guess.
-        // Too much of the intro is better than a missing word after it. The first word is about the first second.
-        (long Start, long End)? intro = passages is [var (start, end)] && end - start <= Longest
-            ? (start <= AudioFingerprint.WordsPerSecond ? 0 : AudioFingerprint.TimeOf(start).Ticks, (AudioFingerprint.TimeOf(end) - _margin).Ticks)
+        (long Start, long End)? times = passages is [var (start, end)] && end - start <= Longest
+            ? (episode.StartOf(start).Ticks, episode.EndOf(end).Ticks)
             : null;
-        if (intro is { } found)
+        if (times is { } found)
         {
             logger.LogInformation(
-                "Found the intro of {Episode}: {Start} to {End}",
+                "Found the {Type} of {Episode}: {Start} to {End}",
+                episode.Type,
                 episode.Item.Path,
                 TimeSpan.FromTicks(found.Start),
                 TimeSpan.FromTicks(found.End));
         }
 
-        await segments.SetSegmentAsync(episode.Item.Id, MediaSegmentType.Intro, MediaSegmentOrigin.Detected, intro, cancellationToken).ConfigureAwait(false);
+        await segments.SetSegmentAsync(episode.Item.Id, episode.Type, MediaSegmentOrigin.Detected, times, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<uint[]> ReadAsync(Beginning episode, CancellationToken cancellationToken)
+    private async Task<uint[]> ReadAsync(Part episode, CancellationToken cancellationToken)
     {
         if (!episode.IsNew)
         {
@@ -169,7 +173,6 @@ public class IntroFinder(
         }
 
         var path = episode.Item.Path;
-        var length = TimeSpan.FromTicks(Math.Min(_longestBeginning.Ticks, episode.Item.RunTimeTicks!.Value / 3));
         var output = Path.Combine(paths.TempDirectory, Guid.NewGuid() + ".pcm");
         Directory.CreateDirectory(paths.TempDirectory);
         try
@@ -178,7 +181,7 @@ public class IntroFinder(
             var result = await ffmpeg.RunFileAsync(
                 FfmpegCommand.FromArgumentLine(
                     mediaEncoder.EncoderPath,
-                    string.Create(CultureInfo.InvariantCulture, $"-y -v error -threads 1 -t {length.TotalSeconds:F0} -i {input} -map 0:a:0 -ac 1 -ar {AudioFingerprint.SampleRate} -f s16le \"{output}\"")),
+                    string.Create(CultureInfo.InvariantCulture, $"-y -v error -threads 1 -ss {episode.Start.TotalSeconds:F3} -t {episode.Length.TotalSeconds:F0} -i {input} -map 0:a:0 -ac 1 -ar {AudioFingerprint.SampleRate} -f s16le \"{output}\"")),
                 _longestRead,
                 cancellationToken).ConfigureAwait(false);
             if (result.ExitCode == 0)
@@ -199,7 +202,7 @@ public class IntroFinder(
         return [];
     }
 
-    private void Keep(Beginning episode)
+    private void Keep(Part episode)
     {
         if (episode is { IsNew: true, IsOutOfReach: false })
         {
@@ -214,11 +217,11 @@ public class IntroFinder(
     }
 
     /// <summary>The name changes with the file and with the way it is looked at.</summary>
-    private string GetCachePath(Episode episode)
+    private string GetCachePath(Episode episode, MediaSegmentType type)
         => Path.Combine(
             paths.CachePath,
-            "intros",
-            string.Create(CultureInfo.InvariantCulture, $"{episode.Id:N}-{episode.DateModified.Ticks:x}-{episode.Size:x}-{Version}"));
+            "segments",
+            string.Create(CultureInfo.InvariantCulture, $"{episode.Id:N}-{episode.DateModified.Ticks:x}-{episode.Size:x}-{type}-{Version}"));
 
     /// <summary>
     /// Whether it was never looked at. What was is marked as in use: the cache drops the rest after a month. That
@@ -235,10 +238,16 @@ public class IntroFinder(
         return !file.Exists;
     }
 
-    /// <summary>The beginning of an episode.</summary>
-    private sealed class Beginning(Episode item, string cachePath)
+    /// <summary>The beginning of an episode, where its intro is, or its end, where its credits are.</summary>
+    private sealed class Part(Episode item, MediaSegmentType type, string cachePath)
     {
         public Episode Item { get; } = item;
+
+        public MediaSegmentType Type { get; } = type;
+
+        public TimeSpan Length { get; } = TimeSpan.FromTicks(Math.Min(_longestPart.Ticks, item.RunTimeTicks!.Value / 3));
+
+        public TimeSpan Start => Type == MediaSegmentType.Intro ? TimeSpan.Zero : TimeSpan.FromTicks(Item.RunTimeTicks!.Value) - Length;
 
         public string CachePath { get; } = cachePath;
 
@@ -248,5 +257,18 @@ public class IntroFinder(
         public bool IsOutOfReach { get; set; }
 
         public uint[]? Words { get; set; }
+
+        /// <summary>The time in the episode. The first word is about the first second.</summary>
+        public TimeSpan StartOf(int word)
+            => Start + (word <= AudioFingerprint.WordsPerSecond ? TimeSpan.Zero : AudioFingerprint.TimeOf(word));
+
+        /// <summary>
+        /// The time in the episode, a little early: too much of the music is better than a missing word after it.
+        /// After the credits there may be nothing.
+        /// </summary>
+        public TimeSpan EndOf(int word)
+            => Type == MediaSegmentType.Outro && word >= Words!.Length - AudioFingerprint.WordsPerSecond
+                ? Start + Length
+                : Start + AudioFingerprint.TimeOf(word) - _margin;
     }
 }

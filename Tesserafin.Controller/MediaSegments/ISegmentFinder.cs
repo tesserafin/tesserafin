@@ -5,9 +5,9 @@ using System.Threading.Tasks;
 namespace Tesserafin.Controller.MediaSegments;
 
 /// <summary>
-/// Finds the intros of the series by what their episodes have in common.
+/// Finds the intros and the credits of the series by what their episodes have in common.
 /// </summary>
-public interface IIntroFinder
+public interface ISegmentFinder
 {
     /// <summary>
     /// Looks at the episodes that are new or changed since the last time, and stores what it finds.

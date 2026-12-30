@@ -38,10 +38,10 @@ reasons are under Security and Changed.
 
 ### Added
 
-- The server finds the intro of a series by itself: it compares the sound of the beginning of neighbouring
-  episodes, and a player offers to skip what they share. An intro found this way is never skipped without
-  asking, as it can be wrong. A chapter named "Intro" still comes first. This reads each episode once, in the
-  background; the task is "Find Intros".
+- The server finds the intro and the credits of a series by itself: it compares the sound of neighbouring episodes,
+  and a player offers to skip what they share. What is found this way is never skipped without asking, as it can be
+  wrong. A chapter named "Intro" or "Credits" still comes first. This reads the beginning and the end of each
+  episode once, in the background; the task is "Find Intros and Credits".
 - An administrator can say where the intro and the credits of an episode are, or that it has none. This comes before
   the rest until the file changes.
 - **An installation in one command.** `install.sh` asks where the films are, finds a free port, hands the

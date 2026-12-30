@@ -12,24 +12,24 @@ namespace Tesserafin.Server.Core.ScheduledTasks.Tasks;
 /// Finds the intros of the new episodes.
 /// </summary>
 /// <param name="localization">The localization manager.</param>
-/// <param name="introFinder">Finds the intros.</param>
-public class FindIntrosTask(ILocalizationManager localization, IIntroFinder introFinder) : IScheduledTask
+/// <param name="segmentFinder">Finds the intros.</param>
+public class FindSegmentsTask(ILocalizationManager localization, ISegmentFinder segmentFinder) : IScheduledTask
 {
     /// <inheritdoc/>
-    public string Name => localization.GetLocalizedString("TaskFindIntros");
+    public string Name => localization.GetLocalizedString("TaskFindSegments");
 
     /// <inheritdoc/>
-    public string Description => localization.GetLocalizedString("TaskFindIntrosDescription");
+    public string Description => localization.GetLocalizedString("TaskFindSegmentsDescription");
 
     /// <inheritdoc/>
     public string Category => localization.GetLocalizedString("TasksLibraryCategory");
 
     /// <inheritdoc/>
-    public string Key => "FindIntros";
+    public string Key => "FindSegments";
 
     /// <inheritdoc/>
     public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
-        => introFinder.FindAsync(progress, cancellationToken);
+        => segmentFinder.FindAsync(progress, cancellationToken);
 
     /// <inheritdoc/>
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()

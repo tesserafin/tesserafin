@@ -25,7 +25,11 @@ namespace Tesserafin.Server.Implementations.MediaSegments;
 /// <param name="chapterRepository">The chapter repository.</param>
 public class MediaSegmentManager(IDbContextFactory<TesserafinDbContext> dbProvider, IChapterRepository chapterRepository) : IMediaSegmentManager
 {
-    private const string ChapterProviderName = "Embedded intro chapters";
+    private static readonly (MediaSegmentType Type, string[] Names)[] _chapterNames =
+    [
+        (MediaSegmentType.Intro, ["Intro"]),
+        (MediaSegmentType.Outro, ["Credits", "End Credits", "Outro"]),
+    ];
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<MediaSegmentDto>> GetSegmentsAsync(BaseItem item, IEnumerable<MediaSegmentType>? types)
@@ -96,13 +100,9 @@ public class MediaSegmentManager(IDbContextFactory<TesserafinDbContext> dbProvid
     /// <summary>Keeps one segment of each type: the one whose origin knows best.</summary>
     private IEnumerable<MediaSegmentDto> Choose(BaseItem item, IEnumerable<MediaSegment> stored)
     {
-        var known = stored.Select(Map);
-        if (GetChapterIntro(item) is { } chapter)
-        {
-            known = known.Append(chapter);
-        }
-
-        return known
+        return stored
+            .Select(Map)
+            .Concat(GetChapterSegments(item))
             .GroupBy(segment => segment.Type)
             .Select(segments => segments.MinBy(segment => segment.Origin switch
             {
@@ -113,54 +113,45 @@ public class MediaSegmentManager(IDbContextFactory<TesserafinDbContext> dbProvid
             .Where(segment => segment.EndTicks > segment.StartTicks);
     }
 
-    private MediaSegmentDto? GetChapterIntro(BaseItem item)
+    private IEnumerable<MediaSegmentDto> GetChapterSegments(BaseItem item)
     {
         // An item-level segment can only describe one timeline.
-        if (item is not Episode { IsFileProtocol: true, IsVirtualItem: false, IsStacked: false } episode
+        if (item is not Episode { IsFileProtocol: true, IsVirtualItem: false, IsStacked: false, RunTimeTicks: { } length and > 0 } episode
             || episode.LocalAlternateVersions.Length != 0
-            || episode.LinkedAlternateVersions.Length != 0
-            || episode.RunTimeTicks is not > 0)
+            || episode.LinkedAlternateVersions.Length != 0)
         {
-            return null;
+            yield break;
         }
 
-        // Use the current chapter snapshot, so refreshing the media also replaces its intro boundaries.
+        // Use the current chapter snapshot, so refreshing the media also replaces the boundaries.
         var chapters = chapterRepository.GetChapters([episode.Id])[episode.Id].ToList();
-        int introIndex = -1;
-        for (int i = 0; i < chapters.Count; i++)
+        foreach (var (type, names) in _chapterNames)
         {
-            if (string.Equals(chapters[i].Name?.Trim(), "Intro", StringComparison.OrdinalIgnoreCase))
+            var named = chapters.FindAll(chapter => names.Contains(chapter.Name?.Trim(), StringComparer.OrdinalIgnoreCase));
+            if (named is not [var only])
             {
-                if (introIndex != -1)
-                {
-                    return null;
-                }
-
-                introIndex = i;
+                continue;
             }
-        }
 
-        if (introIndex < 0 || introIndex + 1 == chapters.Count)
-        {
-            return null;
-        }
+            // Only the credits can be the last chapter: an intro is before something.
+            var next = chapters.IndexOf(only) + 1;
+            var start = only.StartPositionTicks;
+            var end = next < chapters.Count ? chapters[next].StartPositionTicks : length;
+            if (start < 0 || end <= start || end > length || (type == MediaSegmentType.Intro && end == length))
+            {
+                continue;
+            }
 
-        var start = chapters[introIndex].StartPositionTicks;
-        var end = chapters[introIndex + 1].StartPositionTicks;
-        if (start < 0 || end <= start || end >= episode.RunTimeTicks)
-        {
-            return null;
+            yield return new MediaSegmentDto
+            {
+                Id = FormattableString.Invariant($"Embedded chapters/{episode.Id:N}/{type}/{start}/{end}").GetMD5(),
+                ItemId = episode.Id,
+                Type = type,
+                StartTicks = start,
+                EndTicks = end,
+                Origin = MediaSegmentOrigin.Chapter,
+            };
         }
-
-        return new MediaSegmentDto
-        {
-            Id = FormattableString.Invariant($"{ChapterProviderName}/{episode.Id:N}/{start}/{end}").GetMD5(),
-            ItemId = episode.Id,
-            Type = MediaSegmentType.Intro,
-            StartTicks = start,
-            EndTicks = end,
-            Origin = MediaSegmentOrigin.Chapter,
-        };
     }
 
     private static MediaSegmentDto Map(MediaSegment segment)

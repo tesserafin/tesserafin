@@ -30,6 +30,9 @@ public static class EndToEndMediaFixtures
 
     public const int Height = 240;
 
+    /// <summary>The length of the episodes of <see cref="CreateEpisodeAsync"/>.</summary>
+    public const int EpisodeSeconds = 310;
+
     /// <summary>
     /// Gets the real ffprobe binary this class shells out to. Resolved as ffmpeg's own sibling when
     /// <c>FFMPEG_PATH</c> names an explicit binary (the same override
@@ -517,28 +520,32 @@ public static class EndToEndMediaFixtures
 
     /// <summary>
     /// Creates an episode of a little more than five minutes: a cold open, an intro that sounds the same in
-    /// every episode, then a story. Each is noise, and only the intro is the same noise.
+    /// every episode, a story, credits that sound the same too, and a last scene. Each is noise, and only the intro
+    /// and the credits are the same noise.
     /// </summary>
     /// <param name="path">The Matroska file to write.</param>
     /// <param name="story">What makes the sound of the story different from the others.</param>
     /// <param name="coldOpenSeconds">Where the intro starts.</param>
     /// <param name="introSeconds">The length of the intro, or 0 for none.</param>
+    /// <param name="creditsSeconds">The length of the credits, or 0 for none.</param>
+    /// <param name="lastSceneSeconds">What comes after the credits.</param>
     /// <returns>A task that completes when the file is written.</returns>
-    public static async Task CreateEpisodeAsync(string path, int story, int coldOpenSeconds, int introSeconds)
+    public static async Task CreateEpisodeAsync(string path, int story, int coldOpenSeconds, int introSeconds, int creditsSeconds = 0, int lastSceneSeconds = 0)
     {
-        const int Length = 310;
         var parts = new[]
         {
             (Seed: (story * 10) + 1, Seconds: coldOpenSeconds),
             (Seed: 1000, Seconds: introSeconds),
-            (Seed: (story * 10) + 2, Seconds: Length - coldOpenSeconds - introSeconds),
+            (Seed: (story * 10) + 2, Seconds: EpisodeSeconds - coldOpenSeconds - introSeconds - creditsSeconds - lastSceneSeconds),
+            (Seed: 2000, Seconds: creditsSeconds),
+            (Seed: (story * 10) + 3, Seconds: lastSceneSeconds),
         }.Where(part => part.Seconds > 0).ToArray();
         var sound = string.Join(';', parts.Select((part, i) => FormattableString.Invariant($"anoisesrc=seed={part.Seed}:duration={part.Seconds}:sample_rate=48000:amplitude=0.3[p{i}]")));
         var joined = string.Concat(parts.Select((_, i) => FormattableString.Invariant($"[p{i}]")));
         await RunFfmpegAsync(
         [
             "-hide_banner", "-loglevel", "error", "-y",
-            "-f", "lavfi", "-i", FormattableString.Invariant($"color=c=black:s=64x64:r=1:d={Length}"),
+            "-f", "lavfi", "-i", FormattableString.Invariant($"color=c=black:s=64x64:r=1:d={EpisodeSeconds}"),
             "-filter_complex", FormattableString.Invariant($"{sound};{joined}concat=n={parts.Length}:v=0:a=1[a]"),
             "-map", "0:v:0", "-map", "[a]",
             "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-b:a", "96k",

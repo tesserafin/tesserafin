@@ -100,7 +100,7 @@ public static class RecurringPassages
 
             if (start >= 0 && (!same || i == count - 1))
             {
-                Keep(left, start, middle, first);
+                Keep(left, start, same ? count : middle, first);
                 start = -1;
             }
         }
