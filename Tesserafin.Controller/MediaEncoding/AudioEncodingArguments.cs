@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Tesserafin.Extensions;
 using Tesserafin.Model.Entities;
 
@@ -29,6 +30,8 @@ public static class AudioEncodingArguments
 
     // The noise bitstream filter's drop= parameter requires FFmpeg 5.0.
     private static readonly Version _minFFmpegNoiseBsfDrop = new Version(5, 0);
+
+    private static readonly string[] _codecsOfAnyLayout = ["ac3", "eac3"];
 
     // Set max transcoding channels for encoders that can't handle more than a set amount of channels
     // AAC, FLAC, ALAC, libopus, libvorbis encoders all support at least 8 channels
@@ -186,7 +189,9 @@ public static class AudioEncodingArguments
 
         // Avoid transcoding to audio channels other than 1ch, 2ch, 6ch (5.1 layout) and 8ch (7.1 layout).
         // https://developer.apple.com/documentation/http_live_streaming/hls_authoring_specification_for_apple_devices
+        // Not for AC-3 and E-AC-3: whoever decodes them knows every layout.
         if (state.TranscodingType != TranscodingJobType.Progressive
+            && !_codecsOfAnyLayout.Contains(codec, StringComparer.OrdinalIgnoreCase)
             && ((resultChannels > 2 && resultChannels < 6) || resultChannels == 7))
         {
             // We can let FFMpeg supply an extra LFE channel for 5ch and 7ch to make them 5.1 and 7.1

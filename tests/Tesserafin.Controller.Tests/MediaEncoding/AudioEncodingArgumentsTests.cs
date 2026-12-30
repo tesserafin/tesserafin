@@ -111,6 +111,8 @@ namespace Tesserafin.Controller.Tests.MediaEncoding
         [InlineData(TranscodingJobType.Hls, "aac", 5, 6)] // HLS gets an LFE channel added
         [InlineData(TranscodingJobType.Hls, "aac", 7, 8)]
         [InlineData(TranscodingJobType.Hls, "aac", 3, 2)] // other layouts downmix to stereo
+        [InlineData(TranscodingJobType.Hls, "ac3", 4, 4)] // but not in the codecs of an amplifier
+        [InlineData(TranscodingJobType.Hls, "eac3", 5, 5)]
         [InlineData(TranscodingJobType.Progressive, "aac", 5, 5)]
         [InlineData(TranscodingJobType.Hls, "copy", 5, 5)] // a copied stream keeps its layout
         public void GetChannels_HonoursEncoderLimitsAndHlsLayouts(TranscodingJobType jobType, string outputCodec, int sourceChannels, int expected)
