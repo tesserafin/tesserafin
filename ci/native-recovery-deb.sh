@@ -41,7 +41,7 @@ esac
 PORT=8096
 ADMIN_USER="a2admin"
 ADMIN_PASS="a2-round-trip-pass"
-POS_TICKS=100000000
+POS_TICKS=290000000             # 29 s of the 30 s clip: watched
 AUTH_HDR='MediaBrowser Client="tf-a2", Device="roundtrip", DeviceId="tf-a2-rt", Version="1.0"'
 STATE_DIRS=(etc/tesserafin var/lib/tesserafin)
 ALL_DIRS=(/etc/tesserafin /var/lib/tesserafin /var/cache/tesserafin /var/log/tesserafin)

@@ -76,7 +76,7 @@ ADMIN_USER="a6admin"
 ADMIN_PASS="a6-upgrade-rehearsal-pass"
 SECOND_USER="a6viewer"
 SERVER_NAME="A6 Upgrade Rehearsal"
-POS_TICKS=100000000             # 10s in ticks; ~33% of the 30s clip
+POS_TICKS=290000000             # 29 s of the 30 s clip: watched
 AUTH_HDR='MediaBrowser Client="tf-a6", Device="upgrade", DeviceId="tf-a6-up", Version="1.0"'
 # The server can take the better part of a minute to exit cleanly after real
 # work; a short stop timeout would SIGKILL it mid-write and invalidate the test.

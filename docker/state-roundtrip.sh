@@ -56,7 +56,7 @@ HELPER="busybox:stable@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb
 
 ADMIN_USER="a2admin"
 ADMIN_PASS="a2-round-trip-pass"
-POS_TICKS=100000000             # 10s in ticks; ~33% of the 30s clip (below "played")
+POS_TICKS=290000000             # 29 s of the 30 s clip: watched
 AUTH_HDR='MediaBrowser Client="tf-a2", Device="roundtrip", DeviceId="tf-a2-rt", Version="1.0"'
 STATE_MOVIE="Test Movie (2020)"
 PLAYER_MOVIE="Recovery Playback (2021)"
