@@ -18,12 +18,15 @@ passes 90 %. Audiobooks use minutes instead: five from the start, five before th
 
 ## Where a series continues
 
-`GET /Shows/NextUp?seriesId=…` answers with one episode, in this order:
+`GET /Shows/NextUp?seriesId=…` answers with one episode at most, in this order:
 
 1. the most recent episode with a resume position, at that position, even if later
    episodes are already watched;
 2. the episode after the one finished most recently;
-3. the first episode, when nothing was watched or the last one is finished.
+3. the first episode, when nothing was watched.
+
+It answers with none once the last episode is finished: "Play" then starts the
+series again at the first one, and an episode added later is the next one.
 
 "Most recent" is the date of the last playback, not the highest number: someone
 who watches a series again continues in the second viewing.

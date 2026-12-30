@@ -1,7 +1,7 @@
 # A real server for browser tests
 
 `ci/serve-e2e.sh` starts a Tesserafin server that a browser can reach: bound to a TCP port, serving a
-web build, with an administrator, a restricted user and four small libraries. It keeps everything in a
+web build, with an administrator, a restricted user and five small libraries. It keeps everything in a
 temporary folder, which it removes on exit.
 
 The integration tests run the server in process, without a socket, so no browser can use them.

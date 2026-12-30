@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts a real Tesserafin server for browser tests: bound to a TCP port, serving a web build, with
-# an administrator, a restricted user and four small libraries. Everything lives in a temporary
+# an administrator, a restricted user and five small libraries. Everything lives in a temporary
 # folder that is removed on exit. See docs/e2e-real-server.md.
 #
 # The integration tests cannot stand in for it: they run the server in process, with no socket a
@@ -43,6 +43,10 @@
 #   library "Series Probes" (tvshows): two episodes in a row, for the play queue
 #     Probe Series S01E01.mkv                 H264 + AC-3 in Matroska      audio transcode
 #     Probe Series S01E02.ts                  H264 + AAC in MPEG-TS        remux
+#
+#   library "Series Marathon" (tvshows): 110 episodes, for what follows an episode, a season and a device
+#     Long Series S01E01-S01E105.mp4          H264 + AAC English, French   direct play, remux for French
+#     Long Series S02E01-S02E05.mp4           H264 + AAC French, English   the same, in the other order
 #
 # Chromium decodes neither MPEG-4 Part 2 nor AC-3, and the web client declares no MPEG-TS, which is
 # what makes the remux and transcode cases certain (docs/playback-remux-rig.md).
@@ -139,6 +143,7 @@ MEDIA_DIR="$DATADIR/media/movies"
 PROBE_DIR="$DATADIR/media/probes"
 FILM_ROOT="$DATADIR/media/films"
 SERIES_ROOT="$DATADIR/media/series"
+LONG_SERIES_ROOT="$DATADIR/media/long-series"
 LOG_FILE="$DATADIR/server.log"
 mkdir -p "$CONFIG_DIR" "$MEDIA_DIR" "$PROBE_DIR"
 
@@ -421,6 +426,34 @@ assert_codec     "$EPISODE2_FILE" v:0 h264
 assert_codec     "$EPISODE2_FILE" a:0 aac
 assert_under_1mib "$EPISODE2_FILE"
 
+# --- 8. A LONG SERIES: every episode of a season is a link to the same file ---------------------
+long_season() {
+    # long_season SEASON EPISODES FIRST_LANGUAGE SECOND_LANGUAGE
+    local dir file season number
+    season="$(printf '%02d' "$1")"
+    dir="$LONG_SERIES_ROOT/Long Series/Season $season"
+    file="$dir/Long Series S${season}E01.mp4"
+    mkdir -p "$dir"
+    log "fixture: $file and $(($2 - 1)) more (H264 + AAC $3 and $4 in MP4, 20 s)"
+    ffmpeg -hide_banner -loglevel error -y \
+        -f lavfi -i "testsrc=size=320x240:rate=15:duration=20" \
+        -f lavfi -i "sine=frequency=440:duration=20" \
+        -f lavfi -i "sine=frequency=550:duration=20" \
+        -map 0:v -map 1:a -map 2:a \
+        -c:v libx264 -preset ultrafast -crf 36 -pix_fmt yuv420p \
+        -g 15 -keyint_min 15 -sc_threshold 0 \
+        -c:a aac -b:a 64k -metadata:s:a:0 "language=$3" -metadata:s:a:1 "language=$4" \
+        -movflags +faststart "$file"
+    assert_container "$file" mp4
+    assert_codec     "$file" a:1 aac
+    assert_under_1mib "$file"
+    for number in $(seq -f '%02g' 2 "$2"); do
+        ln "$file" "$dir/Long Series S${season}E${number}.mp4"
+    done
+}
+long_season 1 105 eng fra
+long_season 2 5 fra eng
+
 # ---------------------------------------------------------------------------
 # network.xml: the server takes its port from there and ignores ASPNETCORE_URLS
 # ---------------------------------------------------------------------------
@@ -500,7 +533,7 @@ log "real application is serving on ${BASE_URL}"
 # ---------------------------------------------------------------------------
 # Seeding, through the public API only
 # ---------------------------------------------------------------------------
-banner "Seeding administrator '${E2E_USER}' and the four libraries"
+banner "Seeding administrator '${E2E_USER}' and the five libraries"
 
 api() {
     # api METHOD PATH [curl args...]
@@ -554,12 +587,13 @@ add_library() {
 add_library "Movies" movies "$MEDIA_DIR" false
 add_library "Film Probes" "" "$FILM_ROOT" false
 add_library "Series Probes" tvshows "$SERIES_ROOT" false
+add_library "Series Marathon" tvshows "$LONG_SERIES_ROOT" false
 add_library "Codec Probes" homevideos "$PROBE_DIR" true
 
 # ---------------------------------------------------------------------------
 # The scan runs in the background: wait for the libraries to appear
 # ---------------------------------------------------------------------------
-banner "Waiting for the four library views to materialize in /UserViews"
+banner "Waiting for the library views to materialize in /UserViews"
 views_ready=0
 for _ in $(seq 1 "$READY_TIMEOUT"); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -590,7 +624,7 @@ if [ "$views_ready" -ne 1 ]; then
     tail -40 "$LOG_FILE" >&2 || true
     exit 1
 fi
-log "the four library views are visible in /UserViews"
+log "the library views are visible in /UserViews"
 
 MOVIES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("CollectionType") == "movies"))')"
 PROBES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("CollectionType") == "homevideos"))')"
@@ -630,7 +664,9 @@ for _ in $(seq 1 "$READY_TIMEOUT"); do
         sleep 1
         continue
     fi
-    if CHECK_REPORT="$(TESSERAFIN_ITEMS_MOVIES="$ITEMS_MOVIES" TESSERAFIN_ITEMS_PROBES="$ITEMS_PROBES" TESSERAFIN_ITEMS_FILMS="$ITEMS_FILMS" TESSERAFIN_ITEMS_SERIES="$ITEMS_SERIES" python3 -c '
+    # In a file: Linux refuses a variable over 128 KiB, and there are more than a hundred episodes.
+    printf '%s' "$ITEMS_SERIES" >"$DATADIR/episodes.json"
+    if CHECK_REPORT="$(TESSERAFIN_ITEMS_MOVIES="$ITEMS_MOVIES" TESSERAFIN_ITEMS_PROBES="$ITEMS_PROBES" TESSERAFIN_ITEMS_FILMS="$ITEMS_FILMS" EPISODES_FILE="$DATADIR/episodes.json" python3 -c '
 import json, os, sys
 
 def load(var):
@@ -642,7 +678,10 @@ def load(var):
 movies = [i for i in load("TESSERAFIN_ITEMS_MOVIES") if i.get("Type") == "Movie"]
 probes = [i for i in load("TESSERAFIN_ITEMS_PROBES") if i.get("Type") in ("Video", "Movie")]
 films = [i for i in load("TESSERAFIN_ITEMS_FILMS") if i.get("Type") in ("Video", "Movie")]
-episodes = [i for i in load("TESSERAFIN_ITEMS_SERIES") if i.get("Type") in ("Video", "Movie", "Episode")]
+with open(os.environ["EPISODES_FILE"]) as answer:
+    every_episode = [i for i in json.load(answer).get("Items", []) if i.get("Type") in ("Video", "Movie", "Episode")]
+episodes = [i for i in every_episode if not (i.get("Name") or "").startswith("Long Series")]
+long_series = [i for i in every_episode if i not in episodes]
 
 problems = []
 
@@ -717,6 +756,12 @@ for label, episode, number in (("S01E01", episode1, 1), ("S01E02", episode2, 2))
     elif episode.get("IndexNumber") != number or episode.get("ParentIndexNumber") != 1:
         problems.append("%s numbered S%sE%s, expected S1E%d"
                         % (label, episode.get("ParentIndexNumber"), episode.get("IndexNumber"), number))
+
+numbers = sorted((i.get("ParentIndexNumber"), i.get("IndexNumber")) for i in long_series
+                 if i.get("ParentIndexNumber") and i.get("IndexNumber") and len(codecs(i, "Audio")) == 2)
+if numbers != [(1, n) for n in range(1, 106)] + [(2, n) for n in range(1, 6)]:
+    problems.append("Long Series holds %d numbered episodes with two languages, expected 110 (of %d)"
+                    % (len(numbers), len(long_series)))
 
 if smoke is not None:
     ext = [ s for s in smoke.get("MediaStreams", []) or []
