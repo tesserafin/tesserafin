@@ -786,6 +786,9 @@ numbers = sorted((i.get("ParentIndexNumber"), i.get("IndexNumber")) for i in lon
 if numbers != [(1, n) for n in range(1, 106)] + [(2, n) for n in range(1, 6)]:
     problems.append("Long Series holds %d numbered episodes with their languages in order, expected 110 (of %d)"
                     % (len(numbers), len(long_series)))
+unknown = [i.get("Name") for i in every_episode if i not in episodes + long_series + vanishing_series]
+if unknown:
+    problems.append("the episodes %s belong to no series of this rig" % unknown)
 if len(vanishing_series) != 5:
     problems.append("Vanishing Series holds %d episodes, expected 5" % len(vanishing_series))
 
