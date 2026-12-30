@@ -23,11 +23,8 @@ public interface IItemReadServices
     /// <summary>Gets the resolver for saved links in the catalogue.</summary>
     LinkedChildResolver LinkedChildren { get; }
 
-    /// <summary>Gets the configured defaults for metadata and name sorting.</summary>
+    /// <summary>Gets the configured defaults for metadata.</summary>
     ItemMetadataDefaults MetadataDefaults { get; }
-
-    /// <summary>Gets a value indicating whether channel names are included in Live TV user data keys.</summary>
-    bool IncludeLiveTvChannelNameInUserDataKeys { get; }
 
     /// <summary>Gets the configured movie title prefix for the legacy guide provider.</summary>
     string? LiveTvMoviePrefix { get; }

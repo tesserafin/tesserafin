@@ -7,7 +7,6 @@ using System.Linq;
 using System.Threading;
 using BitFaster.Caching.Lru;
 using Microsoft.EntityFrameworkCore;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
@@ -41,17 +40,15 @@ namespace Tesserafin.Server.Core.Library
         /// <summary>
         /// Initializes a new instance of the <see cref="UserDataManager"/> class.
         /// </summary>
-        /// <param name="config">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
         /// <param name="repository">Instance of the <see cref="IDbContextFactory{TesserafinDbContext}"/> interface.</param>
         /// <param name="itemCountService">Instance of the <see cref="IItemCountService"/> interface.</param>
         public UserDataManager(
-            IServerConfigurationManager config,
             IDbContextFactory<TesserafinDbContext> repository,
             IItemCountService itemCountService)
         {
             _repository = repository;
             _itemCountService = itemCountService;
-            _cache = new FastConcurrentLru<string, UserItemData>(Environment.ProcessorCount, config.Configuration.CacheSize, StringComparer.OrdinalIgnoreCase);
+            _cache = new FastConcurrentLru<string, UserItemData>(Environment.ProcessorCount, Environment.ProcessorCount * 100, StringComparer.OrdinalIgnoreCase);
         }
 
         /// <inheritdoc />

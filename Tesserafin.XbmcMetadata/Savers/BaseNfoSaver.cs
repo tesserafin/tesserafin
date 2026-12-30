@@ -215,23 +215,6 @@ namespace Tesserafin.XbmcMetadata.Savers
             {
                 await stream.CopyToAsync(filestream, cancellationToken).ConfigureAwait(false);
             }
-
-            if (ConfigurationManager.Configuration.SaveMetadataHidden)
-            {
-                SetHidden(path, true);
-            }
-        }
-
-        private void SetHidden(string path, bool hidden)
-        {
-            try
-            {
-                FileSystem.SetHidden(path, hidden);
-            }
-            catch (IOException ex)
-            {
-                Logger.LogError(ex, "Error setting hidden attribute on {Path}", path);
-            }
         }
 
         private void Save(BaseItem item, Stream stream, string xmlPath)
@@ -753,11 +736,11 @@ namespace Tesserafin.XbmcMetadata.Savers
                 }
             }
 
-            AddImages(item, writer, libraryManager);
+            AddImages(item, writer);
 
             if (item is not MusicAlbum && item is not MusicArtist)
             {
-                AddActors(people, writer, libraryManager, itemPeopleService);
+                AddActors(people, writer, itemPeopleService);
             }
 
             if (item is BoxSet folder)
@@ -807,7 +790,7 @@ namespace Tesserafin.XbmcMetadata.Savers
             return url.Replace(YouTubeWatchUrl, "plugin://plugin.video.youtube/play/?video_id=", StringComparison.OrdinalIgnoreCase);
         }
 
-        private void AddImages(BaseItem item, XmlWriter writer, ILibraryManager libraryManager)
+        private void AddImages(BaseItem item, XmlWriter writer)
         {
             writer.WriteStartElement("art");
 
@@ -815,18 +798,18 @@ namespace Tesserafin.XbmcMetadata.Savers
 
             if (image is not null)
             {
-                writer.WriteElementString("poster", GetImagePathToSave(image, libraryManager));
+                writer.WriteElementString("poster", image.Path);
             }
 
             foreach (var backdrop in item.GetImages(ImageType.Backdrop).OrderBy(b => b.Path?.Trim()))
             {
-                writer.WriteElementString("fanart", GetImagePathToSave(backdrop, libraryManager));
+                writer.WriteElementString("fanart", backdrop.Path);
             }
 
             writer.WriteEndElement();
         }
 
-        private void AddActors(IReadOnlyList<PersonInfo> people, XmlWriter writer, ILibraryManager libraryManager, IItemPeopleService itemPeopleService)
+        private void AddActors(IReadOnlyList<PersonInfo> people, XmlWriter writer, IItemPeopleService itemPeopleService)
         {
             var persons = itemPeopleService.GetPersons(people.Select(person => person.Name));
             foreach (var person in people
@@ -864,21 +847,11 @@ namespace Tesserafin.XbmcMetadata.Savers
 
                 if (persons.GetValueOrDefault(person.Name)?.GetImageInfo(ImageType.Primary, 0) is { } image)
                 {
-                    writer.WriteElementString("thumb", GetImagePathToSave(image, libraryManager));
+                    writer.WriteElementString("thumb", image.Path);
                 }
 
                 writer.WriteEndElement();
             }
-        }
-
-        private string GetImagePathToSave(ItemImageInfo image, ILibraryManager libraryManager)
-        {
-            if (!image.IsLocalFile)
-            {
-                return image.Path;
-            }
-
-            return libraryManager.GetPathAfterNetworkSubstitution(image.Path);
         }
 
         private void AddCustomTags(string path, IReadOnlyCollection<string> xmlTagsUsed, XmlWriter writer, ILogger<BaseNfoSaver> logger)

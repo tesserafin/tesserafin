@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Extensions;
-using Tesserafin.Controller.Configuration;
 
 namespace Tesserafin.Api.Middleware;
 
@@ -15,6 +14,7 @@ namespace Tesserafin.Api.Middleware;
 public class ResponseTimeMiddleware
 {
     private const string ResponseHeaderResponseTime = "X-Response-Time-ms";
+    private const int SlowResponseMs = 500;
 
     private readonly RequestDelegate _next;
     private readonly ILogger<ResponseTimeMiddleware> _logger;
@@ -36,19 +36,16 @@ public class ResponseTimeMiddleware
     /// Invoke request.
     /// </summary>
     /// <param name="context">Request context.</param>
-    /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
     /// <returns>Task.</returns>
-    public async Task Invoke(HttpContext context, IServerConfigurationManager serverConfigurationManager)
+    public async Task Invoke(HttpContext context)
     {
         var startTimestamp = Stopwatch.GetTimestamp();
 
-        var enableWarning = serverConfigurationManager.Configuration.EnableSlowResponseWarning;
-        var warningThreshold = serverConfigurationManager.Configuration.SlowResponseThresholdMs;
         context.Response.OnStarting(() =>
         {
             var responseTime = Stopwatch.GetElapsedTime(startTimestamp);
             var responseTimeMs = responseTime.TotalMilliseconds;
-            if (enableWarning && responseTimeMs > warningThreshold && _logger.IsEnabled(LogLevel.Debug))
+            if (responseTimeMs > SlowResponseMs && _logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug(
                     "Slow HTTP Response from {Url} to {RemoteIP} in {Elapsed:g} with Status Code {StatusCode}",

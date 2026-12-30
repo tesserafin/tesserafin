@@ -749,7 +749,7 @@ public sealed partial class DynamicHlsFailedAttemptTests : IDisposable
         };
         var mediaSourceManager = new Mock<IMediaSourceManager>();
         mediaSourceManager
-            .Setup(m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), It.IsAny<Tesserafin.Data.Entities.User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), It.IsAny<Tesserafin.Data.Entities.User>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MediaSourceInfo> { mediaSource });
 
         // An encoder that can do everything it is asked about: which pipeline a command uses is

@@ -380,7 +380,7 @@ namespace Tesserafin.Server.Core.Dto
             if (item is IHasMediaSources
                 && options.ContainsField(ItemFields.MediaSources))
             {
-                dto.MediaSources = _mediaSourceManager.GetStaticMediaSources(item, true, user).ToArray();
+                dto.MediaSources = _mediaSourceManager.GetStaticMediaSources(item, user).ToArray();
 
                 NormalizeMediaSourceContainers(dto);
             }
@@ -941,7 +941,7 @@ namespace Tesserafin.Server.Core.Dto
 
             if (options.ContainsField(ItemFields.Path))
             {
-                dto.Path = GetMappedPath(item, owner);
+                dto.Path = item.Path;
             }
 
             if (options.ContainsField(ItemFields.EnableMediaSourceDisplay))
@@ -1115,7 +1115,7 @@ namespace Tesserafin.Server.Core.Dto
                     }
                     else
                     {
-                        mediaStreams = _mediaSourceManager.GetStaticMediaSources(item, true)[0].MediaStreams.ToArray();
+                        mediaStreams = _mediaSourceManager.GetStaticMediaSources(item)[0].MediaStreams.ToArray();
                     }
 
                     dto.MediaStreams = mediaStreams;
@@ -1439,18 +1439,6 @@ namespace Tesserafin.Server.Core.Dto
 
                 parent = GetImageDisplayParent(parent, item, reads);
             }
-        }
-
-        private string GetMappedPath(BaseItem item, BaseItem? ownerItem)
-        {
-            var path = item.Path;
-
-            if (item.IsFileProtocol)
-            {
-                path = _libraryManager.GetPathAfterNetworkSubstitution(path, ownerItem ?? item);
-            }
-
-            return path;
         }
 
         /// <summary>

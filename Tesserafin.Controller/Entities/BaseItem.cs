@@ -65,6 +65,10 @@ namespace Tesserafin.Controller.Entities
             Tesserafin.Model.Entities.ExtraType.Short
         };
 
+        private static readonly string[] _wordsNotSorted = ["the", "a", "an"];
+        private static readonly string[] _charactersNotSorted = [",", "&", "-", "{", "}", "'"];
+        private static readonly string[] _charactersSortedAsSpaces = [".", "+", "%"];
+
         private string _sortName;
 
         private string _forcedSortName;
@@ -889,9 +893,8 @@ namespace Tesserafin.Controller.Entities
             }
 
             var sortable = Name.Trim().ToLowerInvariant();
-            var defaults = ReadServices?.MetadataDefaults ?? ItemMetadataDefaults.BuiltIn;
 
-            foreach (var search in defaults.SortRemoveWords)
+            foreach (var search in _wordsNotSorted)
             {
                 // Remove from beginning if a space follows
                 if (sortable.StartsWith(search + " ", StringComparison.Ordinal))
@@ -909,12 +912,12 @@ namespace Tesserafin.Controller.Entities
                 }
             }
 
-            foreach (var removeChar in defaults.SortRemoveCharacters)
+            foreach (var removeChar in _charactersNotSorted)
             {
                 sortable = sortable.Replace(removeChar, string.Empty, StringComparison.Ordinal);
             }
 
-            foreach (var replaceChar in defaults.SortReplaceCharacters)
+            foreach (var replaceChar in _charactersSortedAsSpaces)
             {
                 sortable = sortable.Replace(replaceChar, " ", StringComparison.Ordinal);
             }
@@ -1109,7 +1112,7 @@ namespace Tesserafin.Controller.Entities
             return false;
         }
 
-        public virtual IReadOnlyList<MediaSourceInfo> GetMediaSources(bool enablePathSubstitution, IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager)
+        public virtual IReadOnlyList<MediaSourceInfo> GetMediaSources(IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager)
         {
             if (SourceType == SourceType.Channel)
             {
@@ -1124,7 +1127,7 @@ namespace Tesserafin.Controller.Entities
 
             var list = GetAllItemsForMediaSources().ToList();
             var commonPrefix = MediaSourceName.GetCommonNamePrefix(list);
-            var result = list.Select(i => GetVersionInfo(enablePathSubstitution, i.Item, i.MediaSourceType, mediaSourceManager, mediaSegmentManager, commonPrefix)).ToList();
+            var result = list.Select(i => GetVersionInfo(i.Item, i.MediaSourceType, mediaSourceManager, mediaSegmentManager, commonPrefix)).ToList();
 
             if (IsActiveRecording())
             {
@@ -1150,7 +1153,7 @@ namespace Tesserafin.Controller.Entities
             return Enumerable.Empty<(BaseItem, MediaSourceType)>();
         }
 
-        private MediaSourceInfo GetVersionInfo(bool enablePathSubstitution, BaseItem item, MediaSourceType type, IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, string commonPrefix = null)
+        private MediaSourceInfo GetVersionInfo(BaseItem item, MediaSourceType type, IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, string commonPrefix = null)
         {
             ArgumentNullException.ThrowIfNull(item);
 
@@ -1164,7 +1167,7 @@ namespace Tesserafin.Controller.Entities
                 MediaStreams = mediaSourceManager.GetMediaStreams(item.Id),
                 MediaAttachments = mediaSourceManager.GetMediaAttachments(item.Id),
                 Name = MediaSourceName.GetName(this, item, commonPrefix),
-                Path = enablePathSubstitution && protocol == MediaProtocol.File ? mediaSourceManager.MapFilePath(itemPath) : itemPath,
+                Path = itemPath,
                 RunTimeTicks = item.RunTimeTicks,
                 Container = item.Container,
                 Size = item.Size,

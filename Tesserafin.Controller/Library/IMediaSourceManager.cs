@@ -66,19 +66,17 @@ namespace Tesserafin.Controller.Library
         /// <param name="item">Item to use.</param>
         /// <param name="user">User to use for operation.</param>
         /// <param name="allowMediaProbe">Option to allow media probe.</param>
-        /// <param name="enablePathSubstitution">Option to enable path substitution.</param>
         /// <param name="cancellationToken">CancellationToken to use for operation.</param>
         /// <returns>List of media sources wrapped in an awaitable task.</returns>
-        Task<IReadOnlyList<MediaSourceInfo>> GetPlaybackMediaSources(BaseItem item, User user, bool allowMediaProbe, bool enablePathSubstitution, CancellationToken cancellationToken);
+        Task<IReadOnlyList<MediaSourceInfo>> GetPlaybackMediaSources(BaseItem item, User user, bool allowMediaProbe, CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the static media sources.
         /// </summary>
         /// <param name="item">Item to use.</param>
-        /// <param name="enablePathSubstitution">Option to enable path substitution.</param>
         /// <param name="user">User to use for operation.</param>
         /// <returns>List of media sources.</returns>
-        IReadOnlyList<MediaSourceInfo> GetStaticMediaSources(BaseItem item, bool enablePathSubstitution, User user = null);
+        IReadOnlyList<MediaSourceInfo> GetStaticMediaSources(BaseItem item, User user = null);
 
         /// <summary>
         /// Gets the static media source.
@@ -86,10 +84,9 @@ namespace Tesserafin.Controller.Library
         /// <param name="item">Item to use.</param>
         /// <param name="mediaSourceId">Media source to get.</param>
         /// <param name="liveStreamId">Live stream to use.</param>
-        /// <param name="enablePathSubstitution">Option to enable path substitution.</param>
         /// <param name="cancellationToken">CancellationToken to use for operation.</param>
         /// <returns>The static media source wrapped in an awaitable task.</returns>
-        Task<MediaSourceInfo> GetMediaSource(BaseItem item, string mediaSourceId, string liveStreamId, bool enablePathSubstitution, CancellationToken cancellationToken);
+        Task<MediaSourceInfo> GetMediaSource(BaseItem item, string mediaSourceId, string liveStreamId, CancellationToken cancellationToken);
 
         /// <summary>
         /// Opens the media source.
@@ -159,11 +156,6 @@ namespace Tesserafin.Controller.Library
         bool SupportsDirectStream(string path, MediaProtocol protocol);
 
         MediaProtocol GetPathProtocol(string path);
-
-        /// <summary>Applies the configured network substitution to a file path.</summary>
-        /// <param name="path">The local media path.</param>
-        /// <returns>The path to report to the client.</returns>
-        string MapFilePath(string path);
 
         void SetDefaultAudioAndSubtitleStreamIndices(BaseItem item, MediaSourceInfo source, User user);
 

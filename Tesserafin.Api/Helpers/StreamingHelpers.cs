@@ -165,7 +165,7 @@ public static class StreamingHelpers
 
             if (mediaSource is null)
             {
-                IReadOnlyList<MediaSourceInfo> mediaSources = await mediaSourceManager.GetPlaybackMediaSources(item, null, false, false, cancellationToken).ConfigureAwait(false);
+                IReadOnlyList<MediaSourceInfo> mediaSources = await mediaSourceManager.GetPlaybackMediaSources(item, null, false, cancellationToken).ConfigureAwait(false);
 
                 // Another version of the item is another item: withheld from the user, it is not
                 // among this item's sources, and naming it is naming a source that does not exist.

@@ -61,7 +61,6 @@ public sealed class ContentPackItemQueryTests : IDisposable
             factory.Object,
             new Mock<IServerApplicationHost>().Object,
             _itemTypeLookup,
-            serverConfigurationManager.Object,
             NullLogger<BaseItemRepository>.Instance,
             Mock.Of<IItemReadServices>());
     }

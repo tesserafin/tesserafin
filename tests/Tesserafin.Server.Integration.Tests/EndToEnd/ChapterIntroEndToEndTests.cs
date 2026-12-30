@@ -70,7 +70,7 @@ public sealed class ChapterIntroEndToEndTests(E2eApplicationFactory factory) : I
             foreach (var expectation in episodes)
             {
                 var episode = Assert.IsType<Episode>(Assert.Single(catalogue.GetItemList(new InternalItemsQuery { Path = Path.Combine(season, expectation.File) })));
-                var mediaSource = Assert.Single(sources.GetStaticMediaSources(episode, enablePathSubstitution: false));
+                var mediaSource = Assert.Single(sources.GetStaticMediaSources(episode));
                 Assert.Equal(expectation.Label == "Intro", mediaSource.HasSegments);
                 var route = $"MediaSegments/{mediaSource.Id}";
                 var result = await client.GetFromJsonAsync<QueryResult<MediaSegmentDto>>(route, JsonDefaults.Options, cancellationToken);

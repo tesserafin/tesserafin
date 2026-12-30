@@ -7,8 +7,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Tesserafin.Api.Models.UserDtos;
+using Tesserafin.Common.Net;
 using Tesserafin.Extensions.Json;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Passkeys;
 using Xunit;
 
@@ -37,7 +37,7 @@ public sealed class PasskeysControllerTests : IClassFixture<TesserafinApplicatio
     public async Task ThePasskeyLifecycleRunsOverHttpWithoutExposingKeys()
     {
         var admin = await AdminClientAsync();
-        await SetPasskeysAsync(admin, enabled: true, "localhost");
+        await SetDomainAsync(admin, "localhost");
         var info = await admin.GetFromJsonAsync<JsonElement>("System/Info/Public", _jsonOptions, TestContext.Current.CancellationToken);
         Assert.True(info.GetProperty("PasskeysEnabled").GetBoolean());
         Assert.Equal("localhost", info.GetProperty("PasskeyRelyingPartyId").GetString());
@@ -94,7 +94,7 @@ public sealed class PasskeysControllerTests : IClassFixture<TesserafinApplicatio
     public async Task OnlyThePersonRegistersAndOnlyAnAdministratorReachesSomeoneElsesPasskeys()
     {
         var admin = await AdminClientAsync();
-        await SetPasskeysAsync(admin, enabled: true, "localhost");
+        await SetDomainAsync(admin, "localhost");
         var anonymous = _factory.CreateClient();
         using (var r = await anonymous.PostAsync("Users/Me/Passkeys/RegistrationOptions", null, TestContext.Current.CancellationToken))
         {
@@ -130,21 +130,18 @@ public sealed class PasskeysControllerTests : IClassFixture<TesserafinApplicatio
     }
 
     [Fact]
-    public async Task AnIpAddressIsRefusedAsThePasskeyDomainAndOffMeansNotFound()
+    public async Task AnIpAddressIsRefusedAsTheDomainAndWithoutADomainThereAreNoPasskeys()
     {
         var admin = await AdminClientAsync();
-        await SetPasskeysAsync(admin, enabled: false, null);
+        await SetDomainAsync(admin, string.Empty);
 
-        var config = await admin.GetFromJsonAsync<ServerConfiguration>("System/Configuration", _jsonOptions, TestContext.Current.CancellationToken);
-        config!.PasskeysEnabled = true;
-        config.PasskeyRelyingPartyId = "192.168.1.20";
-        using (var refused = await admin.PostAsJsonAsync("System/Configuration", config, _jsonOptions, TestContext.Current.CancellationToken))
+        var network = await admin.GetFromJsonAsync<NetworkConfiguration>("System/Configuration/network", _jsonOptions, TestContext.Current.CancellationToken);
+        network!.Domain = "192.168.1.20";
+        using (var refused = await admin.PostAsJsonAsync("System/Configuration/network", network, _jsonOptions, TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         }
 
-        var stored = await admin.GetFromJsonAsync<ServerConfiguration>("System/Configuration", _jsonOptions, TestContext.Current.CancellationToken);
-        Assert.False(stored!.PasskeysEnabled);
         var info = await admin.GetFromJsonAsync<JsonElement>("System/Info/Public", _jsonOptions, TestContext.Current.CancellationToken);
         Assert.False(info.GetProperty("PasskeysEnabled").GetBoolean());
 
@@ -156,7 +153,7 @@ public sealed class PasskeysControllerTests : IClassFixture<TesserafinApplicatio
     public async Task APasskeySignsInWithoutAUsernameAndOpensARealSession()
     {
         var admin = await AdminClientAsync();
-        await SetPasskeysAsync(admin, enabled: true, "localhost");
+        await SetDomainAsync(admin, "localhost");
         var (alice, aliceId) = await OrdinaryUserAsync("passkey-signin");
         using var authenticator = new SoftwareAuthenticator(Guid.Empty);
         await RegisterAsync(alice, authenticator);
@@ -177,7 +174,7 @@ public sealed class PasskeysControllerTests : IClassFixture<TesserafinApplicatio
     public async Task FailedPasskeyAssertionsLockTheAccountLikeWrongPasswords()
     {
         var admin = await AdminClientAsync();
-        await SetPasskeysAsync(admin, enabled: true, "localhost");
+        await SetDomainAsync(admin, "localhost");
         var (bob, bobId) = await OrdinaryUserAsync("passkey-lockout");
         using var authenticator = new SoftwareAuthenticator(Guid.Empty);
         await RegisterAsync(bob, authenticator);
@@ -232,13 +229,11 @@ public sealed class PasskeysControllerTests : IClassFixture<TesserafinApplicatio
             : null;
     }
 
-    private async Task SetPasskeysAsync(HttpClient admin, bool enabled, string? rpId)
+    private async Task SetDomainAsync(HttpClient admin, string domain)
     {
-        var config = await admin.GetFromJsonAsync<ServerConfiguration>("System/Configuration", _jsonOptions, TestContext.Current.CancellationToken);
-        config!.PasskeysEnabled = enabled;
-        config.PasskeyRelyingPartyId = rpId;
-        config.PasskeyAllowedOrigins = [];
-        using var saved = await admin.PostAsJsonAsync("System/Configuration", config, _jsonOptions, TestContext.Current.CancellationToken);
+        var network = await admin.GetFromJsonAsync<NetworkConfiguration>("System/Configuration/network", _jsonOptions, TestContext.Current.CancellationToken);
+        network!.Domain = domain;
+        using var saved = await admin.PostAsJsonAsync("System/Configuration/network", network, _jsonOptions, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
     }
 

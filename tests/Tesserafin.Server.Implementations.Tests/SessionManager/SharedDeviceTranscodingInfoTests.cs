@@ -4,7 +4,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Devices;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Dto;
@@ -14,7 +13,6 @@ using Tesserafin.Controller.Net.PlaybackCredentials;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Sorting;
 using Tesserafin.Data.Entities;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Session;
 using Xunit;
 
@@ -37,7 +35,6 @@ public sealed class SharedDeviceTranscodingInfoTests : IAsyncDisposable
             NullLogger<Tesserafin.Server.Core.Session.SessionManager>.Instance,
             Mock.Of<IEventManager>(),
             Mock.Of<IUserDataManager>(),
-            Mock.Of<IServerConfigurationManager>(c => c.Configuration == new ServerConfiguration()),
             Mock.Of<IItemLookupService>(),
             users.Object,
             Mock.Of<IMusicManager>(),

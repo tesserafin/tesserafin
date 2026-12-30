@@ -163,8 +163,6 @@ namespace Tesserafin.Controller.Library
         /// <returns>QueryResult&lt;BaseItem&gt;.</returns>
         QueryResult<BaseItem> QueryItems(InternalItemsQuery query);
 
-        string GetPathAfterNetworkSubstitution(string path, BaseItem? ownerItem = null);
-
         /// <summary>
         /// Gets the items.
         /// </summary>

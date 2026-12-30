@@ -431,7 +431,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
         IReadOnlyList<MediaSourceInfo> sources = liveSource is not null
             ? [liveSource]
             : item is Video or Audio
-                ? await _mediaSourceManager.GetPlaybackMediaSources(item, user, true, true, cancellationToken).ConfigureAwait(false)
+                ? await _mediaSourceManager.GetPlaybackMediaSources(item, user, true, cancellationToken).ConfigureAwait(false)
                 : [];
 
         return new PlaybackSessionRequest(
@@ -474,7 +474,7 @@ public class PlaybackSessionsController : BaseTesserafinApiController
             || (Guid.TryParse(request.MediaSourceId, out var namedId) && namedId.Equals(channel.Id))
                 ? null
                 : request.MediaSourceId;
-        var sources = await _mediaSourceManager.GetPlaybackMediaSources(channel, user, true, true, cancellationToken).ConfigureAwait(false);
+        var sources = await _mediaSourceManager.GetPlaybackMediaSources(channel, user, true, cancellationToken).ConfigureAwait(false);
         var source = sources.FirstOrDefault(s => named is null || string.Equals(s.Id, named, StringComparison.Ordinal));
         if (source is not { RequiresOpening: true, OpenToken: { Length: > 0 } openToken })
         {

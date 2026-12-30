@@ -98,5 +98,5 @@ public class ItemPeopleService : IItemPeopleService
             _configuration,
             Person.GetPath(name, _files, _configuration.ApplicationPaths.PeoplePath),
             typeof(Person),
-            _configuration.Configuration.EnableNormalizedItemByNameIds);
+            isCaseInsensitive: true);
 }

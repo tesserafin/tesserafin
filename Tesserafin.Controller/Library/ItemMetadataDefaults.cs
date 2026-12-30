@@ -1,20 +1,13 @@
-using System.Collections.Generic;
 using Tesserafin.Model.Configuration;
 
 namespace Tesserafin.Controller.Library;
 
-/// <summary>The configured locale and name sorting defaults for a catalogue.</summary>
+/// <summary>The configured locale of a catalogue.</summary>
 /// <param name="Language">The default metadata language.</param>
 /// <param name="CountryCode">The default metadata country code.</param>
-/// <param name="SortRemoveWords">Words removed from sort names.</param>
-/// <param name="SortRemoveCharacters">Characters removed from sort names.</param>
-/// <param name="SortReplaceCharacters">Characters replaced with spaces in sort names.</param>
 public sealed record ItemMetadataDefaults(
     string Language,
-    string CountryCode,
-    IReadOnlyList<string> SortRemoveWords,
-    IReadOnlyList<string> SortRemoveCharacters,
-    IReadOnlyList<string> SortReplaceCharacters)
+    string CountryCode)
 {
     /// <summary>Gets the standard defaults for an item outside a catalogue.</summary>
     public static ItemMetadataDefaults BuiltIn { get; } = FromConfiguration(new ServerConfiguration());
@@ -25,8 +18,5 @@ public sealed record ItemMetadataDefaults(
     public static ItemMetadataDefaults FromConfiguration(ServerConfiguration configuration)
         => new(
             configuration.PreferredMetadataLanguage,
-            configuration.MetadataCountryCode,
-            configuration.SortRemoveWords,
-            configuration.SortRemoveCharacters,
-            configuration.SortReplaceCharacters);
+            configuration.MetadataCountryCode);
 }

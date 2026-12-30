@@ -98,6 +98,13 @@ reasons are under Security and Changed.
   is refused at once: it turned HTTPS off at the next start, and only the log said so. A new one is used without a
   restart, with the intermediate certificates of its file. At home, the server keeps its plain address, which no
   certificate can have.
+- **Passkeys work as soon as the server has a domain**, on the pages of this domain. Their three settings are gone.
+- 26 settings of the server are gone, and most had no page: among them the words that a sort leaves out, the limits
+  of what runs at the same time, the sites that may call the server, the mapping of paths, and the names of the
+  images. The server uses the value that suits everybody.
+- The images saved next to the media are named `poster` and `fanart`, the names that Kodi reads. The images that are
+  there already are still read.
+- The activity log is cleaned each day of what is older than 30 days. It was never cleaned.
 - A device of Tailscale counts as a device of the home when the server has Tailscale too.
 - `POST /System/RemoteAccess/Diagnostics` is gone. `GET /System/RemoteAccess` says whether the server is reached from
   outside, which the former route could not know.

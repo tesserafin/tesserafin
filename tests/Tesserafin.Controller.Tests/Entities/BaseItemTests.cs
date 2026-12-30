@@ -7,13 +7,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller.Channels;
 using Tesserafin.Controller.Entities;
-using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.LiveTv;
 using Tesserafin.Controller.MediaSegments;
 using Tesserafin.Controller.Providers;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
@@ -56,32 +54,11 @@ public class BaseItemTests
     }
 
     [Theory]
-    [InlineData("/library/music.flac", true, "/share/music.flac")]
-    [InlineData("/library/music.flac", false, "/library/music.flac")]
-    [InlineData("https://example.test/music.flac", true, "https://example.test/music.flac")]
-    public void GetMediaSources_MapsOnlyLocalPathsWhenRequested(string path, bool substitute, string expected)
-    {
-        var item = new Audio { Id = Guid.NewGuid(), Path = path };
-        var sources = new Mock<IMediaSourceManager>();
-        sources.Setup(manager => manager.MapFilePath("/library/music.flac")).Returns("/share/music.flac");
-
-        var result = item.GetMediaSources(substitute, sources.Object, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>());
-
-        Assert.Equal(expected, Assert.Single(result).Path);
-        sources.Verify(manager => manager.MapFilePath(It.IsAny<string>()), expected == "/share/music.flac" ? Times.Once() : Times.Never());
-    }
-
-    [Fact]
-    public void SortName_UsesTheCatalogueRulesAfterBinding()
-    {
-        var item = new Movie { Name = "The Film" };
-        Assert.Equal("film", item.SortName);
-
-        var defaults = ItemMetadataDefaults.FromConfiguration(new ServerConfiguration { SortRemoveWords = [] });
-        item.ReadServices = Mock.Of<IItemReadServices>(reads => reads.MetadataDefaults == defaults);
-
-        Assert.Equal("the film", item.SortName);
-    }
+    [InlineData("The Film", "film")]
+    [InlineData("Lock, Stock & a Film", "lock stock  film")]
+    [InlineData("S.W.A.T", "s w a t")]
+    public void SortName_LeavesOutArticlesAndPunctuation(string name, string expected)
+        => Assert.Equal(expected, new Movie { Name = name }.SortName);
 
     [Theory]
     [InlineData("", "")]
@@ -251,12 +228,12 @@ public class BaseItemTests
 
         // Resuming the 1080p alternate must default to the 1080p source, not the higher-resolution
         // 2160p primary that the width ordering would otherwise place first.
-        var alternateSource = alt1.GetMediaSources(false, mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0];
+        var alternateSource = alt1.GetMediaSources(mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0];
         Assert.Equal(alt1.Id.ToString("N"), alternateSource.Id);
         Assert.Equal("1080p", alternateSource.Name);
 
         // Opening the primary still defaults to the primary's own (here highest-resolution) source.
-        var primarySource = primary.GetMediaSources(false, mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0];
+        var primarySource = primary.GetMediaSources(mediaSources, Mock.Of<IMediaSegmentManager>(), Mock.Of<IChannelManager>())[0];
         Assert.Equal(primary.Id.ToString("N"), primarySource.Id);
         Assert.Equal("Movie", primarySource.Name);
     }
@@ -338,7 +315,7 @@ public class BaseItemTests
 
         // Video.SourceType reads the static Video.RecordingsManager; set it here, as above.
 
-        var result = channelItem.GetMediaSources(false, mediaSourceManager.Object, segmentManager.Object, channelManager.Object);
+        var result = channelItem.GetMediaSources(mediaSourceManager.Object, segmentManager.Object, channelManager.Object);
 
         Assert.Single(result);
         Assert.Equal(staticSource.Id, result[0].Id);
@@ -361,7 +338,7 @@ public class BaseItemTests
         var segmentManager = new Mock<IMediaSegmentManager>();
         segmentManager.Setup(x => x.IsTypeSupported(It.IsAny<BaseItem>())).Returns(false);
 
-        var result = channelItem.GetMediaSources(false, mediaSourceManager.Object, segmentManager.Object, channelManager.Object);
+        var result = channelItem.GetMediaSources(mediaSourceManager.Object, segmentManager.Object, channelManager.Object);
 
         Assert.Single(result);
         Assert.Equal(channelItem.Id.ToString("N"), result[0].Id);

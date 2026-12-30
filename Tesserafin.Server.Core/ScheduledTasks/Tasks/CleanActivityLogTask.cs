@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Model.Activity;
 using Tesserafin.Model.Globalization;
 using Tesserafin.Model.Tasks;
@@ -14,24 +13,22 @@ namespace Tesserafin.Server.Core.ScheduledTasks.Tasks;
 /// </summary>
 public class CleanActivityLogTask : IScheduledTask, IConfigurableScheduledTask
 {
+    private const int RetentionDays = 30;
+
     private readonly ILocalizationManager _localization;
     private readonly IActivityManager _activityManager;
-    private readonly IServerConfigurationManager _serverConfigurationManager;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CleanActivityLogTask"/> class.
     /// </summary>
     /// <param name="localization">Instance of the <see cref="ILocalizationManager"/> interface.</param>
     /// <param name="activityManager">Instance of the <see cref="IActivityManager"/> interface.</param>
-    /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
     public CleanActivityLogTask(
         ILocalizationManager localization,
-        IActivityManager activityManager,
-        IServerConfigurationManager serverConfigurationManager)
+        IActivityManager activityManager)
     {
         _localization = localization;
         _activityManager = activityManager;
-        _serverConfigurationManager = serverConfigurationManager;
     }
 
     /// <inheritdoc />
@@ -58,19 +55,16 @@ public class CleanActivityLogTask : IScheduledTask, IConfigurableScheduledTask
     /// <inheritdoc />
     public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var retentionDays = _serverConfigurationManager.Configuration.ActivityLogRetentionDays;
-        if (!retentionDays.HasValue || retentionDays < 0)
-        {
-            throw new InvalidOperationException($"Activity Log Retention days must be at least 0. Currently: {retentionDays}");
-        }
-
-        var startDate = DateTime.UtcNow.AddDays(-retentionDays.Value);
-        return _activityManager.CleanAsync(startDate);
+        return _activityManager.CleanAsync(DateTime.UtcNow.AddDays(-RetentionDays));
     }
 
     /// <inheritdoc />
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
     {
-        return [];
+        yield return new TaskTriggerInfo
+        {
+            Type = TaskTriggerInfoType.IntervalTrigger,
+            IntervalTicks = TimeSpan.FromHours(24).Ticks
+        };
     }
 }

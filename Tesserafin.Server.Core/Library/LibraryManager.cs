@@ -590,9 +590,6 @@ namespace Tesserafin.Server.Core.Library
             return RootFolder;
         }
 
-        public string GetPathAfterNetworkSubstitution(string path, BaseItem? ownerItem)
-            => path.ApplyNetworkPathSubstitutions(_configurationManager.Configuration.PathSubstitutions);
-
         /// <inheritdoc />
         public QueryFiltersLegacy GetQueryFiltersLegacy(InternalItemsQuery query)
         {

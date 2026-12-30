@@ -159,15 +159,11 @@ public sealed class NamedItemCatalogTests
     }
 
     [Fact]
-    public void Identities_RespectNormalizationAndCasePolicy_AndYearsAreCanonical()
+    public void Identities_IgnoreCaseAndEnds_AndYearsAreCanonical()
     {
         using var context = new Context();
-        context.Configuration.Configuration.EnableCaseSensitiveItemIds = true;
-        context.Configuration.Configuration.EnableNormalizedItemByNameIds = true;
         Assert.Equal(context.Catalog.GetId<Genre>("Name"), context.Catalog.GetId<Genre>("name"));
         Assert.Equal(context.Catalog.GetId<Genre>(" Name. "), context.Catalog.GetId<Genre>("Name"));
-        context.Configuration.Configuration.EnableNormalizedItemByNameIds = false;
-        Assert.NotEqual(context.Catalog.GetId<Genre>("Name"), context.Catalog.GetId<Genre>("name"));
         Assert.Equal(context.Catalog.GetId<Year>("002026"), context.Catalog.GetId<Year>("2026"));
         Assert.Throws<ArgumentOutOfRangeException>(() => context.Catalog.Find<Year>("0"));
         Assert.Throws<ArgumentOutOfRangeException>(() => context.Catalog.Find<Year>("-1"));
@@ -229,7 +225,7 @@ public sealed class NamedItemCatalogTests
             files.Setup(f => f.GetValidFilename(It.IsAny<string>())).Returns((string name) => name);
             Identity = new NamedItemIdentity(Configuration, files.Object);
             Repository.Setup(r => r.RetrieveItem(It.IsAny<Guid>())).Returns((Guid id) => Stored.GetValueOrDefault(id)!);
-            var lookup = new ItemLookupService(Repository.Object, Configuration);
+            var lookup = new ItemLookupService(Repository.Object);
             var links = new Mock<ILinkedChildrenService>();
             links.Setup(l => l.FindArtists(It.IsAny<IReadOnlyList<string>>())).Returns(() => Stored.Values.OfType<MusicArtist>()
                 .GroupBy(artist => artist.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase));

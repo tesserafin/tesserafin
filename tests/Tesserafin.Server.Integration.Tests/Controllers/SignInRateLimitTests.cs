@@ -5,8 +5,8 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
 using Tesserafin.Api.Auth;
+using Tesserafin.Common.Net;
 using Tesserafin.Extensions.Json;
-using Tesserafin.Model.Configuration;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.Controllers;
@@ -124,10 +124,9 @@ public sealed class SignInRateLimitTests
     {
         var admin = factory.CreateClient();
         admin.DefaultRequestHeaders.AddAuthHeader(await AuthHelper.CompleteStartupAsync(admin));
-        var config = await admin.GetFromJsonAsync<ServerConfiguration>("System/Configuration", JsonDefaults.Options, TestContext.Current.CancellationToken);
-        config!.PasskeysEnabled = true;
-        config.PasskeyRelyingPartyId = "localhost";
-        using var saved = await admin.PostAsJsonAsync("System/Configuration", config, JsonDefaults.Options, TestContext.Current.CancellationToken);
+        var network = await admin.GetFromJsonAsync<NetworkConfiguration>("System/Configuration/network", JsonDefaults.Options, TestContext.Current.CancellationToken);
+        network!.Domain = "localhost";
+        using var saved = await admin.PostAsJsonAsync("System/Configuration/network", network, JsonDefaults.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
         return admin;
     }

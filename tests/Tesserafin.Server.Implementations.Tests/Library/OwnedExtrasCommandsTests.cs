@@ -158,7 +158,7 @@ public sealed class OwnedExtrasCommandsTests
         {
             var configuration = new Mock<IServerConfigurationManager>();
             configuration.SetupGet(c => c.Configuration).Returns(new ServerConfiguration());
-            var lookup = new ItemLookupService(Repository.Object, configuration.Object);
+            var lookup = new ItemLookupService(Repository.Object);
             Resolution.Setup(r => r.FindExtras(It.IsAny<BaseItem>(), It.IsAny<IReadOnlyList<FileSystemMetadata>>(), It.IsAny<IDirectoryService>())).Returns(() => Candidates);
             Repository.Setup(r => r.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(() => Owned);
             Repository.Setup(r => r.RetrieveItems(It.IsAny<IReadOnlyCollection<Guid>>())).Returns((IReadOnlyCollection<Guid> ids) => Owned.Where(item => ids.Contains(item.Id)).ToArray());

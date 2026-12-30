@@ -4,7 +4,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Devices;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Dto;
@@ -29,7 +28,6 @@ public class SessionManagerTests
             NullLogger<Tesserafin.Server.Core.Session.SessionManager>.Instance,
             Mock.Of<IEventManager>(),
             Mock.Of<IUserDataManager>(),
-            Mock.Of<IServerConfigurationManager>(),
             Mock.Of<IItemLookupService>(),
             Mock.Of<IUserManager>(),
             Mock.Of<IMusicManager>(),
@@ -62,7 +60,6 @@ public class SessionManagerTests
             NullLogger<Tesserafin.Server.Core.Session.SessionManager>.Instance,
             Mock.Of<IEventManager>(),
             Mock.Of<IUserDataManager>(),
-            Mock.Of<IServerConfigurationManager>(),
             Mock.Of<IItemLookupService>(),
             Mock.Of<IUserManager>(),
             Mock.Of<IMusicManager>(),

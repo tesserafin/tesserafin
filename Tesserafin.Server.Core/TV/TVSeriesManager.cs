@@ -354,7 +354,7 @@ namespace Tesserafin.Server.Core.TV
 
             // Match by version name
             var playedVersionId = playedVersion.Id.ToString("N", CultureInfo.InvariantCulture);
-            var playedVersionName = lastWatchedVideo.GetMediaSources(false, _mediaSourceManager, _mediaSegmentManager, _channelManager)
+            var playedVersionName = lastWatchedVideo.GetMediaSources(_mediaSourceManager, _mediaSegmentManager, _channelManager)
                 .FirstOrDefault(source => string.Equals(source.Id, playedVersionId, StringComparison.OrdinalIgnoreCase))?.Name;
 
             if (string.IsNullOrEmpty(playedVersionName))
@@ -362,7 +362,7 @@ namespace Tesserafin.Server.Core.TV
                 return nextEpisode;
             }
 
-            var matchingSource = nextEpisode.GetMediaSources(false, _mediaSourceManager, _mediaSegmentManager, _channelManager)
+            var matchingSource = nextEpisode.GetMediaSources(_mediaSourceManager, _mediaSegmentManager, _channelManager)
                 .FirstOrDefault(source => string.Equals(source.Name, playedVersionName, StringComparison.OrdinalIgnoreCase));
 
             if (matchingSource is not null

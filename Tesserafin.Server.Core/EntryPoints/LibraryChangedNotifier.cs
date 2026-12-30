@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller.Channels;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
@@ -27,12 +26,14 @@ namespace Tesserafin.Server.Core.EntryPoints;
 /// </summary>
 public sealed class LibraryChangedNotifier : IHostedService, IDisposable
 {
+    /// <summary>One message tells the changes of this time.</summary>
+    private static readonly TimeSpan _updateDelay = TimeSpan.FromSeconds(30);
+
     private readonly IStandaloneVisibilityService _visibility;
     private readonly ICollectionFolderResolver _collectionFolders;
     private readonly IUserRootFolderProvider _roots;
     private readonly IItemLookupService _lookup;
     private readonly IItemChangeEvents _changes;
-    private readonly IServerConfigurationManager _configurationManager;
     private readonly ILibraryRefreshProgress _refreshProgress;
     private readonly ISessionManager _sessionManager;
     private readonly IUserManager _userManager;
@@ -56,7 +57,6 @@ public sealed class LibraryChangedNotifier : IHostedService, IDisposable
     /// <param name="roots">The user root provider.</param>
     /// <param name="lookup">The catalogue lookup used for parent and physical folder identities.</param>
     /// <param name="changes">The completed item change feed.</param>
-    /// <param name="configurationManager">The <see cref="IServerConfigurationManager"/>.</param>
     /// <param name="sessionManager">The <see cref="ISessionManager"/>.</param>
     /// <param name="userManager">The <see cref="IUserManager"/>.</param>
     /// <param name="logger">The <see cref="ILogger"/>.</param>
@@ -68,7 +68,6 @@ public sealed class LibraryChangedNotifier : IHostedService, IDisposable
         IUserRootFolderProvider roots,
         IItemLookupService lookup,
         IItemChangeEvents changes,
-        IServerConfigurationManager configurationManager,
         ISessionManager sessionManager,
         IUserManager userManager,
         ILogger<LibraryChangedNotifier> logger,
@@ -81,7 +80,6 @@ public sealed class LibraryChangedNotifier : IHostedService, IDisposable
         _roots = roots;
         _lookup = lookup;
         _changes = changes;
-        _configurationManager = configurationManager;
         _sessionManager = sessionManager;
         _userManager = userManager;
         _logger = logger;
@@ -215,15 +213,13 @@ public sealed class LibraryChangedNotifier : IHostedService, IDisposable
 
         lock (_libraryChangedSyncLock)
         {
-            var updateDuration = TimeSpan.FromSeconds(_configurationManager.Configuration.LibraryUpdateDuration);
-
             if (_libraryUpdateTimer is null)
             {
-                _libraryUpdateTimer = new Timer(LibraryUpdateTimerCallback, null, updateDuration, Timeout.InfiniteTimeSpan);
+                _libraryUpdateTimer = new Timer(LibraryUpdateTimerCallback, null, _updateDelay, Timeout.InfiniteTimeSpan);
             }
             else
             {
-                _libraryUpdateTimer.Change(updateDuration, Timeout.InfiniteTimeSpan);
+                _libraryUpdateTimer.Change(_updateDelay, Timeout.InfiniteTimeSpan);
             }
 
             if (foldersList is not null && parent is Folder folder)

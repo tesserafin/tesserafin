@@ -15,7 +15,6 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
 using Tesserafin.Extensions;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
 using Tesserafin.Model.Net;
@@ -290,28 +289,11 @@ namespace Tesserafin.Providers.Manager
                 {
                     await source.CopyToAsync(fs, cancellationToken).ConfigureAwait(false);
                 }
-
-                if (_config.Configuration.SaveMetadataHidden)
-                {
-                    SetHidden(path, true);
-                }
             }
             finally
             {
                 _libraryMonitor.ReportFileSystemChangeComplete(path, false);
                 _libraryMonitor.ReportFileSystemChangeComplete(parentFolder, false);
-            }
-        }
-
-        private void SetHidden(string path, bool hidden)
-        {
-            try
-            {
-                _fileSystem.SetHidden(path, hidden);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error setting hidden attribute on {0}", path);
             }
         }
 
@@ -326,9 +308,9 @@ namespace Tesserafin.Providers.Manager
         /// <returns>IEnumerable{System.String}.</returns>
         private string[] GetSavePaths(BaseItem item, ImageType type, int? imageIndex, string mimeType, bool saveLocally)
         {
-            if (!saveLocally || (_config.Configuration.ImageSavingConvention == ImageSavingConvention.Legacy))
+            if (!saveLocally)
             {
-                return new[] { GetStandardSavePath(item, type, imageIndex, mimeType, saveLocally) };
+                return new[] { GetStandardSavePath(item, type, imageIndex, mimeType, false) };
             }
 
             return GetCompatibleSavePaths(item, type, imageIndex, mimeType);
@@ -398,40 +380,6 @@ namespace Tesserafin.Providers.Manager
 
             extension = extension.ToLowerInvariant();
 
-            if (type == ImageType.Primary && saveLocally)
-            {
-                if (season is not null && season.IndexNumber.HasValue)
-                {
-                    var seriesFolder = season.SeriesPath;
-
-                    var seasonMarker = season.IndexNumber.Value == 0
-                                           ? "-specials"
-                                           : season.IndexNumber.Value.ToString("00", CultureInfo.InvariantCulture);
-
-                    var imageFilename = "season" + seasonMarker + "-poster" + extension;
-
-                    return Path.Combine(seriesFolder, imageFilename);
-                }
-            }
-
-            if (type == ImageType.Backdrop && saveLocally)
-            {
-                if (season is not null
-                    && season.IndexNumber.HasValue
-                    && (imageIndex is null || imageIndex == 0))
-                {
-                    var seriesFolder = season.SeriesPath;
-
-                    var seasonMarker = season.IndexNumber.Value == 0
-                                        ? "-specials"
-                                        : season.IndexNumber.Value.ToString("00", CultureInfo.InvariantCulture);
-
-                    var imageFilename = "season" + seasonMarker + "-fanart" + extension;
-
-                    return Path.Combine(seriesFolder, imageFilename);
-                }
-            }
-
             if (type == ImageType.Thumb && saveLocally)
             {
                 if (season is not null && season.IndexNumber.HasValue)
@@ -491,8 +439,7 @@ namespace Tesserafin.Providers.Manager
             var folderName = item is MusicAlbum ||
                 item is MusicArtist ||
                 item is PhotoAlbum ||
-                item is Person ||
-                (saveLocally && _config.Configuration.ImageSavingConvention == ImageSavingConvention.Legacy) ?
+                item is Person ?
                 "folder" :
                 "poster";
 
@@ -511,7 +458,7 @@ namespace Tesserafin.Providers.Manager
                     filename = item is MusicAlbum ? "cdart" : "disc";
                     break;
                 case ImageType.Primary:
-                    filename = saveLocally && item is Episode ? Path.GetFileNameWithoutExtension(item.Path) : folderName;
+                    filename = folderName;
                     break;
                 case ImageType.Backdrop:
                     filename = GetBackdropSaveFilename(item.GetImages(type), "backdrop", "backdrop", imageIndex);
@@ -524,11 +471,7 @@ namespace Tesserafin.Providers.Manager
             string path = null;
             if (saveLocally)
             {
-                if (type == ImageType.Primary && item is Episode)
-                {
-                    path = Path.Combine(Path.GetDirectoryName(item.Path), filename + "-thumb" + extension);
-                }
-                else if (item.IsInMixedFolder)
+                if (item.IsInMixedFolder)
                 {
                     path = GetSavePathForItemInMixedFolder(item, type, filename, extension);
                 }

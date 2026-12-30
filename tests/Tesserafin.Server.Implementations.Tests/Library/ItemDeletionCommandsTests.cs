@@ -358,7 +358,7 @@ public sealed class ItemDeletionCommandsTests
 
         public override string GetInternalMetadataPath(string basePath) => Path + ".metadata";
 
-        public override IReadOnlyList<MediaSourceInfo> GetMediaSources(bool enablePathSubstitution, IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager) => [];
+        public override IReadOnlyList<MediaSourceInfo> GetMediaSources(IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager) => [];
     }
 
     private sealed class StubVideo(string metadata) : Video
@@ -367,6 +367,6 @@ public sealed class ItemDeletionCommandsTests
 
         public override string GetInternalMetadataPath(string basePath) => metadata;
 
-        public override IReadOnlyList<MediaSourceInfo> GetMediaSources(bool enablePathSubstitution, IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager) => [];
+        public override IReadOnlyList<MediaSourceInfo> GetMediaSources(IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager) => [];
     }
 }

@@ -171,7 +171,7 @@ public sealed class PeopleReadValidationTests
         public Person Store(string name)
         {
             var path = Person.GetPath(name, Files.Object, PeoplePath);
-            var id = ItemIdentity.Create(Configuration.Object, path, typeof(Person), Configuration.Object.Configuration.EnableNormalizedItemByNameIds);
+            var id = ItemIdentity.Create(Configuration.Object, path, typeof(Person), isCaseInsensitive: true);
             var item = new Person { Id = id, Name = name, Path = path };
             _items.Add(id, item);
             return item;

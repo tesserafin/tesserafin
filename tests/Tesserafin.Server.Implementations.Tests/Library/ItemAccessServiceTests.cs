@@ -44,7 +44,7 @@ public class ItemAccessServiceTests
         _itemRepositoryMock = new Mock<IItemRepository>();
         _itemRepositoryMock.Setup(i => i.RetrieveItem(It.IsAny<Guid>())).Returns((BaseItem)null!);
 
-        _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object, _configurationManagerMock.Object);
+        _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object);
         // No library membership: these items live outside every library.
         var noLibraries = Mock.Of<ICollectionFolderResolver>(r => r.GetCollectionFolders(It.IsAny<BaseItem>()) == new List<Folder>());
         _itemAccessService = new ItemAccessService(_itemLookupService, new TagVisibilityService(_itemLookupService, noLibraries, Mock.Of<IUserRootFolderProvider>(), _itemRepositoryMock.Object, Mock.Of<ILocalizationManager>(), _configurationManagerMock.Object, new Tesserafin.Controller.LiveTv.ActiveRecordings(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Tesserafin.Server.Core.Library.TagVisibilityService>.Instance));

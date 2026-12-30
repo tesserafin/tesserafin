@@ -65,7 +65,6 @@ public sealed class BaseItemRepositoryPagingOrderTests : IDisposable
             factory.Object,
             new Mock<IServerApplicationHost>().Object,
             _types,
-            serverConfigurationManager.Object,
             NullLogger<BaseItemRepository>.Instance,
             Mock.Of<IItemReadServices>());
 

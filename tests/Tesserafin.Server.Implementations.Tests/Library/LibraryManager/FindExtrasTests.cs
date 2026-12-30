@@ -44,7 +44,7 @@ public class FindExtrasTests
         // PR76: LibraryManager depends on IItemLookupService + IItemCacheStore (both satisfied by
         // the single internal ItemLookupService in production). Mirror that wiring with one real
         // instance - IItemCacheStore is internal, so AutoMoq could not proxy it anyway.
-        var itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(itemRepository.Object, configMock.Object);
+        var itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(itemRepository.Object);
         fixture.Register<IItemLookupService>(() => itemLookupService);
         fixture.Register<Tesserafin.Server.Core.Library.IItemCacheStore>(() => itemLookupService);
         Tesserafin.Server.Implementations.Tests.Library.LibraryWriteFixture.Register(fixture);

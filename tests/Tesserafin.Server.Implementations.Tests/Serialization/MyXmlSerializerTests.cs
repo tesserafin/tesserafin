@@ -344,7 +344,7 @@ public sealed class MyXmlSerializerTests
         const string Legacy = """
             <?xml version="1.0" encoding="utf-8"?>
             <ServerConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-              <ParallelImageEncodingLimit>7</ParallelImageEncodingLimit>
+              <LibraryMonitorDelay>7</LibraryMonitorDelay>
               <CastReceiverApplications>
                 <CastReceiverApplication>
                   <Id>F007D354</Id>
@@ -370,16 +370,16 @@ public sealed class MyXmlSerializerTests
             var serializer = new MyXmlSerializer();
 
             var direct = Assert.IsType<ServerConfiguration>(serializer.DeserializeFromBytes(typeof(ServerConfiguration), Encoding.UTF8.GetBytes(Legacy)));
-            Assert.Equal(7, direct.ParallelImageEncodingLimit);
+            Assert.Equal(7, direct.LibraryMonitorDelay);
 
             var loaded = Assert.IsType<ServerConfiguration>(ConfigurationHelper.GetXmlConfiguration(typeof(ServerConfiguration), path, serializer));
-            Assert.Equal(7, loaded.ParallelImageEncodingLimit);
+            Assert.Equal(7, loaded.LibraryMonitorDelay);
 
             var rewritten = File.ReadAllText(path);
             Assert.DoesNotContain("PlaybackShadow", rewritten, StringComparison.Ordinal);
             Assert.DoesNotContain("CastReceiver", rewritten, StringComparison.Ordinal);
             Assert.DoesNotContain("EnableLegacyAuthorization", rewritten, StringComparison.Ordinal);
-            Assert.Contains("<ParallelImageEncodingLimit>7</ParallelImageEncodingLimit>", rewritten, StringComparison.Ordinal);
+            Assert.Contains("<LibraryMonitorDelay>7</LibraryMonitorDelay>", rewritten, StringComparison.Ordinal);
         }
         finally
         {

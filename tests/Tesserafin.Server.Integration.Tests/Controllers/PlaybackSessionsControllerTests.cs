@@ -273,10 +273,10 @@ namespace Tesserafin.Server.Integration.Tests.Controllers
 
                     var mediaSources = new Mock<IMediaSourceManager>();
                     mediaSources
-                        .Setup(m => m.GetPlaybackMediaSources(It.Is<BaseItem>(i => i.Id.Equals(PlayableItemId)), It.IsAny<User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                        .Setup(m => m.GetPlaybackMediaSources(It.Is<BaseItem>(i => i.Id.Equals(PlayableItemId)), It.IsAny<User>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                         .ReturnsAsync(() => new[] { PlayableMediaSource() });
                     mediaSources
-                        .Setup(m => m.GetPlaybackMediaSources(It.Is<BaseItem>(i => i.Id.Equals(UnplannableItemId)), It.IsAny<User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                        .Setup(m => m.GetPlaybackMediaSources(It.Is<BaseItem>(i => i.Id.Equals(UnplannableItemId)), It.IsAny<User>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                         .ReturnsAsync(Array.Empty<MediaSourceInfo>());
                     mediaSources.Setup(m => m.GetMediaStreams(EpisodeId)).Returns([new MediaStream { Type = MediaStreamType.Audio, Index = 2, Language = "fra" }]);
                     services.AddSingleton(mediaSources.Object);

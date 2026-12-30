@@ -50,7 +50,6 @@ public sealed class SeriesRecordingsQueryTests : IDisposable
             factory.Object,
             Mock.Of<IServerApplicationHost>(),
             _types,
-            configuration.Object,
             NullLogger<BaseItemRepository>.Instance,
             Mock.Of<IItemReadServices>());
     }

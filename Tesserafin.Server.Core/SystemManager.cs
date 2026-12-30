@@ -7,8 +7,8 @@ using Tesserafin.Common.Configuration;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
-using Tesserafin.Model.Passkeys;
 using Tesserafin.Model.System;
+using Tesserafin.Server.Core.Passkeys;
 using Tesserafin.Server.Implementations.StorageHelpers;
 
 namespace Tesserafin.Server.Core;
@@ -105,6 +105,7 @@ public class SystemManager : ISystemManager
     /// <inheritdoc />
     public PublicSystemInfo GetPublicSystemInfo(HttpRequest request)
     {
+        var passkeyDomain = PasskeyDomain.Get(_configurationManager);
         return new PublicSystemInfo
         {
             Version = _applicationHost.ApplicationVersionString,
@@ -113,10 +114,8 @@ public class SystemManager : ISystemManager
             ServerName = _applicationHost.FriendlyName,
             LocalAddress = _applicationHost.GetSmartApiUrl(request),
             StartupWizardCompleted = _configurationManager.CommonConfiguration.IsStartupWizardCompleted,
-            PasskeysEnabled = PasskeyRelyingParty.IsActive(_configurationManager.Configuration),
-            PasskeyRelyingPartyId = PasskeyRelyingParty.IsActive(_configurationManager.Configuration)
-                ? _configurationManager.Configuration.PasskeyRelyingPartyId
-                : null
+            PasskeysEnabled = passkeyDomain is not null,
+            PasskeyRelyingPartyId = passkeyDomain
         };
     }
 

@@ -4,12 +4,10 @@ using System.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Server.Core.Data;
 using Tesserafin.Server.Implementations.Item;
 using Tesserafin.Server.Integration.Tests.Data;
@@ -32,7 +30,6 @@ public sealed class ItemIndexTests : IDisposable
             _database.Factory(_plans),
             Mock.Of<IServerApplicationHost>(),
             new ItemTypeLookup(),
-            Mock.Of<IServerConfigurationManager>(manager => manager.Configuration == new ServerConfiguration()),
             NullLogger<BaseItemRepository>.Instance,
             Mock.Of<IItemReadServices>());
     }

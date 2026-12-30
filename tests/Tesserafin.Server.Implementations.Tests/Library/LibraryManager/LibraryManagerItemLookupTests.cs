@@ -84,7 +84,7 @@ public class LibraryManagerItemLookupTests
         // that can request it (the concrete class, the public IItemLookupService, and the internal
         // IItemCacheStore port) so LibraryManager and the tests below share the same live cache -
         // exactly like the single-instance double-singleton wiring in ApplicationHost.
-        _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object, _configurationManagerMock.Object);
+        _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object);
         fixture.Register(() => _itemLookupService);
         fixture.Register<IItemLookupService>(() => _itemLookupService);
         fixture.Register<Tesserafin.Server.Core.Library.IItemCacheStore>(() => _itemLookupService);

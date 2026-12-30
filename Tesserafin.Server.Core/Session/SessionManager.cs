@@ -14,7 +14,6 @@ using Tesserafin.Common.Events;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Authentication;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Devices;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Dto;
@@ -52,7 +51,6 @@ namespace Tesserafin.Server.Core.Session
         private readonly IItemListingServices _listing;
         private readonly IStandaloneVisibilityService _visibility;
         private readonly IUserDataManager _userDataManager;
-        private readonly IServerConfigurationManager _config;
         private readonly ILogger<SessionManager> _logger;
         private readonly IEventManager _eventManager;
         private readonly IItemLookupService _itemLookupService;
@@ -76,7 +74,6 @@ namespace Tesserafin.Server.Core.Session
             = new(StringComparer.OrdinalIgnoreCase);
 
         private Timer _idleTimer;
-        private Timer _inactiveTimer;
 
         private DtoOptions _itemInfoDtoOptions;
         private bool _disposed;
@@ -87,7 +84,6 @@ namespace Tesserafin.Server.Core.Session
         /// <param name="logger">Instance of <see cref="ILogger{SessionManager}"/> interface.</param>
         /// <param name="eventManager">Instance of <see cref="IEventManager"/> interface.</param>
         /// <param name="userDataManager">Instance of <see cref="IUserDataManager"/> interface.</param>
-        /// <param name="serverConfigurationManager">Instance of <see cref="IServerConfigurationManager"/> interface.</param>
         /// <param name="itemLookupService">Instance of <see cref="IItemLookupService"/> interface.</param>
         /// <param name="userManager">Instance of <see cref="IUserManager"/> interface.</param>
         /// <param name="musicManager">Instance of <see cref="IMusicManager"/> interface.</param>
@@ -107,7 +103,6 @@ namespace Tesserafin.Server.Core.Session
             ILogger<SessionManager> logger,
             IEventManager eventManager,
             IUserDataManager userDataManager,
-            IServerConfigurationManager serverConfigurationManager,
             IItemLookupService itemLookupService,
             IUserManager userManager,
             IMusicManager musicManager,
@@ -129,7 +124,6 @@ namespace Tesserafin.Server.Core.Session
             _logger = logger;
             _eventManager = eventManager;
             _userDataManager = userDataManager;
-            _config = serverConfigurationManager;
             _itemLookupService = itemLookupService;
             _userManager = userManager;
             _musicManager = musicManager;
@@ -415,7 +409,7 @@ namespace Tesserafin.Server.Core.Session
 
         private Task<MediaSourceInfo> GetMediaSource(BaseItem item, string mediaSourceId, string liveStreamId)
         {
-            return _mediaSourceManager.GetMediaSource(item, mediaSourceId, liveStreamId, false, CancellationToken.None);
+            return _mediaSourceManager.GetMediaSource(item, mediaSourceId, liveStreamId, CancellationToken.None);
         }
 
         /// <summary>
@@ -634,15 +628,6 @@ namespace Tesserafin.Server.Core.Session
         private void StartCheckTimers()
         {
             _idleTimer ??= new Timer(CheckForIdlePlayback, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
-
-            if (_config.Configuration.InactiveSessionThreshold > 0)
-            {
-                _inactiveTimer ??= new Timer(CheckForInactiveSteams, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
-            }
-            else
-            {
-                StopInactiveCheckTimer();
-            }
         }
 
         private void StopIdleCheckTimer()
@@ -651,15 +636,6 @@ namespace Tesserafin.Server.Core.Session
             {
                 _idleTimer.Dispose();
                 _idleTimer = null;
-            }
-        }
-
-        private void StopInactiveCheckTimer()
-        {
-            if (_inactiveTimer is not null)
-            {
-                _inactiveTimer.Dispose();
-                _inactiveTimer = null;
             }
         }
 
@@ -699,71 +675,6 @@ namespace Tesserafin.Server.Core.Session
             {
                 StopIdleCheckTimer();
             }
-        }
-
-        private async void CheckForInactiveSteams(object state)
-        {
-            try
-            {
-                await StopInactiveSessionsAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                // An exception leaving an async void timer callback would end the process.
-                _logger.LogError(ex, "Error checking for inactive sessions.");
-            }
-        }
-
-        /// <summary>Stops the sessions that have been paused for longer than the configured threshold.</summary>
-        /// <returns>A task that completes when every inactive session has been asked to stop.</returns>
-        internal async Task StopInactiveSessionsAsync()
-        {
-            foreach (var session in Sessions.Where(IsInactive).ToList())
-            {
-                _logger.LogDebug("Session {Session} has been inactive for {InactiveTime} minutes. Stopping it.", session.Id, _config.Configuration.InactiveSessionThreshold);
-
-                try
-                {
-                    // The server stops the session itself: there is no caller to authorize.
-                    var messageId = Guid.NewGuid();
-                    foreach (var controller in session.SessionControllers)
-                    {
-                        // Playback may have resumed, or the session ended, since it was selected or last sent to.
-                        if (!IsInactive(session) || !ReferenceEquals(GetSession(session.Id, false), session))
-                        {
-                            break;
-                        }
-
-                        var request = new PlaystateRequest()
-                        {
-                            Command = PlaystateCommand.Stop,
-                            ControllingUserId = session.UserId.ToString("N", CultureInfo.InvariantCulture),
-                            SeekPositionTicks = session.PlayState?.PositionTicks
-                        };
-                        await controller.SendMessage(SessionMessageType.Playstate, messageId, request, CancellationToken.None).ConfigureAwait(false);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug(ex, "Error stopping inactive session {Session}.", session.Id);
-                }
-            }
-
-            bool playingSessions = Sessions.Any(i => i.NowPlayingItem is not null);
-
-            if (!playingSessions)
-            {
-                StopInactiveCheckTimer();
-            }
-        }
-
-        private bool IsInactive(SessionInfo session)
-        {
-            // Resuming clears the pause date before the pause flag, so the date is read once and may be null.
-            return session.NowPlayingItem is not null
-                && session.PlayState.IsPaused
-                && session.LastPausedDate is { } pausedSince
-                && (DateTime.UtcNow - pausedSince).TotalMinutes > _config.Configuration.InactiveSessionThreshold;
         }
 
         private BaseItem GetNowPlayingItem(SessionInfo session, Guid itemId)
@@ -2266,12 +2177,6 @@ namespace Tesserafin.Server.Core.Session
             {
                 await _idleTimer.DisposeAsync().ConfigureAwait(false);
                 _idleTimer = null;
-            }
-
-            if (_inactiveTimer is not null)
-            {
-                await _inactiveTimer.DisposeAsync().ConfigureAwait(false);
-                _inactiveTimer = null;
             }
 
             await _shutdownCallback.DisposeAsync().ConfigureAwait(false);

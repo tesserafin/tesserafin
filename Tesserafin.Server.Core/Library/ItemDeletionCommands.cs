@@ -487,7 +487,7 @@ internal sealed class ItemDeletionCommands : IItemDeletionCommands, IDisposable
             // Chapter Images
             list.Add(_pathManager.GetChapterImageFolderPath(video));
 
-            foreach (var mediaSource in item.GetMediaSources(false, _sources.Value, _segments.Value, _channels.Value))
+            foreach (var mediaSource in item.GetMediaSources(_sources.Value, _segments.Value, _channels.Value))
             {
                 var subtitleFolder = _pathManager.GetSubtitleFolderPath(mediaSource.Id);
                 if (subtitleFolder is not null)

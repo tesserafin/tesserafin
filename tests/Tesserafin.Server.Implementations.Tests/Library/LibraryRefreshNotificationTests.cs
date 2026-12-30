@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Session;
@@ -54,7 +53,6 @@ public sealed class LibraryRefreshNotificationTests
             Mock.Of<IUserRootFolderProvider>(),
             lookup.Object,
             Mock.Of<IItemChangeEvents>(),
-            Mock.Of<IServerConfigurationManager>(),
             sessions.Object,
             Mock.Of<IUserManager>(),
             NullLogger<LibraryChangedNotifier>.Instance,

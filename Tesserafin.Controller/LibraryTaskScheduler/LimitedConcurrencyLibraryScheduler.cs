@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Tesserafin.Controller.Configuration;
 
 namespace Tesserafin.Controller.LibraryTaskScheduler;
 
@@ -19,7 +18,6 @@ public sealed class LimitedConcurrencyLibraryScheduler : ILimitedConcurrencyLibr
 {
     private readonly IHostApplicationLifetime _hostApplicationLifetime;
     private readonly ILogger<LimitedConcurrencyLibraryScheduler> _logger;
-    private readonly IServerConfigurationManager _serverConfigurationManager;
 
     /// <summary>The workers that currently help a caller.</summary>
     private int _helpers;
@@ -29,26 +27,16 @@ public sealed class LimitedConcurrencyLibraryScheduler : ILimitedConcurrencyLibr
     /// </summary>
     /// <param name="hostApplicationLifetime">The hosting lifetime.</param>
     /// <param name="logger">The logger.</param>
-    /// <param name="serverConfigurationManager">The server configuration manager.</param>
     public LimitedConcurrencyLibraryScheduler(
         IHostApplicationLifetime hostApplicationLifetime,
-        ILogger<LimitedConcurrencyLibraryScheduler> logger,
-        IServerConfigurationManager serverConfigurationManager)
+        ILogger<LimitedConcurrencyLibraryScheduler> logger)
     {
         _hostApplicationLifetime = hostApplicationLifetime;
         _logger = logger;
-        _serverConfigurationManager = serverConfigurationManager;
     }
 
     /// <summary>Gets how many items may be processed at a time.</summary>
-    private int Limit
-    {
-        get
-        {
-            var configured = _serverConfigurationManager.Configuration.LibraryScanFanoutConcurrency;
-            return configured > 0 ? configured : Math.Max(2, Environment.ProcessorCount / 2);
-        }
-    }
+    internal int Limit { get; init; } = Math.Max(2, Environment.ProcessorCount / 2);
 
     /// <inheritdoc/>
     public async Task Enqueue<T>(T[] data, Func<T, IProgress<double>, Task> worker, IProgress<double> progress, CancellationToken cancellationToken)

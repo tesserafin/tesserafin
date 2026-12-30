@@ -52,7 +52,6 @@ public sealed class BaseItemRepositoryGroupingTests : IDisposable
             factory.Object,
             new Mock<IServerApplicationHost>().Object,
             itemTypeLookup,
-            serverConfigurationManager.Object,
             NullLogger<BaseItemRepository>.Instance,
             Mock.Of<IItemReadServices>());
     }

@@ -146,23 +146,6 @@ namespace Tesserafin.LocalMetadata.Savers
                     await writer.WriteEndDocumentAsync().ConfigureAwait(false);
                 }
             }
-
-            if (ConfigurationManager.Configuration.SaveMetadataHidden)
-            {
-                SetHidden(path, true);
-            }
-        }
-
-        private void SetHidden(string path, bool hidden)
-        {
-            try
-            {
-                FileSystem.SetHidden(path, hidden);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Error setting hidden attribute on {Path}", path);
-            }
         }
 
         /// <summary>

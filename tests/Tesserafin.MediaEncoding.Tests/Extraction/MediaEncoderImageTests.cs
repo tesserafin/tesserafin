@@ -126,10 +126,10 @@ public sealed class MediaEncoderImageTests
     internal static MediaEncoder Encoder(ExtractionTestContext context, IFfmpegProcessRunner runner, ILogger<MediaEncoder>? logger = null)
     {
         var configuration = new Mock<IServerConfigurationManager>();
-        configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration { ParallelImageEncodingLimit = 1, ImageExtractionTimeoutMs = 5_000 });
+        configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration());
         configuration.Setup(c => c.GetConfiguration("encoding")).Returns(new EncodingOptions());
         configuration.Setup(c => c.ApplicationPaths).Returns(Mock.Of<IServerApplicationPaths>(p => p.TempDirectory == context.Root));
-        var encoder = new MediaEncoder(logger ?? NullLogger<MediaEncoder>.Instance, configuration.Object, context.FileSystem.Object, Mock.Of<IBlurayExaminer>(), Mock.Of<ILocalizationManager>(), new ConfigurationBuilder().Build(), configuration.Object, runner);
+        var encoder = new MediaEncoder(logger ?? NullLogger<MediaEncoder>.Instance, configuration.Object, context.FileSystem.Object, Mock.Of<IBlurayExaminer>(), Mock.Of<ILocalizationManager>(), new ConfigurationBuilder().Build(), runner);
         // Startup probing is outside these tests: supply the already-selected binary/version.
         typeof(MediaEncoder).GetField("_ffmpegPath", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(encoder, "ffmpeg");
         typeof(MediaEncoder).GetField("_ffmpegVersion", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(encoder, new Version(7, 1));

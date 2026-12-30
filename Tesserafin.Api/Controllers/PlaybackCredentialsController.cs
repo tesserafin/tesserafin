@@ -162,7 +162,7 @@ public class PlaybackCredentialsController : BaseTesserafinApiController
             if (request.MediaSourceId is not null)
             {
                 var sources = await _mediaSourceManager
-                    .GetPlaybackMediaSources(item, user, false, false, HttpContext.RequestAborted)
+                    .GetPlaybackMediaSources(item, user, false, HttpContext.RequestAborted)
                     .ConfigureAwait(false);
 
                 if (!sources.Any(source => string.Equals(source.Id, request.MediaSourceId, StringComparison.Ordinal)))

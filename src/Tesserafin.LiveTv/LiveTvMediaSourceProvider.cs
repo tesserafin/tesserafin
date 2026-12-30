@@ -93,7 +93,7 @@ namespace Tesserafin.LiveTv
             }
             catch (NotImplementedException)
             {
-                sources = _mediaSourceManager.GetStaticMediaSources(item, false);
+                sources = _mediaSourceManager.GetStaticMediaSources(item);
 
                 forceRequireOpening = true;
             }

@@ -10,7 +10,6 @@ using AsyncKeyedLock;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Data.Entities;
@@ -50,26 +49,18 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
     /// <param name="appPaths">The server application paths.</param>
     /// <param name="fileSystem">The filesystem.</param>
     /// <param name="imageEncoder">The image encoder.</param>
-    /// <param name="config">The configuration.</param>
     public ImageProcessor(
         ILogger<ImageProcessor> logger,
         IServerApplicationPaths appPaths,
         IFileSystem fileSystem,
-        IImageEncoder imageEncoder,
-        IServerConfigurationManager config)
+        IImageEncoder imageEncoder)
     {
         _logger = logger;
         _fileSystem = fileSystem;
         _imageEncoder = imageEncoder;
         _appPaths = appPaths;
 
-        var semaphoreCount = config.Configuration.ParallelImageEncodingLimit;
-        if (semaphoreCount < 1)
-        {
-            semaphoreCount = Environment.ProcessorCount;
-        }
-
-        _parallelEncodingLimit = new(semaphoreCount);
+        _parallelEncodingLimit = new(Environment.ProcessorCount);
     }
 
     private string ResizedImageCachePath => Path.Combine(_appPaths.ImageCachePath, "resized-images");

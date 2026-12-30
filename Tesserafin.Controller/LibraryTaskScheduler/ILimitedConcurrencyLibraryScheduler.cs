@@ -1,12 +1,11 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Tesserafin.Model.Configuration;
 
 namespace Tesserafin.Controller.LibraryTaskScheduler;
 
 /// <summary>
-/// Provides a shared scheduler to run library related tasks based on the <see cref="ServerConfiguration.LibraryScanFanoutConcurrency"/>.
+/// Provides a shared scheduler to run library related tasks.
 /// </summary>
 public interface ILimitedConcurrencyLibraryScheduler
 {

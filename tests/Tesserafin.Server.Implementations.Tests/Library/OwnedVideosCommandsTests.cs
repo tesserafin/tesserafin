@@ -252,7 +252,7 @@ public sealed class OwnedVideosCommandsTests
             var configuration = new Mock<IServerConfigurationManager>();
             configuration.SetupGet(c => c.Configuration).Returns(new ServerConfiguration());
             Repository.Setup(r => r.RetrieveItem(It.IsAny<Guid>())).Returns((Guid id) => Persisted.GetValueOrDefault(id)!);
-            Lookup = new ItemLookupService(Repository.Object, configuration.Object);
+            Lookup = new ItemLookupService(Repository.Object);
             Cache = Lookup;
             Files.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
             Files.Setup(f => f.AreEqual(It.IsAny<string>(), It.IsAny<string>())).Returns((string a, string b) => string.Equals(a, b, StringComparison.Ordinal));

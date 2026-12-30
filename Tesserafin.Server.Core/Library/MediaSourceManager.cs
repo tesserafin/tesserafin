@@ -18,7 +18,6 @@ using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Channels;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.TV;
 using Tesserafin.Controller.IO;
@@ -69,8 +68,6 @@ namespace Tesserafin.Server.Core.Library
         private readonly AsyncNonKeyedLocker _liveStreamLocker = new(1);
         private readonly JsonSerializerOptions _jsonOptions = JsonDefaults.Options;
 
-        private readonly IServerConfigurationManager _configuration;
-
         private IMediaSourceProvider[] _providers;
 
         public MediaSourceManager(
@@ -90,12 +87,10 @@ namespace Tesserafin.Server.Core.Library
             IMediaStreamRepository mediaStreamRepository,
             IMediaAttachmentRepository mediaAttachmentRepository,
             IMediaSegmentManager mediaSegmentManager,
-            Lazy<IChannelManager> channelManager,
-            IServerConfigurationManager configuration)
+            Lazy<IChannelManager> channelManager)
         {
             _providerManager = providers;
             _channelManager = channelManager;
-            _configuration = configuration;
             _appHost = appHost;
             _itemRepo = itemRepo;
             _userManager = userManager;
@@ -197,10 +192,10 @@ namespace Tesserafin.Server.Core.Library
             });
         }
 
-        public async Task<IReadOnlyList<MediaSourceInfo>> GetPlaybackMediaSources(BaseItem item, User user, bool allowMediaProbe, bool enablePathSubstitution, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<MediaSourceInfo>> GetPlaybackMediaSources(BaseItem item, User user, bool allowMediaProbe, CancellationToken cancellationToken)
         {
-            var mediaSources = GetStaticMediaSources(item, enablePathSubstitution, user);
-            ResolveSymlinkPaths(mediaSources, enablePathSubstitution);
+            var mediaSources = GetStaticMediaSources(item, user);
+            ResolveSymlinkPaths(mediaSources);
 
             // If file is strm or main media stream is missing, force a metadata refresh with remote probing
             if (allowMediaProbe && mediaSources[0].Type != MediaSourceType.Placeholder
@@ -215,8 +210,8 @@ namespace Tesserafin.Server.Core.Library
                 };
                 await _providerManager.Value.RefreshItemAsync(item, refreshOptions, cancellationToken).ConfigureAwait(false);
 
-                mediaSources = GetStaticMediaSources(item, enablePathSubstitution, user);
-                ResolveSymlinkPaths(mediaSources, enablePathSubstitution);
+                mediaSources = GetStaticMediaSources(item, user);
+                ResolveSymlinkPaths(mediaSources);
             }
 
             var dynamicMediaSources = await GetDynamicMediaSources(item, cancellationToken).ConfigureAwait(false);
@@ -261,10 +256,6 @@ namespace Tesserafin.Server.Core.Library
         /// <inheritdoc />
         public MediaProtocol GetPathProtocol(string path)
             => MediaPath.GetProtocol(path);
-
-        /// <inheritdoc />
-        public string MapFilePath(string path)
-            => path.ApplyNetworkPathSubstitutions(_configuration.Configuration.PathSubstitutions);
 
         public bool SupportsDirectStream(string path, MediaProtocol protocol)
         {
@@ -322,16 +313,9 @@ namespace Tesserafin.Server.Core.Library
 
         /// <summary>
         /// Resolves symlinked file paths on the supplied sources to the real on-disk target.
-        /// Skipped when <paramref name="enablePathSubstitution"/> is set because the path may
-        /// already have been rewritten to a UNC/URL meant for the client to consume directly.
         /// </summary>
-        private static void ResolveSymlinkPaths(IReadOnlyList<MediaSourceInfo> sources, bool enablePathSubstitution)
+        private static void ResolveSymlinkPaths(IReadOnlyList<MediaSourceInfo> sources)
         {
-            if (enablePathSubstitution)
-            {
-                return;
-            }
-
             foreach (var source in sources)
             {
                 if (source.Protocol == MediaProtocol.File
@@ -357,26 +341,26 @@ namespace Tesserafin.Server.Core.Library
             }
         }
 
-        public async Task<MediaSourceInfo> GetMediaSource(BaseItem item, string mediaSourceId, string liveStreamId, bool enablePathSubstitution, CancellationToken cancellationToken)
+        public async Task<MediaSourceInfo> GetMediaSource(BaseItem item, string mediaSourceId, string liveStreamId, CancellationToken cancellationToken)
         {
             if (!string.IsNullOrEmpty(liveStreamId))
             {
                 return await GetLiveStream(liveStreamId, cancellationToken).ConfigureAwait(false);
             }
 
-            var sources = await GetPlaybackMediaSources(item, null, false, enablePathSubstitution, cancellationToken).ConfigureAwait(false);
+            var sources = await GetPlaybackMediaSources(item, null, false, cancellationToken).ConfigureAwait(false);
 
             return sources.FirstOrDefault(i => string.Equals(i.Id, mediaSourceId, StringComparison.OrdinalIgnoreCase));
         }
 
-        public IReadOnlyList<MediaSourceInfo> GetStaticMediaSources(BaseItem item, bool enablePathSubstitution, User user = null)
+        public IReadOnlyList<MediaSourceInfo> GetStaticMediaSources(BaseItem item, User user = null)
         {
             ArgumentNullException.ThrowIfNull(item);
 
             var hasMediaSources = (IHasMediaSources)item;
 
             // Deferred: IChannelManager -> IDtoService -> IMediaSourceManager.
-            var sources = hasMediaSources.GetMediaSources(enablePathSubstitution, this, _mediaSegmentManager, _channelManager.Value);
+            var sources = hasMediaSources.GetMediaSources(this, _mediaSegmentManager, _channelManager.Value);
 
             if (user is not null)
             {

@@ -41,7 +41,6 @@ public sealed class PlayedVersionTests : IDisposable
             _database.Factory(_plans),
             Mock.Of<IServerApplicationHost>(),
             new ItemTypeLookup(),
-            configuration,
             NullLogger<BaseItemRepository>.Instance,
             Mock.Of<IItemReadServices>());
         using var context = _database.CreateDbContext();

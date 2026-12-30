@@ -22,20 +22,10 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// </summary>
     public bool EnableUpdateCheck { get; set; } = true;
 
-    public bool EnableNormalizedItemByNameIds { get; set; } = true;
-
     /// <summary>
     /// Gets or sets a value indicating whether quick connect is available for use on this server.
     /// </summary>
     public bool QuickConnectAvailable { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets a value indicating whether [enable case-sensitive item ids].
-    /// </summary>
-    /// <value><c>true</c> if [enable case-sensitive item ids]; otherwise, <c>false</c>.</value>
-    public bool EnableCaseSensitiveItemIds { get; set; } = true;
-
-    public bool DisableLiveTvChannelUserDataName { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the metadata path.
@@ -56,31 +46,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public string MetadataCountryCode { get; set; } = "US";
 
     /// <summary>
-    /// Gets or sets characters to be replaced with a ' ' in strings to create a sort name.
-    /// </summary>
-    /// <value>The sort replace characters.</value>
-    public string[] SortReplaceCharacters { get; set; } = new[] { ".", "+", "%" };
-
-    /// <summary>
-    /// Gets or sets characters to be removed from strings to create a sort name.
-    /// </summary>
-    /// <value>The sort remove characters.</value>
-    public string[] SortRemoveCharacters { get; set; } = new[] { ",", "&", "-", "{", "}", "'" };
-
-    /// <summary>
-    /// Gets or sets words to be removed from strings to create a sort name.
-    /// </summary>
-    /// <value>The sort remove words.</value>
-    public string[] SortRemoveWords { get; set; } = new[] { "the", "a", "an" };
-
-    /// <summary>
-    /// Gets or sets the threshold in minutes after a inactive session gets closed automatically.
-    /// If set to 0 the check for inactive sessions gets disabled.
-    /// </summary>
-    /// <value>The close inactive session threshold in minutes. 0 to disable.</value>
-    public int InactiveSessionThreshold { get; set; }
-
-    /// <summary>
     /// Gets or sets the delay in seconds that we will wait after a file system change to try and discover what has been added/removed
     /// Some delay is necessary with some items because their creation is not atomic.  It involves the creation of several
     /// different directories and files.
@@ -88,30 +53,9 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// <value>The file watcher delay.</value>
     public int LibraryMonitorDelay { get; set; } = 60;
 
-    /// <summary>
-    /// Gets or sets the duration in seconds that we will wait after a library updated event before executing the library changed notification.
-    /// </summary>
-    /// <value>The library update duration.</value>
-    public int LibraryUpdateDuration { get; set; } = 30;
-
-    /// <summary>
-    /// Gets or sets the maximum amount of items to cache.
-    /// </summary>
-    public int CacheSize { get; set; } = Environment.ProcessorCount * 100;
-
-    /// <summary>
-    /// Gets or sets the image saving convention.
-    /// </summary>
-    /// <value>The image saving convention.</value>
-    public ImageSavingConvention ImageSavingConvention { get; set; }
-
-    public bool SkipDeserializationForBasicTypes { get; set; } = true;
-
     public string ServerName { get; set; } = string.Empty;
 
     public string UICulture { get; set; } = "en-US";
-
-    public bool SaveMetadataHidden { get; set; } = false;
 
     public NameValuePair[] ContentTypes { get; set; } = Array.Empty<NameValuePair>();
 
@@ -123,68 +67,4 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// Gets or sets a value indicating whether the lists show a collection in place of the films and the series that it holds.
     /// </summary>
     public bool EnableGroupingIntoCollections { get; set; } = false;
-
-    public string[] CodecsUsed { get; set; } = Array.Empty<string>();
-
-    public int ImageExtractionTimeoutMs { get; set; }
-
-    public PathSubstitution[] PathSubstitutions { get; set; } = Array.Empty<PathSubstitution>();
-
-    /// <summary>
-    /// Gets or sets a value indicating whether slow server responses should be logged as a warning.
-    /// </summary>
-    public bool EnableSlowResponseWarning { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets the threshold for the slow response time warning in ms.
-    /// </summary>
-    public long SlowResponseThresholdMs { get; set; } = 500;
-
-    /// <summary>
-    /// Gets or sets the cors hosts.
-    /// </summary>
-    public string[] CorsHosts { get; set; } = new[] { "*" };
-
-    /// <summary>
-    /// Gets or sets the number of days we should retain activity logs.
-    /// </summary>
-    public int? ActivityLogRetentionDays { get; set; } = 30;
-
-    /// <summary>
-    /// Gets or sets the how the library scan fans out.
-    /// </summary>
-    public int LibraryScanFanoutConcurrency { get; set; }
-
-    /// <summary>
-    /// Gets or sets the how many metadata refreshes can run concurrently.
-    /// </summary>
-    public int LibraryMetadataRefreshConcurrency { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether clients should be allowed to upload logs.
-    /// </summary>
-    public bool AllowClientLogUpload { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets the limit for parallel image encoding.
-    /// </summary>
-    /// <value>The limit for parallel image encoding.</value>
-    public int ParallelImageEncodingLimit { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether people may register and use passkeys.
-    /// Requires <see cref="PasskeyRelyingPartyId"/>.
-    /// </summary>
-    public bool PasskeysEnabled { get; set; }
-
-    /// <summary>
-    /// Gets or sets the domain name passkeys are bound to, for example <c>media.example.org</c>. Never an IP address.
-    /// </summary>
-    public string? PasskeyRelyingPartyId { get; set; }
-
-    /// <summary>
-    /// Gets or sets the origins allowed to use passkeys, each on the passkey domain or a subdomain.
-    /// Empty means <c>https://</c> on the passkey domain, default port.
-    /// </summary>
-    public string[] PasskeyAllowedOrigins { get; set; } = [];
 }

@@ -62,5 +62,5 @@ internal sealed class NamedItemIdentity(IServerConfigurationManager configuratio
 
     public Guid GetId<T>(string name)
         where T : BaseItem, new()
-        => ItemIdentity.Create(configuration, GetPath<T>(name), typeof(T), configuration.Configuration.EnableNormalizedItemByNameIds);
+        => ItemIdentity.Create(configuration, GetPath<T>(name), typeof(T), isCaseInsensitive: true);
 }

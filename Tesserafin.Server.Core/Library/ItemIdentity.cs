@@ -7,7 +7,7 @@ namespace Tesserafin.Server.Core.Library;
 /// <summary>One deterministic identity policy for item creation and media resolution.</summary>
 internal static class ItemIdentity
 {
-    public static Guid Create(IServerConfigurationManager configuration, string key, Type type, bool forceCaseInsensitive = false)
+    public static Guid Create(IServerConfigurationManager configuration, string key, Type type, bool isCaseInsensitive = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentNullException.ThrowIfNull(type);
@@ -21,7 +21,7 @@ internal static class ItemIdentity
                 .Replace('/', '\\');
         }
 
-        if (forceCaseInsensitive || !configuration.Configuration.EnableCaseSensitiveItemIds)
+        if (isCaseInsensitive)
         {
             key = key.ToLowerInvariant();
         }

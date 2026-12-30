@@ -5423,13 +5423,6 @@
         },
         "type": "object"
       },
-      "ImageSavingConvention": {
-        "enum": [
-          "Legacy",
-          "Compatible"
-        ],
-        "type": "string"
-      },
       "ImageType": {
         "description": "Enum ImageType.",
         "enum": [
@@ -8079,21 +8072,6 @@
           },
           "Name": {
             "description": "The name the person gave it.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "PathSubstitution": {
-        "additionalProperties": false,
-        "description": "A path prefix to replace, and what replaces it.",
-        "properties": {
-          "From": {
-            "description": "Gets or sets the value to substitute.",
-            "type": "string"
-          },
-          "To": {
-            "description": "Gets or sets the value to substitution with.",
             "type": "string"
           }
         },
@@ -12167,51 +12145,16 @@
         "additionalProperties": false,
         "description": "Represents the server configuration.",
         "properties": {
-          "ActivityLogRetentionDays": {
-            "description": "Gets or sets the number of days we should retain activity logs.",
-            "format": "int32",
-            "nullable": true,
-            "type": "integer"
-          },
-          "AllowClientLogUpload": {
-            "description": "Gets or sets a value indicating whether clients should be allowed to upload logs.",
-            "type": "boolean"
-          },
           "CachePath": {
             "description": "Gets or sets the cache path.",
             "nullable": true,
             "type": "string"
-          },
-          "CacheSize": {
-            "description": "Gets or sets the maximum amount of items to cache.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "CodecsUsed": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "ContentTypes": {
             "items": {
               "$ref": "#/components/schemas/NameValuePair"
             },
             "type": "array"
-          },
-          "CorsHosts": {
-            "description": "Gets or sets the cors hosts.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "DisableLiveTvChannelUserDataName": {
-            "type": "boolean"
-          },
-          "EnableCaseSensitiveItemIds": {
-            "description": "Gets or sets a value indicating whether [enable case-sensitive item ids].",
-            "type": "boolean"
           },
           "EnableFolderView": {
             "type": "boolean"
@@ -12224,59 +12167,16 @@
             "description": "Gets or sets a value indicating whether to enable prometheus metrics exporting.",
             "type": "boolean"
           },
-          "EnableNormalizedItemByNameIds": {
-            "type": "boolean"
-          },
-          "EnableSlowResponseWarning": {
-            "description": "Gets or sets a value indicating whether slow server responses should be logged as a warning.",
-            "type": "boolean"
-          },
           "EnableUpdateCheck": {
             "description": "Gets or sets a value indicating whether the server asks GitHub, once a day at most, whether a newer\nversion is published.",
             "type": "boolean"
-          },
-          "ImageExtractionTimeoutMs": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "ImageSavingConvention": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ImageSavingConvention"
-              }
-            ],
-            "description": "Gets or sets the image saving convention.",
-            "enum": [
-              "Legacy",
-              "Compatible"
-            ]
-          },
-          "InactiveSessionThreshold": {
-            "description": "Gets or sets the threshold in minutes after a inactive session gets closed automatically.\nIf set to 0 the check for inactive sessions gets disabled.",
-            "format": "int32",
-            "type": "integer"
           },
           "IsStartupWizardCompleted": {
             "description": "Gets or sets a value indicating whether this instance is first run.",
             "type": "boolean"
           },
-          "LibraryMetadataRefreshConcurrency": {
-            "description": "Gets or sets the how many metadata refreshes can run concurrently.",
-            "format": "int32",
-            "type": "integer"
-          },
           "LibraryMonitorDelay": {
             "description": "Gets or sets the delay in seconds that we will wait after a file system change to try and discover what has been added/removed\nSome delay is necessary with some items because their creation is not atomic.  It involves the creation of several\ndifferent directories and files.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "LibraryScanFanoutConcurrency": {
-            "description": "Gets or sets the how the library scan fans out.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "LibraryUpdateDuration": {
-            "description": "Gets or sets the duration in seconds that we will wait after a library updated event before executing the library changed notification.",
             "format": "int32",
             "type": "integer"
           },
@@ -12292,33 +12192,6 @@
           "MetadataPath": {
             "description": "Gets or sets the metadata path.",
             "type": "string"
-          },
-          "ParallelImageEncodingLimit": {
-            "description": "Gets or sets the limit for parallel image encoding.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "PasskeyAllowedOrigins": {
-            "description": "Gets or sets the origins allowed to use passkeys, each on the passkey domain or a subdomain.\nEmpty means \u0060https://\u0060 on the passkey domain, default port.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "PasskeyRelyingPartyId": {
-            "description": "Gets or sets the domain name passkeys are bound to, for example \u0060media.example.org\u0060. Never an IP address.",
-            "nullable": true,
-            "type": "string"
-          },
-          "PasskeysEnabled": {
-            "description": "Gets or sets a value indicating whether people may register and use passkeys.\nRequires \u0060ServerConfiguration.PasskeyRelyingPartyId\u0060.",
-            "type": "boolean"
-          },
-          "PathSubstitutions": {
-            "items": {
-              "$ref": "#/components/schemas/PathSubstitution"
-            },
-            "type": "array"
           },
           "PreferredMetadataLanguage": {
             "description": "Gets or sets the preferred metadata language.",
@@ -12342,40 +12215,8 @@
             "format": "int32",
             "type": "integer"
           },
-          "SaveMetadataHidden": {
-            "type": "boolean"
-          },
           "ServerName": {
             "type": "string"
-          },
-          "SkipDeserializationForBasicTypes": {
-            "type": "boolean"
-          },
-          "SlowResponseThresholdMs": {
-            "description": "Gets or sets the threshold for the slow response time warning in ms.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "SortRemoveCharacters": {
-            "description": "Gets or sets characters to be removed from strings to create a sort name.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "SortRemoveWords": {
-            "description": "Gets or sets words to be removed from strings to create a sort name.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "SortReplaceCharacters": {
-            "description": "Gets or sets characters to be replaced with a \u0027 \u0027 in strings to create a sort name.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "UICulture": {
             "type": "string"
@@ -20851,24 +20692,7 @@
             "description": "Unauthorized"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022CamelCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json; profile=\u0022PascalCase\u0022": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Event logging disabled."
+            "description": "Forbidden"
           },
           "413": {
             "content": {

@@ -32,11 +32,7 @@ public sealed class ItemReadServicesTests
         configuration.Setup(manager => manager.GetConfiguration("livetv")).Returns(liveTv);
         var services = CreateReads(Mock.Of<IItemRepository>(), configuration.Object);
 
-        Assert.False(services.IncludeLiveTvChannelNameInUserDataKeys);
         Assert.Equal("Movie:", services.LiveTvMoviePrefix);
-
-        settings.DisableLiveTvChannelUserDataName = false;
-        Assert.True(services.IncludeLiveTvChannelNameInUserDataKeys);
     }
 
     [Fact]

@@ -7,7 +7,6 @@ using Tesserafin.Api.Attributes;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Models.ClientLogDtos;
 using Tesserafin.Controller.ClientEvent;
-using Tesserafin.Controller.Configuration;
 
 namespace Tesserafin.Api.Controllers;
 
@@ -20,41 +19,30 @@ public class ClientLogController : BaseTesserafinApiController
 {
     private const int MaxDocumentSize = 1_000_000;
     private readonly IClientEventLogger _clientEventLogger;
-    private readonly IServerConfigurationManager _serverConfigurationManager;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientLogController"/> class.
     /// </summary>
     /// <param name="clientEventLogger">Instance of the <see cref="IClientEventLogger"/> interface.</param>
-    /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
     public ClientLogController(
-        IClientEventLogger clientEventLogger,
-        IServerConfigurationManager serverConfigurationManager)
+        IClientEventLogger clientEventLogger)
     {
         _clientEventLogger = clientEventLogger;
-        _serverConfigurationManager = serverConfigurationManager;
     }
 
     /// <summary>
     /// Upload a document.
     /// </summary>
     /// <response code="200">Document saved.</response>
-    /// <response code="403">Event logging disabled.</response>
     /// <response code="413">Upload size too large.</response>
     /// <returns>Create response.</returns>
     [HttpPost("Document")]
     [ProducesResponseType(typeof(ClientLogDocumentResponseDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
     [AcceptsFile(MediaTypeNames.Text.Plain)]
     [RequestSizeLimit(MaxDocumentSize)]
     public async Task<ActionResult<ClientLogDocumentResponseDto>> LogFile()
     {
-        if (!_serverConfigurationManager.Configuration.AllowClientLogUpload)
-        {
-            return Forbid();
-        }
-
         if (Request.ContentLength > MaxDocumentSize)
         {
             // Manually validate to return proper status code.

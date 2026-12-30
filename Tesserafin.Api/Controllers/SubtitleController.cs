@@ -256,7 +256,7 @@ public class SubtitleController : BaseTesserafinApiController
                 ?? throw new ResourceNotFoundException();
 
             var idString = itemId.Value.ToString("N", CultureInfo.InvariantCulture);
-            var mediaSource = _mediaSourceManager.GetStaticMediaSources(item, false)
+            var mediaSource = _mediaSourceManager.GetStaticMediaSources(item)
                 .First(i => string.Equals(i.Id, mediaSourceId ?? idString, StringComparison.Ordinal));
 
             var subtitleStream = mediaSource.MediaStreams

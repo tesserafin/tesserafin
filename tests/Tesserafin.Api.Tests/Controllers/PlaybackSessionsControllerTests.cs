@@ -105,7 +105,7 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
         Assert.NotNull(_planned);
         Assert.Empty(_planned.MediaSources);
         _mediaSources.Verify(
-            m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), It.IsAny<User>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), It.IsAny<User>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -495,7 +495,7 @@ public sealed class PlaybackSessionsControllerTests : IDisposable
     {
         _items.Setup(m => m.GetVisibleItemById<BaseItem>(item.Id, It.IsAny<User>())).Returns(item);
         _mediaSources
-            .Setup(m => m.GetPlaybackMediaSources(item, It.IsAny<User>(), true, true, It.IsAny<CancellationToken>()))
+            .Setup(m => m.GetPlaybackMediaSources(item, It.IsAny<User>(), true, It.IsAny<CancellationToken>()))
             .ReturnsAsync(sources);
     }
 

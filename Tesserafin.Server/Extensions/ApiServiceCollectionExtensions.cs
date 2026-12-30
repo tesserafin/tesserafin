@@ -8,7 +8,6 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,7 +33,6 @@ using Tesserafin.Data.Enums;
 using Tesserafin.Extensions.Json;
 using Tesserafin.MediaEncoding.Playback;
 using Tesserafin.Model.Entities;
-using Tesserafin.Server.Configuration;
 using Tesserafin.Server.Core;
 using Tesserafin.Server.Filters;
 using Tesserafin.Server.Implementations.Security.PlaybackCredentials;
@@ -122,8 +120,14 @@ namespace Tesserafin.Server.Extensions
         public static IMvcBuilder AddTesserafinApi(this IServiceCollection serviceCollection, NetworkConfiguration config)
         {
             IMvcBuilder mvcBuilder = serviceCollection
-                .AddCors()
-                .AddTransient<ICorsPolicyProvider, CorsPolicyProvider>()
+                .AddCors(options => options.AddDefaultPolicy(policy => policy
+                    .AllowAnyOrigin()
+                    .AllowAnyMethod()
+                    .AllowAnyHeader()
+
+                    // tesserafin#119: a web client on another origin must be able to read what the
+                    // server says about a failed transcode, or it can never tell a recoverable one.
+                    .WithExposedHeaders("X-Tesserafin-Playback-Recovery")))
                 .Configure<ForwardedHeadersOptions>(options =>
                 {
                     ConfigureForwardHeaders(config, options);

@@ -96,7 +96,6 @@ namespace Tesserafin.MediaEncoding.Encoder
             IBlurayExaminer blurayExaminer,
             ILocalizationManager localization,
             IConfiguration config,
-            IServerConfigurationManager serverConfig,
             IFfmpegProcessRunner processRunner)
         {
             _logger = logger;
@@ -109,14 +108,7 @@ namespace Tesserafin.MediaEncoding.Encoder
 
             _probes = new MediaProbeService(processRunner, logger, localization);
 
-            // Although the type is not nullable, this might still be null during unit tests
-            var semaphoreCount = serverConfig.Configuration?.ParallelImageEncodingLimit ?? 0;
-            if (semaphoreCount < 1)
-            {
-                semaphoreCount = Environment.ProcessorCount;
-            }
-
-            _images = new FfmpegImageScheduler(processRunner, fileSystem, logger, semaphoreCount);
+            _images = new FfmpegImageScheduler(processRunner, fileSystem, logger, Environment.ProcessorCount);
         }
 
         /// <inheritdoc />
@@ -773,16 +765,10 @@ namespace Tesserafin.MediaEncoding.Encoder
                 }
             }
 
-            var timeoutMs = _configurationManager.Configuration.ImageExtractionTimeoutMs;
-            if (timeoutMs <= 0)
-            {
-                timeoutMs = enableHdrExtraction ? DefaultHdrImageExtractionTimeout : DefaultSdrImageExtractionTimeout;
-            }
-
             return await _images.ExtractImageAsync(
                 FfmpegCommand.FromArgumentLine(_ffmpegPath, "-nostdin -y " + args),
                 tempExtractPath,
-                TimeSpan.FromMilliseconds(timeoutMs),
+                TimeSpan.FromMilliseconds(enableHdrExtraction ? DefaultHdrImageExtractionTimeout : DefaultSdrImageExtractionTimeout),
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -860,11 +846,10 @@ namespace Tesserafin.MediaEncoding.Encoder
                     filter,
                     EncodingHelper.GetVideoSyncOption("0", EncoderVersion).Trim(), // passthrough timestamp
                     Path.Combine(directory, "%08d.jpg"));
-                var timeout = _configurationManager.Configuration.ImageExtractionTimeoutMs;
                 return _images.ExtractIntervalAsync(
                     FfmpegCommand.FromArgumentLine(_ffmpegPath, arguments, input.EnvironmentVariables),
                     directory,
-                    TimeSpan.FromMilliseconds(timeout <= 0 ? DefaultHdrImageExtractionTimeout : timeout),
+                    TimeSpan.FromMilliseconds(DefaultHdrImageExtractionTimeout),
                     ProcessPriorityClass.BelowNormal,
                     cancellationToken);
             }

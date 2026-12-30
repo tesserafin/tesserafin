@@ -77,7 +77,7 @@ public sealed class LibraryManagerUserRootFolderProviderTests : IDisposable
         fixture.Inject<IFileSystem>(_fileSystem);
 
         // Same single-instance double-singleton wiring as LibraryManagerItemStoreTests (PR106a).
-        _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object, _configurationManagerMock.Object);
+        _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object);
         fixture.Register(() => _itemLookupService);
         fixture.Register<IItemLookupService>(() => _itemLookupService);
         fixture.Register<Tesserafin.Server.Core.Library.IItemCacheStore>(() => _itemLookupService);

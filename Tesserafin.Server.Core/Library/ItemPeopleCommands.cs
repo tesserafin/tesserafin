@@ -41,7 +41,7 @@ internal sealed class ItemPeopleCommands(
     }
 
     private Guid GetPersonId(string path)
-        => ItemIdentity.Create(configuration, path, typeof(Person), configuration.Configuration.EnableNormalizedItemByNameIds);
+        => ItemIdentity.Create(configuration, path, typeof(Person), isCaseInsensitive: true);
 
     private async Task SavePeopleMetadataAsync(IEnumerable<PersonInfo> people, CancellationToken cancellationToken)
     {

@@ -348,30 +348,6 @@ namespace Tesserafin.Server.Core.IO
         }
 
         /// <inheritdoc />
-        public virtual void SetHidden(string path, bool isHidden)
-        {
-            if (!OperatingSystem.IsWindows())
-            {
-                return;
-            }
-
-            var info = new FileInfo(path);
-
-            if (info.Exists &&
-                (info.Attributes & FileAttributes.Hidden) == FileAttributes.Hidden != isHidden)
-            {
-                if (isHidden)
-                {
-                    File.SetAttributes(path, info.Attributes | FileAttributes.Hidden);
-                }
-                else
-                {
-                    File.SetAttributes(path, info.Attributes & ~FileAttributes.Hidden);
-                }
-            }
-        }
-
-        /// <inheritdoc />
         public virtual void SetAttributes(string path, bool isHidden, bool readOnly)
         {
             if (!OperatingSystem.IsWindows())
@@ -415,6 +391,15 @@ namespace Tesserafin.Server.Core.IO
             File.SetAttributes(path, attributes);
         }
 
+        private static void ShowFile(string path)
+        {
+            var info = new FileInfo(path);
+            if (OperatingSystem.IsWindows() && info.Exists && info.Attributes.HasFlag(FileAttributes.Hidden))
+            {
+                File.SetAttributes(path, info.Attributes & ~FileAttributes.Hidden);
+            }
+        }
+
         /// <inheritdoc />
         public virtual void SwapFiles(string file1, string file2)
         {
@@ -424,8 +409,8 @@ namespace Tesserafin.Server.Core.IO
             var temp1 = Path.Combine(_tempPath, Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
 
             // Copying over will fail against hidden files
-            SetHidden(file1, false);
-            SetHidden(file2, false);
+            ShowFile(file1);
+            ShowFile(file2);
 
             Directory.CreateDirectory(_tempPath);
             File.Copy(file1, temp1, true);

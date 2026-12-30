@@ -69,7 +69,7 @@ public class LibraryManagerGlobalQueryTests
         // frozen repository/configuration mocks so LibraryManager's GetItemById(ParentId) parent
         // resolution (used by SetTopParentIdsOrAncestors) reads through the mocked repository
         // instead of a second, independently-behaving auto-mock.
-        var itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object, configurationManagerMock.Object);
+        var itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object);
         fixture.Register(() => itemLookupService);
         fixture.Register<IItemLookupService>(() => itemLookupService);
         fixture.Register<Tesserafin.Server.Core.Library.IItemCacheStore>(() => itemLookupService);

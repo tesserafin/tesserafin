@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Channels;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
@@ -40,7 +39,6 @@ public sealed partial class BaseItemRepository
     private readonly IDbContextFactory<TesserafinDbContext> _dbProvider;
     private readonly IServerApplicationHost _appHost;
     private readonly IItemTypeLookup _itemTypeLookup;
-    private readonly IServerConfigurationManager _serverConfigurationManager;
     private readonly ILogger<BaseItemRepository> _logger;
 
     private static readonly IReadOnlyList<ItemValueType> _getAllArtistsValueTypes = [ItemValueType.Artist, ItemValueType.AlbumArtist];
@@ -55,14 +53,12 @@ public sealed partial class BaseItemRepository
     /// <param name="dbProvider">The db factory.</param>
     /// <param name="appHost">The Application host.</param>
     /// <param name="itemTypeLookup">The static type lookup.</param>
-    /// <param name="serverConfigurationManager">The server Configuration manager.</param>
     /// <param name="logger">System logger.</param>
     /// <param name="readServices">The catalogue reads attached to loaded items.</param>
     public BaseItemRepository(
         IDbContextFactory<TesserafinDbContext> dbProvider,
         IServerApplicationHost appHost,
         IItemTypeLookup itemTypeLookup,
-        IServerConfigurationManager serverConfigurationManager,
         ILogger<BaseItemRepository> logger,
         IItemReadServices readServices)
     {
@@ -70,7 +66,6 @@ public sealed partial class BaseItemRepository
         _dbProvider = dbProvider;
         _appHost = appHost;
         _itemTypeLookup = itemTypeLookup;
-        _serverConfigurationManager = serverConfigurationManager;
         _logger = logger;
     }
 
@@ -230,17 +225,12 @@ public sealed partial class BaseItemRepository
     public BaseItemDto? DeserializeBaseItem(BaseItemEntity entity, bool skipDeserialization = false)
     {
         ArgumentNullException.ThrowIfNull(entity, nameof(entity));
-        if (_serverConfigurationManager?.Configuration is null)
-        {
-            throw new InvalidOperationException("Server Configuration manager or configuration is null");
-        }
-
         var typeToSerialise = BaseItemMapper.GetType(entity.Type);
         return BaseItemMapper.DeserializeBaseItem(
             entity,
             _logger,
             _appHost,
-            skipDeserialization || (_serverConfigurationManager.Configuration.SkipDeserializationForBasicTypes && (typeToSerialise == typeof(Channel) || typeToSerialise == typeof(UserRootFolder))),
+            skipDeserialization || typeToSerialise == typeof(Channel) || typeToSerialise == typeof(UserRootFolder),
             _readServices);
     }
 }

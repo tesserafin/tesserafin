@@ -160,7 +160,7 @@ public sealed class ExtractionConsumerTests
     private static AttachmentExtractor Attachments(ExtractionTestContext context, MediaSourceInfo source, IFfmpegProcessRunner runner)
     {
         var manager = new Mock<IMediaSourceManager>();
-        manager.Setup(m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), null, true, false, It.IsAny<CancellationToken>())).ReturnsAsync(new List<MediaSourceInfo> { source });
+        manager.Setup(m => m.GetPlaybackMediaSources(It.IsAny<BaseItem>(), null, true, It.IsAny<CancellationToken>())).ReturnsAsync(new List<MediaSourceInfo> { source });
         return new AttachmentExtractor(NullLogger<AttachmentExtractor>.Instance, context.FileSystem.Object, context.Encoder.Object, manager.Object, context.Paths.Object, runner);
     }
 

@@ -35,7 +35,7 @@ public sealed class FolderCountTests : IDisposable
         _context.SaveChanges();
         var configuration = Mock.Of<IServerConfigurationManager>(manager => manager.Configuration == new ServerConfiguration());
         var contexts = _database.Factory(_plans);
-        var repository = new BaseItemRepository(contexts, Mock.Of<IServerApplicationHost>(), new ItemTypeLookup(), configuration, NullLogger<BaseItemRepository>.Instance, Mock.Of<IItemReadServices>());
+        var repository = new BaseItemRepository(contexts, Mock.Of<IServerApplicationHost>(), new ItemTypeLookup(), NullLogger<BaseItemRepository>.Instance, Mock.Of<IItemReadServices>());
         _counts = new ItemCountService(contexts, new ItemTypeLookup(), repository);
     }
 

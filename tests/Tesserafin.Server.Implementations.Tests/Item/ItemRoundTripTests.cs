@@ -44,7 +44,7 @@ public sealed class ItemRoundTripTests : IDisposable
         configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration());
         var services = Mock.Of<IItemReadServices>();
         _writes = new ItemPersistenceService(_database.Factory(_written), host.Object, NullLogger<ItemPersistenceService>.Instance, services);
-        _reads = new BaseItemRepository(_database.Factory(_plans), host.Object, new ItemTypeLookup(), configuration.Object, NullLogger<BaseItemRepository>.Instance, services);
+        _reads = new BaseItemRepository(_database.Factory(_plans), host.Object, new ItemTypeLookup(), NullLogger<BaseItemRepository>.Instance, services);
     }
 
     public void Dispose() => _database.Dispose();

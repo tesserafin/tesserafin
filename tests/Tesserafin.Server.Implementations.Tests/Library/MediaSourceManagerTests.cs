@@ -5,12 +5,10 @@ using AutoFixture;
 using AutoFixture.AutoMoq;
 using Castle.Components.DictionaryAdapter;
 using Moq;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Data.Entities;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.Globalization;
@@ -52,22 +50,6 @@ namespace Tesserafin.Server.Implementations.Tests.Library
             _item = new Video { Id = Guid.NewGuid(), OwnerId = Guid.Empty, ParentId = Guid.Empty };
 
             _user = fixture.Create<User>();
-        }
-
-        [Fact]
-        public void MapFilePath_UsesTheInjectedConfiguration()
-        {
-            var configuration = new ServerConfiguration
-            {
-                PathSubstitutions = [new PathSubstitution { From = "/library", To = "/share" }]
-            };
-            var fixture = new Fixture().Customize(new AutoMoqCustomization { ConfigureMembers = true });
-            fixture.Inject(default(HardwareVideoSupport));
-            fixture.Inject(Mock.Of<IServerConfigurationManager>(manager => manager.Configuration == configuration));
-            using var manager = fixture.Create<MediaSourceManager>();
-
-            Assert.Equal("/share/film.mkv", manager.MapFilePath("/library/film.mkv"));
-            Assert.Equal("/other/film.mkv", manager.MapFilePath("/other/film.mkv"));
         }
 
         [Theory]
@@ -184,7 +166,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library
                 [alt2.Id] = new UserItemData { Key = "alt2", PlaybackPositionTicks = 20, LastPlayedDate = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc) }
             });
 
-            var sources = _mediaSourceManager.GetStaticMediaSources(primary, false, _user);
+            var sources = _mediaSourceManager.GetStaticMediaSources(primary, _user);
 
             // Each version carries its own resume point; the primary has none.
             Assert.Equal((long?)10, sources.First(s => s.Id == alt1.Id.ToString("N")).PlaybackPositionTicks);
@@ -204,7 +186,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library
                 [alt2.Id] = new UserItemData { Key = "alt2", PlaybackPositionTicks = 20, LastPlayedDate = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc) }
             });
 
-            var sources = _mediaSourceManager.GetStaticMediaSources(alt1, false, _user);
+            var sources = _mediaSourceManager.GetStaticMediaSources(alt1, _user);
 
             // An explicitly opened version keeps its own source first, even when a sibling was
             // played more recently, but the sibling's resume point is still populated.
@@ -219,7 +201,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library
             var (primary, _, _) = SetupVersionGroup();
             SetupUserDataBatch([]);
 
-            var sources = _mediaSourceManager.GetStaticMediaSources(primary, false, _user);
+            var sources = _mediaSourceManager.GetStaticMediaSources(primary, _user);
 
             Assert.Equal(primary.Id.ToString("N"), sources[0].Id);
             Assert.All(sources, s => Assert.Null(s.PlaybackPositionTicks));
@@ -230,7 +212,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library
         {
             var (primary, _, _) = SetupVersionGroup();
 
-            var sources = _mediaSourceManager.GetStaticMediaSources(primary, false);
+            var sources = _mediaSourceManager.GetStaticMediaSources(primary);
 
             Assert.Equal(primary.Id.ToString("N"), sources[0].Id);
             _mockUserDataManager.Verify(x => x.GetUserDataBatch(It.IsAny<IReadOnlyList<BaseItem>>(), It.IsAny<User>()), Times.Never);
@@ -256,7 +238,7 @@ namespace Tesserafin.Server.Implementations.Tests.Library
                 .Setup(x => x.GetVisibleItemById<BaseItem>(alt2.Id, It.IsAny<User>()))
                 .Returns((BaseItem)null!);
 
-            var sources = _mediaSourceManager.GetStaticMediaSources(primary, false, _user);
+            var sources = _mediaSourceManager.GetStaticMediaSources(primary, _user);
 
             var ids = sources.Select(s => s.Id).ToHashSet();
             Assert.Contains(primary.Id.ToString("N"), ids);

@@ -73,7 +73,7 @@ public sealed class PasskeyManager : IPasskeyManager
     }
 
     /// <inheritdoc/>
-    public bool IsActive => PasskeyRelyingParty.IsActive(_configuration.Configuration);
+    public bool IsActive => PasskeyDomain.Get(_configuration) is not null;
 
     /// <inheritdoc/>
     public PasskeyCeremony BeginRegistration(Guid userId)
@@ -107,7 +107,7 @@ public sealed class PasskeyManager : IPasskeyManager
     /// <inheritdoc/>
     public async Task<PasskeyDto> CompleteRegistrationAsync(Guid userId, Guid ceremonyId, JsonElement credential, string? name, string? deviceName, CancellationToken cancellationToken)
     {
-        var fido = CreateFido2();
+        GetDomain();
         if (_ceremonies.Take(ceremonyId, userId) is not CredentialCreateOptions options)
         {
             throw new ArgumentException("This passkey registration expired or was already used. Start again.");
@@ -131,7 +131,7 @@ public sealed class PasskeyManager : IPasskeyManager
         RegisteredPublicKeyCredential registered;
         try
         {
-            registered = await fido.MakeNewCredentialAsync(
+            registered = await CreateFido2(response.Response?.ClientDataJson).MakeNewCredentialAsync(
                 new MakeNewCredentialParams
                 {
                     AttestationResponse = response,
@@ -186,7 +186,7 @@ public sealed class PasskeyManager : IPasskeyManager
     /// <inheritdoc/>
     public async Task<PasskeySignIn> VerifySignInAsync(Guid ceremonyId, JsonElement credential, string? deviceName, string remoteEndPoint, CancellationToken cancellationToken)
     {
-        var fido = CreateFido2();
+        GetDomain();
         if (_ceremonies.Take(ceremonyId, Guid.Empty) is not AssertionOptions options)
         {
             throw Refused();
@@ -218,7 +218,7 @@ public sealed class PasskeyManager : IPasskeyManager
         VerifyAssertionResult result;
         try
         {
-            result = await fido.MakeAssertionAsync(
+            result = await CreateFido2(response.Response?.ClientDataJson).MakeAssertionAsync(
                 new MakeAssertionParams
                 {
                     AssertionResponse = response,
@@ -316,19 +316,17 @@ public sealed class PasskeyManager : IPasskeyManager
         return !await db.PasskeyCredentials.AnyAsync(p => p.CredentialId == args.CredentialId, cancellationToken).ConfigureAwait(false);
     }
 
-    private Fido2 CreateFido2()
-    {
-        var config = _configuration.Configuration;
-        if (!PasskeyRelyingParty.IsActive(config))
-        {
-            throw new ResourceNotFoundException("Passkeys are not enabled on this server.");
-        }
+    private string GetDomain()
+        => PasskeyDomain.Get(_configuration) ?? throw new ResourceNotFoundException("Passkeys need a domain for this server.");
 
+    private Fido2 CreateFido2(ReadOnlyMemory<byte> clientData = default)
+    {
+        var domain = GetDomain();
         return new Fido2(new Fido2Configuration
         {
-            RPID = config.PasskeyRelyingPartyId!,
+            RPID = domain,
             RPName = _host.FriendlyName,
-            Origins = PasskeyRelyingParty.AllowedOrigins(config)
+            Origins = new HashSet<string> { PasskeyDomain.GetExpectedOrigin(clientData, domain) }
         });
     }
 }

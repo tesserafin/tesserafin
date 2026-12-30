@@ -82,7 +82,7 @@ public class CleanDatabaseScheduledTask : ILibraryPostScanTask
             {
                 _logger.LogInformation("Cleaning item {Item} type: {Type} path: {Path}", item.Name, item.GetType().Name, item.Path ?? string.Empty);
 
-                foreach (var mediaSource in item.GetMediaSources(false, _mediaSourceManager, _mediaSegmentManager, _channelManager))
+                foreach (var mediaSource in item.GetMediaSources(_mediaSourceManager, _mediaSegmentManager, _channelManager))
                 {
                     // Delete extracted data
                     var mediaSourceItem = _libraryManager.GetItemById(mediaSource.Id);

@@ -56,7 +56,7 @@ public sealed class InheritedTagVisibilityTests
         var repository = fixture.Freeze<Mock<IItemRepository>>();
         repository.Setup(r => r.RetrieveItem(It.IsAny<Guid>())).Returns((Guid id) => _items.GetValueOrDefault(id)!);
 
-        var lookup = new Tesserafin.Server.Core.Library.ItemLookupService(repository.Object, configuration.Object);
+        var lookup = new Tesserafin.Server.Core.Library.ItemLookupService(repository.Object);
         var reads = new Mock<IItemReadServices>();
         reads.Setup(r => r.GetItemById(It.IsAny<Guid>())).Returns(lookup.GetItemById);
         _reads = reads.Object;

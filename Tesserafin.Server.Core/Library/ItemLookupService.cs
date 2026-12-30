@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BitFaster.Caching.Lru;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Library;
@@ -21,7 +20,7 @@ namespace Tesserafin.Server.Core.Library
     /// </summary>
     /// <remarks>
     /// Extracted from <c>LibraryManager</c> in PR75. Depends only on <see cref="IItemRepository"/>
-    /// and <see cref="IServerConfigurationManager"/> - it must never take a dependency on
+    /// - it must never take a dependency on
     /// <c>ILibraryManager</c>, to avoid a circular dependency with the class that consumes it.
     /// Hardened to <c>internal sealed</c> in PR76: outside this assembly the service is only ever
     /// reachable through its lookup interfaces or <see cref="IItemCacheStore"/>, never as the
@@ -40,11 +39,10 @@ namespace Tesserafin.Server.Core.Library
         /// Initializes a new instance of the <see cref="ItemLookupService"/> class.
         /// </summary>
         /// <param name="itemRepository">The item repository.</param>
-        /// <param name="configurationManager">The server configuration manager (used for the cache size).</param>
-        public ItemLookupService(IItemRepository itemRepository, IServerConfigurationManager configurationManager)
+        public ItemLookupService(IItemRepository itemRepository)
         {
             _itemRepository = itemRepository;
-            _cache = new FastConcurrentLru<Guid, BaseItem>(configurationManager.Configuration.CacheSize);
+            _cache = new FastConcurrentLru<Guid, BaseItem>(Environment.ProcessorCount * 100);
         }
 
         /// <inheritdoc />

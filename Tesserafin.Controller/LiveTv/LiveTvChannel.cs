@@ -91,18 +91,6 @@ namespace Tesserafin.Controller.LiveTv
         [JsonIgnore]
         public string EpisodeTitle { get; set; }
 
-        public override List<string> GetUserDataKeys()
-        {
-            var list = base.GetUserDataKeys();
-
-            if (ReadServices?.IncludeLiveTvChannelNameInUserDataKeys == true)
-            {
-                list.Insert(0, GetClientTypeName() + "-" + Name);
-            }
-
-            return list;
-        }
-
         public override UnratedItem GetBlockUnratedType()
         {
             return UnratedItem.LiveTvChannel;
@@ -125,7 +113,7 @@ namespace Tesserafin.Controller.LiveTv
 
         public IEnumerable<BaseItem> GetTaggedItems() => [];
 
-        public override IReadOnlyList<MediaSourceInfo> GetMediaSources(bool enablePathSubstitution, IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager)
+        public override IReadOnlyList<MediaSourceInfo> GetMediaSources(IMediaSourceManager mediaSourceManager, IMediaSegmentManager mediaSegmentManager, IChannelManager channelManager)
         {
             var info = new MediaSourceInfo
             {

@@ -54,7 +54,7 @@ public class LibraryManagerItemStoreTests
 
         // Same single-instance double-singleton wiring as LibraryManagerItemLookupTests (PR75/PR76):
         // one real ItemLookupService backs both IItemLookupService and IItemCacheStore.
-        _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object, _configurationManagerMock.Object);
+        _itemLookupService = new Tesserafin.Server.Core.Library.ItemLookupService(_itemRepositoryMock.Object);
         fixture.Register(() => _itemLookupService);
         fixture.Register<IItemLookupService>(() => _itemLookupService);
         fixture.Register<Tesserafin.Server.Core.Library.IItemCacheStore>(() => _itemLookupService);

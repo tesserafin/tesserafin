@@ -7,7 +7,6 @@ using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Data.Events;
 using Tesserafin.Model.Configuration;
-using Tesserafin.Model.Passkeys;
 using Tesserafin.Model.Serialization;
 using Tesserafin.Server.Core.AppBase;
 
@@ -90,12 +89,6 @@ namespace Tesserafin.Server.Core.Configuration
             var newConfig = (ServerConfiguration)newConfiguration;
 
             ValidateMetadataPath(newConfig);
-
-            var passkeyErrors = PasskeyRelyingParty.Validate(newConfig);
-            if (passkeyErrors.Count > 0)
-            {
-                throw new ArgumentException(string.Join(" ", passkeyErrors), nameof(newConfiguration));
-            }
 
             ConfigurationUpdating?.Invoke(this, new GenericEventArgs<ServerConfiguration>(newConfig));
 

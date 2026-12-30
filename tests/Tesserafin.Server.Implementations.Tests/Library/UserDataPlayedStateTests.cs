@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using Moq;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Audio;
 using Tesserafin.Controller.Entities.Movies;
@@ -12,7 +11,6 @@ using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Server.Core.Library;
 using Tesserafin.Server.Core.Sorting;
 using Xunit;
@@ -199,12 +197,5 @@ public sealed class UserDataPlayedStateTests
     private static UserItemData Data(bool played) => new() { Key = "key", Played = played };
 
     private UserDataManager CreateManager()
-    {
-        var configuration = new Mock<IServerConfigurationManager>();
-        configuration.SetupGet(c => c.Configuration).Returns(new ServerConfiguration());
-        return new UserDataManager(
-            configuration.Object,
-            Mock.Of<IDbContextFactory<TesserafinDbContext>>(),
-            _counts.Object);
-    }
+        => new(Mock.Of<IDbContextFactory<TesserafinDbContext>>(), _counts.Object);
 }

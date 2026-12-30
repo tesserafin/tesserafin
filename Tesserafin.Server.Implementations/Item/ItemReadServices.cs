@@ -49,9 +49,6 @@ public sealed class ItemReadServices(
     public ItemMetadataDefaults MetadataDefaults => ItemMetadataDefaults.FromConfiguration(configuration.Configuration);
 
     /// <inheritdoc />
-    public bool IncludeLiveTvChannelNameInUserDataKeys => !configuration.Configuration.DisableLiveTvChannelUserDataName;
-
-    /// <inheritdoc />
     public string? LiveTvMoviePrefix => configuration.GetConfiguration<LiveTvOptions>("livetv").ListingProviders
         .FirstOrDefault(provider => !string.IsNullOrEmpty(provider.MoviePrefix))?.MoviePrefix;
 

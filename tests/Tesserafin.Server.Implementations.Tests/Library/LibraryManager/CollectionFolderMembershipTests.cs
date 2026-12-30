@@ -52,7 +52,7 @@ public sealed class CollectionFolderMembershipTests
         var repository = fixture.Freeze<Mock<IItemRepository>>();
         repository.Setup(r => r.RetrieveItem(It.IsAny<Guid>())).Returns((Guid id) => _items.GetValueOrDefault(id)!);
 
-        var lookup = new Tesserafin.Server.Core.Library.ItemLookupService(repository.Object, configuration.Object);
+        var lookup = new Tesserafin.Server.Core.Library.ItemLookupService(repository.Object);
         fixture.Register<IItemLookupService>(() => lookup);
         fixture.Register<Tesserafin.Server.Core.Library.IItemCacheStore>(() => lookup);
 

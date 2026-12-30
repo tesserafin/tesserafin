@@ -6,9 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.LibraryTaskScheduler;
-using Tesserafin.Model.Configuration;
 using Xunit;
 
 namespace Tesserafin.Controller.Tests.LibraryTaskScheduler;
@@ -150,12 +148,10 @@ public sealed class LimitedConcurrencyLibrarySchedulerTests : IDisposable
 
     private LimitedConcurrencyLibraryScheduler CreateScheduler(int limit)
     {
-        var configuration = new Mock<IServerConfigurationManager>();
-        configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration { LibraryScanFanoutConcurrency = limit });
         var lifetime = new Mock<IHostApplicationLifetime>();
         lifetime.Setup(l => l.ApplicationStopping).Returns(_stopping.Token);
 
-        return new LimitedConcurrencyLibraryScheduler(lifetime.Object, NullLogger<LimitedConcurrencyLibraryScheduler>.Instance, configuration.Object);
+        return new LimitedConcurrencyLibraryScheduler(lifetime.Object, NullLogger<LimitedConcurrencyLibraryScheduler>.Instance) { Limit = limit };
     }
 
     private sealed class Recorder : IProgress<double>

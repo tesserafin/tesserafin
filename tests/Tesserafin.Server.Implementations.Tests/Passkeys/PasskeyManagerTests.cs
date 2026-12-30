@@ -7,13 +7,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Tesserafin.Common.Extensions;
+using Tesserafin.Common.Net;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Providers.Sqlite;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Server.Core.Passkeys;
 using Tesserafin.Server.Integration.Tests;
 using Xunit;
@@ -28,7 +28,7 @@ public sealed class PasskeyManagerTests : IDisposable
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly User _alice = new("alice", "auth", "reset");
     private readonly User _bob = new("bob", "auth", "reset");
-    private readonly ServerConfiguration _config = new() { PasskeysEnabled = true, PasskeyRelyingPartyId = "media.example.org" };
+    private readonly NetworkConfiguration _network = new() { Domain = "media.example.org" };
     private readonly ManualTime _time = new();
     private readonly IDbContextFactory<TesserafinDbContext> _factory;
     private readonly PasskeyManager _manager;
@@ -57,7 +57,7 @@ public sealed class PasskeyManagerTests : IDisposable
         }
 
         var configuration = new Mock<IServerConfigurationManager>();
-        configuration.SetupGet(c => c.Configuration).Returns(_config);
+        configuration.Setup(c => c.GetConfiguration(NetworkConfigurationStore.StoreKey)).Returns(_network);
         var host = new Mock<IServerApplicationHost>();
         host.SetupGet(h => h.FriendlyName).Returns("Living room server");
         _users.Setup(u => u.GetUserById(_alice.Id)).Returns(_alice);
@@ -141,12 +141,30 @@ public sealed class PasskeyManagerTests : IDisposable
     [Theory]
     [InlineData("https://evil.example", null)]
     [InlineData("http://media.example.org", null)]
+    [InlineData("https://other.media.example.org", null)]
+    [InlineData("https://media.example.org@evil.example", null)]
+    [InlineData("null", null)]
     [InlineData(Origin, "evil.example")]
     public async Task RefusesAnAnswerFromAnotherOriginOrForAnotherDomain(string origin, string? rpId)
     {
         var ceremony = _manager.BeginRegistration(_alice.Id);
         await Assert.ThrowsAsync<ArgumentException>(() => _manager.CompleteRegistrationAsync(_alice.Id, ceremony.CeremonyId, _phone.Create(ceremony.Options, origin, rpId), null, null, CancellationToken.None));
         Assert.Empty(_manager.GetPasskeys(_alice.Id));
+    }
+
+    [Theory]
+    [InlineData("media.example.org", "media.example.org", "https://media.example.org:8920")]
+    [InlineData("Media.Example.org", "media.example.org", "https://media.example.org")]
+    [InlineData("médiathèque.example.org", "xn--mdiathque-53af.example.org", "https://xn--mdiathque-53af.example.org")]
+    [InlineData("localhost", "localhost", "http://localhost:8096")]
+    public async Task AcceptsThePagesOfTheDomainOnAnyPort(string domain, string expectedDomain, string origin)
+    {
+        _network.Domain = domain;
+        var ceremony = _manager.BeginRegistration(_alice.Id);
+        Assert.Equal(expectedDomain, ceremony.Options.GetProperty("rp").GetProperty("id").GetString());
+
+        await _manager.CompleteRegistrationAsync(_alice.Id, ceremony.CeremonyId, _phone.Create(ceremony.Options, origin), null, null, CancellationToken.None);
+        Assert.Single(_manager.GetPasskeys(_alice.Id));
     }
 
     [Fact]
@@ -170,7 +188,7 @@ public sealed class PasskeyManagerTests : IDisposable
     public async Task OffMeansNoRegistrationButStoredPasskeysCanStillBeRemoved()
     {
         await Register(_alice, _phone);
-        _config.PasskeysEnabled = false;
+        _network.Domain = string.Empty;
         Assert.False(_manager.IsActive);
         Assert.Throws<ResourceNotFoundException>(() => _manager.BeginRegistration(_alice.Id));
 
@@ -337,7 +355,7 @@ public sealed class PasskeyManagerTests : IDisposable
         _time.Advance(PasskeyCeremonyStore.Lifetime);
         await Assert.ThrowsAsync<Tesserafin.Controller.Authentication.AuthenticationException>(() => _manager.VerifySignInAsync(late.CeremonyId, _phone.Get(late.Options, Origin), null, "ip", CancellationToken.None));
 
-        _config.PasskeysEnabled = false;
+        _network.Domain = string.Empty;
         Assert.Throws<ResourceNotFoundException>(() => _manager.BeginSignIn());
     }
 
