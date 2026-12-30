@@ -448,7 +448,7 @@ long_season() {
     assert_codec     "$file" a:1 aac
     assert_under_1mib "$file"
     for number in $(seq -f '%02g' 2 "$2"); do
-        ln "$file" "$dir/Long Series S${season}E${number}.mp4"
+        ln -f "$file" "$dir/Long Series S${season}E${number}.mp4"
     done
 }
 long_season 1 105 eng fra
@@ -757,10 +757,15 @@ for label, episode, number in (("S01E01", episode1, 1), ("S01E02", episode2, 2))
         problems.append("%s numbered S%sE%s, expected S1E%d"
                         % (label, episode.get("ParentIndexNumber"), episode.get("IndexNumber"), number))
 
+def languages(item):
+    return [s.get("Language") for s in item.get("MediaStreams", []) or [] if s.get("Type") == "Audio"]
+
+
 numbers = sorted((i.get("ParentIndexNumber"), i.get("IndexNumber")) for i in long_series
-                 if i.get("ParentIndexNumber") and i.get("IndexNumber") and len(codecs(i, "Audio")) == 2)
+                 if i.get("IndexNumber")
+                 and languages(i) == {1: ["eng", "fra"], 2: ["fra", "eng"]}.get(i.get("ParentIndexNumber")))
 if numbers != [(1, n) for n in range(1, 106)] + [(2, n) for n in range(1, 6)]:
-    problems.append("Long Series holds %d numbered episodes with two languages, expected 110 (of %d)"
+    problems.append("Long Series holds %d numbered episodes with the two languages in order, expected 110 (of %d)"
                     % (len(numbers), len(long_series)))
 
 if smoke is not None:
