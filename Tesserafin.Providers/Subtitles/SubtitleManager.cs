@@ -315,7 +315,7 @@ namespace Tesserafin.Providers.Subtitles
         /// <inheritdoc />
         public Task<RemoteSubtitleInfo[]> SearchSubtitles(Video video, string language, bool? isPerfectMatch, bool isAutomated, CancellationToken cancellationToken)
         {
-            if (video.VideoType != VideoType.VideoFile)
+            if (video.VideoType != VideoType.VideoFile || !_itemOptions.MayGoOnline(video))
             {
                 return Task.FromResult(Array.Empty<RemoteSubtitleInfo>());
             }

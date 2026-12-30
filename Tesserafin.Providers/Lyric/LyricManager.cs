@@ -84,6 +84,11 @@ public class LyricManager : ILyricManager
     {
         ArgumentNullException.ThrowIfNull(audio);
 
+        if (!_itemOptions.MayGoOnline(audio))
+        {
+            return Task.FromResult<IReadOnlyList<RemoteLyricInfoDto>>([]);
+        }
+
         var request = new LyricSearchRequest
         {
             MediaPath = audio.Path,
