@@ -24,6 +24,7 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
     private readonly IServerConfigurationManager _configuration;
     private readonly ILogger<LibraryScanCoordinator> _logger;
     private readonly AsyncNonKeyedLocker _slot = new(1);
+    private readonly AsyncLocal<Turn?> _turn = new();
     private readonly object _lifetimeGate = new();
     private readonly CancellationTokenSource _shutdown = new();
     private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -47,12 +48,23 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
 
     public bool IsScanRunning => Volatile.Read(ref _scanning) != 0;
 
+    /// <summary>Gets a value indicating whether the caller is part of the work that has the slot.</summary>
+    private bool IsInTurn => _turn.Value is { IsOver: false };
+
     public void RequestScan()
     {
         lock (_lifetimeGate)
         {
             ObjectDisposedException.ThrowIf(_stopping, this);
-            _tasks.CancelIfRunningAndQueue<RefreshMediaLibraryTask>();
+            if (IsInTurn)
+            {
+                // The scan that asks for another one is let finish.
+                _tasks.QueueScheduledTask<RefreshMediaLibraryTask>();
+            }
+            else
+            {
+                _tasks.CancelIfRunningAndQueue<RefreshMediaLibraryTask>();
+            }
         }
     }
 
@@ -155,8 +167,18 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
 
     private async Task ExecuteAsync(Func<CancellationToken, Task> work, bool fullScan, CancellationToken cancellationToken)
     {
-        using (await _slot.LockAsync(cancellationToken).ConfigureAwait(false))
+        if (IsInTurn)
         {
+            // A scan makes the library of the collections with the first saga it finds: waiting for the slot
+            // here would be waiting for itself.
+            await work(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        using (await _slot.LockAsync(cancellationToken).ConfigureAwait(false))
+        using (var turn = new Turn())
+        {
+            _turn.Value = turn;
             cancellationToken.ThrowIfCancellationRequested();
             if (fullScan)
             {
@@ -299,4 +321,14 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
     }
 
     public void Dispose() => StopAsync().GetAwaiter().GetResult();
+
+    /// <summary>The time during which one piece of work has the slot. What it leaves running outlives it.</summary>
+    private sealed class Turn : IDisposable
+    {
+        private volatile bool _isOver;
+
+        public bool IsOver => _isOver;
+
+        public void Dispose() => _isOver = true;
+    }
 }
