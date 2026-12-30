@@ -90,7 +90,7 @@ public sealed class DetectedIntroEndToEndTests(E2eApplicationFactory factory) : 
 
             // "No intro" is not found again.
             var third = Assert.Single(catalogue.GetItemList(new InternalItemsQuery { Path = PathOf(3) })).Id;
-            using var refused = await client.PutAsJsonAsync($"MediaSegments/{third}/Intro", new SegmentTimesDto(), JsonDefaults.Options, cancellationToken);
+            using var refused = await client.PutAsJsonAsync($"MediaSegments/{third}/Intro", new SegmentTimesDto { StartTicks = 0, EndTicks = 0 }, JsonDefaults.Options, cancellationToken);
             refused.EnsureSuccessStatusCode();
 
             // A new file for an episode is another timeline, and the others don't move.

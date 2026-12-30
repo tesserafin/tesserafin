@@ -11,11 +11,11 @@ public class SegmentTimesDto
     /// Gets or sets where it starts.
     /// </summary>
     [Required]
-    public long StartTicks { get; set; }
+    public required long StartTicks { get; set; }
 
     /// <summary>
     /// Gets or sets where it ends.
     /// </summary>
     [Required]
-    public long EndTicks { get; set; }
+    public required long EndTicks { get; set; }
 }

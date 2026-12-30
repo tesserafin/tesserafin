@@ -116,6 +116,11 @@ public sealed class ChapterIntroEndToEndTests(E2eApplicationFactory factory) : I
                 Assert.Equal(expected, response.StatusCode);
             }
 
+            using (var withoutTimes = await client.PutAsJsonAsync($"MediaSegments/{first.Id}/Outro", new { }, cancellationToken))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, withoutTimes.StatusCode);
+            }
+
             Assert.Equal([MediaSegmentType.Intro, MediaSegmentType.Outro], (await SegmentsOfFirstAsync()).Select(segment => segment.Type));
             using (var noCredits = await client.DeleteAsync($"MediaSegments/{first.Id}/Outro", cancellationToken))
             {
