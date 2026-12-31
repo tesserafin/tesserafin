@@ -59,6 +59,8 @@
 #     (FB2, a novel), "Harbour Plans" (PDF) and "Gulls" (CBZ), 12 pages each
 #   library "Music Probes" (music): three albums of one song, by two artists, in two genres
 #
+#   library "Photo Probes" (homevideos): 24 photos of four shapes
+#
 # Chromium decodes neither MPEG-4 Part 2 nor AC-3, and the web client declares no MPEG-TS, which is
 # what makes the remux and transcode cases certain (docs/playback-remux-rig.md).
 set -euo pipefail
@@ -158,6 +160,7 @@ LONG_SERIES_ROOT="$DATADIR/media/long-series"
 SAGA_ROOT="$DATADIR/media/saga"
 BOOK_ROOT="$DATADIR/media/books"
 MUSIC_ROOT="$DATADIR/media/music"
+PHOTO_ROOT="$DATADIR/media/photos"
 LOG_FILE="$DATADIR/server.log"
 mkdir -p "$CONFIG_DIR" "$MEDIA_DIR" "$PROBE_DIR"
 
@@ -576,6 +579,15 @@ album "The Probes" "First Album" Jazz
 album "The Probes" "Second Album" Rock
 album "Another Band" "Third Album" Jazz
 
+# --- 11. PHOTOS: of all shapes, so that a wall of them has something to arrange. ------------------
+mkdir -p "$PHOTO_ROOT/Summer"
+log "fixture: $PHOTO_ROOT/Summer (photos)"
+shapes=(1200x800 800x1200 1000x1000 1600x600)
+for i in $(seq 1 24); do
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=${shapes[i % 4]}:rate=1" \
+        -vf "hue=h=$((i * 15))" -frames:v 1 "$PHOTO_ROOT/Summer/$(printf 'Summer %02d.jpg' "$i")"
+done
+
 # ---------------------------------------------------------------------------
 # network.xml: the server takes its port from there and ignores ASPNETCORE_URLS
 # ---------------------------------------------------------------------------
@@ -713,6 +725,7 @@ add_library "Series Marathon" tvshows "$LONG_SERIES_ROOT" false
 add_library "Saga Probes" "" "$SAGA_ROOT" false
 add_library "Book Probes" books "$BOOK_ROOT" false
 add_library "Music Probes" music "$MUSIC_ROOT" false
+add_library "Photo Probes" homevideos "$PHOTO_ROOT" false
 add_library "Codec Probes" homevideos "$PROBE_DIR" true
 
 # ---------------------------------------------------------------------------
@@ -736,7 +749,7 @@ except Exception:
     sys.exit(1)
 types = [i.get("CollectionType") for i in items]
 names = [i.get("Name") for i in items]
-sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and {"Film Probes", "Saga Probes", "Book Probes"} <= set(names) and "tvshows" in types else 1)
+sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and {"Film Probes", "Saga Probes", "Book Probes", "Music Probes", "Photo Probes"} <= set(names) and "tvshows" in types else 1)
 ' 2>/dev/null; then
         views_ready=1
         break
