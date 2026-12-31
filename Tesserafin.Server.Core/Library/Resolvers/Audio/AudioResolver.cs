@@ -96,12 +96,6 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Audio
             {
                 var extension = Path.GetExtension(args.Path.AsSpan());
 
-                if (extension.Equals(".cue", StringComparison.OrdinalIgnoreCase))
-                {
-                    // if audio file exists of same name, return null
-                    return null;
-                }
-
                 var isMixedCollectionType = collectionType is null;
 
                 // For conflicting extensions, give priority to videos

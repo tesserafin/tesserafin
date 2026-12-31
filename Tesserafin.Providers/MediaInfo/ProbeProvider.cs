@@ -69,6 +69,7 @@ namespace Tesserafin.Providers.MediaInfo
         /// <param name="lyricManager">Instance of the <see cref="ILyricManager"/> interface.</param>
         /// <param name="mediaAttachmentRepository">Instance of the <see cref="IMediaAttachmentRepository"/> interface.</param>
         /// <param name="mediaStreamRepository">Instance of the <see cref="IMediaStreamRepository"/> interface.</param>
+        /// <param name="ffmpeg">Runs FFmpeg.</param>
         public ProbeProvider(
             IItemPeopleCommands peopleCommands,
             IMediaSourceManager mediaSourceManager,
@@ -85,7 +86,8 @@ namespace Tesserafin.Providers.MediaInfo
             NamingOptions namingOptions,
             ILyricManager lyricManager,
             IMediaAttachmentRepository mediaAttachmentRepository,
-            IMediaStreamRepository mediaStreamRepository)
+            IMediaStreamRepository mediaStreamRepository,
+            IFfmpegProcessRunner ffmpeg)
         {
             _logger = loggerFactory.CreateLogger<ProbeProvider>();
             _audioResolver = new AudioResolver(loggerFactory.CreateLogger<AudioResolver>(), localization, mediaEncoder, fileSystem, config.ApplicationPaths, namingOptions);
@@ -117,7 +119,8 @@ namespace Tesserafin.Providers.MediaInfo
                 _lyricResolver,
                 lyricManager,
                 mediaStreamRepository,
-                chapterManager);
+                chapterManager,
+                ffmpeg);
         }
 
         /// <inheritdoc />

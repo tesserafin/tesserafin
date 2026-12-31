@@ -31,6 +31,8 @@ namespace Tesserafin.Providers.MediaInfo
     {
         private const char InternalValueSeparator = '\u001F';
 
+        private static readonly TimeSpan _longestMeasure = TimeSpan.FromMinutes(10);
+
         private readonly IItemPeopleCommands _peopleCommands;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly ILibraryItemOptions _itemOptions;
@@ -40,6 +42,7 @@ namespace Tesserafin.Providers.MediaInfo
         private readonly ILyricManager _lyricManager;
         private readonly IMediaStreamRepository _mediaStreamRepository;
         private readonly IChapterManager _chapterManager;
+        private readonly IFfmpegProcessRunner _ffmpeg;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AudioFileProber"/> class.
@@ -53,6 +56,7 @@ namespace Tesserafin.Providers.MediaInfo
         /// <param name="lyricManager">Instance of the <see cref="ILyricManager"/> interface.</param>
         /// <param name="mediaStreamRepository">Instance of the <see cref="IMediaStreamRepository"/>.</param>
         /// <param name="chapterManager">Instance of the <see cref="IChapterManager"/> interface.</param>
+        /// <param name="ffmpeg">Runs FFmpeg.</param>
         public AudioFileProber(
             IItemPeopleCommands peopleCommands,
             ILogger<AudioFileProber> logger,
@@ -62,7 +66,8 @@ namespace Tesserafin.Providers.MediaInfo
             LyricResolver lyricResolver,
             ILyricManager lyricManager,
             IMediaStreamRepository mediaStreamRepository,
-            IChapterManager chapterManager)
+            IChapterManager chapterManager,
+            IFfmpegProcessRunner ffmpeg)
         {
             _peopleCommands = peopleCommands;
             _mediaEncoder = mediaEncoder;
@@ -73,6 +78,7 @@ namespace Tesserafin.Providers.MediaInfo
             _lyricManager = lyricManager;
             _mediaStreamRepository = mediaStreamRepository;
             _chapterManager = chapterManager;
+            _ffmpeg = ffmpeg;
             ATL.Settings.DisplayValueSeparator = InternalValueSeparator;
             ATL.Settings.UseFileNameWhenNoTitle = false;
             ATL.Settings.ID3v2_separatev2v3Values = false;
@@ -118,10 +124,42 @@ namespace Tesserafin.Providers.MediaInfo
 
                 cancellationToken.ThrowIfCancellationRequested();
 
+                if (protocol == MediaProtocol.File && !SaysItsLength(result))
+                {
+                    result.RunTimeTicks = await MeasureAsync(path, cancellationToken).ConfigureAwait(false) ?? result.RunTimeTicks;
+                }
+
                 await FetchAsync(item, result, options, cancellationToken).ConfigureAwait(false);
             }
 
             return ItemUpdateType.MetadataImport;
+        }
+
+        /// <summary>
+        /// A sound recorded by a browser and a bare stream do not say how long they are. FFmpeg guesses it from the
+        /// first moments of an AAC stream, and counts a Musepack file by pieces of more than a second, without the last.
+        /// </summary>
+        private static bool SaysItsLength(Tesserafin.Model.MediaInfo.MediaInfo mediaInfo)
+            => mediaInfo.RunTimeTicks is > 0 && mediaInfo.Container is not ("aac" or "mpc8");
+
+        /// <summary>Reads a file to its end, which takes a second or two for a song: a player needs the exact length.</summary>
+        private async Task<long?> MeasureAsync(string path, CancellationToken cancellationToken)
+        {
+            var input = _mediaEncoder.GetInputPathArgument(path, new MediaSourceInfo { Path = path });
+            var result = await _ffmpeg.RunFileAsync(
+                FfmpegCommand.FromArgumentLine(_mediaEncoder.EncoderPath, $"-v error -progress pipe:1 -i {input} -map 0:a:0 -f null -"),
+                _longestMeasure,
+                cancellationToken).ConfigureAwait(false);
+
+            const string Reached = "out_time_us=";
+            var last = result.StandardOutput.Split('\n').LastOrDefault(line => line.StartsWith(Reached, StringComparison.Ordinal));
+            if (result.ExitCode == 0 && long.TryParse(last.AsSpan(Reached.Length), CultureInfo.InvariantCulture, out var microseconds) && microseconds > 0)
+            {
+                return microseconds * TimeSpan.TicksPerMicrosecond;
+            }
+
+            _logger.LogWarning("Could not measure {Path}: {Error}", path, result.StandardError);
+            return null;
         }
 
         /// <summary>
