@@ -124,16 +124,27 @@ public sealed class WebhookLibraryEvents : IHostedService, IDisposable
 
     private async Task FlushAsync()
     {
-        Guid[] added;
-        lock (_gate)
-        {
-            added = [.. _added];
-            _added.Clear();
-        }
-
         try
         {
+            Guid[] added;
+            lock (_gate)
+            {
+                added = [.. _added];
+            }
+
             var items = _lookup.GetItemsById(added).Values.OrderBy(item => item.SortName, StringComparer.OrdinalIgnoreCase).ToArray();
+            lock (_gate)
+            {
+                // The names come after the files, and a slow provider can keep the library quiet meanwhile.
+                if (_timeProvider.GetUtcNow() < _firstAdded + MaxWait && items.Any(item => item.DateLastRefreshed == default))
+                {
+                    Wait();
+                    return;
+                }
+
+                _added.ExceptWith(added);
+            }
+
             if (items.Length > 0)
             {
                 await _webhooks.SendAsync("library.added", new { Total = items.Length, Items = items.Take(MaxNamed).Select(Describe) }).ConfigureAwait(false);

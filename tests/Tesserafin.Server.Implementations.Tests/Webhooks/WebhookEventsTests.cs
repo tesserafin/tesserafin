@@ -8,13 +8,14 @@ using Moq;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
 using Tesserafin.Controller.Entities.TV;
+using Tesserafin.Controller.Events.Session;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Webhooks;
-using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
+using Tesserafin.Model.Session;
 using Tesserafin.Server.Implementations.Webhooks;
 using Xunit;
 
@@ -67,6 +68,36 @@ public sealed class WebhookEventsTests
     }
 
     [Fact]
+    public async Task Playback_OfAPlayerThatIsGone_HasStopped_UntilItIsBack()
+    {
+        var events = new WebhookPlaybackEvents(_webhooks.Object);
+        var session = Session();
+        session.NowPlayingItem = new BaseItemDto { Type = BaseItemKind.Movie, Name = "Film" };
+        session.PlayState = new PlayerStateInfo { PositionTicks = TimeSpan.FromSeconds(50).Ticks };
+
+        // The end of a session that plays nothing is no news.
+        await events.OnEvent(new SessionEndedEventArgs(session));
+        Assert.Empty(_sent);
+
+        await events.OnEvent(Playing<PlaybackStartEventArgs>(0));
+        await events.OnEvent(new SessionEndedEventArgs(session));
+        await events.OnEvent(new SessionEndedEventArgs(session));
+        var (type, data) = _sent[^1];
+        Assert.Equal((2, "playback.stopped"), (_sent.Count, type));
+        Assert.Equal(("Alice", "Living room", "Film", 50), (data.GetProperty("user").GetProperty("name").GetString(), data.GetProperty("device").GetProperty("name").GetString(), data.GetProperty("item").GetProperty("name").GetString(), data.GetProperty("positionSeconds").GetInt32()));
+
+        // Only its connection was lost. While it is paused, nothing starts.
+        await events.OnEvent(Playing<PlaybackProgressEventArgs>(55, paused: true));
+        await events.OnEvent(Playing<PlaybackProgressEventArgs>(55));
+        Assert.Equal((3, "playback.started"), (_sent.Count, _sent[^1].Type));
+
+        // What it says at last is known already.
+        await events.OnEvent(new SessionEndedEventArgs(session));
+        await events.OnEvent(Playing<PlaybackStopEventArgs>(60));
+        Assert.Equal((4, "playback.stopped"), (_sent.Count, _sent[^1].Type));
+    }
+
+    [Fact]
     public async Task Playback_OfTheMusicOfAPage_IsNotTold()
     {
         var events = new WebhookPlaybackEvents(_webhooks.Object);
@@ -95,6 +126,13 @@ public sealed class WebhookEventsTests
             Add(new Episode { Name = $"Episode {number}", SeriesName = "Series", ParentIndexNumber = 1, IndexNumber = number });
         }
 
+        // A slow provider keeps the library quiet, but its name is not there yet.
+        var last = library.Values.Last();
+        last.DateLastRefreshed = default;
+        time.Advance(WebhookLibraryEvents.Quiet);
+        Assert.Empty(_sent);
+        last.DateLastRefreshed = DateTime.UtcNow;
+
         Add(new Season { Name = "Season 1" });
         Add(new Movie { Name = "Trailer", ExtraType = ExtraType.Trailer });
         time.Advance(WebhookLibraryEvents.Quiet - TimeSpan.FromSeconds(1));
@@ -122,17 +160,20 @@ public sealed class WebhookEventsTests
         {
             item.Id = Guid.NewGuid();
             item.Path = "/media/" + item.Id;
+            item.DateLastRefreshed = DateTime.UtcNow;
             library[item.Id] = item;
             changes.Add(item);
         }
     }
 
+    private static SessionInfo Session()
+        => new(Mock.Of<ISessionManager>(), NullLogger.Instance) { Id = "session", UserId = Guid.NewGuid(), UserName = "Alice", DeviceName = "Living room" };
+
     private static T Playing<T>(int seconds, bool paused = false, bool automated = false)
         where T : PlaybackProgressEventArgs, new()
         => new()
         {
-            Session = new SessionInfo(Mock.Of<ISessionManager>(), NullLogger.Instance) { Id = "session" },
-            Users = [new User("Alice")],
+            Session = Session(),
             DeviceId = "tv",
             DeviceName = "Living room",
             ClientName = "Tesserafin Web",

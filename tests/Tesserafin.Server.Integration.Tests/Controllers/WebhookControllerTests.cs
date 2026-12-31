@@ -3,11 +3,17 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Controller.Session;
+using Tesserafin.Data.Enums;
+using Tesserafin.Model.Dto;
+using Tesserafin.Model.Session;
 using Xunit;
 
 namespace Tesserafin.Server.Integration.Tests.Controllers;
@@ -26,6 +32,7 @@ public sealed class WebhookControllerTests(TesserafinApplicationFactory factory)
 
         // The application, on an address of its own.
         var received = new TaskCompletionSource<(string? Signature, string Path, JsonElement Body)>();
+        var messages = Channel.CreateUnbounded<JsonElement>();
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -34,6 +41,7 @@ public sealed class WebhookControllerTests(TesserafinApplicationFactory factory)
         {
             var body = await JsonSerializer.DeserializeAsync<JsonElement>(request.Body, cancellationToken: cancellation);
             received.TrySetResult((request.Headers["webhook-signature"], request.Path, body));
+            messages.Writer.TryWrite(body);
             return Results.Accepted();
         });
         await application.StartAsync(cancellation);
@@ -60,6 +68,17 @@ public sealed class WebhookControllerTests(TesserafinApplicationFactory factory)
         Assert.StartsWith("v1,", signature, StringComparison.Ordinal);
         Assert.Equal("/hook/1", path);
         Assert.Equal("webhook.test", body.GetProperty("type").GetString());
+
+        // The tab is closed in the middle of the film: no player says that it stopped.
+        var sessions = factory.Services.GetRequiredService<ISessionManager>();
+        var session = Assert.Single(sessions.Sessions);
+        await sessions.OnPlaybackStart(new PlaybackStartInfo { SessionId = session.Id, Item = new BaseItemDto { Type = BaseItemKind.Movie, Name = "Film" } });
+        await sessions.CloseIfNeededAsync(session);
+        foreach (var type in new[] { "webhook.test", "playback.started", "playback.stopped" })
+        {
+            var message = await messages.Reader.ReadAsync(cancellation).AsTask().WaitAsync(TimeSpan.FromSeconds(10), cancellation);
+            Assert.Equal(type, message.GetProperty("type").GetString());
+        }
 
         // An address tells who to play tricks on: a viewer sees none.
         using var user = await admin.PostAsJsonAsync("/Users/New", new { Name = "viewer", Password = "viewer-password" }, cancellation);

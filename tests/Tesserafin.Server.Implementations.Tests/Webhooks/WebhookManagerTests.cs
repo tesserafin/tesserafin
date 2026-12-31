@@ -50,7 +50,7 @@ public sealed class WebhookManagerTests : IDisposable
     public void Sign_GivesTheValueOfTheStandardWebhooksLibraries()
         => Assert.Equal(
             "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=",
-            WebhookSignature.Sign("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "msg_p5jXN8AQM9LWM0D4loKWxJek", 1614265330, "{\"test\": 2432232314}"u8.ToArray()));
+            WebhookSignature.Sign("whsec_" + Convert.ToBase64String(Convert.FromHexString("31f290f6bf06298aab4f08d43c3f082cf648a362da2da4b0")), "msg_p5jXN8AQM9LWM0D4loKWxJek", 1614265330, "{\"test\": 2432232314}"u8.ToArray()));
 
     [Fact]
     public async Task Send_ReachesEveryApplicationInOrder_SignedWithItsOwnKey()

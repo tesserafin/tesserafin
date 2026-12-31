@@ -18,6 +18,7 @@ using Tesserafin.Common.Net;
 using Tesserafin.Controller.Webhooks;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
+using Tesserafin.Extensions;
 
 namespace Tesserafin.Server.Implementations.Webhooks;
 
@@ -206,7 +207,7 @@ public sealed class WebhookManager(
         {
             if (timeProvider.GetUtcNow().UtcDateTime - message.Date > _maxAge)
             {
-                logger.LogWarning("{Type} is too old to be sent to the application {Name}", message.Type, target.Webhook.Name);
+                logger.LogWarning("{Type} is too old to be sent to the application {Name}", message.Type, target.LogName);
                 return;
             }
 
@@ -219,7 +220,7 @@ public sealed class WebhookManager(
             // An address that is gone, or that refuses the message for what it is, says the same a minute later.
             if (attempt == _retries.Length || !MayChange(delivery.StatusCode))
             {
-                logger.LogWarning("The application {Name} did not take {Type}. Its last answer: {StatusCode}", target.Webhook.Name, message.Type, delivery.StatusCode);
+                logger.LogWarning("The application {Name} did not take {Type}. Its last answer: {StatusCode}", target.LogName, message.Type, delivery.StatusCode);
                 return;
             }
 
@@ -253,11 +254,11 @@ public sealed class WebhookManager(
         }
         catch (HttpRequestException exception)
         {
-            logger.LogDebug(exception, "No answer to {Type} from the application {Name}", message.Type, target.Webhook.Name);
+            logger.LogDebug(exception, "No answer to {Type} from the application {Name}", message.Type, target.LogName);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogDebug(exception, "No answer to {Type} from the application {Name}", message.Type, target.Webhook.Name);
+            logger.LogDebug(exception, "No answer to {Type} from the application {Name}", message.Type, target.LogName);
         }
 
         return target.LastDelivery = new(now.UtcDateTime, message.Type, statusCode is >= 200 and < 300, statusCode);
@@ -268,6 +269,8 @@ public sealed class WebhookManager(
     private sealed class Target(Webhook webhook, CancellationTokenSource stop) : IAsyncDisposable
     {
         public Webhook Webhook { get; } = webhook;
+
+        public string LogName { get; } = webhook.Name.ToSingleLogLine()!;
 
         public CancellationTokenSource Stop { get; } = stop;
 

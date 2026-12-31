@@ -54,6 +54,7 @@ namespace Tesserafin.Server.Implementations.Events
             collection.AddSingleton<IEventConsumer<PlaybackStartEventArgs>>(provider => provider.GetRequiredService<WebhookPlaybackEvents>());
             collection.AddSingleton<IEventConsumer<PlaybackProgressEventArgs>>(provider => provider.GetRequiredService<WebhookPlaybackEvents>());
             collection.AddSingleton<IEventConsumer<PlaybackStopEventArgs>>(provider => provider.GetRequiredService<WebhookPlaybackEvents>());
+            collection.AddSingleton<IEventConsumer<SessionEndedEventArgs>>(provider => provider.GetRequiredService<WebhookPlaybackEvents>());
             collection.AddHostedService<WebhookLibraryEvents>();
 
             // Update consumers

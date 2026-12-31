@@ -12,7 +12,7 @@ Every application gets all of them, as `POST` requests with a JSON body, and tak
 | --- | --- | --- |
 | `playback.started` | Somebody starts something | `user`, `device`, `item`, `positionSeconds` |
 | `playback.paused`, `playback.resumed` | They pause, and go on | the same |
-| `playback.stopped` | They stop, or it ends | the same, and `finished`: whether it counts as watched |
+| `playback.stopped` | They stop, it ends, or the player is gone | the same, and `finished`: whether it counts as watched |
 | `library.added` | The library has something new and has been quiet for a minute | `total`, and `items`: the first 50 |
 | `webhook.test` | An administrator tries the address | nothing |
 
@@ -39,7 +39,9 @@ Every application gets all of them, as `POST` requests with a JSON body, and tak
 }
 ```
 
-What is not known is left out, and later versions may add fields.
+`user` is who signed in on the device, whoever watches with them. What is not known is left out, as
+`finished` when a tab was closed, and later versions may add fields. A player that finds its connection again
+starts again.
 
 ## Who sent it
 
