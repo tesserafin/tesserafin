@@ -28,9 +28,9 @@ ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet@sha256:1fa23fc4872d95fd71c2833
 # Pinned BY MANIFEST DIGEST, never by tag: the tag is recorded for provenance
 # only. WEB_VCS_REF is the exact tesserafin-web commit the digest was built from
 # and must be kept in step with it.
-ARG WEB_ASSETS_IMAGE=ghcr.io/tesserafin/tesserafin-web-assets@sha256:f2ffd36a153c376c0c473f5b0ef155b54330c77ec39a02d79c707fcce74359c5
-ARG WEB_ASSETS_TAG=ghcr.io/tesserafin/tesserafin-web-assets:0.3.0-dev.c948cc07f4a3
-ARG WEB_VCS_REF=c948cc07f4a354c7d290d1fe17f6aa07ca0afb8e
+ARG WEB_ASSETS_IMAGE=ghcr.io/tesserafin/tesserafin-web-assets@sha256:d58a1beb8a121851d05986385f90f63790e83e29b2b55ed2a32bffe713ca366b
+ARG WEB_ASSETS_TAG=ghcr.io/tesserafin/tesserafin-web-assets:0.4.0-dev.5b071ddb6915
+ARG WEB_VCS_REF=5b071ddb6915ea412810af377a7fb4ff2994a416
 ARG WEB_VERSION=0.4.0
 
 # ---- FFmpeg: the accepted Tesserafin runtime (F0), never a downloaded binary ----

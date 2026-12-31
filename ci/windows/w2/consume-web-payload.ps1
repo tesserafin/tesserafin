@@ -48,9 +48,9 @@
 param(
     [string] $Registry = 'ghcr.io',
     [string] $Repository = 'tesserafin/tesserafin-web-assets',
-    [string] $Reference = 'sha256:f2ffd36a153c376c0c473f5b0ef155b54330c77ec39a02d79c707fcce74359c5',
-    [string] $ExpectedTreeDigest = 'c14304b9bcece553a4e96608d6460c1e34fbc7a054c6a2239929df77038befa0',
-    [string] $ExpectedRevision = 'c948cc07f4a354c7d290d1fe17f6aa07ca0afb8e',
+    [string] $Reference = 'sha256:d58a1beb8a121851d05986385f90f63790e83e29b2b55ed2a32bffe713ca366b',
+    [string] $ExpectedTreeDigest = '594f731879d47b94e3fb16b570fdb69a34bf93feffaca744ba05bbccc283262f',
+    [string] $ExpectedRevision = '5b071ddb6915ea412810af377a7fb4ff2994a416',
     [string] $PayloadRoot = 'web',
     [string] $RevisionPath = 'metadata/web-revision.json',
 
@@ -76,9 +76,9 @@ $ProgressPreference = 'SilentlyContinue'
 # ---------------------------------------------------------------------------
 $AcceptedRegistry     = 'ghcr.io'
 $AcceptedRepository   = 'tesserafin/tesserafin-web-assets'
-$AcceptedReference    = 'sha256:f2ffd36a153c376c0c473f5b0ef155b54330c77ec39a02d79c707fcce74359c5'
-$AcceptedTreeDigest   = 'c14304b9bcece553a4e96608d6460c1e34fbc7a054c6a2239929df77038befa0'
-$AcceptedRevision     = 'c948cc07f4a354c7d290d1fe17f6aa07ca0afb8e'
+$AcceptedReference    = 'sha256:d58a1beb8a121851d05986385f90f63790e83e29b2b55ed2a32bffe713ca366b'
+$AcceptedTreeDigest   = '594f731879d47b94e3fb16b570fdb69a34bf93feffaca744ba05bbccc283262f'
+$AcceptedRevision     = '5b071ddb6915ea412810af377a7fb4ff2994a416'
 
 # Media types this consumer will act on. Anything else is refused rather than
 # guessed at, including image indexes: the accepted descriptor is a plain image
