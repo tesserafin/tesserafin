@@ -56,8 +56,9 @@ services:
 
   # Lets the applications find the server by themselves, and a browser open http://tesserafin.local:8096. Such
   # questions go to the whole network, and Docker does not hand them to a container: this small service is on
-  # the network of the machine instead (UDP ports 7359 and 5353). It knows only the port of the server: it has
-  # none of the volumes, no media and no right on the machine. Without it, the address has to be typed.
+  # the network of the machine instead (UDP ports 7359 and 5353), where it reaches what the machine reaches. It
+  # knows only the port of the server: it has none of the volumes, no media, no capability and no file that it can
+  # write. Without it, the address has to be typed.
   discovery:
     image: ${TESSERAFIN_IMAGE:-ghcr.io/tesserafin/server:0.4.0}
     container_name: tesserafin-discovery

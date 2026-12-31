@@ -79,6 +79,9 @@ main() {
     shift 2
   done
 
+  # Compose prefers what the shell exports to what this script writes in .env.
+  unset TESSERAFIN_MEDIA TESSERAFIN_PORT TESSERAFIN_HTTPS_PORT TESSERAFIN_URL TESSERAFIN_RENDER_GID TESSERAFIN_RENDER_DEVICE
+
   command -v docker >/dev/null 2>&1 \
     || die 'It needs Docker, which is not on this machine: https://docs.docker.com/engine/install/'
   docker compose version >/dev/null 2>&1 \
@@ -164,7 +167,7 @@ main() {
     say '' 'From another device, put the address of this machine in place of localhost.'
   fi
   if [ "${https}" != 8920 ]; then
-    say '' "Port 8920 is taken. For the access from outside, send port 443 of the router to port ${https} instead."
+    say '' "For the access from outside, send port 443 of the router to port ${https}, not to 8920."
   fi
   if ! docker compose exec -T tesserafin ls /media >/dev/null 2>&1; then
     say '' "The server may not read ${media}. To let it:" '' "    chmod -R o+rX $(typed "${media}")"

@@ -34,17 +34,21 @@ echo 'the same command then works, beside a program that holds the ports 8096 an
 python3 -I -c 'import socket, time
 held = [socket.create_server(("0.0.0.0", port)) for port in (8096, 8920)]; time.sleep(600)' &
 listener=$!
-until (exec 3<>/dev/tcp/127.0.0.1/8920) 2>/dev/null; do sleep 0.1; done
+until (exec 3<>/dev/tcp/127.0.0.1/8920) 2>/dev/null; do
+  kill -0 "${listener}" 2>/dev/null || fail 'the ports 8096 and 8920 could not be held'
+  sleep 0.1
+done
 mkdir -p "it's \$HOME films/Dune"
 chmod o+rX . "it's \$HOME films" "it's \$HOME films/Dune"
-install --dir home --media "it's \$HOME films" || fail 'it failed'
+# What the shell exports is not what this script chose.
+TESSERAFIN_PORT=8096 TESSERAFIN_HTTPS_PORT=8920 TESSERAFIN_MEDIA=/nowhere install --dir home --media "it's \$HOME films" || fail 'it failed'
 address="$(sed -n 's/^    \(http:.*\)$/\1/p' said)"
 [[ "${address}" == http://*:8097 ]] || fail "the address is '${address}'"
 grep -qi '<title>Tesserafin' <<<"$(curl -fsSL "${address}")" || fail "${address} is not the web client"
 grep -qF "\"LocalAddress\":\"${address}\"" <<<"$(curl -fsS "${address}/System/Info/Public")" || fail 'the server gives another address as its own'
 [ "$(docker compose --project-directory home exec -T tesserafin ls /media)" = 'Dune' ] || fail 'the server does not see the films'
 [ "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' tesserafin-discovery)" = 'running 0' ] || fail 'the home network is not answered'
-says 'send port 443 of the router to port 8921 instead.'
+says 'send port 443 of the router to port 8921, not to 8920.'
 [ "$(docker port tesserafin 8920/tcp | head -1)" = '0.0.0.0:8921' ] || fail 'HTTPS does not have the port that it says'
 ! grep -qF 'may not read' said || fail 'it says that the films cannot be read'
 

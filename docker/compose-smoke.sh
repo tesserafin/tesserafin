@@ -145,7 +145,15 @@ fi
 
 # The service that answers the home network. One that cannot run is started again and again.
 DISCOVERY="$(docker inspect tesserafin-discovery --format '{{.State.Status}} {{.RestartCount}}' 2>/dev/null || true)"
-[[ "${DISCOVERY}" == "running 0" ]] && pass "the home network is answered" || fail "the service discovery does not run (${DISCOVERY})"
+[[ "${DISCOVERY}" == "running 0" ]] && pass "the service discovery runs" || fail "the service discovery does not run (${DISCOVERY})"
+ANSWER="$(python3 -I -c '
+import json, socket
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as question:
+    question.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    question.settimeout(5)
+    question.sendto(b"who is TesserafinServer?", ("255.255.255.255", 7359))
+    print(json.loads(question.recv(4096))["Address"])' 2>/dev/null || true)"
+[[ "${ANSWER}" == http://*:"${PORT}" ]] && pass "the home network is answered (${ANSWER})" || fail "the home network is not answered (${ANSWER})"
 
 echo "== survives an in-place restart =="
 dc restart >/dev/null
