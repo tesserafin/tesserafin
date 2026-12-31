@@ -237,16 +237,8 @@ public sealed partial class JellyfinAdoptionService
         Func<CancellationTokenSource, Task> run,
         CancellationToken cancellationToken)
     {
-        lock (_startLock)
-        {
-            if (_starting || !_running.IsEmpty)
-            {
-                throw new AdoptionRequestException("import-busy") { IsConflict = true };
-            }
-
-            _starting = true;
-        }
-
+        var stop = Begin(sessionId, running);
+        var started = false;
         try
         {
             var dbContext = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
@@ -275,15 +267,14 @@ public sealed partial class JellyfinAdoptionService
             }
 
             // Owned by the operation, which disposes it when it ends.
-            var cts = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
-            _running[sessionId] = cts;
-            _ = Task.Run(() => run(cts), CancellationToken.None);
+            _ = Task.Run(() => run(stop), CancellationToken.None);
+            started = true;
         }
         finally
         {
-            lock (_startLock)
+            if (!started)
             {
-                _starting = false;
+                End(sessionId, stop);
             }
         }
 
@@ -375,8 +366,7 @@ public sealed partial class JellyfinAdoptionService
                 await FinishAsync(sessionId, AdoptionSessionState.Applying, AdoptionSessionState.ApplyInterrupted, null).ConfigureAwait(false);
             }
 
-            _running.TryRemove(sessionId, out _);
-            cts.Dispose();
+            End(sessionId, cts);
         }
     }
 
@@ -439,8 +429,7 @@ public sealed partial class JellyfinAdoptionService
                 await FinishAsync(sessionId, AdoptionSessionState.RollingBack, AdoptionSessionState.RollbackInterrupted, null).ConfigureAwait(false);
             }
 
-            _running.TryRemove(sessionId, out _);
-            cts.Dispose();
+            End(sessionId, cts);
         }
     }
 

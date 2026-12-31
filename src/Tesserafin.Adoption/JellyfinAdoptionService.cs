@@ -60,9 +60,8 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
     private readonly ILogger<JellyfinAdoptionService> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly CancellationToken _stopping;
-    private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _running = new();
+    private readonly ConcurrentDictionary<Guid, (AdoptionSessionState State, CancellationTokenSource Stop)> _running = new();
     private readonly Lock _startLock = new();
-    private bool _starting;
     private (Guid SessionId, string Sha256, List<AdoptionPlanRecordDto> Records)? _recordCache;
 
     /// <summary>
@@ -116,16 +115,8 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
             SourceUrl = baseUri.AbsoluteUri.TrimEnd('/')
         };
 
-        lock (_startLock)
-        {
-            if (_starting || !_running.IsEmpty)
-            {
-                throw new AdoptionRequestException("import-busy") { IsConflict = true };
-            }
-
-            _starting = true;
-        }
-
+        var stop = Begin(session.Id, AdoptionSessionState.Capturing);
+        var started = false;
         try
         {
             var dbContext = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
@@ -141,16 +132,15 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
             }
 
             // Owned by the capture, which disposes it when it ends.
-            var cts = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
-            cts.CancelAfter(CaptureBudget);
-            _running[session.Id] = cts;
-            _ = Task.Run(() => CaptureAsync(session.Id, baseUri, key, cts), CancellationToken.None);
+            stop.CancelAfter(CaptureBudget);
+            _ = Task.Run(() => CaptureAsync(session.Id, baseUri, key, stop), CancellationToken.None);
+            started = true;
         }
         finally
         {
-            lock (_startLock)
+            if (!started)
             {
-                _starting = false;
+                End(session.Id, stop);
             }
         }
 
@@ -160,6 +150,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<AdoptionSessionDto>> GetSessionsAsync(CancellationToken cancellationToken)
     {
+        var before = _running.ToDictionary(r => r.Key, r => (AdoptionSessionState?)r.Value.State);
         var dbContext = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (dbContext.ConfigureAwait(false))
         {
@@ -183,13 +174,14 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
                 })
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
-            return sessions.Select(s => ToDto(Settle(s))).ToList();
+            return sessions.Select(s => ToDto(Settle(s, before.GetValueOrDefault(s.Id)))).ToList();
         }
     }
 
     /// <inheritdoc/>
     public async Task<AdoptionSessionDto?> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken)
     {
+        var before = GetRunning(sessionId);
         var dbContext = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (dbContext.ConfigureAwait(false))
         {
@@ -200,8 +192,9 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
             }
 
             var stored = session.State;
-            Settle(session);
-            if (session.State != stored)
+            Settle(session, before);
+            if (session.State is (int)AdoptionSessionState.Failed or (int)AdoptionSessionState.ApplyInterrupted or (int)AdoptionSessionState.RollbackInterrupted
+                && session.State != stored)
             {
                 await dbContext.AdoptionSessions
                     .Where(s => s.Id.Equals(sessionId) && s.State == stored)
@@ -307,9 +300,9 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
     {
         // The journal is the only way back: a session whose changes are not undone is kept.
         await EnsureNoChangesAsync(sessionId, cancellationToken).ConfigureAwait(false);
-        if (_running.TryRemove(sessionId, out var cts))
+        if (_running.TryRemove(sessionId, out var operation))
         {
-            await cts.CancelAsync().ConfigureAwait(false);
+            await operation.Stop.CancelAsync().ConfigureAwait(false);
         }
 
         if (_recordCache is { } cachedPlan && cachedPlan.SessionId.Equals(sessionId))
@@ -327,9 +320,9 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
     /// <inheritdoc/>
     public void Dispose()
     {
-        foreach (var cts in _running.Values)
+        foreach (var operation in _running.Values)
         {
-            cts.Cancel();
+            operation.Stop.Cancel();
         }
     }
 
@@ -428,8 +421,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
                 await MarkFailedAsync(sessionId, reason).ConfigureAwait(false);
             }
 
-            _running.TryRemove(sessionId, out _);
-            cts.Dispose();
+            End(sessionId, cts);
         }
     }
 
@@ -521,10 +513,45 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
-    private AdoptionSession Settle(AdoptionSession session)
+    private AdoptionSessionState? GetRunning(Guid sessionId)
+        => _running.TryGetValue(sessionId, out var operation) ? operation.State : null;
+
+    /// <summary>
+    /// Takes the only place there is for an operation.
+    /// </summary>
+    private CancellationTokenSource Begin(Guid sessionId, AdoptionSessionState state)
     {
-        if (_running.ContainsKey(session.Id))
+        lock (_startLock)
         {
+            if (!_running.IsEmpty)
+            {
+                throw new AdoptionRequestException("import-busy") { IsConflict = true };
+            }
+
+            var stop = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
+            _running[sessionId] = (state, stop);
+            return stop;
+        }
+    }
+
+    private void End(Guid sessionId, CancellationTokenSource stop)
+    {
+        _running.TryRemove(sessionId, out _);
+        stop.Dispose();
+    }
+
+    /// <summary>
+    /// Completes what is stored with what runs.
+    /// </summary>
+    /// <param name="session">The session as it is stored.</param>
+    /// <param name="before">What ran for it before it was read: that may have ended since.</param>
+    /// <returns>The same session.</returns>
+    private AdoptionSession Settle(AdoptionSession session, AdoptionSessionState? before)
+    {
+        if ((before ?? GetRunning(session.Id)) is { } running)
+        {
+            // The outcome is stored a moment before the end, and nothing else can start until then.
+            session.State = (int)running;
             return session;
         }
 

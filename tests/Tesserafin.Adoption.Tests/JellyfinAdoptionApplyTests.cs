@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Data.Common;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -10,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -143,6 +146,40 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
         var shared = new BaseItem[] { _empty, _emptyRow, _watchedMeanwhile, _forMember };
         Assert.Equal(4, forgotten.Count);
         Assert.All(forgotten, item => Assert.Contains(shared, s => ReferenceEquals(s, item)));
+    }
+
+    /// <summary>
+    /// The page of the import asks for the state all the time: also while the import ends.
+    /// </summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Fact]
+    public async Task AskingForTheState_WhileTheImportEnds_NeverSaysItWasInterrupted()
+    {
+        var sessionId = await SeedPlanAsync();
+        using var written = new ManualResetEventSlim();
+        using var mayEnd = new ManualResetEventSlim();
+        _userData.Setup(u => u.ForgetCachedUserData(It.IsAny<Guid>(), It.IsAny<BaseItem>())).Callback(() =>
+        {
+            written.Set();
+            mayEnd.Wait(Ct);
+        });
+        var service = CreateService();
+        var plan = await service.GetPlanAsync(sessionId, Ct);
+        await service.ApplyAsync(sessionId, NewMember(plan!.Sha256), Ct);
+        Assert.True(written.Wait(TimeSpan.FromSeconds(10), Ct));
+
+        // The state is read, then the import ends, then the answer is made.
+        var options = new DbContextOptionsBuilder<TesserafinDbContext>(_dbOptions).AddInterceptors(new AfterFirstRead(() =>
+        {
+            mayEnd.Set();
+            SpinWait.SpinUntil(() => _logger.Lines.Any(l => l.EndsWith("applied", StringComparison.Ordinal)), TimeSpan.FromSeconds(10));
+            Thread.Sleep(200);
+        })).Options;
+        _factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+            Interlocked.Exchange(ref options, null) is { } first ? CreateDbContext(first) : CreateDbContext());
+
+        Assert.Equal(AdoptionSessionState.Applying, (await service.GetSessionAsync(sessionId, Ct))!.State);
+        Assert.Equal(AdoptionSessionState.Applied, (await service.GetSessionAsync(sessionId, Ct))!.State);
     }
 
     [Fact]
@@ -381,15 +418,15 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
 
     private static async Task<AdoptionSessionDto> WaitAsync(JellyfinAdoptionService service, Guid id, AdoptionSessionState running)
     {
-        for (var i = 0; i < 400; i++)
+        // Without a pause: another operation can start as soon as this one says that it is over.
+        var asked = Stopwatch.StartNew();
+        while (asked.Elapsed < TimeSpan.FromSeconds(10))
         {
             var session = await service.GetSessionAsync(id, Ct);
             if (session!.State != running)
             {
                 return session;
             }
-
-            await Task.Delay(25, Ct);
         }
 
         throw new TimeoutException("The operation did not finish.");
@@ -506,11 +543,24 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
             lifetime.Object);
     }
 
-    private TesserafinDbContext CreateDbContext()
+    private TesserafinDbContext CreateDbContext() => CreateDbContext(_dbOptions);
+
+    private static TesserafinDbContext CreateDbContext(DbContextOptions<TesserafinDbContext> options)
         => new(
-            _dbOptions,
+            options,
             NullLogger<TesserafinDbContext>.Instance,
             new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
+
+    private sealed class AfterFirstRead(Action action) : DbCommandInterceptor
+    {
+        private Action? _action = action;
+
+        public override InterceptionResult DataReaderDisposing(DbCommand command, DataReaderDisposingEventData eventData, InterceptionResult result)
+        {
+            Interlocked.Exchange(ref _action, null)?.Invoke();
+            return result;
+        }
+    }
 
     private sealed class CapturingLogger : ILogger<JellyfinAdoptionService>
     {
