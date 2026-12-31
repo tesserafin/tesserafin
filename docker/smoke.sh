@@ -123,7 +123,7 @@ docker run -d --name "${CNAME}" \
 # Wait for the API on its documented port (host-side curl; none needed in image).
 API_OK=0
 for _ in $(seq 1 60); do
-  if curl -fsS "http://127.0.0.1:${PORT}/System/Info/Public" >/dev/null 2>&1; then API_OK=1; break; fi
+  if INFO_BODY="$(curl -fsS "http://127.0.0.1:${PORT}/System/Info/Public" 2>/dev/null)"; then API_OK=1; break; fi
   if ! docker ps -q --filter "name=${CNAME}" | grep -q .; then
     echo "  container exited early; logs:"; docker logs "${CNAME}" 2>&1 | tail -30; break
   fi
@@ -131,10 +131,7 @@ for _ in $(seq 1 60); do
 done
 [[ "${API_OK}" == 1 ]] && pass "API answers on :8096 (/System/Info/Public)" || fail "API did not answer within 120s"
 if [[ "${API_OK}" == 1 ]]; then
-  # Captured then truncated, NOT `curl ... | head -c 300`. `head` closes the pipe
-  # after 300 bytes, curl reports "Recv failure" (56), and under `set -euo pipefail`
-  # that aborts the whole smoke run — on a purely cosmetic line.
-  INFO_BODY="$(curl -fsS "http://127.0.0.1:${PORT}/System/Info/Public")"
+  # The answer that the wait got: the server may be changing over from its startup page right now.
   printf '%s\n' "${INFO_BODY:0:300}"
 
   # READINESS, not a race. `/System/Info/Public` is answered by the startup

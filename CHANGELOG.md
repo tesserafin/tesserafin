@@ -1,7 +1,7 @@
 # Changelog
 
-All notable changes to the Tesserafin server are recorded here. The browser client has its
-own changelog in [`tesserafin/tesserafin-web`](https://github.com/tesserafin/tesserafin-web).
+All notable changes to Tesserafin are recorded here: the server, and the browser client that it
+carries ([`tesserafin/tesserafin-web`](https://github.com/tesserafin/tesserafin-web)).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning
 follows [`docs/versioning-policy.md`](./docs/versioning-policy.md), which is authoritative:
@@ -12,6 +12,12 @@ follows [`docs/versioning-policy.md`](./docs/versioning-policy.md), which is aut
 GitHub releases, tags and images are deleted. The changelog links to the original commits.
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-31
+
+The second public pre-release, meant for evaluation. It is a container image only,
+`ghcr.io/tesserafin/server:0.4.0` (`linux/amd64` and `linux/arm64`). A server of version 0.3.0 can be updated;
+[make a backup first](./docs/backup-recovery.md).
 
 **After this update, every device signs in again, and API keys and backups have to be made again.** The
 reasons are under Security and Changed.
@@ -41,6 +47,23 @@ reasons are under Security and Changed.
 
 ### Added
 
+- **One experience for each kind of media.** A content pack can hold one kind and fill itself:
+  - the films of a saga are listed on the page of each, with the one before and the one after, and the languages
+    chosen for one are kept for the next;
+  - a series opens where the viewer stopped, and says how many seasons it has;
+  - music is read by album, by artist or by genre;
+  - photos are on a wall, on the whole screen too, and one goes from one to the next until the last;
+  - books open in the browser, and keep their place.
+- **Books and comics open in the browser**: EPUB, MOBI, AZW3, FB2, PDF, CBZ, CBR, CB7 and CBT. The server reads their
+  title, author and cover, except for the PDF files.
+- The photos of telephones and cameras are shown, such as HEIC, AVIF, TIFF and the raw formats. The server converts
+  what a browser cannot show.
+- Every format of music that a library takes is played, to its end.
+- **A key can be limited to reporting changed files**, which is all that Sonarr, Radarr and Lidarr need. They send
+  it with a webhook, and their folders may have other names than those of the server:
+  [how to](./docs/sonarr-radarr.md).
+- Themes, with an editor to make one's own, and a choice of light or dark, of the size of the text and of the movement.
+- The screens of the browser client can be used with a screen reader and with a keyboard alone.
 - The server finds the intro and the credits of a series by itself: it compares the sound of neighbouring episodes,
   and a player offers to skip what they share. What is found this way is never skipped without asking, as it can be
   wrong. A chapter named "Intro" or "Credits" still comes first. This reads the beginning and the end of each
@@ -67,6 +90,9 @@ reasons are under Security and Changed.
 
 ### Changed
 
+- `POST /Library/Media/Updated` asks for an administrator or for a key that reports changed files. Any user could call it.
+- A video is converted to no more than the size of the screen that shows it.
+- Surround sound that a device cannot play as it is stays surround, in AC-3 or E-AC-3, when AAC would lose channels.
 - **The server decides how to convert a video.** It tries the graphics card when it starts, with short samples:
   each kind of video, HEVC and AV1 output, and the conversion of HDR to SDR. Whatever works is used, the rest
   is left to the processor. 34 settings that asked for this are gone: the list of codecs, their depths, tone
@@ -153,6 +179,8 @@ reasons are under Security and Changed.
 
 ### Fixed
 
+- An interlaced picture reached a browser with its lines apart. It is converted.
+- The folder that holds a library of books gave its name to a series.
 - An HDR film came out grey and pale when the graphics card decoded it but could not convert it to SDR.
 - Saving the settings of a user took away their right to manage the lyrics.
 - A password stored with an old method was meant to be stored again with the current one when its user signs in. The new
@@ -435,7 +463,8 @@ Stated rather than omitted:
   The full server test suite is not green on native Windows; see
   [`docs/distribution/W0-windows-server.md`](./docs/distribution/W0-windows-server.md) §2.7.
 
-[Unreleased]: https://github.com/tesserafin/tesserafin/compare/v0.3.0...master
+[Unreleased]: https://github.com/tesserafin/tesserafin/compare/v0.4.0...master
+[0.4.0]: https://github.com/tesserafin/tesserafin/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/tesserafin/tesserafin/tree/v0.3.0
 [0.2.0]: https://github.com/tesserafin/tesserafin/tree/bb2234aebbf0ff2c1cbe291df48f2ffa62beea46
 [0.1.0]: https://github.com/tesserafin/tesserafin/tree/6227dbef66c631081e3179a521561b32b94dac59

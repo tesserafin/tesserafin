@@ -31,7 +31,7 @@ ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet@sha256:1fa23fc4872d95fd71c2833
 ARG WEB_ASSETS_IMAGE=ghcr.io/tesserafin/tesserafin-web-assets@sha256:f2ffd36a153c376c0c473f5b0ef155b54330c77ec39a02d79c707fcce74359c5
 ARG WEB_ASSETS_TAG=ghcr.io/tesserafin/tesserafin-web-assets:0.3.0-dev.c948cc07f4a3
 ARG WEB_VCS_REF=c948cc07f4a354c7d290d1fe17f6aa07ca0afb8e
-ARG WEB_VERSION=0.3.0
+ARG WEB_VERSION=0.4.0
 
 # ---- FFmpeg: the accepted Tesserafin runtime (F0), never a downloaded binary ----
 # The image carries the runtime that ci/ffmpeg/** builds from pinned source and
@@ -165,7 +165,7 @@ FROM --platform=linux/amd64 ${WEB_ASSETS_IMAGE} AS webassets
 # =====================================================================
 FROM ${RUNTIME_IMAGE} AS runtime
 
-ARG VERSION=0.3.0
+ARG VERSION=0.4.0
 ARG VCS_REF=unknown
 ARG SOURCE_DATE_EPOCH=0
 ARG UID=10000
