@@ -653,7 +653,7 @@ except Exception:
     sys.exit(1)
 types = [i.get("CollectionType") for i in items]
 names = [i.get("Name") for i in items]
-sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and "Film Probes" in names and "tvshows" in types else 1)
+sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and {"Film Probes", "Saga Probes"} <= set(names) and "tvshows" in types else 1)
 ' 2>/dev/null; then
         views_ready=1
         break
@@ -661,7 +661,7 @@ sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and "Film Pro
     sleep 1
 done
 if [ "$views_ready" -ne 1 ]; then
-    echo "ERROR: /UserViews did not settle on exactly one movies view plus a homevideos view and the Film Probes view within ${READY_TIMEOUT}s." >&2
+    echo "ERROR: /UserViews did not settle on exactly one movies view plus a homevideos view and the Film Probes and Saga Probes views within ${READY_TIMEOUT}s." >&2
     echo "Last /UserViews response: ${VIEWS:-<none>}" >&2
     tail -40 "$LOG_FILE" >&2 || true
     exit 1

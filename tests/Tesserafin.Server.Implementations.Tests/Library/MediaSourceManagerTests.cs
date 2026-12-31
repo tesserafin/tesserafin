@@ -45,6 +45,9 @@ namespace Tesserafin.Server.Implementations.Tests.Library
 
             _mockItemAccessService = fixture.Freeze<Mock<IItemAccessService>>();
 
+            // No choice kept for a series or a saga.
+            fixture.Inject(Mock.Of<ITrackPreferences>());
+
             _mediaSourceManager = fixture.Create<MediaSourceManager>();
 
             _item = new Video { Id = Guid.NewGuid(), OwnerId = Guid.Empty, ParentId = Guid.Empty };

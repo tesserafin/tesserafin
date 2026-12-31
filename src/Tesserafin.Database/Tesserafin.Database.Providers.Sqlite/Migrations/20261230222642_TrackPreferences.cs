@@ -58,9 +58,6 @@ namespace Tesserafin.Database.Providers.Sqlite.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "TrackPreferences");
-
             migrationBuilder.CreateTable(
                 name: "SeriesTrackPreferences",
                 columns: table => new
@@ -94,6 +91,15 @@ namespace Tesserafin.Database.Providers.Sqlite.Migrations
                 name: "IX_SeriesTrackPreferences_SeriesId",
                 table: "SeriesTrackPreferences",
                 column: "SeriesId");
+
+            migrationBuilder.Sql(
+                """
+                INSERT INTO SeriesTrackPreferences (UserId, SeriesId, IsSubtitle, Language, IsForced, IsHearingImpaired, Title)
+                SELECT UserId, GroupId, IsSubtitle, Language, IsForced, IsHearingImpaired, Title FROM TrackPreferences;
+                """);
+
+            migrationBuilder.DropTable(
+                name: "TrackPreferences");
         }
     }
 }

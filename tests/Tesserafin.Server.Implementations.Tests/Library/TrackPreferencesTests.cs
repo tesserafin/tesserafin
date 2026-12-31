@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -87,6 +89,20 @@ public sealed class TrackPreferencesTests : IDisposable
 
         MediaStream[] both = [new() { Index = 1, Language = "eng", Type = MediaStreamType.Audio }, new() { Index = 2, Language = "fra", Type = MediaStreamType.Audio }];
         Assert.Equal(2, Store().Resolve(_viewer, _episode, both).Audio);
+
+        // And when one goes back.
+        migrator.Migrate("20261230183635_DetectedIntros");
+        Assert.Equal("fra", db.Database.SqlQuery<string>($"SELECT Language AS Value FROM SeriesTrackPreferences WHERE SeriesId = {_series}").Single());
+    }
+
+    [Fact]
+    public void FirstChoicesMadeAtTheSameTimeAreAllAccepted()
+    {
+        var store = Store();
+        MediaStream[] streams = [.. Enumerable.Range(0, 32).Select(index => new MediaStream { Index = index, Language = "fra", Type = MediaStreamType.Audio })];
+        Parallel.ForEach(streams, stream => Assert.True(store.Set(_viewer, _episode, MediaStreamType.Audio, stream.Index, streams)));
+        using var db = _factory.CreateDbContext();
+        Assert.Single(db.TrackPreferences);
     }
 
     [Fact]

@@ -60,16 +60,18 @@ public sealed class CollectionsOfAScanEndToEndTests(TesserafinApplicationFactory
             };
             using var created = await client.PostAsJsonAsync("Library/VirtualFolders?collectionType=movies&name=saga", body, cancellationToken);
             created.EnsureSuccessStatusCode();
+            var start = DateTime.UtcNow;
             await factory.Services.GetRequiredService<ILibraryScanCoordinator>().ScanAsync(new Progress<double>(), cancellationToken).WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
 
             // It asks for another scan, which reads the new library and changes nothing else.
             var task = factory.Services.GetRequiredService<ITaskManager>().ScheduledTasks.Single(worker => worker.ScheduledTask.Key == "RefreshLibrary");
-            for (var i = 0; i < 300 && (task.State != TaskState.Idle || task.LastExecutionResult is null); i++)
+            for (var i = 0; i < 300 && (task.State != TaskState.Idle || !(task.LastExecutionResult?.StartTimeUtc >= start)); i++)
             {
                 await Task.Delay(200, cancellationToken);
             }
 
-            Assert.Equal(TaskCompletionStatus.Completed, task.LastExecutionResult?.Status);
+            Assert.InRange(task.LastExecutionResult!.StartTimeUtc, start, DateTime.UtcNow);
+            Assert.Equal(TaskCompletionStatus.Completed, task.LastExecutionResult.Status);
             var collection = Assert.Single(await ItemsAsync("includeItemTypes=BoxSet"));
             Assert.Equal("Chase Collection", collection.Name);
             Assert.Equal(["Another Chase", "The Chase"], (await ItemsAsync($"parentId={collection.Id}")).Select(film => film.Name).Order());

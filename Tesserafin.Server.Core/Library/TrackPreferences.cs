@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Controller.Collections;
 using Tesserafin.Controller.Entities;
@@ -18,6 +19,9 @@ namespace Tesserafin.Server.Core.Library;
 /// <inheritdoc/>
 public sealed class TrackPreferences(IDbContextFactory<TesserafinDbContext> factory, ILocalizationManager localization, Lazy<ICollectionManager> collections) : ITrackPreferences
 {
+    // Two first choices of the same kind would both add their line.
+    private readonly Lock _writing = new();
+
     /// <inheritdoc/>
     public bool Set(User user, BaseItem item, MediaStreamType type, int? index, IReadOnlyList<MediaStream> streams)
     {
@@ -43,9 +47,19 @@ public sealed class TrackPreferences(IDbContextFactory<TesserafinDbContext> fact
             }
         }
 
+        lock (_writing)
+        {
+            Save(user.Id, group, subtitle, index.HasValue, selected);
+        }
+
+        return true;
+    }
+
+    private void Save(Guid userId, Guid group, bool subtitle, bool keep, MediaStream? selected)
+    {
         using var db = factory.CreateDbContext();
-        var preference = db.TrackPreferences.Find(user.Id, group, subtitle);
-        if (!index.HasValue)
+        var preference = db.TrackPreferences.Find(userId, group, subtitle);
+        if (!keep)
         {
             if (preference is not null)
             {
@@ -53,12 +67,12 @@ public sealed class TrackPreferences(IDbContextFactory<TesserafinDbContext> fact
                 db.SaveChanges();
             }
 
-            return true;
+            return;
         }
 
         if (preference is null)
         {
-            preference = new TrackPreference { UserId = user.Id, GroupId = group, IsSubtitle = subtitle };
+            preference = new TrackPreference { UserId = userId, GroupId = group, IsSubtitle = subtitle };
             db.TrackPreferences.Add(preference);
         }
 
@@ -67,7 +81,6 @@ public sealed class TrackPreferences(IDbContextFactory<TesserafinDbContext> fact
         preference.IsForced = selected?.IsForced ?? false;
         preference.IsHearingImpaired = selected?.IsHearingImpaired ?? false;
         db.SaveChanges();
-        return true;
     }
 
     /// <inheritdoc/>
