@@ -195,11 +195,9 @@ setup and the list of required checks.
 
 ## Contributing and reporting problems
 
-For building, testing, and linting the server from source, see
-[BUILDING.md](BUILDING.md) — it documents the reproducible build, the local
-gate (`./ci/run.sh`), and the checks that must pass before a pull request can
-merge. A broader contribution guide (coding conventions, review process) is
-not written yet.
+[CONTRIBUTING.md](CONTRIBUTING.md) says what to do before you write code, and what a
+pull request needs. [BUILDING.md](BUILDING.md) says how to build, test and format the
+server, and which checks must pass.
 
 **Ordinary bugs and feature requests** —
 [open an issue](https://github.com/tesserafin/tesserafin/issues) in this
