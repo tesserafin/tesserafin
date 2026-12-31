@@ -91,27 +91,7 @@ internal sealed class KindleFile
         }
 
         var picture = ReadRecord(_stream, _records, (long)first + offset);
-        return picture is not null && GetFormat(picture) is { } format ? (picture, format) : null;
-    }
-
-    private static ImageFormat? GetFormat(ReadOnlySpan<byte> picture)
-    {
-        if (picture.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
-        {
-            return ImageFormat.Jpg;
-        }
-
-        if (picture.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']))
-        {
-            return ImageFormat.Png;
-        }
-
-        if (picture.StartsWith("GIF8"u8))
-        {
-            return ImageFormat.Gif;
-        }
-
-        return picture.StartsWith("BM"u8) ? ImageFormat.Bmp : null;
+        return picture is not null && BookCover.GetFormat(picture) is { } format ? (picture, format) : null;
     }
 
     private static byte[]? ReadRecord(Stream stream, uint[] records, long index)

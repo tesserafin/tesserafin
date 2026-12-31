@@ -37,7 +37,7 @@ internal static class FictionBookFile
     /// <param name="path">The path of the file.</param>
     /// <returns>The picture and its format, or null.</returns>
     public static (byte[] Picture, ImageFormat Format)? ReadCover(string path)
-        => Read(path, reader =>
+        => Read<(byte[] Picture, ImageFormat Format)?>(path, reader =>
         {
             var name = ReadDescription(reader)?.Child("title-info")?.Child("coverpage")?.Child("image")?
                 .Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "href")?.Value.TrimStart('#');
@@ -50,8 +50,9 @@ internal static class FictionBookFile
             {
                 if (reader is { NodeType: XmlNodeType.Element, LocalName: "binary" } && reader.GetAttribute("id") == name)
                 {
-                    var format = GetFormat(reader.GetAttribute("content-type"));
-                    return format is null ? null : ((byte[] Picture, ImageFormat Format)?)(ReadPicture(reader), format.Value);
+                    // Its type is often missing or wrong.
+                    var picture = ReadPicture(reader);
+                    return BookCover.GetFormat(picture) is { } format ? (picture, format) : null;
                 }
             }
 
@@ -130,13 +131,4 @@ internal static class FictionBookFile
 
         return picture.ToArray();
     }
-
-    private static ImageFormat? GetFormat(string? type) => type?.Split(';')[0].Trim().ToLowerInvariant() switch
-    {
-        "image/jpeg" or "image/jpg" => ImageFormat.Jpg,
-        "image/png" => ImageFormat.Png,
-        "image/gif" => ImageFormat.Gif,
-        "image/webp" => ImageFormat.Webp,
-        _ => null
-    };
 }

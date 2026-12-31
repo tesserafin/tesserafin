@@ -45,6 +45,20 @@ public sealed class KindleProviderTests : IDisposable
         Assert.Equal("en", result.ResultLanguage);
     }
 
+    [Fact]
+    public async Task Book_IsOfTheDayItSays_WhereverThatWas()
+    {
+        var bytes = await File.ReadAllBytesAsync(TestFile("tide.mobi"), TestContext.Current.CancellationToken);
+        var place = bytes.AsSpan().IndexOf("2019-04-02T00:00:00+00:00"u8);
+        "2019-01-01T00:00:00+13:00"u8.CopyTo(bytes.AsSpan(place));
+        var file = Path.Combine(_folder.FullName, "island.mobi");
+        await File.WriteAllBytesAsync(file, bytes, TestContext.Current.CancellationToken);
+
+        var book = (await ReadAsync(file)).Item;
+
+        Assert.Equal((2019, new DateTime(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc)), (book.ProductionYear, book.PremiereDate));
+    }
+
     [Theory]
     [InlineData("tide.mobi")]
     [InlineData("tide.azw3")]

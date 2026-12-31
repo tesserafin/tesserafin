@@ -113,7 +113,7 @@ public sealed class FictionBookProviderTests : IDisposable
               <coverpage><image href="#c"/></coverpage>
               <sequence/><sequence name="Lights" number="3"/>
             </title-info></description><body/>
-            <binary id="c" content-type="image/PNG; name=c.png">iVBORw0KGgoAAAA=</binary></FictionBook>
+            <binary id="c" content-type="picture">iVBORw0KGgoAAAA=</binary></FictionBook>
             """);
 
         var book = (await ReadAsync(file)).Item;
@@ -122,6 +122,14 @@ public sealed class FictionBookProviderTests : IDisposable
         Assert.Equal((2001, new DateTime(2001, 5, 1, 0, 0, 0, DateTimeKind.Utc)), (book.ProductionYear, book.PremiereDate));
         Assert.Equal(("Lights", 3), (book.SeriesName, book.IndexNumber));
         Assert.True((await CoverAsync(file)).HasImage);
+    }
+
+    [Fact]
+    public async Task Book_OfOneYear_KeepsIt()
+    {
+        var file = Write("book.fb2", "<FictionBook><description><title-info><book-title>Alone</book-title><date value=\"1998\">spring</date></title-info></description><body/></FictionBook>");
+
+        Assert.Equal(1998, (await ReadAsync(file)).Item.ProductionYear);
     }
 
     [Theory]

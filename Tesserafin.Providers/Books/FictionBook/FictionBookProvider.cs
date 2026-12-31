@@ -143,7 +143,7 @@ public class FictionBookProvider : ILocalMetadataProvider<Book>, IDynamicImagePr
         }
         else
         {
-            book.ProductionYear = YearOf(written?.Value) ?? YearOf(published?.Child("year")?.Value);
+            book.ProductionYear = YearOf((string?)written?.Attribute("value")) ?? YearOf(written?.Value) ?? YearOf(published?.Child("year")?.Value);
         }
 
         return result;

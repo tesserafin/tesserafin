@@ -43,7 +43,7 @@ public partial class KindleProvider : ILocalMetadataProvider<Book>, IDynamicImag
     }
 
     /// <summary>What Amazon numbers its books with. Other programs write a number of their own there.</summary>
-    [GeneratedRegex("^B[0-9A-Z]{9}$")]
+    [GeneratedRegex(@"^B[0-9A-Z]{9}\z")]
     private static partial Regex AmazonNumber();
 
     private static T? Read<T>(string path, Func<KindleFile, T?> read)
@@ -92,9 +92,10 @@ public partial class KindleProvider : ILocalMetadataProvider<Book>, IDynamicImag
             book.SetProviderId("Amazon", amazon);
         }
 
-        if (DateTime.TryParse(file.GetTexts(106).FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date))
+        // The day that the book states, wherever that was.
+        if (DateTimeOffset.TryParse(file.GetTexts(106).FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
         {
-            book.PremiereDate = date.Date;
+            book.PremiereDate = DateTime.SpecifyKind(date.Date, DateTimeKind.Utc);
             book.ProductionYear = date.Year;
         }
 

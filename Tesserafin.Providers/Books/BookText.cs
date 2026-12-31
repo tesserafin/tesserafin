@@ -9,7 +9,7 @@ namespace Tesserafin.Providers.Books;
 /// </summary>
 internal static partial class BookText
 {
-    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<br\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex LineBreak();
 
     [GeneratedRegex(@"</(p|div|li|h[1-6]|blockquote)\s*>", RegexOptions.IgnoreCase)]
