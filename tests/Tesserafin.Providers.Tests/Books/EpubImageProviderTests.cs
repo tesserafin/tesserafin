@@ -30,6 +30,7 @@ public sealed class EpubImageProviderTests : IDisposable
     [InlineData("OEBPS/text/book.opf", "OEBPS/my art/c.jpg", "", "<item id='cover' href='../my%20art/c.jpg' media-type='image/jpeg'/>")]
     [InlineData("book.opf", "c.jpg", "", "<item id='cover' href='c.jpg' media-type='image/jpeg'/>")]
     [InlineData("OEBPS/book.opf", "OEBPS/c.jpg", "", "<item id='cover' href='/OEBPS/c.jpg' media-type='image/jpeg'/>")]
+    [InlineData("book.opf", "c.jpg", "<meta name='cover' content=''/>", "<item href='other.jpg' media-type='image/jpeg'/><item id='cover' href='c.jpg' media-type='image/jpeg'/>")]
     public async Task Cover_IsFound(string opf, string cover, string metadata, string manifest)
     {
         var response = await ReadAsync(opf, cover, metadata, manifest);

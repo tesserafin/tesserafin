@@ -153,7 +153,7 @@ namespace Tesserafin.Providers.MediaInfo
 
             const string Reached = "out_time_us=";
             var last = result.StandardOutput.Split('\n').LastOrDefault(line => line.StartsWith(Reached, StringComparison.Ordinal));
-            if (result.ExitCode == 0 && long.TryParse(last.AsSpan(Reached.Length), CultureInfo.InvariantCulture, out var microseconds) && microseconds > 0)
+            if (result.ExitCode == 0 && long.TryParse(last?[Reached.Length..], CultureInfo.InvariantCulture, out var microseconds) && microseconds > 0)
             {
                 return microseconds * TimeSpan.TicksPerMicrosecond;
             }

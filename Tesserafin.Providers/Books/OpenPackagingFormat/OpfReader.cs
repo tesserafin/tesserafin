@@ -56,7 +56,7 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
             // EPUB 2 names the cover by its id. Some books give its file instead.
             var named = _document.SelectSingleNode("//opf:meta[@name='cover']/@content", _namespaceManager)?.Value;
             var cover = images.Find(image => image.GetAttribute("properties").Split(' ').Contains("cover-image"))
-                ?? images.Find(image => image.GetAttribute("id") == named)
+                ?? images.Find(image => !string.IsNullOrEmpty(named) && image.GetAttribute("id") == named)
                 ?? images.Find(image => !string.IsNullOrEmpty(named) && ("/" + image.GetAttribute("href")).EndsWith("/" + named, StringComparison.Ordinal))
                 ?? images.Find(image => image.GetAttribute("id") is "cover" or "cover-image" or "cover-img" or "coverimage");
 
