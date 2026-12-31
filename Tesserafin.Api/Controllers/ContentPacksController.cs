@@ -384,6 +384,7 @@ public class ContentPacksController : BaseTesserafinApiController
     /// <param name="sortBy">Optional. Specify one or more sort orders, comma delimited.</param>
     /// <param name="sortOrder">Optional. Sort order, ascending or descending.</param>
     /// <param name="includeItemTypes">Optional. Filter by item kind, comma delimited.</param>
+    /// <param name="genreIds">Optional. Filter by genre, comma delimited.</param>
     /// <param name="fields">Optional. The fields to return.</param>
     /// <param name="enableImages">Optional. Include image information in the output.</param>
     /// <param name="imageTypeLimit">Optional. The max number of images to return per image type.</param>
@@ -408,6 +409,7 @@ public class ContentPacksController : BaseTesserafinApiController
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] ItemSortBy[] sortBy,
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] SortOrder[] sortOrder,
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] BaseItemKind[] includeItemTypes,
+        [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] Guid[] genreIds,
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] ItemFields[] fields,
         [FromQuery] bool? enableImages,
         [FromQuery] int? imageTypeLimit,
@@ -433,6 +435,7 @@ public class ContentPacksController : BaseTesserafinApiController
             SearchTerm = searchTerm,
             OrderBy = RequestHelpers.GetOrderBy(sortBy, sortOrder),
             IncludeItemTypes = includeItemTypes,
+            GenreIds = genreIds,
             DtoOptions = dtoOptions,
             Recursive = true
         };
@@ -445,6 +448,56 @@ public class ContentPacksController : BaseTesserafinApiController
             TotalRecordCount = result.TotalRecordCount,
             StartIndex = startIndex ?? 0
         });
+    }
+
+    /// <summary>
+    /// Gets the album artists or the genres of the items in a content pack, by name.
+    /// </summary>
+    /// <param name="packId">The content pack id.</param>
+    /// <param name="by">What the items are grouped by.</param>
+    /// <param name="startIndex">Optional. The record index to start at.</param>
+    /// <param name="limit">Optional. The maximum number of records to return.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <response code="200">Groups returned. An empty page is a normal answer.</response>
+    /// <response code="404">Content pack not found.</response>
+    /// <returns>The groups that hold at least one item of the pack that the caller may see.</returns>
+    [HttpGet("{packId}/Groups")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QueryResult<BaseItemDto>>> GetContentPackGroups(
+        [FromRoute, Required] Guid packId,
+        [FromQuery, Required] ContentPackGrouping by,
+        [FromQuery] int? startIndex,
+        [FromQuery] int? limit,
+        CancellationToken cancellationToken = default)
+    {
+        var pack = await _contentPackManager.GetPackAsync(packId, cancellationToken).ConfigureAwait(false);
+        if (pack is null)
+        {
+            return NotFound();
+        }
+
+        var user = _userManager.GetUserById(User.GetUserId());
+        var dtoOptions = new DtoOptions { Fields = [] };
+        var query = new InternalItemsQuery(user)
+        {
+            ContentPackId = packId,
+            StartIndex = startIndex,
+            Limit = limit,
+            OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)],
+            EnableTotalRecordCount = true,
+            DtoOptions = dtoOptions,
+            Recursive = true
+        };
+
+        var result = by switch
+        {
+            ContentPackGrouping.AlbumArtist => _libraryManager.GetAlbumArtists(query),
+            _ when pack.Media == ContentPackMedia.Music => _libraryManager.GetMusicGenres(query),
+            _ => _libraryManager.GetGenres(query)
+        };
+
+        return RequestHelpers.CreateQueryResult(result, dtoOptions, _dtoService, false, user);
     }
 
     /// <summary>

@@ -301,12 +301,13 @@ the same change (`docs/openapi-contract.md`).
 | 8 | Remove item membership | Pack-management permission | **Idempotent** — removing an absent membership succeeds | Pack exists | Single delete | `404` for unknown pack | `404` | Row removed | Additive |
 | 9 | Query authorized items in a pack | Authenticated user | Safe | Standard paging/sort validation | Read-consistent snapshot | Empty page, `200` | — | none | Additive |
 | 10 | Query packs containing an item *(optional in M1)* | Authenticated user; item must be visible | Safe | — | Read-consistent snapshot | Empty list, `200` | — | none | Additive |
+| 11 | List the album artists or the genres of the items in a pack | Authenticated user | Safe | Standard paging validation | Read-consistent snapshot | Empty page, `200` | — | none | Additive |
 
-Cross-cutting rules for all ten:
+Cross-cutting rules for all of them:
 
-* Operation 9 is implemented as a filter on the existing item query. It does not
-  introduce a second authorization path.
-* Operations 1, 2, 9 and 10 return only what the caller may see. Counts and
+* Operations 9 and 11 are implemented as a filter on the existing item query. They
+  do not introduce a second authorization path.
+* Operations 1, 2, 9, 10 and 11 return only what the caller may see. Counts and
   artwork derived for 1 and 2 obey §3.4.
 * Errors use the API's existing problem-response convention. No new error
   envelope is invented.

@@ -89,6 +89,7 @@ public class AuthorizationPolicyRegistrationTests
             nameof(ContentPacksController.GetContentPacks),
             nameof(ContentPacksController.GetContentPack),
             nameof(ContentPacksController.GetContentPackItems),
+            nameof(ContentPacksController.GetContentPackGroups),
             nameof(ContentPacksController.GetContentPacksForItem)
         };
 

@@ -57,6 +57,7 @@
 #
 #   library "Book Probes" (books): "Low Tide" as EPUB, MOBI and AZW3, one page long; "The Slow Bell"
 #     (FB2, a novel), "Harbour Plans" (PDF) and "Gulls" (CBZ), 12 pages each
+#   library "Music Probes" (music): three albums of one song, by two artists, in two genres
 #
 # Chromium decodes neither MPEG-4 Part 2 nor AC-3, and the web client declares no MPEG-TS, which is
 # what makes the remux and transcode cases certain (docs/playback-remux-rig.md).
@@ -156,6 +157,7 @@ SERIES_ROOT="$DATADIR/media/series"
 LONG_SERIES_ROOT="$DATADIR/media/long-series"
 SAGA_ROOT="$DATADIR/media/saga"
 BOOK_ROOT="$DATADIR/media/books"
+MUSIC_ROOT="$DATADIR/media/music"
 LOG_FILE="$DATADIR/server.log"
 mkdir -p "$CONFIG_DIR" "$MEDIA_DIR" "$PROBE_DIR"
 
@@ -560,6 +562,19 @@ document += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{t
 (books / "Harbour Plans.pdf").write_text(document, encoding="ascii")
 PY
 rm "$BOOK_ROOT"/page-*.jpg
+# --- MUSIC: what an album says of itself is in the tags of its songs. -------------------------
+album() {
+    # album ARTIST TITLE GENRE
+    local dir="$MUSIC_ROOT/$1/$2"
+    mkdir -p "$dir"
+    log "fixture: $dir (an album)"
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:duration=5" \
+        -metadata title="$2, the song" -metadata artist="$1" -metadata album_artist="$1" \
+        -metadata album="$2" -metadata genre="$3" -metadata track=1 -c:a flac "$dir/01.flac"
+}
+album "The Probes" "First Album" Jazz
+album "The Probes" "Second Album" Rock
+album "Another Band" "Third Album" Jazz
 
 # ---------------------------------------------------------------------------
 # network.xml: the server takes its port from there and ignores ASPNETCORE_URLS
@@ -697,6 +712,7 @@ add_library "Series Probes" tvshows "$SERIES_ROOT" false
 add_library "Series Marathon" tvshows "$LONG_SERIES_ROOT" false
 add_library "Saga Probes" "" "$SAGA_ROOT" false
 add_library "Book Probes" books "$BOOK_ROOT" false
+add_library "Music Probes" music "$MUSIC_ROOT" false
 add_library "Codec Probes" homevideos "$PROBE_DIR" true
 
 # ---------------------------------------------------------------------------

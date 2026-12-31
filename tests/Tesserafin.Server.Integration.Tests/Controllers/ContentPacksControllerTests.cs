@@ -226,6 +226,15 @@ public sealed class ContentPacksControllerTests : IClassFixture<TesserafinApplic
             Assert.Equal(HttpStatusCode.NotFound, itemsOfMissingPack.StatusCode);
         }
 
+        foreach (var (pack, answer) in new[] { (first.Id, HttpStatusCode.OK), (Guid.NewGuid(), HttpStatusCode.NotFound) })
+        {
+            foreach (var by in Enum.GetValues<ContentPackGrouping>())
+            {
+                using var groups = await client.GetAsync($"ContentPacks/{pack:N}/Groups?by={by}", TestContext.Current.CancellationToken);
+                Assert.Equal(answer, groups.StatusCode);
+            }
+        }
+
         using (var packsOfUnknownItem = await client.GetAsync(
             $"Items/{Guid.NewGuid():N}/ContentPacks",
             TestContext.Current.CancellationToken))

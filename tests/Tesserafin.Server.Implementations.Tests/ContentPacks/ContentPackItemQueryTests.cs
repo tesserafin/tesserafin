@@ -208,6 +208,57 @@ public sealed class ContentPackItemQueryTests : IDisposable
     }
 
     [Fact]
+    public void ContentPackFilter_GroupsAreThoseOfTheItemsTheCallerMaySee()
+    {
+        var packId = Guid.NewGuid();
+        var album = NewId();
+        var jazz = NewId();
+
+        Seed(ctx =>
+        {
+            void Add(Guid id, BaseItemKind kind, string name, Guid library, params (ItemValueType Type, string Value)[] values)
+            {
+                var item = Item(id, kind, name, library);
+                item.CleanName = name.ToLowerInvariant();
+                ctx.BaseItems.Add(item);
+                foreach (var (type, value) in values)
+                {
+                    ctx.ItemValuesMap.Add(new ItemValueMap
+                    {
+                        ItemId = id,
+                        Item = item,
+                        ItemValueId = default,
+                        ItemValue = new ItemValue { ItemValueId = NewId(), Type = type, Value = value, CleanValue = value.ToLowerInvariant() }
+                    });
+                }
+            }
+
+            Add(album, BaseItemKind.MusicAlbum, "In the pack", _allowedLibraryId, (ItemValueType.AlbumArtist, "A band"), (ItemValueType.Genre, "Jazz"));
+            Add(NewId(), BaseItemKind.MusicAlbum, "Of the others", _deniedLibraryId, (ItemValueType.AlbumArtist, "A hidden band"), (ItemValueType.Genre, "Rock"));
+            Add(NewId(), BaseItemKind.MusicVideo, "Not an album", _allowedLibraryId, (ItemValueType.AlbumArtist, "A filmed band"), (ItemValueType.Genre, "Opera"));
+            foreach (var name in new[] { "A band", "A hidden band", "A filmed band" })
+            {
+                Add(NewId(), BaseItemKind.MusicArtist, name, _allowedLibraryId);
+            }
+
+            Add(jazz, BaseItemKind.MusicGenre, "Jazz", Guid.Empty);
+            Add(NewId(), BaseItemKind.MusicGenre, "Rock", Guid.Empty);
+            Add(NewId(), BaseItemKind.MusicGenre, "Opera", Guid.Empty);
+            var pack = Pack(packId, "Music");
+            pack.Media = ContentPackMedia.Music;
+            pack.FillsItself = true;
+            ctx.ContentPacks.Add(pack);
+        });
+
+        Assert.Equal(["A band"], _repository.GetAlbumArtists(Query(packId)).Items.Select(group => group.Item.Name));
+        Assert.Equal(["Jazz"], _repository.GetMusicGenres(Query(packId)).Items.Select(group => group.Item.Name));
+
+        var ofGenre = Query(packId);
+        ofGenre.GenreIds = [jazz];
+        Assert.Equal([album], _repository.GetItems(ofGenre).Items.Select(item => item.Id));
+    }
+
+    [Fact]
     public void ContentPackFilter_UnknownPackReturnsEmptyRatherThanEverything()
     {
         Seed(ctx => ctx.BaseItems.Add(Item(NewId(), BaseItemKind.Movie, "Allowed", _allowedLibraryId)));

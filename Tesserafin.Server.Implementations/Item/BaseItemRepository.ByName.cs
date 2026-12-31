@@ -161,6 +161,7 @@ public sealed partial class BaseItemRepository
             ExcludeItemIds = filter.ExcludeItemIds,
             TopParentIds = filter.TopParentIds,
             ParentId = filter.ParentId,
+            ContentPackId = filter.ContentPackId,
             IsAiring = filter.IsAiring,
             IsMovie = filter.IsMovie,
             IsSports = filter.IsSports,
@@ -259,6 +260,7 @@ public sealed partial class BaseItemRepository
             ItemIds = filter.ItemIds,
             TopParentIds = filter.TopParentIds,
             ParentId = filter.ParentId,
+            ContentPackId = filter.ContentPackId,
             IsPlayed = filter.IsPlayed
         };
 

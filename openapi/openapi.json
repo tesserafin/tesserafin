@@ -3770,6 +3770,14 @@
         ],
         "type": "object"
       },
+      "ContentPackGrouping": {
+        "description": "What the items of a content pack can be grouped by.",
+        "enum": [
+          "AlbumArtist",
+          "Genre"
+        ],
+        "type": "string"
+      },
       "ContentPackMedia": {
         "description": "What a content pack is for. A client gives the pack the experience that suits it.",
         "enum": [
@@ -21717,6 +21725,142 @@
         ]
       }
     },
+    "/ContentPacks/{packId}/Groups": {
+      "get": {
+        "operationId": "GetContentPackGroups",
+        "parameters": [
+          {
+            "description": "The content pack id.",
+            "in": "path",
+            "name": "packId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "What the items are grouped by.",
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ContentPackGrouping"
+                }
+              ],
+              "description": "What the items of a content pack can be grouped by.",
+              "enum": [
+                "AlbumArtist",
+                "Genre"
+              ]
+            }
+          },
+          {
+            "description": "Optional. The record index to start at.",
+            "in": "query",
+            "name": "startIndex",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional. The maximum number of records to return.",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseItemDtoQueryResult"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseItemDtoQueryResult"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseItemDtoQueryResult"
+                }
+              }
+            },
+            "description": "Groups returned. An empty page is a normal answer."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022CamelCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json; profile=\u0022PascalCase\u0022": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Content pack not found."
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "DefaultAuthorization"
+            ]
+          }
+        ],
+        "summary": "Gets the album artists or the genres of the items in a content pack, by name.",
+        "tags": [
+          "ContentPacks"
+        ]
+      }
+    },
     "/ContentPacks/{packId}/Items": {
       "get": {
         "description": "Expressed as a filter on the existing item query, so paging, sorting and every other item\nfilter keep their usual meaning and there is exactly one authorization implementation.",
@@ -21787,6 +21931,18 @@
             "schema": {
               "items": {
                 "$ref": "#/components/schemas/BaseItemKind"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Optional. Filter by genre, comma delimited.",
+            "in": "query",
+            "name": "genreIds",
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
               },
               "type": "array"
             }
