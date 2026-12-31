@@ -218,6 +218,33 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
     }
 
     [Fact]
+    public async Task TranscodeFilm_InterlacedPicture_IsDeinterlacedForABrowserAndCopiedForATelevision()
+    {
+        var (client, userId) = await SignInAsync("transcode-interlaced");
+        var itemId = await SeedVideoAsync("libx264", "aac", isInterlaced: true);
+        var (browser, constraints) = EndToEndCapabilityPresets.BrowserRemuxOverHls();
+
+        var session = await CreateSessionAsync(client, itemId, userId, "transcode-interlaced-ps", browser, constraints);
+        Assert.Equal([TransformKind.RemuxContainer, TransformKind.TranscodeVideo, TransformKind.CopyAudio], session.Transforms);
+        var playlist = await ReadPlaylistAsync(client, (await GetDescriptorAsync(client, session.Id)).Url);
+        Assert.NotEmpty(await GetBytesAsync(client, playlist.Segments[0]));
+        var command = Assert.Single(await FfmpegCommandsAsync(itemId));
+        Assert.Matches("-vf \\S*(yadif|bwdif)=", command);
+        await StopAsync(client, session.Id);
+
+        var television = browser with
+        {
+            Decode = browser.Decode with
+            {
+                VideoCodecs = [new VideoCodecCapability("h264", [], null, null, [], null, null, SupportsInterlaced: true)],
+            },
+        };
+        var copied = await CreateSessionAsync(client, itemId, userId, "transcode-interlaced-tv-ps", television, constraints);
+        Assert.Equal(PlaybackMethod.Remux, copied.Method);
+        await StopAsync(client, copied.Id);
+    }
+
+    [Fact]
     public async Task TranscodeFilm_BitrateAndResolutionCeilings_AreThePlansAndReachTheEncoder()
     {
         var (client, userId) = await SignInAsync("transcode-ceilings");
@@ -631,7 +658,8 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
         int? audioBitrate = null,
         string[]? tags = null,
         SeededVideoKind kind = SeededVideoKind.Film,
-        int channels = 2)
+        int channels = 2,
+        bool isInterlaced = false)
     {
         var path = await EndToEndMediaFixtures.CreateFilmAsync(
             _workDir,
@@ -656,6 +684,7 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
                 IsDefault = true,
                 IsAVC = avi ? false : null,
                 BitRate = videoBitrate,
+                IsInterlaced = isInterlaced,
             },
             new MediaStream { Index = 1, Type = MediaStreamType.Audio, Codec = audioCodec, Channels = channels, Language = "fre", IsDefault = !secondAudioTrack, BitRate = audioBitrate },
         ];

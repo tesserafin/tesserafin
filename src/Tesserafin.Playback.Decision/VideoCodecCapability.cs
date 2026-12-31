@@ -16,6 +16,10 @@ namespace Tesserafin.Playback.Decision;
 /// <param name="VideoRangeTypes">The video range types (for example <c>"SDR"</c>, <c>"HDR10"</c>) the client supports for this codec.</param>
 /// <param name="MaxResolution">The maximum resolution the client supports for this codec, or <see langword="null"/> if unbounded/unknown.</param>
 /// <param name="MaxBitrate">The maximum video bitrate the client supports for this codec, or <see langword="null"/> if unbounded/unknown.</param>
+/// <param name="SupportsInterlaced">
+/// Whether the client draws an interlaced picture without its comb lines, as a television does. Without
+/// it, the server converts such a video: a browser decodes it, but shows both fields at once.
+/// </param>
 public sealed record VideoCodecCapability(
     string Codec,
     IReadOnlyList<string> Profiles,
@@ -23,4 +27,5 @@ public sealed record VideoCodecCapability(
     int? MaxBitDepth,
     IReadOnlyList<string> VideoRangeTypes,
     Resolution? MaxResolution,
-    int? MaxBitrate);
+    int? MaxBitrate,
+    bool SupportsInterlaced = false);

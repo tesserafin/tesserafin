@@ -89,8 +89,12 @@ public sealed class PlaybackEngine : IPlaybackEngine
     /// takes of the codec it is encoded TO, not of the one it comes from. Decision-affecting for every
     /// client that limits the channels of a codec.
     /// </para>
+    /// <para>
+    /// The interlaced picture bumped 11→12: it is converted, unless the client says it draws one of this
+    /// codec without its comb lines (<see cref="VideoCodecCapability.SupportsInterlaced"/>).
+    /// </para>
     /// </remarks>
-    public const int EngineVersion = 11;
+    public const int EngineVersion = 12;
 
     /// <summary>
     /// The transcoding target video codec used when the client declares no
@@ -250,6 +254,12 @@ public sealed class PlaybackEngine : IPlaybackEngine
                     needVideoTranscode = true;
                     needTonemap = true;
                     videoReasons.Add(ReasonNode.Leaf(ReasonCode.VideoRangeTypeNotSupported, ReasonOutcome.Rejected, ReasonSubject.VideoStream(selectedVideo.Index)));
+                }
+
+                if (selectedVideo.IsInterlaced && !videoCap.SupportsInterlaced)
+                {
+                    needVideoTranscode = true;
+                    videoReasons.Add(ReasonNode.Leaf(ReasonCode.InterlacedVideoNotSupported, ReasonOutcome.Rejected, ReasonSubject.VideoStream(selectedVideo.Index)));
                 }
 
                 // PR102b: resolution/bitrate limits are this codec's own (VideoCodecCapability),

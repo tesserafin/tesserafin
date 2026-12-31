@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Tesserafin.Playback.Decision;
 using Xunit;
 
@@ -31,6 +32,32 @@ public static class PlaybackEnginePhase2Tests
         Assert.Equal(PlaybackMethod.Transcode, decision.Method);
         Assert.Contains(TransformKind.TranscodeVideo, decision.Transforms);
         Assert.Contains(ReasonCode.VideoLevelNotSupported, FlattenReasonCodes(decision.Reasoning));
+    }
+
+    [Theory]
+    [InlineData(true, false, PlaybackMethod.Transcode)]
+    [InlineData(true, true, PlaybackMethod.DirectPlay)]
+    [InlineData(false, false, PlaybackMethod.DirectPlay)]
+    public static void Decide_InterlacedVideo_IsConvertedForAClientThatShowsItsLines(bool isInterlaced, bool supportsInterlaced, PlaybackMethod expected)
+    {
+        var capabilities = EngineTestFixtures.Capabilities(["mp4"], ["h264"], ["aac"]);
+        capabilities = capabilities with
+        {
+            Decode = capabilities.Decode with
+            {
+                VideoCodecs = [new VideoCodecCapability("h264", [], null, null, [], null, null, supportsInterlaced)]
+            }
+        };
+        var source = EngineTestFixtures.Source(
+            "source-1",
+            "mp4",
+            videoStreams: [EngineTestFixtures.VideoStream(0, "h264") with { IsInterlaced = isInterlaced }],
+            audioStreams: [EngineTestFixtures.AudioStream(1, "aac", isDefault: true)]);
+
+        var decision = new PlaybackEngine().Decide(EngineTestFixtures.Context(MediaKind.Video), capabilities, [source], EngineTestFixtures.Constraints());
+
+        Assert.Equal(expected, decision.Method);
+        Assert.Equal(expected == PlaybackMethod.Transcode, FlattenReasonCodes(decision.Reasoning).Any(code => code == ReasonCode.InterlacedVideoNotSupported));
     }
 
     private static PlaybackDecision DecideWithVideoLevel(double level)
@@ -546,7 +573,7 @@ public static class PlaybackEnginePhase2Tests
     }
 
     [Fact]
-    public static void EngineVersion_IsEleven()
+    public static void EngineVersion_IsTwelve()
     {
         // PR111e bumped 5->6: CSV-aware container comparisons, Direct Play container resolution,
         // and the HDR10-or-SDR tonemap-target policy are all decision-affecting changes to Decide.
@@ -560,7 +587,8 @@ public static class PlaybackEnginePhase2Tests
         // the client cannot decode too.
         // The sound for an amplifier bumped 10->11: the output has the channels that the client takes of
         // the codec it is encoded to.
-        Assert.Equal(11, PlaybackEngine.EngineVersion);
+        // The interlaced pictures bumped 11->12: one is converted for a client that shows its lines.
+        Assert.Equal(12, PlaybackEngine.EngineVersion);
     }
 
     // ---------------------------------------------------------------------------------------
