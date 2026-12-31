@@ -1,76 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Containers>
-  <Beta>True</Beta>
-  <Category>MediaApp:Video MediaApp:Music MediaApp:Photos MediaServer:Video MediaServer:Music MediaServer:Photos</Category>
+<!-- Without version="2", Unraid also reads the older form of a template, and may add every setting twice. -->
+<Container version="2">
   <Name>Tesserafin</Name>
-  <Description>
-    Tesserafin is a free-software media server (a fork of Jellyfin). It manages and
-    streams your own movies, shows, music and photos from your Unraid box to any
-    device.[br][br]
-    [b]This is a pre-release.[/b] The server runs as the non-root user 10000:10000: give it
-    read and write access to the config, data and cache folders.[br][br]
-    [b]/config[/b] : server + network configuration, plugins, SSL, logs. [b]Back up.[/b][br]
-    [b]/data[/b] : SQLite databases, metadata, collections, playlists, watch state. [b]Back up.[/b][br]
-    [b]/cache[/b] : regenerable transcode/image cache. Disposable.[br]
-    [b]/media[/b] : your library, mounted [b]READ-ONLY[/b]. Add more read-only media mappings as needed.[br][br]
-    See the A3 guided-install guide and the A2 backup/restore note in the repository docs.
-  </Description>
-  <Overview>
-    Tesserafin media server (Jellyfin fork). Streams your personal media library.
-    Pre-release.
-  </Overview>
-  <Support>https://github.com/tesserafin/tesserafin/issues</Support>
-  <Project>https://github.com/tesserafin/tesserafin</Project>
-  <GitHub>https://github.com/tesserafin/tesserafin</GitHub>
-  <Registry>https://github.com/orgs/tesserafin/packages/container/package/server</Registry>
   <!-- The exact version. No tag that moves is published (docs/versioning-policy.md). -->
   <Repository>ghcr.io/tesserafin/server:0.4.0</Repository>
-  <BindTime>true</BindTime>
+  <Registry>https://github.com/tesserafin/tesserafin/pkgs/container/server</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Networking>
-    <Mode>bridge</Mode>
-    <Publish>
-      <Port>
-        <HostPort>8096</HostPort>
-        <ContainerPort>8096</ContainerPort>
-        <Protocol>tcp</Protocol>
-      </Port>
-    </Publish>
-  </Networking>
-  <Data>
-    <Volume>
-      <HostDir>/mnt/user/appdata/tesserafin/config</HostDir>
-      <ContainerDir>/config</ContainerDir>
-      <Mode>rw</Mode>
-    </Volume>
-    <Volume>
-      <HostDir>/mnt/user/appdata/tesserafin/data</HostDir>
-      <ContainerDir>/data</ContainerDir>
-      <Mode>rw</Mode>
-    </Volume>
-    <Volume>
-      <HostDir>/mnt/user/appdata/tesserafin/cache</HostDir>
-      <ContainerDir>/cache</ContainerDir>
-      <Mode>rw</Mode>
-    </Volume>
-    <Volume>
-      <HostDir>/mnt/user/media</HostDir>
-      <ContainerDir>/media</ContainerDir>
-      <Mode>ro</Mode>
-    </Volume>
-  </Data>
-  <Environment>
-    <Variable>
-      <Name>TZ</Name>
-      <Value>Etc/UTC</Value>
-      <Mode/>
-    </Variable>
-  </Environment>
-  <Config Name="WebUI Port" Target="8096" Default="8096" Mode="tcp" Description="HTTP port for the Tesserafin web UI" Type="Port" Display="always" Required="true" Mask="false">8096</Config>
-  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/tesserafin/config" Mode="rw" Description="Server configuration + logs (back up)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/tesserafin/config</Config>
-  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/tesserafin/data" Mode="rw" Description="Databases + library metadata (back up)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/tesserafin/data</Config>
-  <Config Name="Cache" Target="/cache" Default="/mnt/user/appdata/tesserafin/cache" Mode="rw" Description="Regenerable cache (disposable)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/tesserafin/cache</Config>
-  <Config Name="Media" Target="/media" Default="/mnt/user/media" Mode="ro" Description="Your media library, mounted READ-ONLY" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media</Config>
+  <Support>https://github.com/tesserafin/tesserafin/issues</Support>
+  <Project>https://github.com/tesserafin/tesserafin</Project>
+  <Overview>Plays your own films, series, music, photos and books on every screen of the house. Tesserafin is free software, made from Jellyfin. This is a pre-release. Back up the Config and Data folders. Your media are mounted read-only.</Overview>
+  <Category>MediaServer:Video MediaServer:Music MediaServer:Photos MediaServer:Books</Category>
   <WebUI>http://[IP]:[PORT:8096]/</WebUI>
-  <ExtraParams>--user 10000:10000 --security-opt no-new-privileges:true</ExtraParams>
-</Containers>
+  <Icon>https://raw.githubusercontent.com/tesserafin/tesserafin-web/main/src/favicons/touchicon512.png</Icon>
+  <License>GPL-3.0-or-later</License>
+  <Beta>true</Beta>
+  <!-- 99:100 is nobody:users, to whom Unraid gives the folders that it makes and the files of the shares. -->
+  <ExtraParams>--hostname tesserafin --user 99:100 --security-opt no-new-privileges:true</ExtraParams>
+  <Config Name="Web page" Target="8096" Default="8096" Mode="tcp" Description="The port of the web page and of the applications." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Media" Target="/media" Default="" Mode="ro" Description="The folder of your films, series, music, photos and books. The server only reads it." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/tesserafin/config" Mode="rw" Description="The settings. Back it up." Type="Path" Display="advanced" Required="true" Mask="false"/>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/tesserafin/data" Mode="rw" Description="The libraries, the users and what they have watched. Back it up." Type="Path" Display="advanced" Required="true" Mask="false"/>
+  <Config Name="Cache" Target="/cache" Default="/mnt/user/appdata/tesserafin/cache" Mode="rw" Description="Converted films and pictures. The server makes them again when they are missing." Type="Path" Display="advanced" Required="true" Mask="false"/>
+  <Config Name="HTTPS" Target="8920" Default="8920" Mode="tcp" Description="The port of the access from outside, once it is turned on in the dashboard." Type="Port" Display="advanced" Required="true" Mask="false"/>
+</Container>

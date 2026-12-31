@@ -161,12 +161,16 @@ spaces are supported (quote them). See A2 for the full permission model.
    ```
 2. In the *Docker* tab, select *Add Container*, choose the *Tesserafin* template and set the path of
    your media.
-3. The server runs as UID/GID `10000:10000`. Give that identity read and write access to the
-   `config`, `data` and `cache` folders before the first start.
-4. Apply, then open `http://<unraid-ip>:8096/` and complete onboarding.
+3. Apply, then open `http://<unraid-ip>:8096/` and complete onboarding.
 
-The template names the `0.4.0` image. It is not in Community Applications, and nobody has reported a
-run on Unraid yet: [tell us how it went](../installation-reports.md).
+There are no permissions to set. Unraid makes the `config`, `data` and `cache` folders under
+`/mnt/user/appdata/tesserafin`, and the server runs as `nobody:users` (`99:100`), to whom Unraid gives
+them and the files of the shares. If you come from an earlier template, which ran as `10000:10000`,
+give the three folders to the new identity once: `chown -R 99:100 /mnt/user/appdata/tesserafin`.
+
+The template names the `0.4.0` image. We ran the command that Unraid's own code makes of it, on
+folders with Unraid's owners and rights, but not on an Unraid server. It is not in Community
+Applications, and nobody has reported a run on Unraid yet: [tell us how it went](../installation-reports.md).
 
 ## Synology DSM (Container Manager)
 
