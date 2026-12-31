@@ -56,14 +56,23 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
         lock (_lifetimeGate)
         {
             ObjectDisposedException.ThrowIf(_stopping, this);
-            if (IsInTurn)
-            {
-                // The scan that asks for another one is let finish.
-                _tasks.QueueScheduledTask<RefreshMediaLibraryTask>();
-            }
-            else
+            if (!IsInTurn)
             {
                 _tasks.CancelIfRunningAndQueue<RefreshMediaLibraryTask>();
+                return;
+            }
+
+            // The scan that asks for another one is let finish. The other one may start at once, from here:
+            // it waits for its own turn.
+            var turn = _turn.Value;
+            _turn.Value = null;
+            try
+            {
+                _tasks.QueueScheduledTask<RefreshMediaLibraryTask>();
+            }
+            finally
+            {
+                _turn.Value = turn;
             }
         }
     }
@@ -169,6 +178,11 @@ internal sealed class LibraryScanCoordinator : ILibraryScanCoordinator, IHostedS
     {
         if (IsInTurn)
         {
+            if (fullScan)
+            {
+                throw new InvalidOperationException("A scan cannot wait for another one: it asks for it with RequestScan.");
+            }
+
             // A scan makes the library of the collections with the first saga it finds: waiting for the slot
             // here would be waiting for itself.
             await work(cancellationToken).ConfigureAwait(false);

@@ -21,6 +21,16 @@ namespace Tesserafin.Server.Integration.Tests;
 /// </summary>
 public sealed class CollectionsOfAScanEndToEndTests(TesserafinApplicationFactory factory) : IClassFixture<TesserafinApplicationFactory>
 {
+    [Fact]
+    public async Task ScanInsideAnotherOne_IsRefused_InPlaceOfWaitingForItself()
+    {
+        var scans = factory.Services.GetRequiredService<ILibraryScanCoordinator>();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Task? inner = null;
+        await scans.ApplyLibraryChangeAsync(() => inner = scans.ScanAsync(new Progress<double>(), cancellationToken), true, false, cancellationToken);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => inner!);
+    }
+
     [Fact(Timeout = 180_000)]
     public async Task FirstScan_MakesTheCollectionOfASaga_AndEnds()
     {
