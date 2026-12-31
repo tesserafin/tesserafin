@@ -25,9 +25,11 @@ using Tesserafin.Controller.Session;
 using Tesserafin.Controller.Trickplay;
 using Tesserafin.Data.Entities;
 using Tesserafin.Extensions.Json;
+using Tesserafin.Model.Activity;
 using Tesserafin.Model.Dto;
 using Tesserafin.Model.Entities;
 using Tesserafin.Model.IO;
+using Tesserafin.Model.Querying;
 using Tesserafin.Model.Users;
 using Tesserafin.Server.Integration.Tests.PlaybackCredentials;
 using Xunit;
@@ -511,6 +513,32 @@ public sealed class MediaByteAuthorizationEndToEndTests : IClassFixture<HlsIsola
         var refused = await SendAsync(anonymous, "GET", url, string.Empty, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
         Assert.False(Carries(refused.Body, _mark));
+    }
+
+    /// <summary>
+    /// A reader asks for a large file part by part. The activity log has one entry for it.
+    /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous test.</returns>
+    [Fact(Timeout = 120_000)]
+    public async Task DownloadInParts_IsLoggedOnce()
+    {
+        var url = await MintDownloadUrlAsync(TestContext.Current.CancellationToken);
+        using var anonymous = _factory.CreateClient();
+        var before = await CountDownloadsAsync();
+
+        foreach (var range in new[] { "bytes=0-99", "bytes=100-199", "bytes=200-", "bytes=-50" })
+        {
+            var part = await SendAsync(anonymous, "GET", url, range, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.PartialContent, part.Status);
+        }
+
+        Assert.Equal(before + 1, await CountDownloadsAsync());
+
+        async Task<int> CountDownloadsAsync()
+        {
+            var entries = await _admin.GetFromJsonAsync<QueryResult<ActivityLogEntry>>("System/ActivityLog/Entries?limit=1000", JsonDefaults.Options, TestContext.Current.CancellationToken);
+            return entries!.Items.Count(entry => entry.Type == "UserDownloadingContent");
+        }
     }
 
     /// <summary>

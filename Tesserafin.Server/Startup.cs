@@ -242,6 +242,11 @@ namespace Tesserafin.Server
                     // subtitles octopus requires .data, .mem files.
                     extensionProvider.Mappings.Add(".data", MediaTypeNames.Application.Octet);
                     extensionProvider.Mappings.Add(".mem", MediaTypeNames.Application.Octet);
+
+                    // The reader of PDF files needs them for letters and colours that a document does not bring.
+                    extensionProvider.Mappings[".bcmap"] = MediaTypeNames.Application.Octet;
+                    extensionProvider.Mappings[".pfb"] = MediaTypeNames.Application.Octet;
+                    extensionProvider.Mappings[".icc"] = MediaTypeNames.Application.Octet;
                     mainApp.UseDefaultFiles(new DefaultFilesOptions
                     {
                         FileProvider = new PhysicalFileProvider(_serverConfigurationManager.ApplicationPaths.WebPath),

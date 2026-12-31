@@ -92,7 +92,7 @@ public partial class KindleProvider : ILocalMetadataProvider<Book>, IDynamicImag
             book.SetProviderId("Amazon", amazon);
         }
 
-        if (DateTime.TryParse(file.GetTexts(106).FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var date))
+        if (DateTime.TryParse(file.GetTexts(106).FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date))
         {
             book.PremiereDate = date.Date;
             book.ProductionYear = date.Year;

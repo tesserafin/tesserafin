@@ -42,7 +42,7 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
         public static string ResolvePath(string from, string reference)
         {
             var path = new List<string>(from.Split('/')[..^1]);
-            foreach (var part in Uri.UnescapeDataString(reference).Split('/'))
+            foreach (var part in Uri.UnescapeDataString(reference.Split('#')[0]).Split('/'))
             {
                 if (part == ".." && path.Count > 0)
                 {

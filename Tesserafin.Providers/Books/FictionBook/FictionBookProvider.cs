@@ -105,10 +105,14 @@ public class FictionBookProvider : ILocalMetadataProvider<Book>, IDynamicImagePr
 
         if (title.Child("annotation") is { } annotation)
         {
-            book.Overview = string.Join("\n\n", annotation.Elements().Select(TextOf).OfType<string>());
+            // Its paragraphs, or what is written there without any.
+            book.Overview = annotation.HasElements
+                ? string.Join("\n\n", annotation.Elements().Select(TextOf).OfType<string>())
+                : TextOf(annotation);
         }
 
-        if (title.Child("sequence") is { } series && !string.IsNullOrWhiteSpace((string?)series.Attribute("name")))
+        var series = title.Elements().FirstOrDefault(element => element.Name.LocalName == "sequence" && !string.IsNullOrWhiteSpace((string?)element.Attribute("name")));
+        if (series is not null)
         {
             book.SeriesName = ((string?)series.Attribute("name"))!.Trim();
             if (int.TryParse((string?)series.Attribute("number"), CultureInfo.InvariantCulture, out var number))
@@ -132,7 +136,7 @@ public class FictionBookProvider : ILocalMetadataProvider<Book>, IDynamicImagePr
 
         // When it was written, which can be a year alone, or else when it was printed.
         var written = title.Child("date");
-        if (DateTime.TryParseExact((string?)written?.Attribute("value"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        if (DateTime.TryParseExact((string?)written?.Attribute("value") ?? written?.Value.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
         {
             book.PremiereDate = DateTime.SpecifyKind(date, DateTimeKind.Utc);
             book.ProductionYear = date.Year;

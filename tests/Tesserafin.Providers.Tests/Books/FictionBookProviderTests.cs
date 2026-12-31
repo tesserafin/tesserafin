@@ -102,6 +102,28 @@ public sealed class FictionBookProviderTests : IDisposable
         Assert.False((await CoverAsync(file)).HasImage);
     }
 
+    [Fact]
+    public async Task Book_WrittenCarelessly_IsReadAllTheSame()
+    {
+        var file = Write("book.fb2", """
+            <FictionBook><description><title-info>
+              <book-title>Alone</book-title>
+              <annotation>Nobody   came.</annotation>
+              <date> 2001-05-01 </date>
+              <coverpage><image href="#c"/></coverpage>
+              <sequence/><sequence name="Lights" number="3"/>
+            </title-info></description><body/>
+            <binary id="c" content-type="image/PNG; name=c.png">iVBORw0KGgoAAAA=</binary></FictionBook>
+            """);
+
+        var book = (await ReadAsync(file)).Item;
+
+        Assert.Equal("Nobody came.", book.Overview);
+        Assert.Equal((2001, new DateTime(2001, 5, 1, 0, 0, 0, DateTimeKind.Utc)), (book.ProductionYear, book.PremiereDate));
+        Assert.Equal(("Lights", 3), (book.SeriesName, book.IndexNumber));
+        Assert.True((await CoverAsync(file)).HasImage);
+    }
+
     [Theory]
     [InlineData("book.epub", Text)]
     [InlineData("book.fb2", "<html><body/></html>")]

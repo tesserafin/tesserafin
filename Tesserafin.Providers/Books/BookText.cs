@@ -28,10 +28,9 @@ internal static partial class BookText
     /// <returns>The text.</returns>
     public static string FromHtml(string html)
     {
-        var text = html.ReplaceLineEndings("\n");
-        text = LineBreak().Replace(text, "\n");
+        var text = LineBreak().Replace(html, "\n");
         text = EndOfParagraph().Replace(text, "\n\n");
-        text = WebUtility.HtmlDecode(text.StripHtml());
+        text = WebUtility.HtmlDecode(text.StripHtml()).ReplaceLineEndings("\n");
         text = LineEnd().Replace(text, "\n");
         return EmptyLines().Replace(text, "\n\n").Trim();
     }

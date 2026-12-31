@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 using Tesserafin.Api.Attributes;
 using Tesserafin.Api.Extensions;
 using Tesserafin.Api.Helpers;
@@ -732,7 +733,8 @@ public class LibraryController : BaseTesserafinApiController
             }
         }
 
-        if (user is not null)
+        // A reader asks for a book part by part: the activity log has the first alone.
+        if (user is not null && IsFromTheStart(Request.GetTypedHeaders().Range))
         {
             await LogDownloadAsync(item, user).ConfigureAwait(false);
         }
@@ -891,6 +893,9 @@ public class LibraryController : BaseTesserafinApiController
                 .FirstOrDefault(i => i.PhysicalLocations.Contains(item.Path))
             : item;
     }
+
+    private static bool IsFromTheStart(RangeHeaderValue? range)
+        => range is null || range.Ranges.Any(part => part.From == 0);
 
     private async Task LogDownloadAsync(BaseItem item, User user)
     {

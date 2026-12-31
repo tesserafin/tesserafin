@@ -720,7 +720,7 @@ except Exception:
     sys.exit(1)
 types = [i.get("CollectionType") for i in items]
 names = [i.get("Name") for i in items]
-sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and {"Film Probes", "Saga Probes"} <= set(names) and "tvshows" in types else 1)
+sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and {"Film Probes", "Saga Probes", "Book Probes"} <= set(names) and "tvshows" in types else 1)
 ' 2>/dev/null; then
         views_ready=1
         break

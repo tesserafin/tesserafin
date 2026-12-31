@@ -131,7 +131,7 @@ internal static class FictionBookFile
         return picture.ToArray();
     }
 
-    private static ImageFormat? GetFormat(string? type) => type?.ToLowerInvariant() switch
+    private static ImageFormat? GetFormat(string? type) => type?.Split(';')[0].Trim().ToLowerInvariant() switch
     {
         "image/jpeg" or "image/jpg" => ImageFormat.Jpg,
         "image/png" => ImageFormat.Png,
