@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -12,6 +13,7 @@ using Tesserafin.Common.Extensions;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Drawing;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Controller.MediaEncoding;
 using Tesserafin.Data.Entities;
 using Tesserafin.Model.Drawing;
 using Tesserafin.Model.Dto;
@@ -28,7 +30,7 @@ namespace Tesserafin.Drawing;
 public sealed class ImageProcessor : IImageProcessor, IDisposable
 {
     // Increment this when there's a change requiring caches to be invalidated
-    private const char Version = '3';
+    private const char Version = '4';
 
     private static readonly HashSet<string> _transparentImageTypes
         = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".png", ".webp", ".gif", ".svg" };
@@ -37,6 +39,8 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
     private readonly IFileSystem _fileSystem;
     private readonly IServerApplicationPaths _appPaths;
     private readonly IImageEncoder _imageEncoder;
+
+    private readonly PhotoConverter _photoConverter;
 
     private readonly AsyncNonKeyedLocker _parallelEncodingLimit;
 
@@ -49,52 +53,31 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
     /// <param name="appPaths">The server application paths.</param>
     /// <param name="fileSystem">The filesystem.</param>
     /// <param name="imageEncoder">The image encoder.</param>
+    /// <param name="mediaEncoder">The media encoder, for the photos that the image encoder cannot open.</param>
     public ImageProcessor(
         ILogger<ImageProcessor> logger,
         IServerApplicationPaths appPaths,
         IFileSystem fileSystem,
-        IImageEncoder imageEncoder)
+        IImageEncoder imageEncoder,
+        IMediaEncoder mediaEncoder)
     {
         _logger = logger;
         _fileSystem = fileSystem;
         _imageEncoder = imageEncoder;
         _appPaths = appPaths;
+        _photoConverter = new PhotoConverter(mediaEncoder);
+        // A photo is not an SVG, which can hold a script.
+        SupportedInputFormats = _imageEncoder.SupportedInputFormats.Except(["svg"]).Concat(PhotoConverter.Formats).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
         _parallelEncodingLimit = new(Environment.ProcessorCount);
     }
 
     private string ResizedImageCachePath => Path.Combine(_appPaths.ImageCachePath, "resized-images");
 
+    private string ConvertedImageCachePath => Path.Combine(_appPaths.ImageCachePath, "converted-images");
+
     /// <inheritdoc />
-    public IReadOnlyCollection<string> SupportedInputFormats =>
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "tiff",
-            "tif",
-            "jpeg",
-            "jpg",
-            "png",
-            "cr2",
-            "crw",
-            "nef",
-            "orf",
-            "pef",
-            "arw",
-            "webp",
-            "gif",
-            "bmp",
-            "erf",
-            "raf",
-            "rw2",
-            "nrw",
-            "dng",
-            "ico",
-            "astc",
-            "ktx",
-            "pkm",
-            "wbmp",
-            "avif"
-        };
+    public IReadOnlyCollection<string> SupportedInputFormats { get; }
 
     /// <inheritdoc />
     public bool SupportsImageCollageCreation => _imageEncoder.SupportsImageCollageCreation;
@@ -123,8 +106,7 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
             return (originalImagePath, mimeType, dateModified);
         }
 
-        var supportedImageInfo = await GetSupportedImage(originalImagePath, dateModified).ConfigureAwait(false);
-        originalImagePath = supportedImageInfo.Path;
+        originalImagePath = await GetSupportedImage(originalImagePath, dateModified, (item as Photo)?.Orientation).ConfigureAwait(false);
 
         // Original file doesn't exist, or original file is gif.
         if (!File.Exists(originalImagePath) || string.Equals(mimeType, MediaTypeNames.Image.Gif, StringComparison.OrdinalIgnoreCase))
@@ -132,7 +114,6 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
             return (originalImagePath, mimeType, dateModified);
         }
 
-        dateModified = supportedImageInfo.DateModified;
         bool requiresTransparency = _transparentImageTypes.Contains(Path.GetExtension(originalImagePath));
 
         bool autoOrient = false;
@@ -344,6 +325,14 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
     /// <inheritdoc />
     public ImageDimensions GetImageDimensions(BaseItem item, ItemImageInfo info)
     {
+        // A photo is its own picture, and may be on its side.
+        if (item is Photo { Width: > 0, Height: > 0 } photo && string.Equals(info.Path, photo.Path, StringComparison.Ordinal))
+        {
+            return photo.Orientation is ImageOrientation.LeftTop or ImageOrientation.RightTop or ImageOrientation.RightBottom or ImageOrientation.LeftBottom
+                ? new ImageDimensions(photo.Height, photo.Width)
+                : new ImageDimensions(photo.Width, photo.Height);
+        }
+
         int width = info.Width;
         int height = info.Height;
 
@@ -443,17 +432,25 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
         return GetImageCacheTag(user.ProfileImage.Path, user.ProfileImage.LastModified);
     }
 
-    private Task<(string Path, DateTime DateModified)> GetSupportedImage(string originalImagePath, DateTime dateModified)
+    private async Task<string> GetSupportedImage(string path, DateTime dateModified, ImageOrientation? orientation)
     {
-        var inputFormat = Path.GetExtension(originalImagePath.AsSpan()).TrimStart('.').ToString();
-
-        // These are just jpg files renamed as tbn
-        if (string.Equals(inputFormat, "tbn", StringComparison.OrdinalIgnoreCase))
+        if (!PhotoConverter.Converts(path) || !File.Exists(path))
         {
-            return Task.FromResult((originalImagePath, dateModified));
+            return path;
         }
 
-        return Task.FromResult((originalImagePath, dateModified));
+        var name = string.Create(CultureInfo.InvariantCulture, $"{path},datemodified={dateModified.Ticks},o={orientation},v={Version}");
+        var converted = GetCachePath(ConvertedImageCachePath, name, ".jpg");
+        try
+        {
+            await _photoConverter.ConvertAsync(path, orientation, converted).ConfigureAwait(false);
+            return converted;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Cannot convert the photo {Path}", path);
+            return path;
+        }
     }
 
     /// <summary>
@@ -533,6 +530,7 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
         }
 
         _parallelEncodingLimit?.Dispose();
+        _photoConverter.Dispose();
 
         _disposed = true;
     }

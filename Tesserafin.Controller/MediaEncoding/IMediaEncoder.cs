@@ -241,6 +241,13 @@ namespace Tesserafin.Controller.MediaEncoding
         /// <returns>System.String.</returns>
         string GetTimeParameter(long ticks);
 
+        /// <summary>
+        /// Makes a JPEG of a still picture that an image library cannot open. The picture is left as it is
+        /// stored, whichever way up the file says it is.
+        /// </summary>
+        /// <param name="inputPath">The picture.</param>
+        /// <param name="outputPath">The JPEG to write.</param>
+        /// <returns>A task that ends when the JPEG is written.</returns>
         Task ConvertImage(string inputPath, string outputPath);
 
         /// <summary>

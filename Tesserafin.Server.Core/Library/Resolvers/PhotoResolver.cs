@@ -64,15 +64,13 @@ namespace Tesserafin.Server.Core.Library.Resolvers
                 {
                     if (IsImageFile(args.Path, _imageProcessor))
                     {
-                        var filename = Path.GetFileNameWithoutExtension(args.Path.AsSpan());
-
                         // Make sure the image doesn't belong to a video file
                         var files = _directoryService.GetFiles(Path.GetDirectoryName(args.Path)
                             ?? throw new InvalidOperationException("Path can't be a root directory."));
 
                         foreach (var file in files)
                         {
-                            if (IsOwnedByMedia(_namingOptions, file.FullName, filename))
+                            if (IsOwnedByMedia(_namingOptions, file.FullName, args.Path))
                             {
                                 return null;
                             }
@@ -89,13 +87,21 @@ namespace Tesserafin.Server.Core.Library.Resolvers
             return null;
         }
 
-        internal static bool IsOwnedByMedia(NamingOptions namingOptions, string file, ReadOnlySpan<char> imageFilename)
+        internal static bool IsOwnedByMedia(NamingOptions namingOptions, string file, string image)
         {
-            return VideoResolver.IsVideoFile(file, namingOptions) && IsOwnedByResolvedMedia(file, imageFilename);
+            return VideoResolver.IsVideoFile(file, namingOptions) && IsOwnedByResolvedMedia(file, image);
         }
 
-        internal static bool IsOwnedByResolvedMedia(ReadOnlySpan<char> file, ReadOnlySpan<char> imageFilename)
-            => imageFilename.StartsWith(Path.GetFileNameWithoutExtension(file), StringComparison.OrdinalIgnoreCase);
+        /// <summary>
+        /// Whether an image is the poster of a video. A HEIC or a RAW file never is: it is a photo, and the
+        /// video of the same name holds the seconds around it.
+        /// </summary>
+        /// <param name="file">The video.</param>
+        /// <param name="image">The image, with its extension.</param>
+        /// <returns><c>true</c> if it is.</returns>
+        internal static bool IsOwnedByResolvedMedia(string file, string image)
+            => BaseItem.SupportedImageExtensions.Contains(Path.GetExtension(image), StringComparison.OrdinalIgnoreCase)
+                && Path.GetFileName(image).StartsWith(Path.GetFileNameWithoutExtension(file), StringComparison.OrdinalIgnoreCase);
 
         internal static bool IsImageFile(string path, IImageProcessor imageProcessor)
         {

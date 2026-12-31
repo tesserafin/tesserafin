@@ -41,7 +41,8 @@ What is not in these tables has no commitment. None of this is a warranty: see t
 | --- | --- | --- |
 | Films and series | Supported | Adding, finding and playing them is tested on every change |
 | Music | Beta | Playback is tested, its pages less |
-| Books and photos | No commitment | They open in the browser, no more |
+| Photos: JPEG, PNG, WebP, GIF, BMP, HEIC, AVIF, TIFF, JPEG 2000, and the picture inside the RAW files of most cameras | Beta | Shown from one file of each kind, the right way up and in its colours. JPEG XL and the HEIC photos of some recent Samsung telephones are not converted yet |
+| Books | No commitment | They open in the browser, no more |
 
 ## Where you watch
 

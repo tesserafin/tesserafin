@@ -75,21 +75,11 @@ public class SkiaEncoder : IImageEncoder
             "jpeg",
             "jpg",
             "png",
-            "dng",
             "webp",
             "gif",
             "bmp",
             "ico",
-            "astc",
-            "ktx",
-            "pkm",
             "wbmp",
-            // TODO: check if these are supported on multiple platforms
-            // https://github.com/google/skia/blob/master/infra/bots/recipes/test.py#L454
-            // working on windows at least
-            "cr2",
-            "nef",
-            "arw",
             SvgFormat
         };
 
@@ -372,10 +362,13 @@ public class SkiaEncoder : IImageEncoder
             SKBitmap? bitmap = null;
             try
             {
-                bitmap = new SKBitmap(codec.Info.Width, codec.Info.Height, !requiresTransparencyHack);
+                // Skia does not decode a picture that has transparency into a bitmap that has none.
+                bitmap = new SKBitmap(codec.Info.Width, codec.Info.Height, !requiresTransparencyHack && codec.Info.AlphaType == SKAlphaType.Opaque);
 
                 // decode
-                _ = codec.GetPixels(bitmap.Info, bitmap.GetPixels());
+                // A screen is thought to have the colours of sRGB, and many photos have more.
+                using var colours = SKColorSpace.CreateSrgb();
+                _ = codec.GetPixels(bitmap.Info.WithColorSpace(colours), bitmap.GetPixels());
 
                 origin = codec.EncodedOrigin;
 

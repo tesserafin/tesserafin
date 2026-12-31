@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Tesserafin.Drawing\Tesserafin.Drawing.csproj" />
     <ProjectReference Include="..\..\src\Tesserafin.Drawing.Skia\Tesserafin.Drawing.Skia.csproj" />
   </ItemGroup>
 

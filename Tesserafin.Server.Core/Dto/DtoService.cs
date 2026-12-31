@@ -1464,7 +1464,7 @@ namespace Tesserafin.Server.Core.Dto
 
             if (!imageInfo.IsLocalFile)
             {
-                return item.GetDefaultPrimaryImageAspectRatio();
+                return GetDefaultPrimaryImageAspectRatio(item);
             }
 
             try
@@ -1482,8 +1482,11 @@ namespace Tesserafin.Server.Core.Dto
                 _logger.LogError(ex, "Failed to determine primary image aspect ratio for {ImagePath}", imageInfo.Path);
             }
 
-            return item.GetDefaultPrimaryImageAspectRatio();
+            return GetDefaultPrimaryImageAspectRatio(item);
         }
+
+        private static double? GetDefaultPrimaryImageAspectRatio(BaseItem item)
+            => item.GetDefaultPrimaryImageAspectRatio() is > 0 and var ratio ? ratio : null;
 
         /// <summary>
         /// What the responses of a page need besides the items, read at once for all of them.

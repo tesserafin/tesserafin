@@ -943,9 +943,26 @@ namespace Tesserafin.MediaEncoding.Encoder
         }
 
         /// <inheritdoc />
-        public Task ConvertImage(string inputPath, string outputPath)
+        public async Task ConvertImage(string inputPath, string outputPath)
         {
-            throw new NotImplementedException();
+            // A photo of 48 million points, on a small computer.
+            var timeout = TimeSpan.FromSeconds(30);
+            var input = "\"" + EncodingUtils.NormalizePath(inputPath) + "\"";
+            var probe = await _processRunner.RunProbeAsync(
+                FfmpegCommand.FromArgumentLine(_ffprobePath, "-v error -show_stream_groups -of json " + input),
+                timeout,
+                CancellationToken.None).ConfigureAwait(false);
+
+            // A telephone cuts its photos in tiles.
+            var tiles = TiledPicture.GetFilter(probe.StandardOutput);
+            var picture = tiles is null ? string.Empty : $" -filter_complex \"{tiles}\"";
+            await _images.ExtractImageAsync(
+                FfmpegCommand.FromArgumentLine(
+                    _ffmpegPath,
+                    $"-nostdin -y -v error -noautorotate -i {input}{picture} -frames:v 1 -q:v 2 -f image2 -update 1 \"{EncodingUtils.NormalizePath(outputPath)}\""),
+                outputPath,
+                timeout,
+                CancellationToken.None).ConfigureAwait(false);
         }
 
         /// <inheritdoc />
