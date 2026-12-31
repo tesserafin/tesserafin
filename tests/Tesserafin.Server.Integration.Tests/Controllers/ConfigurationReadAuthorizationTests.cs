@@ -9,7 +9,6 @@ using Tesserafin.Api.Models.UserDtos;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Extensions.Json;
-using Tesserafin.Model.Configuration;
 using Tesserafin.Model.LiveTv;
 using Xunit;
 
