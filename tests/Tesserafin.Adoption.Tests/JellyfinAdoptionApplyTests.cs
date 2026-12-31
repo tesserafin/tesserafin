@@ -172,7 +172,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
         var options = new DbContextOptionsBuilder<TesserafinDbContext>(_dbOptions).AddInterceptors(new AfterFirstRead(() =>
         {
             mayEnd.Set();
-            SpinWait.SpinUntil(() => _logger.Lines.Any(l => l.EndsWith("applied", StringComparison.Ordinal)), TimeSpan.FromSeconds(10));
+            Assert.True(SpinWait.SpinUntil(() => _logger.Lines.Any(l => l.EndsWith("applied", StringComparison.Ordinal)), TimeSpan.FromSeconds(10)));
             Thread.Sleep(200);
         })).Options;
         _factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>

@@ -278,7 +278,8 @@ public sealed partial class JellyfinAdoptionService
             }
         }
 
-        return await GetSessionAsync(sessionId, cancellationToken).ConfigureAwait(false) ?? throw new AdoptionSessionNotFoundException();
+        // It runs: a caller who gave up is not told that it failed.
+        return await GetSessionAsync(sessionId, CancellationToken.None).ConfigureAwait(false) ?? throw new AdoptionSessionNotFoundException();
     }
 
     private async Task ApplyRunAsync(
