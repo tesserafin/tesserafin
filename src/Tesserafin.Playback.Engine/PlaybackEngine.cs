@@ -412,6 +412,16 @@ public sealed class PlaybackEngine : IPlaybackEngine
             needVideoTranscode = true;
         }
 
+        // A graphics card encodes a 4K picture hardly faster than it plays, and most screens show less.
+        if (needVideoTranscode && constraints.ScreenSize is { } screen
+            && (selectedVideo?.Width > screen.Width || selectedVideo?.Height > screen.Height))
+        {
+            needDownscale = true;
+            downscaleTarget = downscaleTarget is null
+                ? screen
+                : new Resolution(Math.Min(screen.Width, downscaleTarget.Width), Math.Min(screen.Height, downscaleTarget.Height));
+        }
+
         // --- METHOD ---
         var wantsTranscode = needVideoTranscode || needAudioTranscode || needBurnIn;
 

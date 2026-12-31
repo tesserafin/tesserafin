@@ -35,4 +35,11 @@ public sealed record PlaybackConstraints(
     SubtitlePlaybackMode SubtitleMode,
     IReadOnlyList<string> PreferredSubtitleLanguages,
     bool AlwaysBurnInSubtitleWhenTranscoding,
-    long StartTimeTicks);
+    long StartTimeTicks)
+{
+    /// <summary>
+    /// Gets the size of the screen of the viewer, in its own pixels, or <see langword="null"/> if unknown.
+    /// It is no reason to convert a larger picture; a picture that is converted anyway is not made larger than it.
+    /// </summary>
+    public Resolution? ScreenSize { get; init; }
+}

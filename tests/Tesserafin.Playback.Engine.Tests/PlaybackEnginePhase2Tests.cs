@@ -137,7 +137,47 @@ public static class PlaybackEnginePhase2Tests
         Assert.Equal(new Resolution(1920, 1080), decision.Output.Resolution);
     }
 
-    private static PlaybackDecision DecideWithResolution(int width, int height)
+    [Fact]
+    public static void Decide_ScreenSmallerThanThePicture_IsNoReasonToConvert()
+    {
+        var decision = DecideWithResolution(width: 1920, height: 1080, new Resolution(1280, 720));
+
+        Assert.Equal(PlaybackMethod.DirectPlay, decision.Method);
+        Assert.Null(decision.Output.Resolution);
+    }
+
+    [Theory]
+    [InlineData(2560, 1440, 1920, 1080)] // The codec allows less than the screen.
+    [InlineData(1280, 800, 1280, 800)]
+    [InlineData(2560, 800, 1920, 800)]
+    public static void Decide_ConvertedPicture_IsNotLargerThanTheScreen(int screenWidth, int screenHeight, int width, int height)
+    {
+        var decision = DecideWithResolution(width: 3840, height: 2160, new Resolution(screenWidth, screenHeight));
+
+        Assert.Equal(PlaybackMethod.Transcode, decision.Method);
+        Assert.Equal(new Resolution(width, height), decision.Output.Resolution);
+    }
+
+    [Theory]
+    [InlineData(2560, 1440, true)]
+    [InlineData(3840, 2160, false)]
+    public static void Decide_PictureConvertedForItsCodec_IsMadeForTheScreen(int width, int height, bool smaller)
+    {
+        var screen = new Resolution(width, height);
+        var source = EngineTestFixtures.Source(
+            "source-1",
+            "mp4",
+            videoStreams: [EngineTestFixtures.VideoStream(0, "hevc", width: 3840, height: 2160)],
+            audioStreams: [EngineTestFixtures.AudioStream(1, "aac", isDefault: true)]);
+        var capabilities = EngineTestFixtures.Capabilities(["mp4"], ["h264"], ["aac"], [new PlaybackOutputProfile(MediaKind.Video, StreamingProtocol.Hls, "mp4", ["h264"], ["aac"], null, null, null)]);
+
+        var decision = new PlaybackEngine().Decide(EngineTestFixtures.Context(MediaKind.Video), capabilities, [source], EngineTestFixtures.Constraints() with { ScreenSize = screen });
+
+        Assert.Equal(PlaybackMethod.Transcode, decision.Method);
+        Assert.Equal(smaller ? screen : null, decision.Output.Resolution);
+    }
+
+    private static PlaybackDecision DecideWithResolution(int width, int height, Resolution? screen = null)
     {
         var capabilities = new ClientCapabilities(
             Decode: new DecodeCapabilities(
@@ -156,7 +196,7 @@ public static class PlaybackEnginePhase2Tests
             audioStreams: [EngineTestFixtures.AudioStream(1, "aac", isDefault: true)]);
 
         var engine = new PlaybackEngine();
-        return engine.Decide(EngineTestFixtures.Context(MediaKind.Video), capabilities, [source], EngineTestFixtures.Constraints());
+        return engine.Decide(EngineTestFixtures.Context(MediaKind.Video), capabilities, [source], EngineTestFixtures.Constraints() with { ScreenSize = screen });
     }
 
     [Fact]

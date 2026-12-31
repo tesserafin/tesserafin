@@ -77,6 +77,17 @@ public static class PlaybackSessionRequestValidatorTests
         Assert.Null(exception);
     }
 
+    [Theory]
+    [InlineData(0, 1080)]
+    [InlineData(1920, -1)]
+    public static void Validate_NonPositiveScreenSize_Throws(int width, int height)
+    {
+        var request = ValidRequest() with { Constraints = ValidConstraints() with { ScreenSize = new Resolution(width, height) } };
+
+        var exception = Assert.Throws<ArgumentException>(() => PlaybackSessionRequestValidator.Validate(request));
+        Assert.Contains("screenSize", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public static void Validate_NoDecodeCapabilityDeclaredAtAll_Throws()
     {

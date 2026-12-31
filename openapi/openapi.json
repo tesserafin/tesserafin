@@ -8934,6 +8934,15 @@
             "nullable": true,
             "type": "integer"
           },
+          "ScreenSize": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaybackDecisionResolution"
+              }
+            ],
+            "description": "Gets the size of the screen of the viewer, in its own pixels, or null if unknown.\nIt is no reason to convert a larger picture; a picture that is converted anyway is not made larger than it.",
+            "nullable": true
+          },
           "StartTimeTicks": {
             "description": "The playback start offset, in ticks.",
             "format": "int64",

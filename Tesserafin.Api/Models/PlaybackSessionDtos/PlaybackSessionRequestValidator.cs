@@ -148,6 +148,11 @@ public static class PlaybackSessionRequestValidator
             errors.Add("constraints.maxAudioChannels must be positive if specified.");
         }
 
+        if (constraints.ScreenSize is { Width: <= 0 } or { Height: <= 0 })
+        {
+            errors.Add("constraints.screenSize must be positive if specified.");
+        }
+
         if (constraints.StartTimeTicks < 0)
         {
             errors.Add("constraints.startTimeTicks must not be negative.");
