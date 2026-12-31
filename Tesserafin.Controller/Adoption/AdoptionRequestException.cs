@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Controller.Adoption;
 
 /// <summary>
-/// A Jellyfin import request was refused. <see cref="Code"/> is a fixed, data-free reason.
+/// An import request was refused. <see cref="Code"/> is a fixed, data-free reason.
 /// </summary>
 public sealed class AdoptionRequestException : Exception
 {

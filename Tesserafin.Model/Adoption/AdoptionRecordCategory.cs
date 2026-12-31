@@ -22,7 +22,7 @@ public enum AdoptionRecordCategory
     Conflict = 2,
 
     /// <summary>
-    /// No single Tesserafin item safely matches the Jellyfin item. Nothing is written.
+    /// No single Tesserafin item safely matches the source item. Nothing is written.
     /// </summary>
     Unmatched = 3
 }

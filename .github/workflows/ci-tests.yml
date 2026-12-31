@@ -69,7 +69,7 @@ jobs:
           --no-progress
 
       # Rejects a run that executed nothing, and every skipped test but these: they
-      # need a GPU, macOS, Windows, or a Jellyfin server (rehearse-jellyfin-capture.sh).
+      # need a GPU, macOS, Windows, or a Jellyfin or Plex server (ci/adoption).
       - name: Check the results
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: >
@@ -80,6 +80,7 @@ jobs:
           --allow-skip Tesserafin.MediaEncoding.Tests.ApplePlatformHelperTests
           --allow-skip Tesserafin.Server.Implementations.Tests.IO.FilePathTests.MakeAbsolutePathCorrectlyHandlesRelativeFilePathsOnWindows
           --allow-skip Tesserafin.Adoption.Tests.JellyfinRehearsalTests
+          --allow-skip Tesserafin.Adoption.Tests.PlexRehearsalTests
 
       - name: Retain hang dumps
         if: ${{ failure() }}

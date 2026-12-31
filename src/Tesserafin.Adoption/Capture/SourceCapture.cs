@@ -1,25 +1,25 @@
 using System.Collections.Generic;
 using Tesserafin.Model.Adoption;
 
-namespace Tesserafin.Adoption.Jellyfin;
+namespace Tesserafin.Adoption.Capture;
 
 /// <summary>
-/// Everything the importer read from Jellyfin. Persisted with the session; never contains the API key.
+/// Everything the importer read from the source server. Persisted with the session; never contains the API key.
 /// </summary>
-internal sealed class JellyfinCapture
+internal sealed class SourceCapture
 {
     /// <summary>
-    /// Gets or sets the Jellyfin server id.
+    /// Gets or sets the source server id.
     /// </summary>
     public required string ServerId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin server name.
+    /// Gets or sets the source server name.
     /// </summary>
     public string? ServerName { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin version.
+    /// Gets or sets the source version.
     /// </summary>
     public required string Version { get; set; }
 

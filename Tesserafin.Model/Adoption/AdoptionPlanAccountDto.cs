@@ -3,17 +3,17 @@ using System;
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// The plan of one Jellyfin account.
+/// The plan of one source account.
 /// </summary>
 public sealed class AdoptionPlanAccountDto
 {
     /// <summary>
-    /// Gets or sets the Jellyfin user id.
+    /// Gets or sets the source user id.
     /// </summary>
     public required string SourceUserId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin user name.
+    /// Gets or sets the source user name.
     /// </summary>
     public required string SourceName { get; set; }
 

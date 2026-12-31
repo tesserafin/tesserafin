@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Tesserafin.Adoption.Capture;
 using Tesserafin.Adoption.Jellyfin;
 using Tesserafin.Adoption.Planning;
 using Tesserafin.Model.Adoption;
@@ -35,7 +36,7 @@ public sealed class JellyfinRehearsalTests
     {
         var (url, key, version, adminId, memberId) = Environment();
         using var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(30) };
-        var reader = new JellyfinSourceReader(client, JellyfinEndpointPolicy.ParseServerUrl(url), key);
+        var reader = JellyfinCapturer.CreateReader(client, SourceEndpointPolicy.ParseServerUrl(url), key);
 
         var capture = await JellyfinCapturer.CaptureAsync(reader, Ct);
 
@@ -94,9 +95,9 @@ public sealed class JellyfinRehearsalTests
     {
         var (url, _, _, _, _) = Environment();
         using var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
-        var reader = new JellyfinSourceReader(client, JellyfinEndpointPolicy.ParseServerUrl(url), "not-a-jellyfin-key");
+        var reader = JellyfinCapturer.CreateReader(client, SourceEndpointPolicy.ParseServerUrl(url), "not-a-jellyfin-key");
 
-        var ex = await Assert.ThrowsAsync<JellyfinCaptureException>(() => JellyfinCapturer.CaptureAsync(reader, Ct));
+        var ex = await Assert.ThrowsAsync<CaptureException>(() => JellyfinCapturer.CaptureAsync(reader, Ct));
         Assert.Equal(AdoptionFailureReason.Unauthorized, ex.Reason);
     }
 

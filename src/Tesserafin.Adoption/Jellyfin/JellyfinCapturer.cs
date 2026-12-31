@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Tesserafin.Adoption.Capture;
 using Tesserafin.Model.Adoption;
 
 namespace Tesserafin.Adoption.Jellyfin;
@@ -34,6 +36,7 @@ internal static class JellyfinCapturer
     /// </summary>
     public const int PageSize = 500;
 
+    private const string PublicInfoPath = "/System/Info/Public";
     private const string LeafTypes = "Movie,Episode,Audio";
 
     /// <summary>
@@ -44,20 +47,31 @@ internal static class JellyfinCapturer
     private static readonly string[] _stateFilters = ["IsPlayed", "IsFavorite", "IsResumable"];
 
     /// <summary>
+    /// Creates the reader of a Jellyfin server. Jellyfin 12.0 disables the legacy <c>X-Emby-Token</c>
+    /// header and <c>api_key</c> query by default.
+    /// </summary>
+    /// <param name="client">The adoption named client.</param>
+    /// <param name="baseUri">The validated server address.</param>
+    /// <param name="apiKey">The validated API key.</param>
+    /// <returns>The reader.</returns>
+    public static SourceReader CreateReader(HttpClient client, Uri baseUri, string apiKey)
+        => new(client, baseUri, new("Authorization", "MediaBrowser Token=\"" + apiKey + "\""), PublicInfoPath, "/Users", "/Library/VirtualFolders", "/Items");
+
+    /// <summary>
     /// Runs a capture.
     /// </summary>
     /// <param name="reader">The reader.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The capture.</returns>
-    /// <exception cref="JellyfinCaptureException">The capture was refused.</exception>
-    public static async Task<JellyfinCapture> CaptureAsync(JellyfinSourceReader reader, CancellationToken cancellationToken)
+    /// <exception cref="CaptureException">The capture was refused.</exception>
+    public static async Task<SourceCapture> CaptureAsync(SourceReader reader, CancellationToken cancellationToken)
     {
         var info = await ReadIdentityAsync(reader, cancellationToken).ConfigureAwait(false);
 
         var users = await reader.GetAsync<List<JellyfinWire.User>>("/Users", [], cancellationToken).ConfigureAwait(false);
         if (users.Count == 0 || users.Count > MaxUsers)
         {
-            throw new JellyfinCaptureException(AdoptionFailureReason.LimitExceeded);
+            throw new CaptureException(AdoptionFailureReason.LimitExceeded);
         }
 
         var capturedUsers = new List<CapturedUser>(users.Count);
@@ -92,10 +106,10 @@ internal static class JellyfinCapturer
         var finalTotal = await ReadTotalAsync(reader, cancellationToken).ConfigureAwait(false);
         if (after.Id != info.Id || after.Version != info.Version || finalTotal != total)
         {
-            throw new JellyfinCaptureException(AdoptionFailureReason.SourceChanged);
+            throw new CaptureException(AdoptionFailureReason.SourceChanged);
         }
 
-        return new JellyfinCapture
+        return new SourceCapture
         {
             ServerId = info.Id!,
             ServerName = info.ServerName,
@@ -107,30 +121,30 @@ internal static class JellyfinCapturer
         };
     }
 
-    private static async Task<JellyfinWire.PublicInfo> ReadIdentityAsync(JellyfinSourceReader reader, CancellationToken cancellationToken)
+    private static async Task<JellyfinWire.PublicInfo> ReadIdentityAsync(SourceReader reader, CancellationToken cancellationToken)
     {
-        var info = await reader.GetAsync<JellyfinWire.PublicInfo>("/System/Info/Public", [], cancellationToken).ConfigureAwait(false);
+        var info = await reader.GetAsync<JellyfinWire.PublicInfo>(PublicInfoPath, [], cancellationToken).ConfigureAwait(false);
         if (!string.Equals(info.ProductName, JellyfinSourceVersion.ProductName, StringComparison.Ordinal))
         {
-            throw new JellyfinCaptureException(AdoptionFailureReason.NotJellyfin);
+            throw new CaptureException(AdoptionFailureReason.WrongServer);
         }
 
         if (!JellyfinSourceVersion.IsSupported(info.Version))
         {
-            throw new JellyfinCaptureException(AdoptionFailureReason.UnsupportedVersion);
+            throw new CaptureException(AdoptionFailureReason.UnsupportedVersion);
         }
 
         Require(IsIdentity(info.Id));
         return info;
     }
 
-    private static async Task<int> ReadTotalAsync(JellyfinSourceReader reader, CancellationToken cancellationToken)
+    private static async Task<int> ReadTotalAsync(SourceReader reader, CancellationToken cancellationToken)
     {
         var page = await reader.GetAsync<JellyfinWire.ItemPage>("/Items", InventoryQuery(0, 0), cancellationToken).ConfigureAwait(false);
         return page.TotalRecordCount;
     }
 
-    private static async Task<(List<CapturedItem> Items, int Total)> ReadInventoryAsync(JellyfinSourceReader reader, CancellationToken cancellationToken)
+    private static async Task<(List<CapturedItem> Items, int Total)> ReadInventoryAsync(SourceReader reader, CancellationToken cancellationToken)
     {
         var items = new List<CapturedItem>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -140,13 +154,13 @@ internal static class JellyfinCapturer
             var page = await reader.GetAsync<JellyfinWire.ItemPage>("/Items", InventoryQuery(items.Count, PageSize), cancellationToken).ConfigureAwait(false);
             if (page.TotalRecordCount is < 0 or > MaxItems)
             {
-                throw new JellyfinCaptureException(AdoptionFailureReason.LimitExceeded);
+                throw new CaptureException(AdoptionFailureReason.LimitExceeded);
             }
 
             total ??= page.TotalRecordCount;
             if (total != page.TotalRecordCount)
             {
-                throw new JellyfinCaptureException(AdoptionFailureReason.SourceChanged);
+                throw new CaptureException(AdoptionFailureReason.SourceChanged);
             }
 
             var batch = page.Items ?? [];
@@ -158,7 +172,7 @@ internal static class JellyfinCapturer
                 // A repeat means the order moved under us: the inventory is not a snapshot.
                 if (!seen.Add(item.Id))
                 {
-                    throw new JellyfinCaptureException(AdoptionFailureReason.SourceChanged);
+                    throw new CaptureException(AdoptionFailureReason.SourceChanged);
                 }
 
                 items.Add(item);
@@ -171,13 +185,13 @@ internal static class JellyfinCapturer
 
             if (batch.Count == 0 || items.Count > total)
             {
-                throw new JellyfinCaptureException(AdoptionFailureReason.SourceChanged);
+                throw new CaptureException(AdoptionFailureReason.SourceChanged);
             }
         }
     }
 
     private static async Task<List<CapturedState>> ReadStatesAsync(
-        JellyfinSourceReader reader,
+        SourceReader reader,
         string userId,
         HashSet<string> known,
         CancellationToken cancellationToken)
@@ -206,7 +220,7 @@ internal static class JellyfinCapturer
                 var page = await reader.GetAsync<JellyfinWire.ItemPage>("/Items", query, cancellationToken).ConfigureAwait(false);
                 if (page.TotalRecordCount is < 0 or > MaxItems)
                 {
-                    throw new JellyfinCaptureException(AdoptionFailureReason.LimitExceeded);
+                    throw new CaptureException(AdoptionFailureReason.LimitExceeded);
                 }
 
                 var batch = page.Items ?? [];
@@ -217,13 +231,13 @@ internal static class JellyfinCapturer
                     if (!known.Contains(row.Id!))
                     {
                         // The account sees an item the inventory did not list: the library moved.
-                        throw new JellyfinCaptureException(AdoptionFailureReason.SourceChanged);
+                        throw new CaptureException(AdoptionFailureReason.SourceChanged);
                     }
 
                     var state = ToState(row.UserData!);
                     if (states.TryGetValue(row.Id!, out var previous) && previous != state)
                     {
-                        throw new JellyfinCaptureException(AdoptionFailureReason.SourceChanged);
+                        throw new CaptureException(AdoptionFailureReason.SourceChanged);
                     }
 
                     states[row.Id!] = state;
@@ -301,7 +315,7 @@ internal static class JellyfinCapturer
     {
         if (!condition)
         {
-            throw new JellyfinCaptureException(AdoptionFailureReason.InvalidResponse);
+            throw new CaptureException(AdoptionFailureReason.InvalidResponse);
         }
     }
 }

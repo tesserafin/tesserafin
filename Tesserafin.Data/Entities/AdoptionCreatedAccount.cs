@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Data.Entities;
 
 /// <summary>
-/// An account a Jellyfin import creates. Written before the account so a restart can tell its own
+/// An account an import creates. Written before the account so a restart can tell its own
 /// account from someone else's. Holds no password.
 /// </summary>
 public class AdoptionCreatedAccount
@@ -19,7 +19,7 @@ public class AdoptionCreatedAccount
     public Guid SessionId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin account id.
+    /// Gets or sets the source account id.
     /// </summary>
     public required string SourceUserId { get; set; }
 

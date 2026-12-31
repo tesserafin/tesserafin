@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// A Jellyfin import session. It never carries the Jellyfin API key.
+/// An import session. It never carries the key of the source server.
 /// </summary>
 public sealed class AdoptionSessionDto
 {
@@ -29,17 +29,22 @@ public sealed class AdoptionSessionDto
     public DateTime CreatedAt { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin server address.
+    /// Gets or sets the kind of the source server.
+    /// </summary>
+    public AdoptionSource Source { get; set; }
+
+    /// <summary>
+    /// Gets or sets the source server address.
     /// </summary>
     public required string SourceUrl { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin server name, once captured.
+    /// Gets or sets the source server name, once captured.
     /// </summary>
     public string? SourceServerName { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin version, once known.
+    /// Gets or sets the source version, once known.
     /// </summary>
     public string? SourceVersion { get; set; }
 

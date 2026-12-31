@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// A Jellyfin library as captured.
+/// A source library as captured.
 /// </summary>
 public sealed class AdoptionSourceLibraryDto
 {
@@ -13,12 +13,12 @@ public sealed class AdoptionSourceLibraryDto
     public required string Name { get; set; }
 
     /// <summary>
-    /// Gets or sets the collection type, when Jellyfin reports one.
+    /// Gets or sets the collection type, when the source server reports one.
     /// </summary>
     public string? CollectionType { get; set; }
 
     /// <summary>
-    /// Gets or sets the folders of the library, as Jellyfin sees them.
+    /// Gets or sets the folders of the library, as the source server sees them.
     /// </summary>
     public IReadOnlyList<string> Locations { get; set; } = [];
 }

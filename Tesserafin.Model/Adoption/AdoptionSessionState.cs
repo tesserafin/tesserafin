@@ -1,12 +1,12 @@
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// Where a Jellyfin import session stands.
+/// Where an import session stands.
 /// </summary>
 public enum AdoptionSessionState
 {
     /// <summary>
-    /// The server is reading the Jellyfin server.
+    /// The server is reading the source server.
     /// </summary>
     Capturing = 0,
 

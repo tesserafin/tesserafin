@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Adoption;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
@@ -28,14 +29,14 @@ namespace Tesserafin.Adoption.Tests;
 /// The session service against a real SQLite file and the fake Jellyfin, including the RFC-0010
 /// secrets rule: the API key appears in no persisted column and no log line.
 /// </summary>
-public sealed class JellyfinAdoptionServiceTests : IDisposable
+public sealed class AdoptionServiceTests : IDisposable
 {
     private readonly string _databasePath;
     private readonly DbContextOptions<TesserafinDbContext> _dbOptions;
     private readonly Mock<IDbContextFactory<TesserafinDbContext>> _factory = new();
     private readonly CapturingLogger _logger = new();
 
-    public JellyfinAdoptionServiceTests()
+    public AdoptionServiceTests()
     {
         _databasePath = Path.Combine(Path.GetTempPath(), $"tesserafin-adoption-{Guid.NewGuid():N}.db");
         _dbOptions = new DbContextOptionsBuilder<TesserafinDbContext>().UseSqlite($"Data Source={_databasePath}").Options;
@@ -62,7 +63,7 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
         var jellyfin = JellyfinCaptureTests.Library();
         using var service = CreateService(jellyfin);
 
-        var started = await service.StartAsync(Guid.NewGuid(), "http://192.168.1.10:8096/", FakeJellyfin.Key, Ct);
+        var started = await service.StartAsync(Guid.NewGuid(), AdoptionSource.Jellyfin, "http://192.168.1.10:8096/", FakeJellyfin.Key, Ct);
         Assert.Equal(AdoptionSessionState.Capturing, started.State);
         Assert.Equal("http://192.168.1.10:8096", started.SourceUrl);
 
@@ -102,13 +103,43 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Plex_GoesTheSameWay_AndLeavesNoCopyOfItsDatabase()
+    {
+        var cache = Directory.CreateTempSubdirectory("tesserafin-adoption-cache-").FullName;
+        try
+        {
+            var plex = new FakePlex();
+            using var service = CreateService(plex, cache);
+
+            var started = await service.StartAsync(Guid.NewGuid(), AdoptionSource.Plex, "http://192.168.1.10:32400", FakePlex.Token, Ct);
+            var session = await WaitAsync(service, started.Id);
+
+            Assert.Equal((AdoptionSource.Plex, AdoptionSessionState.Captured, "Living room", 4), (session.Source, session.State, session.SourceServerName, session.ItemCount));
+            Assert.Equal(AdoptionSource.Plex, Assert.Single(await service.GetSessionsAsync(Ct)).Source);
+            Assert.Equal([2, 1], session.SourceUsers.Select(u => u.StateCount));
+            Assert.Equal(3, (await service.PlanAsync(started.Id, session.SuggestedMapping!, Ct)).StatusCounts[AdoptionRecordStatus.ItemUnmatched]);
+
+            plex.Content = "CREATE TABLE other (id INTEGER)";
+            var failed = await WaitAsync(service, (await service.StartAsync(Guid.NewGuid(), AdoptionSource.Plex, "http://192.168.1.10:32400", FakePlex.Token, Ct)).Id);
+            Assert.Equal(AdoptionFailureReason.InvalidResponse, failed.Failure);
+
+            Assert.Empty(Directory.EnumerateFileSystemEntries(cache));
+            Assert.DoesNotContain(_logger.Lines, l => l.Contains(FakePlex.Token, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(cache, true);
+        }
+    }
+
+    [Fact]
     public async Task WrongKey_FailsWithAFixedReason_AndLogsNoKey()
     {
         var jellyfin = JellyfinCaptureTests.Library();
         using var service = CreateService(jellyfin);
         const string Wrong = "wrong-fake-jellyfin-api-key";
 
-        var started = await service.StartAsync(Guid.NewGuid(), "http://192.168.1.10:8096", Wrong, Ct);
+        var started = await service.StartAsync(Guid.NewGuid(), AdoptionSource.Jellyfin, "http://192.168.1.10:8096", Wrong, Ct);
         var session = await WaitAsync(service, started.Id);
 
         Assert.Equal(AdoptionSessionState.Failed, session.State);
@@ -163,7 +194,7 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
         }
 
         using var service = CreateService(JellyfinCaptureTests.Library());
-        var started = await service.StartAsync(Guid.NewGuid(), "http://jellyfin:8096", FakeJellyfin.Key, Ct);
+        var started = await service.StartAsync(Guid.NewGuid(), AdoptionSource.Jellyfin, "http://jellyfin:8096", FakeJellyfin.Key, Ct);
         await WaitAsync(service, started.Id);
 
         Assert.Null(await service.GetSessionAsync(old, Ct));
@@ -176,7 +207,7 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
     {
         using var service = CreateService(new FakeJellyfin());
 
-        var ex = await Assert.ThrowsAsync<AdoptionRequestException>(() => service.StartAsync(Guid.NewGuid(), "http://jellyfin.example.com", FakeJellyfin.Key, Ct));
+        var ex = await Assert.ThrowsAsync<AdoptionRequestException>(() => service.StartAsync(Guid.NewGuid(), AdoptionSource.Jellyfin, "http://jellyfin.example.com", FakeJellyfin.Key, Ct));
 
         Assert.Equal("source-url-https-required", ex.Code);
         Assert.Empty(await service.GetSessionsAsync(Ct));
@@ -191,7 +222,7 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
         return output.ToArray();
     }
 
-    private static async Task<AdoptionSessionDto> WaitAsync(JellyfinAdoptionService service, Guid id)
+    private static async Task<AdoptionSessionDto> WaitAsync(AdoptionService service, Guid id)
     {
         for (var i = 0; i < 400; i++)
         {
@@ -207,10 +238,10 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
         throw new TimeoutException("The capture did not finish.");
     }
 
-    private JellyfinAdoptionService CreateService(FakeJellyfin jellyfin)
+    private AdoptionService CreateService(HttpMessageHandler source, string? cache = null)
     {
         var http = new Mock<IHttpClientFactory>();
-        http.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(jellyfin, disposeHandler: false));
+        http.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(source, disposeHandler: false));
         var library = new Mock<ILibraryManager>();
         library.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>())).Returns([]);
         var users = new Mock<IUserManager>();
@@ -218,13 +249,14 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
         var lifetime = new Mock<IHostApplicationLifetime>();
         lifetime.Setup(l => l.ApplicationStopping).Returns(CancellationToken.None);
 
-        return new JellyfinAdoptionService(
+        return new AdoptionService(
             _factory.Object,
             http.Object,
             library.Object,
             users.Object,
             Mock.Of<IUserDataManager>(),
             Mock.Of<ILibraryStructureReader>(),
+            Mock.Of<IApplicationPaths>(paths => paths.CachePath == cache),
             _logger,
             TimeProvider.System,
             lifetime.Object);
@@ -236,7 +268,7 @@ public sealed class JellyfinAdoptionServiceTests : IDisposable
             NullLogger<TesserafinDbContext>.Instance,
             new SqliteDatabaseProvider(null!, NullLogger<SqliteDatabaseProvider>.Instance));
 
-    private sealed class CapturingLogger : ILogger<JellyfinAdoptionService>
+    private sealed class CapturingLogger : ILogger<AdoptionService>
     {
         public ConcurrentQueue<string> Lines { get; } = new();
 

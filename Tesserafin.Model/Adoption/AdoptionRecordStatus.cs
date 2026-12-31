@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// The planning outcome of one Jellyfin account and item. Only <see cref="Import"/> is ever written.
+/// The planning outcome of one source account and item. Only <see cref="Import"/> is ever written.
 /// </summary>
 public enum AdoptionRecordStatus
 {
@@ -36,7 +36,7 @@ public enum AdoptionRecordStatus
     UnsupportedItem = 5,
 
     /// <summary>
-    /// Two Jellyfin items map to the same target file. Neither history is imported.
+    /// Two source items map to the same target file. Neither history is imported.
     /// </summary>
     AmbiguousSourcePath = 6,
 

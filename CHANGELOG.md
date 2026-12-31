@@ -15,6 +15,9 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
 
 ### Added
 
+- **Leaving Plex keeps what everybody watched.** The import reads a Plex server too: what each account
+  watched, how often, and where it stopped. It only reads, and it can be undone:
+  [the guide](./docs/adoption/plex-to-tesserafin.md).
 - **The lights follow the film.** The server tells Home Assistant, or any other application, when somebody
   starts, pauses, resumes or stops something, and what the library has gained. The messages are signed as the
   Standard Webhooks say: [the recipe](./docs/home-assistant.md), [the messages](./docs/webhooks.md).

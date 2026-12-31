@@ -3,17 +3,17 @@ using System;
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// One Jellyfin account in the final report.
+/// One source account in the final report.
 /// </summary>
 public sealed class AdoptionReportAccountDto
 {
     /// <summary>
-    /// Gets or sets the Jellyfin account id.
+    /// Gets or sets the source account id.
     /// </summary>
     public required string SourceUserId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin account name.
+    /// Gets or sets the source account name.
     /// </summary>
     public required string SourceName { get; set; }
 

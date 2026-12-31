@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Tesserafin.Adoption.Jellyfin;
+using Tesserafin.Adoption.Capture;
 using Tesserafin.Model.Adoption;
 
 namespace Tesserafin.Adoption.Planning;
@@ -18,7 +18,7 @@ namespace Tesserafin.Adoption.Planning;
 internal static class AdoptionPlanner
 {
     /// <summary>
-    /// The largest runtime difference accepted between Jellyfin and Tesserafin for a resume position.
+    /// The largest runtime difference accepted between the source and Tesserafin for a resume position.
     /// </summary>
     public const long RuntimeToleranceTicks = TimeSpan.TicksPerSecond;
 
@@ -33,15 +33,17 @@ internal static class AdoptionPlanner
     /// <param name="states">The Tesserafin state reader.</param>
     /// <returns>The plan.</returns>
     public static AdoptionPlan Build(
-        JellyfinCapture capture,
+        SourceCapture capture,
         IReadOnlyList<TargetItem> targetItems,
         ValidatedMapping mapping,
         ITargetStateSource states)
     {
-        var sourceItems = capture.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
+        var targetPaths = targetItems.Select(i => (i.Type, Path: AdoptionPaths.Canonical(i.Path))).Where(i => i.Path is not null).ToHashSet();
+        var items = capture.Items.Select(i => PickVersion(i, targetPaths, mapping)).ToList();
+        var sourceItems = items.ToDictionary(i => i.Id, StringComparer.Ordinal);
 
         var sourcePathCounts = new Dictionary<(string Type, string Path), int>();
-        foreach (var item in capture.Items)
+        foreach (var item in items)
         {
             var path = AdoptionPaths.Remap(item.Path, mapping.Paths);
             if (_leafTypes.Contains(item.Type) && path is not null)
@@ -145,6 +147,18 @@ internal static class AdoptionPlanner
         }
 
         return plan;
+    }
+
+    /// <summary>
+    /// Takes, of the files of a film, the one that is here.
+    /// </summary>
+    private static CapturedItem PickVersion(CapturedItem item, HashSet<(string Type, string? Path)> targetPaths, ValidatedMapping mapping)
+    {
+        bool IsHere(string? path) => targetPaths.Contains((item.Type, AdoptionPaths.Remap(path, mapping.Paths)));
+
+        return item.OtherVersions is null || IsHere(item.Path) || item.OtherVersions.FirstOrDefault(version => IsHere(version.Path)) is not { } here
+            ? item
+            : item with { Path = here.Path, RunTimeTicks = here.RunTimeTicks };
     }
 
     private static AdoptionRecordStatus Match(

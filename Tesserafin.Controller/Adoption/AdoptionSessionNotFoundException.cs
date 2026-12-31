@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Controller.Adoption;
 
 /// <summary>
-/// The Jellyfin import session does not exist.
+/// The import session does not exist.
 /// </summary>
 public sealed class AdoptionSessionNotFoundException : Exception
 {

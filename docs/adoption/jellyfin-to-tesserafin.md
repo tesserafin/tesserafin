@@ -3,9 +3,9 @@
 Tesserafin imports, from a Jellyfin 10.11.x or 12.x server, what each viewer has done: watched or
 not, play count, favourite, resume position and last played date. It does not copy media files,
 metadata, images, settings, passwords or administrator rights. Point Tesserafin at the same media
-files, let it scan them, then run the import from **Dashboard → Advanced → Import from Jellyfin**.
+files, let it scan them, then run the import from **Dashboard → Advanced → Import from Jellyfin or Plex**.
 Everything is done by the Tesserafin server; the wizard only shows it. The contract and its
-guarantees are in [the import contract](jellyfin-import-contract.md).
+guarantees are in [the import contract](import-contract.md).
 
 ## Before you start
 

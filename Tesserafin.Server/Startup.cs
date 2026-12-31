@@ -136,7 +136,7 @@ namespace Tesserafin.Server
                 })
                 .ConfigurePrimaryHttpMessageHandler(defaultHttpClientHandlerDelegate);
 
-            // RFC-0010 §3.1: the Jellyfin import sends an administrator API key. It must never
+            // RFC-0010 §3.1: the import sends the key of an administrator of the source server. It must never
             // follow a redirect or leave through an environment-configured proxy.
             services.AddHttpClient(NamedClient.Adoption, c =>
                 {

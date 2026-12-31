@@ -3,12 +3,12 @@ using System;
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// What happens to one Jellyfin account.
+/// What happens to one source account.
 /// </summary>
 public sealed class AdoptionUserMappingDto
 {
     /// <summary>
-    /// Gets or sets the Jellyfin user id.
+    /// Gets or sets the source user id.
     /// </summary>
     public required string SourceUserId { get; set; }
 

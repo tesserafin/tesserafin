@@ -3,10 +3,10 @@ using System.Net;
 using System.Net.Sockets;
 using Tesserafin.Controller.Adoption;
 
-namespace Tesserafin.Adoption.Jellyfin;
+namespace Tesserafin.Adoption.Capture;
 
 /// <summary>
-/// Validates the Jellyfin address and API key before anything is sent.
+/// Validates the source address and API key before anything is sent.
 /// </summary>
 /// <remarks>
 /// Plain HTTP is accepted only for addresses that cannot be on the public internet: loopback,
@@ -14,12 +14,12 @@ namespace Tesserafin.Adoption.Jellyfin;
 /// Docker service name) and the <c>.local</c>, <c>.lan</c>, <c>.internal</c> and <c>.home.arpa</c>
 /// suffixes. Anything else needs HTTPS, so the key never crosses the internet in clear.
 /// </remarks>
-internal static class JellyfinEndpointPolicy
+internal static class SourceEndpointPolicy
 {
     private static readonly string[] _privateSuffixes = [".local", ".lan", ".internal", ".home.arpa"];
 
     /// <summary>
-    /// Parses and checks a Jellyfin server address.
+    /// Parses and checks a source server address.
     /// </summary>
     /// <param name="serverUrl">The address the administrator entered.</param>
     /// <returns>The base address, without a trailing slash.</returns>
@@ -71,14 +71,6 @@ internal static class JellyfinEndpointPolicy
 
         return key;
     }
-
-    /// <summary>
-    /// Returns the <c>Authorization</c> header value for a key. Jellyfin 12.0 disables the legacy
-    /// <c>X-Emby-Token</c> header and <c>api_key</c> query by default.
-    /// </summary>
-    /// <param name="apiKey">A validated key.</param>
-    /// <returns>The header value.</returns>
-    public static string AuthorizationHeader(string apiKey) => "MediaBrowser Token=\"" + apiKey + "\"";
 
     private static bool IsPrivateHost(Uri uri)
     {

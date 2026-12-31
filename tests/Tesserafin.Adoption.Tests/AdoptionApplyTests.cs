@@ -17,6 +17,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Tesserafin.Common.Configuration;
 using Tesserafin.Controller.Adoption;
 using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Entities.Movies;
@@ -37,7 +38,7 @@ namespace Tesserafin.Adoption.Tests;
 /// transaction, idempotent resume, rollback from the journal after a restart, account creation
 /// rules, and no password anywhere persisted or logged.
 /// </summary>
-public sealed class JellyfinAdoptionApplyTests : IDisposable
+public sealed class AdoptionApplyTests : IDisposable
 {
     private const string AdminSource = "jf-admin";
     private const string MemberSource = "jf-member";
@@ -60,7 +61,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
     private readonly ConcurrentQueue<UserPolicy> _policies = new();
     private readonly Mock<IUserDataManager> _userData = new();
 
-    public JellyfinAdoptionApplyTests()
+    public AdoptionApplyTests()
     {
         _databasePath = Path.Combine(Path.GetTempPath(), $"tesserafin-adoption-apply-{Guid.NewGuid():N}.db");
 
@@ -416,7 +417,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
             SourceState = state
         };
 
-    private static async Task<AdoptionSessionDto> WaitAsync(JellyfinAdoptionService service, Guid id, AdoptionSessionState running)
+    private static async Task<AdoptionSessionDto> WaitAsync(AdoptionService service, Guid id, AdoptionSessionState running)
     {
         // Without a pause: another operation can start as soon as this one says that it is over.
         var asked = Stopwatch.StartNew();
@@ -473,7 +474,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
             UpdatedAt = DateTime.UtcNow,
             State = (int)AdoptionSessionState.Planned,
             SourceUrl = "http://jellyfin.lan:8096",
-            Plan = JellyfinAdoptionService.Compress(records),
+            Plan = AdoptionService.Compress(records),
             PlanSummary = JsonSerializer.Serialize(summary),
             PlanSha256 = summary.Sha256
         });
@@ -495,7 +496,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
         return string.Join('\n', rows.Select(r => $"{r.ItemId}/{r.UserId}/{r.CustomDataKey}/{r.Played}/{r.PlayCount}/{r.IsFavorite}/{r.PlaybackPositionTicks}/{r.LastPlayedDate:O}"));
     }
 
-    private JellyfinAdoptionService CreateService()
+    private AdoptionService CreateService()
     {
         var movies = new[] { _empty, _emptyRow, _watchedMeanwhile, _forMember };
         var library = new Mock<ILibraryManager>();
@@ -531,13 +532,14 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
         var lifetime = new Mock<IHostApplicationLifetime>();
         lifetime.Setup(l => l.ApplicationStopping).Returns(CancellationToken.None);
 
-        return new JellyfinAdoptionService(
+        return new AdoptionService(
             _factory.Object,
             Mock.Of<IHttpClientFactory>(),
             library.Object,
             users.Object,
             _userData.Object,
             structure.Object,
+            Mock.Of<IApplicationPaths>(),
             _logger,
             TimeProvider.System,
             lifetime.Object);
@@ -562,7 +564,7 @@ public sealed class JellyfinAdoptionApplyTests : IDisposable
         }
     }
 
-    private sealed class CapturingLogger : ILogger<JellyfinAdoptionService>
+    private sealed class CapturingLogger : ILogger<AdoptionService>
     {
         public ConcurrentQueue<string> Lines { get; } = new();
 

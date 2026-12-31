@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Tesserafin.Adoption.Capture;
 using Tesserafin.Adoption.Jellyfin;
 using Tesserafin.Controller.Adoption;
 using Tesserafin.Model.Adoption;
@@ -43,7 +44,7 @@ public sealed class JellyfinCaptureTests
     [InlineData("http://media.home.arpa")]
     [InlineData("https://jellyfin.example.com")]
     public void Endpoint_Accepts(string url)
-        => Assert.NotNull(JellyfinEndpointPolicy.ParseServerUrl(url));
+        => Assert.NotNull(SourceEndpointPolicy.ParseServerUrl(url));
 
     [Theory]
     [InlineData("http://jellyfin.example.com", "source-url-https-required")]
@@ -54,7 +55,7 @@ public sealed class JellyfinCaptureTests
     [InlineData("/relative", "source-url-invalid")]
     [InlineData("", "source-url-invalid")]
     public void Endpoint_Refuses(string url, string code)
-        => Assert.Equal(code, Assert.Throws<AdoptionRequestException>(() => JellyfinEndpointPolicy.ParseServerUrl(url)).Code);
+        => Assert.Equal(code, Assert.Throws<AdoptionRequestException>(() => SourceEndpointPolicy.ParseServerUrl(url)).Code);
 
     [Theory]
     [InlineData("")]
@@ -63,7 +64,7 @@ public sealed class JellyfinCaptureTests
     [InlineData("abc\r\nX-Injected: 1")]
     [InlineData("abc def")]
     public void ApiKey_Refuses(string key)
-        => Assert.Equal("source-key-invalid", Assert.Throws<AdoptionRequestException>(() => JellyfinEndpointPolicy.ValidateApiKey(key)).Code);
+        => Assert.Equal("source-key-invalid", Assert.Throws<AdoptionRequestException>(() => SourceEndpointPolicy.ValidateApiKey(key)).Code);
 
     [Fact]
     public async Task Capture_ReadsInventoryAndOnlyStatefulItems_WithTheAuthorizationHeaderOnly()
@@ -111,7 +112,7 @@ public sealed class JellyfinCaptureTests
         var jellyfin = Library();
         jellyfin.ProductName = "Emby Server";
 
-        Assert.Equal(AdoptionFailureReason.NotJellyfin, await FailureAsync(jellyfin));
+        Assert.Equal(AdoptionFailureReason.WrongServer, await FailureAsync(jellyfin));
     }
 
     [Fact]
@@ -183,13 +184,13 @@ public sealed class JellyfinCaptureTests
         return jellyfin;
     }
 
-    private static async Task<JellyfinCapture> CaptureAsync(FakeJellyfin jellyfin, string key = FakeJellyfin.Key)
+    private static async Task<SourceCapture> CaptureAsync(FakeJellyfin jellyfin, string key = FakeJellyfin.Key)
     {
         using var client = new HttpClient(jellyfin, disposeHandler: false);
-        var reader = new JellyfinSourceReader(client, JellyfinEndpointPolicy.ParseServerUrl("http://192.168.1.10:8096"), key);
+        var reader = JellyfinCapturer.CreateReader(client, SourceEndpointPolicy.ParseServerUrl("http://192.168.1.10:8096"), key);
         return await JellyfinCapturer.CaptureAsync(reader, Ct);
     }
 
     private static async Task<AdoptionFailureReason> FailureAsync(FakeJellyfin jellyfin, string key = FakeJellyfin.Key)
-        => (await Assert.ThrowsAsync<JellyfinCaptureException>(() => CaptureAsync(jellyfin, key))).Reason;
+        => (await Assert.ThrowsAsync<CaptureException>(() => CaptureAsync(jellyfin, key))).Reason;
 }

@@ -1,12 +1,13 @@
-# Jellyfin import: server contract (RFC-0010, slice S2)
+# Import from Jellyfin or Plex: server contract (RFC-0010)
 
 Design: [RFC-0010](https://github.com/tesserafin/tesserafin-web/blob/main/docs/tesserafin/RFC-0010-assisted-jellyfin-import.md).
 Tracker: [#144](https://github.com/tesserafin/tesserafin/issues/144).
 
-S2 covers capture and plan, which write nothing. S4 adds apply, the journal, rollback, account
-creation and the final report.
+Capture and plan write nothing. Apply, the journal, rollback, account creation and the final report
+come after. Only the capture depends on the source server: a Plex import goes through the same plan,
+the same writes and the same rollback as a Jellyfin import.
 
-All routes are administrator-only (`RequiresElevation`), under `/Adoption/Jellyfin/Sessions`.
+All routes are administrator-only (`RequiresElevation`), under `/Adoption/Sessions`.
 Refusals return `400` (bad input) or `409` (wrong state) as a problem document, with a fixed
 code in `detail`. A code never contains source data.
 
@@ -14,11 +15,11 @@ code in `detail`. A code never contains source data.
 
 | Step | Route | Result |
 | --- | --- | --- |
-| Connect | `POST /Adoption/Jellyfin/Sessions` `{ServerUrl, ApiKey}` | `202`, session in `Capturing` |
-| Wait | `GET /Adoption/Jellyfin/Sessions/{id}` | `Captured` (accounts, libraries, `SuggestedMapping`) or `Failed` (`Failure`) |
-| Map + plan | `PUT /Adoption/Jellyfin/Sessions/{id}/Plan` with an `AdoptionMappingDto` | `200` plan summary with `Sha256`, state `Planned` |
+| Connect | `POST /Adoption/Sessions` `{Source, ServerUrl, ApiKey}` | `202`, session in `Capturing` |
+| Wait | `GET /Adoption/Sessions/{id}` | `Captured` (accounts, libraries, `SuggestedMapping`) or `Failed` (`Failure`) |
+| Map + plan | `PUT /Adoption/Sessions/{id}/Plan` with an `AdoptionMappingDto` | `200` plan summary with `Sha256`, state `Planned` |
 | Review | `GET …/{id}/Plan`, `GET …/{id}/Plan/Records?sourceUserId=&category=&startIndex=&limit=` | summary; paged records (at most 500 per page) |
-| Resume | `GET /Adoption/Jellyfin/Sessions` | sessions, newest first |
+| Resume | `GET /Adoption/Sessions` | sessions, newest first |
 | Apply | `POST …/{id}/Apply` `{PlanSha256, NewAccounts}` | `202`, state `Applying`, then `Applied` |
 | Report | `GET …/{id}/Report` | per account: imported, ignored, conflict, unmatched; rollback counts |
 | Roll back | `POST …/{id}/Rollback` | `202`, state `RollingBack`, then `RolledBack` |
@@ -30,26 +31,30 @@ the administrator reviewed.
 
 ## Connect
 
+- `Source`: `Jellyfin` or `Plex`.
 - `ServerUrl`: `http` or `https`, no credentials, query or fragment. Plain `http` is accepted only
   for local addresses: loopback, private, link-local and unique-local IPs, `localhost`,
   single-label names (a Docker service name, for example), and `.local`, `.lan`, `.internal`,
   `.home.arpa`. Anything else needs `https` (`source-url-https-required`).
-- `ApiKey`: a Jellyfin administrator API key (Jellyfin Dashboard → API keys). It is kept in
-  memory **for the capture only**, sent as `Authorization: MediaBrowser Token="…"`, and never
-  stored, logged or returned. `/System/Info/Public` is read **without** the key, so a server that
-  is not a supported Jellyfin never receives it.
+- `ApiKey`: a Jellyfin administrator API key (Jellyfin Dashboard → API keys), or the token of the
+  owner of the Plex server. It is kept in memory **for the capture only**, sent in a header
+  (`Authorization: MediaBrowser Token="…"` or `X-Plex-Token`), and never stored, logged or returned.
+  `/System/Info/Public` of Jellyfin and `/identity` of Plex are read **without** the key, so a
+  server that is not a supported source never receives it.
 - One capture, apply or rollback runs at a time (`409 import-busy`). The capture's time budget is 30 minutes.
   Sessions older than 30 days are deleted when a new one starts.
 
 ## Capture failures (`Failure`)
 
-`Unreachable`, `Unauthorized` (wrong or non-admin key), `NotJellyfin`, `UnsupportedVersion`
-(only **10.11.x** and **12.x**), `SourceChanged` (the library moved during the capture: retry while
-Jellyfin is idle), `LimitExceeded` (more than 64 accounts or 250 000 items, or the time budget),
+`Unreachable`, `Unauthorized` (wrong or non-admin key), `WrongServer` (such as a
+Plex address given for a Jellyfin import), `UnsupportedVersion` (only Jellyfin **10.11.x** and **12.x**,
+and Plex **1.40 and later**), `SourceChanged` (the library of Jellyfin moved during the capture: retry
+while it is idle), `LimitExceeded` (more than 64 accounts of Jellyfin or 128 of Plex, 250 000 items, the
+time budget, or a Plex database that does not fit on the disk),
 `InvalidResponse`, `Redirected` (redirects are refused so the key never moves), `Interrupted`
 (Tesserafin stopped during the capture).
 
-## What is captured
+## What is captured from Jellyfin
 
 Every movie, episode and audio track (id, type, name, path, provider ids, runtime), once. The films
 of a collection are asked for by themselves (`collapseBoxSetItems=false`): left to its settings,
@@ -58,10 +63,27 @@ each account, only the items that account has played, favourited or can resume, 
 watched, play count, favourite, resume position and last played date. An item whose only state is
 a play count or a date, without being played, favourited or resumable, is not captured.
 
+## What is captured from Plex
+
+Three requests: `/identity`, `/` for the name of the server, and `/diagnostics/databases`, the copy of
+its database that Plex gives to its owner ("Download database"). One copy is one consistent picture, and
+it is the only place that holds what the *other* accounts watched and where they stopped. The history of
+Plex would not do: it does not hold what somebody marked as watched by hand.
+
+- The copy is written in the cache folder of Tesserafin, in a folder that only the server can read, and
+  deleted at the end of the capture, also when it fails. One GB always stays free on that disk.
+- Films, episodes and tracks that have a file. Trailers and what waits in the trash are left out. A film in several
+  versions keeps the path of each: the plan takes the one that Tesserafin has.
+- The owner, and every account that watched something. Plex keeps the name of everybody who was ever invited.
+- Watched, play count, resume position and last played date. Plex has no favourites; its ratings,
+  watchlist, playlists and collections are not imported.
+- Plex remembers a *film*, not a file: a film that is in two libraries is watched in both.
+- Nothing is asked of plex.tv.
+
 ## Mapping
 
-One entry per Jellyfin account: `Map` (to an existing account; two Jellyfin accounts never share
-one), `Create` (with a valid, free `NewAccountName`) or `Skip`. Path pairs replace a Jellyfin folder
+One entry per source account: `Map` (to an existing account; two source accounts never share
+one), `Create` (with a valid, free `NewAccountName`) or `Skip`. Path pairs replace a source folder
 prefix with the Tesserafin folder holding the same files; the longest prefix wins, and an unmapped
 path is compared unchanged.
 
@@ -134,7 +156,7 @@ since (the viewer watched further) is left as it is and reported `ChangedSinceIm
 account is deleted only if it never signed in and has no activity; otherwise it is kept and
 reported. A stop during rollback leaves `RollbackInterrupted`; rolling back again resumes.
 
-## Evidence
+## Evidence: Jellyfin
 
 `ci/adoption/rehearse-jellyfin-capture.sh` starts each official Jellyfin image, seeds two
 accounts, two libraries (`/srv/films` with A and B, `/srv/archive` with a second copy of A) and
@@ -161,3 +183,20 @@ those of Jellyfin for every record. The rollback removed them and the created ac
 
 Control: seeding a 30 s resume position instead of 20 s turns the 12.4 run red
 (`Expected 200000000, Actual 300000000`).
+
+## Evidence: Plex
+
+`ci/adoption/rehearse-plex-capture.sh` starts official Plex images without a Plex account, with a film in
+two versions, a second film and an episode. The owner watches the first film and stops in the second one
+through the routes of Plex; a second account, which would need plex.tv, is written into the database. It then
+runs `PlexRehearsalTests` (skipped anywhere else), which checks the accounts, the libraries, the files and the state.
+
+Run on 2026-12-31:
+
+| Plex | Image | Result |
+| --- | --- | --- |
+| 1.40.0.7998 | `plexinc/pms-docker@sha256:aa69b9bff8a7fd56b3eecedb931c3d12e588f7b2749c25368765a2d12277b908` | 1/1 |
+| 1.43.6.11212 | `plexinc/pms-docker@sha256:78be67b5a53da4ca21c9c78614486b9e54a39715f2c4eb558b451c7ff49e02ff` | 1/1 |
+
+Not tried: a server that belongs to a Plex account, so neither a wrong token nor the token of somebody
+who is not the owner; a real household library; Plex on Windows.

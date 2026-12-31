@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Data.Entities;
 
 /// <summary>
-/// One importable record of an applied Jellyfin import, with what it wrote and what was there
+/// One importable record of an applied import, with what it wrote and what was there
 /// before, so the import can be undone even after a restart. Holds no secret.
 /// </summary>
 public class AdoptionJournalRecord
@@ -19,12 +19,12 @@ public class AdoptionJournalRecord
     public Guid SessionId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin account id.
+    /// Gets or sets the source account id.
     /// </summary>
     public required string SourceUserId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin item id.
+    /// Gets or sets the source item id.
     /// </summary>
     public required string SourceItemId { get; set; }
 

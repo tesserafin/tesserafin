@@ -1,7 +1,7 @@
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// What happens to one Jellyfin account.
+/// What happens to one source account.
 /// </summary>
 public enum AdoptionUserAction
 {

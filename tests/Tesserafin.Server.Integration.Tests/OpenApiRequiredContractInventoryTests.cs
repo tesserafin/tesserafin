@@ -54,7 +54,7 @@ namespace Tesserafin.Server.Integration.Tests
         /// members — <c>AdoptionPathMappingDto</c>, <c>AdoptionPlanAccountDto</c>,
         /// <c>AdoptionPlanDto</c>, <c>AdoptionPlanRecordDto</c>, <c>AdoptionSessionDto</c>,
         /// <c>AdoptionSourceLibraryDto</c>, <c>AdoptionSourceUserDto</c>,
-        /// <c>AdoptionUserMappingDto</c> and <c>StartJellyfinAdoptionRequest</c>. No existing
+        /// <c>AdoptionUserMappingDto</c> and <c>StartAdoptionRequest</c>. No existing
         /// schema's <c>required</c> array moves.
         /// 45 since RFC-0010 S4 (apply, rollback, report): <c>AdoptionApplyDto</c>,
         /// <c>AdoptionNewAccountDto</c>, <c>AdoptionReportAccountDto</c> and <c>AdoptionReportDto</c>.

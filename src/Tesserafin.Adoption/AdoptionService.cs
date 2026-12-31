@@ -12,8 +12,11 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Tesserafin.Adoption.Capture;
 using Tesserafin.Adoption.Jellyfin;
 using Tesserafin.Adoption.Planning;
+using Tesserafin.Adoption.Plex;
+using Tesserafin.Common.Configuration;
 using Tesserafin.Common.Net;
 using Tesserafin.Controller.Adoption;
 using Tesserafin.Controller.Library;
@@ -25,7 +28,7 @@ using Tesserafin.Model.Querying;
 namespace Tesserafin.Adoption;
 
 /// <summary>
-/// The server-side Jellyfin import (RFC-0010): capture and plan here, apply and rollback in the
+/// The server-side import (RFC-0010): capture and plan here, apply and rollback in the
 /// other part.
 /// </summary>
 /// <remarks>
@@ -35,7 +38,7 @@ namespace Tesserafin.Adoption;
 /// <see cref="AdoptionSessionState.Capturing"/> by a server stop is reported as
 /// <see cref="AdoptionFailureReason.Interrupted"/>; an apply or rollback, as interrupted.</para>
 /// </remarks>
-public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, IDisposable
+public sealed partial class AdoptionService : IAdoptionService, IDisposable
 {
     /// <summary>
     /// How long a session is kept.
@@ -57,7 +60,8 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
     private readonly IUserManager _userManager;
     private readonly IUserDataManager _userDataManager;
     private readonly ILibraryStructureReader _libraryStructure;
-    private readonly ILogger<JellyfinAdoptionService> _logger;
+    private readonly IApplicationPaths _paths;
+    private readonly ILogger<AdoptionService> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly CancellationToken _stopping;
     private readonly ConcurrentDictionary<Guid, (AdoptionSessionState State, CancellationTokenSource Stop)> _running = new();
@@ -65,7 +69,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
     private (Guid SessionId, string Sha256, List<AdoptionPlanRecordDto> Records)? _recordCache;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="JellyfinAdoptionService"/> class.
+    /// Initializes a new instance of the <see cref="AdoptionService"/> class.
     /// </summary>
     /// <param name="dbProvider">The database context factory.</param>
     /// <param name="httpClientFactory">The HTTP client factory.</param>
@@ -73,17 +77,19 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
     /// <param name="userManager">The user manager.</param>
     /// <param name="userDataManager">The user data manager.</param>
     /// <param name="libraryStructure">The library structure, for the libraries a new account may see.</param>
+    /// <param name="paths">The application paths.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="timeProvider">The time provider.</param>
     /// <param name="lifetime">The application lifetime.</param>
-    public JellyfinAdoptionService(
+    public AdoptionService(
         IDbContextFactory<TesserafinDbContext> dbProvider,
         IHttpClientFactory httpClientFactory,
         ILibraryManager libraryManager,
         IUserManager userManager,
         IUserDataManager userDataManager,
         ILibraryStructureReader libraryStructure,
-        ILogger<JellyfinAdoptionService> logger,
+        IApplicationPaths paths,
+        ILogger<AdoptionService> logger,
         TimeProvider timeProvider,
         IHostApplicationLifetime lifetime)
     {
@@ -93,16 +99,17 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
         _userManager = userManager;
         _userDataManager = userDataManager;
         _libraryStructure = libraryStructure;
+        _paths = paths;
         _logger = logger;
         _timeProvider = timeProvider;
         _stopping = lifetime.ApplicationStopping;
     }
 
     /// <inheritdoc/>
-    public async Task<AdoptionSessionDto> StartAsync(Guid administratorId, string serverUrl, string apiKey, CancellationToken cancellationToken)
+    public async Task<AdoptionSessionDto> StartAsync(Guid administratorId, AdoptionSource source, string serverUrl, string apiKey, CancellationToken cancellationToken)
     {
-        var baseUri = JellyfinEndpointPolicy.ParseServerUrl(serverUrl);
-        var key = JellyfinEndpointPolicy.ValidateApiKey(apiKey);
+        var baseUri = SourceEndpointPolicy.ParseServerUrl(serverUrl);
+        var key = SourceEndpointPolicy.ValidateApiKey(apiKey);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         var session = new AdoptionSession
@@ -112,6 +119,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
             CreatedAt = now,
             UpdatedAt = now,
             State = (int)AdoptionSessionState.Capturing,
+            Source = (int)source,
             SourceUrl = baseUri.AbsoluteUri.TrimEnd('/')
         };
 
@@ -133,7 +141,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
 
             // Owned by the capture, which disposes it when it ends.
             stop.CancelAfter(CaptureBudget);
-            _ = Task.Run(() => CaptureAsync(session.Id, baseUri, key, stop), CancellationToken.None);
+            _ = Task.Run(() => CaptureAsync(session.Id, source, baseUri, key, stop), CancellationToken.None);
             started = true;
         }
         finally
@@ -165,6 +173,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
                     UpdatedAt = s.UpdatedAt,
                     State = s.State,
                     Failure = s.Failure,
+                    Source = s.Source,
                     SourceUrl = s.SourceUrl,
                     SourceServerId = s.SourceServerId,
                     SourceServerName = s.SourceServerName,
@@ -224,7 +233,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
                 throw new AdoptionRequestException("session-not-captured") { IsConflict = true };
             }
 
-            var capture = Decompress<JellyfinCapture>(session.Capture);
+            var capture = Decompress<SourceCapture>(session.Capture);
             var users = _target.GetUsers();
             var validated = AdoptionMappingValidator.Validate(mapping, capture, users);
             var plan = AdoptionPlanner.Build(capture, _target.GetItems(), validated, _target);
@@ -357,13 +366,42 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
         return JsonSerializer.Deserialize<T>(gzip, _storage) ?? throw new InvalidDataException("Empty adoption document.");
     }
 
-    private async Task CaptureAsync(Guid sessionId, Uri baseUri, string apiKey, CancellationTokenSource cts)
+    private async Task<SourceCapture> ReadAsync(AdoptionSource source, Uri baseUri, string apiKey, CancellationToken cancellationToken)
+    {
+        var client = _httpClientFactory.CreateClient(NamedClient.Adoption);
+        if (source == AdoptionSource.Jellyfin)
+        {
+            return await JellyfinCapturer.CaptureAsync(JellyfinCapturer.CreateReader(client, baseUri, apiKey), cancellationToken).ConfigureAwait(false);
+        }
+
+        // Plex copies its database before it answers, which takes minutes for a large one.
+        client.Timeout = CaptureBudget;
+        var folder = Path.Combine(_paths.CachePath, "import-" + Guid.NewGuid().ToString("N"));
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(folder);
+        }
+        else
+        {
+            Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        try
+        {
+            return await PlexCapturer.CaptureAsync(PlexCapturer.CreateReader(client, baseUri, apiKey), folder, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    private async Task CaptureAsync(Guid sessionId, AdoptionSource source, Uri baseUri, string apiKey, CancellationTokenSource cts)
     {
         AdoptionFailureReason? failure = null;
         try
         {
-            var reader = new JellyfinSourceReader(_httpClientFactory.CreateClient(NamedClient.Adoption), baseUri, apiKey);
-            var capture = await JellyfinCapturer.CaptureAsync(reader, cts.Token).ConfigureAwait(false);
+            var capture = await ReadAsync(source, baseUri, apiKey, cts.Token).ConfigureAwait(false);
             var targetItems = _target.GetItems();
             var targetUsers = _target.GetUsers();
             var summary = new AdoptionSessionSummary
@@ -394,9 +432,9 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
                     .ConfigureAwait(false);
             }
 
-            _logger.LogInformation("Jellyfin import session {SessionId} captured {ItemCount} items", sessionId, capture.Items.Count);
+            _logger.LogInformation("Import session {SessionId} captured {ItemCount} items", sessionId, capture.Items.Count);
         }
-        catch (JellyfinCaptureException ex)
+        catch (CaptureException ex)
         {
             failure = ex.Reason;
         }
@@ -408,7 +446,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
         catch (Exception ex)
         {
             // Log the type only: a message could quote source data.
-            _logger.LogError("Jellyfin import session {SessionId} capture failed unexpectedly ({ExceptionType})", sessionId, ex.GetType().Name);
+            _logger.LogError("Import session {SessionId} capture failed unexpectedly ({ExceptionType})", sessionId, ex.GetType().Name);
             failure = AdoptionFailureReason.InvalidResponse;
         }
         finally
@@ -417,7 +455,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
             // running capture nor an outcome would wrongly report the session interrupted.
             if (failure is { } reason)
             {
-                _logger.LogWarning("Jellyfin import session {SessionId} capture refused: {Reason}", sessionId, reason);
+                _logger.LogWarning("Import session {SessionId} capture refused: {Reason}", sessionId, reason);
                 await MarkFailedAsync(sessionId, reason).ConfigureAwait(false);
             }
 
@@ -445,7 +483,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
         catch (Exception ex)
         {
             // A stopping server may have closed the database; GetSession settles the row later.
-            _logger.LogWarning("Jellyfin import session {SessionId} could not record its failure ({ExceptionType})", sessionId, ex.GetType().Name);
+            _logger.LogWarning("Import session {SessionId} could not record its failure ({ExceptionType})", sessionId, ex.GetType().Name);
         }
     }
 
@@ -501,6 +539,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
                 UpdatedAt = s.UpdatedAt,
                 State = s.State,
                 Failure = s.Failure,
+                Source = s.Source,
                 SourceUrl = s.SourceUrl,
                 SourceServerId = s.SourceServerId,
                 SourceServerName = s.SourceServerName,
@@ -581,6 +620,7 @@ public sealed partial class JellyfinAdoptionService : IJellyfinAdoptionService, 
             State = (AdoptionSessionState)session.State,
             Failure = session.Failure is { } f ? (AdoptionFailureReason)f : null,
             CreatedAt = DateTime.SpecifyKind(session.CreatedAt, DateTimeKind.Utc),
+            Source = (AdoptionSource)session.Source,
             SourceUrl = session.SourceUrl,
             SourceServerName = session.SourceServerName,
             SourceVersion = session.SourceVersion,

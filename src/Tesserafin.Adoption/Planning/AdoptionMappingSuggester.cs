@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Tesserafin.Adoption.Jellyfin;
+using Tesserafin.Adoption.Capture;
 using Tesserafin.Model.Adoption;
 
 namespace Tesserafin.Adoption.Planning;
@@ -12,7 +12,7 @@ namespace Tesserafin.Adoption.Planning;
 internal static class AdoptionMappingSuggester
 {
     /// <summary>
-    /// The most source files sampled per Jellyfin library folder.
+    /// The most source files sampled per source library folder.
     /// </summary>
     public const int SamplesPerLocation = 200;
 
@@ -23,17 +23,17 @@ internal static class AdoptionMappingSuggester
     /// <param name="targetItems">Every Tesserafin movie, episode and audio track.</param>
     /// <param name="targetUsers">The current Tesserafin accounts.</param>
     /// <returns>The suggested mapping.</returns>
-    public static AdoptionMappingDto Suggest(JellyfinCapture capture, IReadOnlyList<TargetItem> targetItems, IReadOnlyList<TargetUser> targetUsers)
+    public static AdoptionMappingDto Suggest(SourceCapture capture, IReadOnlyList<TargetItem> targetItems, IReadOnlyList<TargetUser> targetUsers)
         => new() { Users = SuggestUsers(capture, targetUsers), Paths = SuggestPaths(capture, targetItems) };
 
     /// <summary>
-    /// Maps each Jellyfin account to the Tesserafin account of the same name (case-insensitive),
+    /// Maps each source account to the Tesserafin account of the same name (case-insensitive),
     /// when there is exactly one and it is not taken; otherwise proposes creating it.
     /// </summary>
     /// <param name="capture">The capture.</param>
     /// <param name="targetUsers">The current Tesserafin accounts.</param>
-    /// <returns>One entry per Jellyfin account.</returns>
-    internal static IReadOnlyList<AdoptionUserMappingDto> SuggestUsers(JellyfinCapture capture, IReadOnlyList<TargetUser> targetUsers)
+    /// <returns>One entry per source account.</returns>
+    internal static IReadOnlyList<AdoptionUserMappingDto> SuggestUsers(SourceCapture capture, IReadOnlyList<TargetUser> targetUsers)
     {
         var taken = new HashSet<Guid>();
         var result = new List<AdoptionUserMappingDto>();
@@ -54,15 +54,15 @@ internal static class AdoptionMappingSuggester
     }
 
     /// <summary>
-    /// Finds, for each Jellyfin library folder, the folder prefix pair that explains the most
-    /// sampled files: a Jellyfin file and a Tesserafin file of the same kind and name share their
+    /// Finds, for each source library folder, the folder prefix pair that explains the most
+    /// sampled files: a source file and a Tesserafin file of the same kind and name share their
     /// longest path suffix, and what precedes the suffix on each side is a prefix pair. Identity
     /// pairs are omitted, since an unmapped path is compared unchanged.
     /// </summary>
     /// <param name="capture">The capture.</param>
     /// <param name="targetItems">Every Tesserafin movie, episode and audio track.</param>
     /// <returns>The suggested prefixes.</returns>
-    internal static IReadOnlyList<AdoptionPathMappingDto> SuggestPaths(JellyfinCapture capture, IReadOnlyList<TargetItem> targetItems)
+    internal static IReadOnlyList<AdoptionPathMappingDto> SuggestPaths(SourceCapture capture, IReadOnlyList<TargetItem> targetItems)
     {
         var targetsByFile = new Dictionary<(string Type, string File), List<string[]>>();
         foreach (var item in targetItems)

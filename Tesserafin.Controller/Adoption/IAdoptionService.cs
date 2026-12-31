@@ -8,20 +8,21 @@ using Tesserafin.Model.Querying;
 namespace Tesserafin.Controller.Adoption;
 
 /// <summary>
-/// Imports watch state from a Jellyfin server (RFC-0010): capture, plan, apply, roll back, report.
+/// Imports watch state from a source server (RFC-0010): capture, plan, apply, roll back, report.
 /// </summary>
-public interface IJellyfinAdoptionService
+public interface IAdoptionService
 {
     /// <summary>
-    /// Starts a capture of a Jellyfin server. The API key is kept in memory for the capture only.
+    /// Starts a capture of a source server. The API key is kept in memory for the capture only.
     /// </summary>
     /// <param name="administratorId">The administrator starting the import.</param>
-    /// <param name="serverUrl">The Jellyfin server address.</param>
-    /// <param name="apiKey">A Jellyfin administrator API key.</param>
+    /// <param name="source">The kind of the source server.</param>
+    /// <param name="serverUrl">The source server address.</param>
+    /// <param name="apiKey">An administrator API key of Jellyfin, or the token of the owner of the Plex server.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The new session, in <see cref="AdoptionSessionState.Capturing"/>.</returns>
     /// <exception cref="AdoptionRequestException">The address or key is refused, or a capture is already running.</exception>
-    Task<AdoptionSessionDto> StartAsync(Guid administratorId, string serverUrl, string apiKey, CancellationToken cancellationToken);
+    Task<AdoptionSessionDto> StartAsync(Guid administratorId, AdoptionSource source, string serverUrl, string apiKey, CancellationToken cancellationToken);
 
     /// <summary>
     /// Gets the sessions, newest first.
@@ -62,7 +63,7 @@ public interface IJellyfinAdoptionService
     /// Gets plan records, in plan order.
     /// </summary>
     /// <param name="sessionId">The session id.</param>
-    /// <param name="sourceUserId">Only this Jellyfin account, when given.</param>
+    /// <param name="sourceUserId">Only this source account, when given.</param>
     /// <param name="category">Only this category, when given.</param>
     /// <param name="startIndex">The first record.</param>
     /// <param name="limit">The most records to return.</param>

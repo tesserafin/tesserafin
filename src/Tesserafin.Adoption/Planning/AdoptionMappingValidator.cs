@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
-using Tesserafin.Adoption.Jellyfin;
+using Tesserafin.Adoption.Capture;
 using Tesserafin.Controller.Adoption;
 using Tesserafin.Model.Adoption;
 
@@ -12,7 +12,7 @@ namespace Tesserafin.Adoption.Planning;
 /// Checks a mapping against the capture and the current Tesserafin accounts.
 /// </summary>
 /// <remarks>
-/// Every Jellyfin account must appear exactly once. Two Jellyfin accounts can never land in one
+/// Every source account must appear exactly once. Two source accounts can never land in one
 /// Tesserafin account. A new account name must be valid and free, among existing accounts and
 /// among the other accounts to create. Matching names are never enough on their own: a mapping is
 /// only what the administrator sent.
@@ -32,7 +32,7 @@ internal static partial class AdoptionMappingValidator
     /// <param name="targetUsers">The current Tesserafin accounts.</param>
     /// <returns>The validated mapping.</returns>
     /// <exception cref="AdoptionRequestException">The mapping is refused; the code names the rule.</exception>
-    public static ValidatedMapping Validate(AdoptionMappingDto mapping, JellyfinCapture capture, IReadOnlyList<TargetUser> targetUsers)
+    public static ValidatedMapping Validate(AdoptionMappingDto mapping, SourceCapture capture, IReadOnlyList<TargetUser> targetUsers)
     {
         var sourceIds = capture.Users.Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
         var targetIds = targetUsers.Select(u => u.Id).ToHashSet();

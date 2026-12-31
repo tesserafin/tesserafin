@@ -24,7 +24,7 @@ namespace Tesserafin.Adoption;
 /// <para>The passwords of new accounts live only in the closure of the running apply. They set the
 /// accounts' passwords and are never stored, logged or reported.</para>
 /// </remarks>
-public sealed partial class JellyfinAdoptionService
+public sealed partial class AdoptionService
 {
     private const int WriteBatch = 200;
 
@@ -175,9 +175,9 @@ public sealed partial class JellyfinAdoptionService
     /// exist yet, each with its own password and known libraries.
     /// </summary>
     /// <param name="plan">The reviewed plan.</param>
-    /// <param name="alreadyCreated">The Jellyfin accounts whose Tesserafin account this session already created.</param>
+    /// <param name="alreadyCreated">The source accounts whose Tesserafin account this session already created.</param>
     /// <param name="newAccounts">The new accounts given.</param>
-    /// <returns>The new accounts by Jellyfin account id.</returns>
+    /// <returns>The new accounts by source account id.</returns>
     internal Dictionary<string, AdoptionNewAccountDto> ValidateNewAccounts(
         AdoptionPlanDto plan,
         IReadOnlySet<string> alreadyCreated,
@@ -349,7 +349,7 @@ public sealed partial class JellyfinAdoptionService
 
             await FinishAsync(sessionId, AdoptionSessionState.Applying, AdoptionSessionState.Applied, plan.Sha256).ConfigureAwait(false);
             finished = true;
-            _logger.LogInformation("Jellyfin import session {SessionId} applied", sessionId);
+            _logger.LogInformation("Import session {SessionId} applied", sessionId);
         }
         catch (OperationCanceledException)
         {
@@ -358,7 +358,7 @@ public sealed partial class JellyfinAdoptionService
         catch (Exception ex)
         {
             // Log the type only: a message could quote source data.
-            _logger.LogError("Jellyfin import session {SessionId} apply stopped unexpectedly ({ExceptionType})", sessionId, ex.GetType().Name);
+            _logger.LogError("Import session {SessionId} apply stopped unexpectedly ({ExceptionType})", sessionId, ex.GetType().Name);
         }
         finally
         {
@@ -413,7 +413,7 @@ public sealed partial class JellyfinAdoptionService
             await RollbackAccountsAsync(sessionId, token).ConfigureAwait(false);
             await FinishAsync(sessionId, AdoptionSessionState.RollingBack, AdoptionSessionState.RolledBack, null).ConfigureAwait(false);
             finished = true;
-            _logger.LogInformation("Jellyfin import session {SessionId} rolled back", sessionId);
+            _logger.LogInformation("Import session {SessionId} rolled back", sessionId);
         }
         catch (OperationCanceledException)
         {
@@ -421,7 +421,7 @@ public sealed partial class JellyfinAdoptionService
         }
         catch (Exception ex)
         {
-            _logger.LogError("Jellyfin import session {SessionId} rollback stopped unexpectedly ({ExceptionType})", sessionId, ex.GetType().Name);
+            _logger.LogError("Import session {SessionId} rollback stopped unexpectedly ({ExceptionType})", sessionId, ex.GetType().Name);
         }
         finally
         {
@@ -435,7 +435,7 @@ public sealed partial class JellyfinAdoptionService
     }
 
     /// <summary>
-    /// Creates the account a Jellyfin account maps to, or finds the one this session already created.
+    /// Creates the account a source account maps to, or finds the one this session already created.
     /// </summary>
     /// <remarks>
     /// The intent row is written before the account. After a restart between the two, an account
@@ -499,7 +499,7 @@ public sealed partial class JellyfinAdoptionService
             row.UserId = user.Id;
             row.CreatedAt = _timeProvider.GetUtcNow().UtcDateTime;
             await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            _logger.LogInformation("Jellyfin import session {SessionId} created account {UserId}", sessionId, user.Id);
+            _logger.LogInformation("Import session {SessionId} created account {UserId}", sessionId, user.Id);
             return user.Id;
         }
     }
@@ -561,7 +561,7 @@ public sealed partial class JellyfinAdoptionService
         catch (Exception ex)
         {
             // A stopping server may have closed the database; GetSession settles the row later.
-            _logger.LogWarning("Jellyfin import session {SessionId} could not record its state ({ExceptionType})", sessionId, ex.GetType().Name);
+            _logger.LogWarning("Import session {SessionId} could not record its state ({ExceptionType})", sessionId, ex.GetType().Name);
         }
     }
 

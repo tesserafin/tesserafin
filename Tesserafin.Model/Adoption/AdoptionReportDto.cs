@@ -35,7 +35,7 @@ public sealed class AdoptionReportDto
     public DateTime? RolledBackAt { get; set; }
 
     /// <summary>
-    /// Gets or sets one entry per Jellyfin account.
+    /// Gets or sets one entry per source account.
     /// </summary>
     public IReadOnlyList<AdoptionReportAccountDto> Accounts { get; set; } = [];
 }

@@ -36,7 +36,7 @@ define what is published.
 | Build, test and format the server | [BUILDING](../BUILDING.md) |
 | Find your way in the code | [Architecture](../ARCHITECTURE.md) |
 | Know what the product is for (in French) | [Product ambition](product-ambition.md) |
-| Move from Jellyfin to Tesserafin | [Operator guide](adoption/jellyfin-to-tesserafin.md), [import contract](adoption/jellyfin-import-contract.md) |
+| Move to Tesserafin | [From Jellyfin](adoption/jellyfin-to-tesserafin.md), [from Plex](adoption/plex-to-tesserafin.md), [import contract](adoption/import-contract.md) |
 | Build and test in Docker before you push | [Local CI](local-ci.md) |
 | Change/generate the canonical API contract | [OpenAPI contract](openapi-contract.md) |
 | Verify the paired generated Web SDK | [SDK provenance gate](../ci/verify-sdk-provenance.sh), [pair lock](../ci/web-pair.lock.json) |

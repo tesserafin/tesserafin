@@ -4,27 +4,27 @@ using System.Collections.Generic;
 namespace Tesserafin.Model.Adoption;
 
 /// <summary>
-/// One Jellyfin account and item, and what the plan does with it.
+/// One source account and item, and what the plan does with it.
 /// </summary>
 public sealed class AdoptionPlanRecordDto
 {
     /// <summary>
-    /// Gets or sets the Jellyfin user id.
+    /// Gets or sets the source user id.
     /// </summary>
     public required string SourceUserId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin item id.
+    /// Gets or sets the source item id.
     /// </summary>
     public required string SourceItemId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin item name.
+    /// Gets or sets the source item name.
     /// </summary>
     public string? SourceItemName { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin item path after folder mapping.
+    /// Gets or sets the source item path after folder mapping.
     /// </summary>
     public string? MappedPath { get; set; }
 
@@ -44,7 +44,7 @@ public sealed class AdoptionPlanRecordDto
     public AdoptionRecordCategory Category { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin state.
+    /// Gets or sets the source state.
     /// </summary>
     public AdoptionUserStateDto? SourceState { get; set; }
 

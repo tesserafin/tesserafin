@@ -3,7 +3,7 @@ using System;
 namespace Tesserafin.Data.Entities;
 
 /// <summary>
-/// A Jellyfin import session (RFC-0010). It never stores the Jellyfin API key or any password.
+/// An import session (RFC-0010). It never stores the key of the source server or any password.
 /// </summary>
 public class AdoptionSession
 {
@@ -38,22 +38,27 @@ public class AdoptionSession
     public int? Failure { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin server address. It never contains credentials.
+    /// Gets or sets the kind of the source server, as the numeric value of <c>AdoptionSource</c>.
+    /// </summary>
+    public int Source { get; set; }
+
+    /// <summary>
+    /// Gets or sets the source server address. It never contains credentials.
     /// </summary>
     public required string SourceUrl { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin server id.
+    /// Gets or sets the source server id.
     /// </summary>
     public string? SourceServerId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin server name.
+    /// Gets or sets the source server name.
     /// </summary>
     public string? SourceServerName { get; set; }
 
     /// <summary>
-    /// Gets or sets the Jellyfin version.
+    /// Gets or sets the source version.
     /// </summary>
     public string? SourceVersion { get; set; }
 

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Tesserafin.Adoption.Jellyfin;
+using Tesserafin.Adoption.Capture;
 using Tesserafin.Adoption.Planning;
 using Tesserafin.Controller.Adoption;
 using Tesserafin.Model.Adoption;
@@ -320,7 +320,7 @@ public sealed class AdoptionPlannerTests
     }
 
     private static AdoptionPlan Build(
-        JellyfinCapture capture,
+        SourceCapture capture,
         IReadOnlyList<TargetItem> targets,
         Dictionary<string, AdoptionUserMappingDto> users,
         IReadOnlyList<AdoptionPathMappingDto> paths,
@@ -341,7 +341,7 @@ public sealed class AdoptionPlannerTests
     private static List<AdoptionPathMappingDto> Paths(params (string Source, string Target)[] pairs)
         => pairs.Select(p => new AdoptionPathMappingDto { Source = p.Source, Target = p.Target }).ToList();
 
-    private static JellyfinCapture Capture((string User, string Item, string Path) first, params CapturedState[] states)
+    private static SourceCapture Capture((string User, string Item, string Path) first, params CapturedState[] states)
         => new()
         {
             ServerId = "s",

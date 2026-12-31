@@ -16,32 +16,32 @@ using Tesserafin.Model.Querying;
 namespace Tesserafin.Api.Controllers;
 
 /// <summary>
-/// Imports watch state from a Jellyfin server (RFC-0010). Administrators only.
+/// Imports watch state from a Jellyfin or a Plex server (RFC-0010). Administrators only.
 /// </summary>
 /// <remarks>
 /// Capture, plan, apply, roll back and report. Only an apply or a rollback writes to accounts or
 /// user data. Refusals return <c>400</c> or <c>409</c> with a fixed code in <c>detail</c>.
 /// </remarks>
-[Route("Adoption/Jellyfin/Sessions")]
+[Route("Adoption/Sessions")]
 [Authorize(Policy = Policies.RequiresElevation)]
 [Tags("Adoption")]
-public class JellyfinAdoptionController : BaseTesserafinApiController
+public class AdoptionController : BaseTesserafinApiController
 {
-    private readonly IJellyfinAdoptionService _adoptionService;
+    private readonly IAdoptionService _adoptionService;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="JellyfinAdoptionController"/> class.
+    /// Initializes a new instance of the <see cref="AdoptionController"/> class.
     /// </summary>
-    /// <param name="adoptionService">Instance of the <see cref="IJellyfinAdoptionService"/> interface.</param>
-    public JellyfinAdoptionController(IJellyfinAdoptionService adoptionService)
+    /// <param name="adoptionService">Instance of the <see cref="IAdoptionService"/> interface.</param>
+    public AdoptionController(IAdoptionService adoptionService)
     {
         _adoptionService = adoptionService;
     }
 
     /// <summary>
-    /// Starts capturing a Jellyfin server.
+    /// Starts capturing a source server.
     /// </summary>
-    /// <param name="request">The server address and API key.</param>
+    /// <param name="request">The kind, the address and the key of the server.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <response code="202">Capture started. Poll the session until it leaves <c>Capturing</c>.</response>
     /// <response code="400">The address or key is refused.</response>
@@ -51,14 +51,14 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [ProducesResponseType<AdoptionSessionDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AdoptionSessionDto>> StartJellyfinImport(
-        [FromBody, Required] StartJellyfinAdoptionRequest request,
+    public async Task<ActionResult<AdoptionSessionDto>> StartImport(
+        [FromBody, Required] StartAdoptionRequest request,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var session = await _adoptionService.StartAsync(User.GetUserId(), request.ServerUrl, request.ApiKey, cancellationToken).ConfigureAwait(false);
-            return AcceptedAtAction(nameof(GetJellyfinImportSession), new { sessionId = session.Id }, session);
+            var session = await _adoptionService.StartAsync(User.GetUserId(), request.Source, request.ServerUrl, request.ApiKey, cancellationToken).ConfigureAwait(false);
+            return AcceptedAtAction(nameof(GetImportSession), new { sessionId = session.Id }, session);
         }
         catch (AdoptionRequestException ex)
         {
@@ -74,7 +74,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     /// <returns>The sessions.</returns>
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<AdoptionSessionDto>>> GetJellyfinImportSessions(CancellationToken cancellationToken = default)
+    public async Task<ActionResult<IReadOnlyList<AdoptionSessionDto>>> GetImportSessions(CancellationToken cancellationToken = default)
         => Ok(await _adoptionService.GetSessionsAsync(cancellationToken).ConfigureAwait(false));
 
     /// <summary>
@@ -88,7 +88,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [HttpGet("{sessionId}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<AdoptionSessionDto>> GetJellyfinImportSession(
+    public async Task<ActionResult<AdoptionSessionDto>> GetImportSession(
         [FromRoute, Required] Guid sessionId,
         CancellationToken cancellationToken = default)
     {
@@ -112,7 +112,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AdoptionPlanDto>> BuildJellyfinImportPlan(
+    public async Task<ActionResult<AdoptionPlanDto>> BuildImportPlan(
         [FromRoute, Required] Guid sessionId,
         [FromBody, Required] AdoptionMappingDto mapping,
         CancellationToken cancellationToken = default)
@@ -142,7 +142,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [HttpGet("{sessionId}/Plan")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<AdoptionPlanDto>> GetJellyfinImportPlan(
+    public async Task<ActionResult<AdoptionPlanDto>> GetImportPlan(
         [FromRoute, Required] Guid sessionId,
         CancellationToken cancellationToken = default)
     {
@@ -161,7 +161,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     /// Gets plan records, in plan order.
     /// </summary>
     /// <param name="sessionId">The session id.</param>
-    /// <param name="sourceUserId">Only this Jellyfin account.</param>
+    /// <param name="sourceUserId">Only this source account.</param>
     /// <param name="category">Only this category.</param>
     /// <param name="startIndex">The first record.</param>
     /// <param name="limit">The most records to return, at most 500.</param>
@@ -172,7 +172,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [HttpGet("{sessionId}/Plan/Records")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QueryResult<AdoptionPlanRecordDto>>> GetJellyfinImportPlanRecords(
+    public async Task<ActionResult<QueryResult<AdoptionPlanRecordDto>>> GetImportPlanRecords(
         [FromRoute, Required] Guid sessionId,
         [FromQuery] string? sourceUserId,
         [FromQuery] AdoptionRecordCategory? category,
@@ -207,7 +207,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AdoptionSessionDto>> ApplyJellyfinImport(
+    public async Task<ActionResult<AdoptionSessionDto>> ApplyImport(
         [FromRoute, Required] Guid sessionId,
         [FromBody, Required] AdoptionApplyDto request,
         CancellationToken cancellationToken = default)
@@ -215,7 +215,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
         try
         {
             var session = await _adoptionService.ApplyAsync(sessionId, request, cancellationToken).ConfigureAwait(false);
-            return AcceptedAtAction(nameof(GetJellyfinImportSession), new { sessionId }, session);
+            return AcceptedAtAction(nameof(GetImportSession), new { sessionId }, session);
         }
         catch (AdoptionSessionNotFoundException)
         {
@@ -240,14 +240,14 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [ProducesResponseType<AdoptionSessionDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AdoptionSessionDto>> RollbackJellyfinImport(
+    public async Task<ActionResult<AdoptionSessionDto>> RollbackImport(
         [FromRoute, Required] Guid sessionId,
         CancellationToken cancellationToken = default)
     {
         try
         {
             var session = await _adoptionService.RollbackAsync(sessionId, cancellationToken).ConfigureAwait(false);
-            return AcceptedAtAction(nameof(GetJellyfinImportSession), new { sessionId }, session);
+            return AcceptedAtAction(nameof(GetImportSession), new { sessionId }, session);
         }
         catch (AdoptionSessionNotFoundException)
         {
@@ -270,7 +270,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [HttpGet("{sessionId}/Report")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<AdoptionReportDto>> GetJellyfinImportReport(
+    public async Task<ActionResult<AdoptionReportDto>> GetImportReport(
         [FromRoute, Required] Guid sessionId,
         CancellationToken cancellationToken = default)
     {
@@ -298,7 +298,7 @@ public class JellyfinAdoptionController : BaseTesserafinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult> DeleteJellyfinImportSession(
+    public async Task<ActionResult> DeleteImportSession(
         [FromRoute, Required] Guid sessionId,
         CancellationToken cancellationToken = default)
     {

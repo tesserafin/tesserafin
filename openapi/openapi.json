@@ -358,11 +358,11 @@
         "type": "string"
       },
       "AdoptionFailureReason": {
-        "description": "Why a Jellyfin capture failed. Each value is a fixed reason; no failure carries source data.",
+        "description": "Why a capture failed. Each value is a fixed reason; no failure carries source data.",
         "enum": [
           "Unreachable",
           "Unauthorized",
-          "NotJellyfin",
+          "WrongServer",
           "UnsupportedVersion",
           "SourceChanged",
           "LimitExceeded",
@@ -384,7 +384,7 @@
             "type": "array"
           },
           "Users": {
-            "description": "Gets or sets one entry per Jellyfin account.",
+            "description": "Gets or sets one entry per source account.",
             "items": {
               "$ref": "#/components/schemas/AdoptionUserMappingDto"
             },
@@ -410,7 +410,7 @@
             "type": "string"
           },
           "SourceUserId": {
-            "description": "Gets or sets the Jellyfin account the new account replaces.",
+            "description": "Gets or sets the source account the new account replaces.",
             "type": "string"
           }
         },
@@ -422,10 +422,10 @@
       },
       "AdoptionPathMappingDto": {
         "additionalProperties": false,
-        "description": "One folder prefix: Jellyfin\u0027s path on the left, the Tesserafin path to the same files on the right.",
+        "description": "One folder prefix: the path on the source server on the left, the Tesserafin path to the same files on the right.",
         "properties": {
           "Source": {
-            "description": "Gets or sets the Jellyfin folder prefix.",
+            "description": "Gets or sets the folder prefix on the source server.",
             "type": "string"
           },
           "Target": {
@@ -441,7 +441,7 @@
       },
       "AdoptionPlanAccountDto": {
         "additionalProperties": false,
-        "description": "The plan of one Jellyfin account.",
+        "description": "The plan of one source account.",
         "properties": {
           "Action": {
             "allOf": [
@@ -477,11 +477,11 @@
             "type": "string"
           },
           "SourceName": {
-            "description": "Gets or sets the Jellyfin user name.",
+            "description": "Gets or sets the source user name.",
             "type": "string"
           },
           "SourceUserId": {
-            "description": "Gets or sets the Jellyfin user id.",
+            "description": "Gets or sets the source user id.",
             "type": "string"
           },
           "TargetUserId": {
@@ -602,7 +602,7 @@
       },
       "AdoptionPlanRecordDto": {
         "additionalProperties": false,
-        "description": "One Jellyfin account and item, and what the plan does with it.",
+        "description": "One source account and item, and what the plan does with it.",
         "properties": {
           "ApplyOutcome": {
             "allOf": [
@@ -643,7 +643,7 @@
             ]
           },
           "MappedPath": {
-            "description": "Gets or sets the Jellyfin item path after folder mapping.",
+            "description": "Gets or sets the source item path after folder mapping.",
             "nullable": true,
             "type": "string"
           },
@@ -661,11 +661,11 @@
             "nullable": true
           },
           "SourceItemId": {
-            "description": "Gets or sets the Jellyfin item id.",
+            "description": "Gets or sets the source item id.",
             "type": "string"
           },
           "SourceItemName": {
-            "description": "Gets or sets the Jellyfin item name.",
+            "description": "Gets or sets the source item name.",
             "nullable": true,
             "type": "string"
           },
@@ -675,11 +675,11 @@
                 "$ref": "#/components/schemas/AdoptionUserStateDto"
               }
             ],
-            "description": "Gets or sets the Jellyfin state.",
+            "description": "Gets or sets the source state.",
             "nullable": true
           },
           "SourceUserId": {
-            "description": "Gets or sets the Jellyfin user id.",
+            "description": "Gets or sets the source user id.",
             "type": "string"
           },
           "Status": {
@@ -764,7 +764,7 @@
         "type": "string"
       },
       "AdoptionRecordStatus": {
-        "description": "The planning outcome of one Jellyfin account and item. Only \u0060AdoptionRecordStatus.Import\u0060 is ever written.",
+        "description": "The planning outcome of one source account and item. Only \u0060AdoptionRecordStatus.Import\u0060 is ever written.",
         "enum": [
           "Import",
           "Unchanged",
@@ -786,7 +786,7 @@
       },
       "AdoptionReportAccountDto": {
         "additionalProperties": false,
-        "description": "One Jellyfin account in the final report.",
+        "description": "One source account in the final report.",
         "properties": {
           "AccountCreated": {
             "description": "Gets or sets a value indicating whether this import created the Tesserafin account.",
@@ -844,11 +844,11 @@
             "type": "integer"
           },
           "SourceName": {
-            "description": "Gets or sets the Jellyfin account name.",
+            "description": "Gets or sets the source account name.",
             "type": "string"
           },
           "SourceUserId": {
-            "description": "Gets or sets the Jellyfin account id.",
+            "description": "Gets or sets the source account id.",
             "type": "string"
           },
           "TargetUserId": {
@@ -874,7 +874,7 @@
         "description": "The final report of an import: what was imported, ignored, in conflict and not matched, and\nwhat a rollback restored.",
         "properties": {
           "Accounts": {
-            "description": "Gets or sets one entry per Jellyfin account.",
+            "description": "Gets or sets one entry per source account.",
             "items": {
               "$ref": "#/components/schemas/AdoptionReportAccountDto"
             },
@@ -937,7 +937,7 @@
       },
       "AdoptionSessionDto": {
         "additionalProperties": false,
-        "description": "A Jellyfin import session. It never carries the Jellyfin API key.",
+        "description": "An import session. It never carries the key of the source server.",
         "properties": {
           "CreatedAt": {
             "description": "Gets or sets when the session was created, in UTC.",
@@ -954,7 +954,7 @@
             "enum": [
               "Unreachable",
               "Unauthorized",
-              "NotJellyfin",
+              "WrongServer",
               "UnsupportedVersion",
               "SourceChanged",
               "LimitExceeded",
@@ -993,6 +993,18 @@
             "format": "int32",
             "type": "integer"
           },
+          "Source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionSource"
+              }
+            ],
+            "description": "Gets or sets the kind of the source server.",
+            "enum": [
+              "Jellyfin",
+              "Plex"
+            ]
+          },
           "SourceLibraries": {
             "description": "Gets or sets the captured libraries.",
             "items": {
@@ -1001,12 +1013,12 @@
             "type": "array"
           },
           "SourceServerName": {
-            "description": "Gets or sets the Jellyfin server name, once captured.",
+            "description": "Gets or sets the source server name, once captured.",
             "nullable": true,
             "type": "string"
           },
           "SourceUrl": {
-            "description": "Gets or sets the Jellyfin server address.",
+            "description": "Gets or sets the source server address.",
             "type": "string"
           },
           "SourceUsers": {
@@ -1017,7 +1029,7 @@
             "type": "array"
           },
           "SourceVersion": {
-            "description": "Gets or sets the Jellyfin version, once known.",
+            "description": "Gets or sets the source version, once known.",
             "nullable": true,
             "type": "string"
           },
@@ -1057,7 +1069,7 @@
         "type": "object"
       },
       "AdoptionSessionState": {
-        "description": "Where a Jellyfin import session stands.",
+        "description": "Where an import session stands.",
         "enum": [
           "Capturing",
           "Captured",
@@ -1072,17 +1084,25 @@
         ],
         "type": "string"
       },
+      "AdoptionSource": {
+        "description": "The kind of server that an import reads.",
+        "enum": [
+          "Jellyfin",
+          "Plex"
+        ],
+        "type": "string"
+      },
       "AdoptionSourceLibraryDto": {
         "additionalProperties": false,
-        "description": "A Jellyfin library as captured.",
+        "description": "A source library as captured.",
         "properties": {
           "CollectionType": {
-            "description": "Gets or sets the collection type, when Jellyfin reports one.",
+            "description": "Gets or sets the collection type, when the source server reports one.",
             "nullable": true,
             "type": "string"
           },
           "Locations": {
-            "description": "Gets or sets the folders of the library, as Jellyfin sees them.",
+            "description": "Gets or sets the folders of the library, as the source server sees them.",
             "items": {
               "type": "string"
             },
@@ -1100,14 +1120,14 @@
       },
       "AdoptionSourceUserDto": {
         "additionalProperties": false,
-        "description": "A Jellyfin account as captured.",
+        "description": "A source account as captured.",
         "properties": {
           "Id": {
-            "description": "Gets or sets the Jellyfin user id.",
+            "description": "Gets or sets the source user id.",
             "type": "string"
           },
           "Name": {
-            "description": "Gets or sets the Jellyfin user name.",
+            "description": "Gets or sets the source user name.",
             "type": "string"
           },
           "StateCount": {
@@ -1123,7 +1143,7 @@
         "type": "object"
       },
       "AdoptionUserAction": {
-        "description": "What happens to one Jellyfin account.",
+        "description": "What happens to one source account.",
         "enum": [
           "Map",
           "Create",
@@ -1133,7 +1153,7 @@
       },
       "AdoptionUserMappingDto": {
         "additionalProperties": false,
-        "description": "What happens to one Jellyfin account.",
+        "description": "What happens to one source account.",
         "properties": {
           "Action": {
             "allOf": [
@@ -1154,7 +1174,7 @@
             "type": "string"
           },
           "SourceUserId": {
-            "description": "Gets or sets the Jellyfin user id.",
+            "description": "Gets or sets the source user id.",
             "type": "string"
           },
           "TargetUserId": {
@@ -13152,24 +13172,37 @@
         },
         "type": "object"
       },
-      "StartJellyfinAdoptionRequest": {
+      "StartAdoptionRequest": {
         "additionalProperties": false,
-        "description": "Starts a Jellyfin import.",
+        "description": "Starts an import.",
         "properties": {
           "ApiKey": {
-            "description": "Gets or sets a Jellyfin administrator API key. It is used for the capture only, then\nforgotten: it is never stored, logged or returned.",
+            "description": "Gets or sets an administrator API key of Jellyfin, or the token of the owner of the Plex server. It is used for the capture only, then\nforgotten: it is never stored, logged or returned.",
             "minLength": 1,
             "type": "string"
           },
           "ServerUrl": {
-            "description": "Gets or sets the Jellyfin server address, such as \u0060http://192.168.1.10:8096\u0060.\nPlain HTTP is accepted only for local-network addresses.",
+            "description": "Gets or sets the source server address, such as \u0060http://192.168.1.10:8096\u0060.\nPlain HTTP is accepted only for local-network addresses.",
             "minLength": 1,
             "type": "string"
+          },
+          "Source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionSource"
+              }
+            ],
+            "description": "The kind of server that an import reads.",
+            "enum": [
+              "Jellyfin",
+              "Plex"
+            ]
           }
         },
         "required": [
           "ApiKey",
-          "ServerUrl"
+          "ServerUrl",
+          "Source"
         ],
         "type": "object"
       },
@@ -15893,9 +15926,9 @@
   },
   "openapi": "3.0.4",
   "paths": {
-    "/Adoption/Jellyfin/Sessions": {
+    "/Adoption/Sessions": {
       "get": {
-        "operationId": "GetJellyfinImportSessions",
+        "operationId": "GetImportSessions",
         "responses": {
           "200": {
             "content": {
@@ -15970,41 +16003,41 @@
         ]
       },
       "post": {
-        "operationId": "StartJellyfinImport",
+        "operationId": "StartImport",
         "requestBody": {
           "content": {
             "application/*\u002Bjson": {
               "schema": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/StartJellyfinAdoptionRequest"
+                    "$ref": "#/components/schemas/StartAdoptionRequest"
                   }
                 ],
-                "description": "Starts a Jellyfin import."
+                "description": "Starts an import."
               }
             },
             "application/json": {
               "schema": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/StartJellyfinAdoptionRequest"
+                    "$ref": "#/components/schemas/StartAdoptionRequest"
                   }
                 ],
-                "description": "Starts a Jellyfin import."
+                "description": "Starts an import."
               }
             },
             "text/json": {
               "schema": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/StartJellyfinAdoptionRequest"
+                    "$ref": "#/components/schemas/StartAdoptionRequest"
                   }
                 ],
-                "description": "Starts a Jellyfin import."
+                "description": "Starts an import."
               }
             }
           },
-          "description": "The server address and API key.",
+          "description": "The kind, the address and the key of the server.",
           "required": true
         },
         "responses": {
@@ -16106,15 +16139,15 @@
             ]
           }
         ],
-        "summary": "Starts capturing a Jellyfin server.",
+        "summary": "Starts capturing a source server.",
         "tags": [
           "Adoption"
         ]
       }
     },
-    "/Adoption/Jellyfin/Sessions/{sessionId}": {
+    "/Adoption/Sessions/{sessionId}": {
       "delete": {
-        "operationId": "DeleteJellyfinImportSession",
+        "operationId": "DeleteImportSession",
         "parameters": [
           {
             "description": "The session id.",
@@ -16215,7 +16248,7 @@
         ]
       },
       "get": {
-        "operationId": "GetJellyfinImportSession",
+        "operationId": "GetImportSession",
         "parameters": [
           {
             "description": "The session id.",
@@ -16313,9 +16346,9 @@
         ]
       }
     },
-    "/Adoption/Jellyfin/Sessions/{sessionId}/Apply": {
+    "/Adoption/Sessions/{sessionId}/Apply": {
       "post": {
-        "operationId": "ApplyJellyfinImport",
+        "operationId": "ApplyImport",
         "parameters": [
           {
             "description": "The session id.",
@@ -16489,9 +16522,9 @@
         ]
       }
     },
-    "/Adoption/Jellyfin/Sessions/{sessionId}/Plan": {
+    "/Adoption/Sessions/{sessionId}/Plan": {
       "get": {
-        "operationId": "GetJellyfinImportPlan",
+        "operationId": "GetImportPlan",
         "parameters": [
           {
             "description": "The session id.",
@@ -16589,7 +16622,7 @@
         ]
       },
       "put": {
-        "operationId": "BuildJellyfinImportPlan",
+        "operationId": "BuildImportPlan",
         "parameters": [
           {
             "description": "The session id.",
@@ -16763,9 +16796,9 @@
         ]
       }
     },
-    "/Adoption/Jellyfin/Sessions/{sessionId}/Plan/Records": {
+    "/Adoption/Sessions/{sessionId}/Plan/Records": {
       "get": {
-        "operationId": "GetJellyfinImportPlanRecords",
+        "operationId": "GetImportPlanRecords",
         "parameters": [
           {
             "description": "The session id.",
@@ -16778,7 +16811,7 @@
             }
           },
           {
-            "description": "Only this Jellyfin account.",
+            "description": "Only this source account.",
             "in": "query",
             "name": "sourceUserId",
             "schema": {
@@ -16909,9 +16942,9 @@
         ]
       }
     },
-    "/Adoption/Jellyfin/Sessions/{sessionId}/Report": {
+    "/Adoption/Sessions/{sessionId}/Report": {
       "get": {
-        "operationId": "GetJellyfinImportReport",
+        "operationId": "GetImportReport",
         "parameters": [
           {
             "description": "The session id.",
@@ -17009,9 +17042,9 @@
         ]
       }
     },
-    "/Adoption/Jellyfin/Sessions/{sessionId}/Rollback": {
+    "/Adoption/Sessions/{sessionId}/Rollback": {
       "post": {
-        "operationId": "RollbackJellyfinImport",
+        "operationId": "RollbackImport",
         "parameters": [
           {
             "description": "The session id.",
@@ -56598,6 +56631,9 @@
       "name": "System"
     },
     {
+      "name": "Adoption"
+    },
+    {
       "name": "Authentication"
     },
     {
@@ -56650,9 +56686,6 @@
     },
     {
       "name": "ItemUpdate"
-    },
-    {
-      "name": "Adoption"
     },
     {
       "name": "LibraryStructure"

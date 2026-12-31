@@ -8,7 +8,7 @@ namespace Tesserafin.Model.Adoption;
 public sealed class AdoptionMappingDto
 {
     /// <summary>
-    /// Gets or sets one entry per Jellyfin account.
+    /// Gets or sets one entry per source account.
     /// </summary>
     public IReadOnlyList<AdoptionUserMappingDto> Users { get; set; } = [];
 

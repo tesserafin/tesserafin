@@ -10,7 +10,7 @@ namespace Tesserafin.Model.Adoption;
 public sealed class AdoptionNewAccountDto
 {
     /// <summary>
-    /// Gets or sets the Jellyfin account the new account replaces.
+    /// Gets or sets the source account the new account replaces.
     /// </summary>
     public required string SourceUserId { get; set; }
 
