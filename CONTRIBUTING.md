@@ -1,6 +1,7 @@
 # Contributing to Tesserafin
 
 This guide is for the server. The browser client has [its own](https://github.com/tesserafin/tesserafin-web/blob/main/CONTRIBUTING.md).
+The [code of conduct](CODE_OF_CONDUCT.md) applies to both, and gives the address to write to when something goes wrong.
 
 ## Before you write code
 

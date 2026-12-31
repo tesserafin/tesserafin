@@ -43,6 +43,7 @@ ci/
 
 # --- Docs, packaging templates, meta (not build inputs) ---
 CONTRIBUTORS.md
+CODE_OF_CONDUCT.md
 CONTRIBUTING.md
 README.md
 SECURITY.md
