@@ -183,6 +183,11 @@ internal sealed class FfmpegInputBuilder
             // film before the first of its segments could be deleted.
             readrate = 10;
             arg.Append(CultureInfo.InvariantCulture, $" -readrate {readrate}");
+            if (_mediaEncoder.EncoderVersion >= new Version(6, 1))
+            {
+                // The viewer waits for the first segments: the limit starts after the first minute.
+                arg.Append(" -readrate_initial_burst 60");
+            }
         }
 
         // Set a larger catchup value to revert to the old behavior,

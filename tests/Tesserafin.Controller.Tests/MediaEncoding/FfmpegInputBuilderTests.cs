@@ -54,6 +54,28 @@ public sealed class FfmpegInputBuilderTests
     }
 
     [Theory]
+    [InlineData("4.4", "")]
+    [InlineData("6.0", " -readrate 10")]
+    [InlineData("7.1", " -readrate 10 -readrate_initial_burst 60")]
+    [InlineData("8.0", " -readrate 10 -readrate_initial_burst 60 -readrate_catchup 1000")]
+    public void CopiedVideo_IsReadAtALimitedSpeed_AfterTheFirstMinute(string version, string expected)
+    {
+        _encoder.SetupGet(x => x.EncoderVersion).Returns(Version.Parse(version));
+        var state = new EncodingJobInfo(TranscodingJobType.Hls)
+        {
+            IsVideoRequest = true,
+            BaseRequest = new VideoRequestDto(),
+            MediaSource = new MediaSourceInfo(),
+            VideoStream = new MediaStream(),
+            OutputVideoCodec = "copy"
+        };
+
+        var input = _builder.Build(state, new EncodingOptions(), FfmpegArguments.Empty, true);
+
+        Assert.Equal($"-analyzeduration 1000 -probesize 512{expected} -fflags +genpts -i movie.mkv", input.ArgumentLine);
+    }
+
+    [Theory]
     [InlineData(VideoEncoderUsage.ImageExtraction, "-i movie.mkv")]
     [InlineData(VideoEncoderUsage.Transcode, "-analyzeduration 1000 -probesize 512 -i movie.mkv")]
     public void ProbeDefaults_AreScopedToPlayback(VideoEncoderUsage usage, string expected)
