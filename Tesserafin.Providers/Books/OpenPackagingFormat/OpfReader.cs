@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Xml;
@@ -43,52 +42,27 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
         }
 
         /// <summary>
-        /// Checks for the existence of a cover image.
+        /// Finds the cover image.
         /// </summary>
-        /// <param name="opfRootDirectory">The root directory in which the OPF file is located.</param>
-        /// <returns>Returns the found cover and its type or null.</returns>
-        public (string MimeType, string Path)? ReadCoverPath(string opfRootDirectory)
+        /// <param name="opfPath">The path of the OPF file in its archive.</param>
+        /// <returns>The path of the cover in the archive and its type, or null.</returns>
+        public (string MimeType, string Path)? ReadCoverPath(string opfPath)
         {
-            var coverImage = ReadEpubCoverInto(opfRootDirectory, "//opf:item[@properties='cover-image']");
-            if (coverImage is not null)
-            {
-                return coverImage;
-            }
+            var images = _document.SelectNodes("//opf:manifest/opf:item[starts-with(@media-type, 'image/')]", _namespaceManager)!
+                .Cast<XmlElement>()
+                .Where(image => image.HasAttribute("href") && IsValidImage(image.GetAttribute("media-type")))
+                .ToList();
 
-            var coverId = ReadEpubCoverInto(opfRootDirectory, "//opf:item[@id='cover' and @media-type='image/*']");
-            if (coverId is not null)
-            {
-                return coverId;
-            }
+            // EPUB 2 names the cover by its id. Some books give its file instead.
+            var named = _document.SelectSingleNode("//opf:meta[@name='cover']/@content", _namespaceManager)?.Value;
+            var cover = images.Find(image => image.GetAttribute("properties").Split(' ').Contains("cover-image"))
+                ?? images.Find(image => image.GetAttribute("id") == named)
+                ?? images.Find(image => !string.IsNullOrEmpty(named) && ("/" + image.GetAttribute("href")).EndsWith("/" + named, StringComparison.Ordinal))
+                ?? images.Find(image => image.GetAttribute("id") is "cover" or "cover-image" or "cover-img" or "coverimage");
 
-            var coverImageId = ReadEpubCoverInto(opfRootDirectory, "//opf:item[@id='*cover-image']");
-            if (coverImageId is not null)
-            {
-                return coverImageId;
-            }
-
-            var metaCoverImage = _document.SelectSingleNode("//opf:meta[@name='cover']", _namespaceManager);
-            var content = metaCoverImage?.Attributes?["content"]?.Value;
-            if (string.IsNullOrEmpty(content) || metaCoverImage is null)
-            {
-                return null;
-            }
-
-            var coverPath = Path.Combine("Images", content);
-            var coverFileManifest = _document.SelectSingleNode($"//opf:item[@href='{coverPath}']", _namespaceManager);
-            var mediaType = coverFileManifest?.Attributes?["media-type"]?.Value;
-            if (coverFileManifest?.Attributes is not null && !string.IsNullOrEmpty(mediaType) && IsValidImage(mediaType))
-            {
-                return (mediaType, Path.Combine(opfRootDirectory, coverPath));
-            }
-
-            var coverFileIdManifest = _document.SelectSingleNode($"//opf:item[@id='{content}']", _namespaceManager);
-            if (coverFileIdManifest is not null)
-            {
-                return ReadManifestItem(coverFileIdManifest, opfRootDirectory);
-            }
-
-            return null;
+            return cover is null
+                ? null
+                : (cover.GetAttribute("media-type"), EpubUtils.ResolvePath(opfPath, cover.GetAttribute("href")));
         }
 
         /// <summary>
@@ -117,7 +91,7 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
                 ForcedSortName = FindSortTitle(),
             };
 
-            ReadStringInto("//dc:description", summary => book.Overview = summary);
+            ReadStringInto("//dc:description", summary => book.Overview = BookText.FromHtml(summary));
             ReadStringInto("//dc:publisher", publisher => book.AddStudio(publisher));
             ReadStringInto("//dc:identifier[@opf:scheme='AMAZON']", amazon => book.SetProviderId("Amazon", amazon));
             ReadStringInto("//dc:identifier[@opf:scheme='GOOGLE']", google => book.SetProviderId("GoogleBooks", google));
@@ -294,33 +268,6 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
                     _logger.LogError(e, "error converting to Int32");
                 }
             }
-        }
-
-        private (string MimeType, string Path)? ReadEpubCoverInto(string opfRootDirectory, string xmlPath)
-        {
-            var resultElement = _document.SelectSingleNode(xmlPath, _namespaceManager);
-
-            if (resultElement is not null)
-            {
-                return ReadManifestItem(resultElement, opfRootDirectory);
-            }
-
-            return null;
-        }
-
-        private (string MimeType, string Path)? ReadManifestItem(XmlNode manifestNode, string opfRootDirectory)
-        {
-            var href = manifestNode.Attributes?["href"]?.Value;
-            var mediaType = manifestNode.Attributes?["media-type"]?.Value;
-
-            if (string.IsNullOrEmpty(href) || string.IsNullOrEmpty(mediaType) || !IsValidImage(mediaType))
-            {
-                return null;
-            }
-
-            var coverPath = Path.Combine(opfRootDirectory, href);
-
-            return (MimeType: mediaType, Path: coverPath);
         }
 
         private static bool IsValidImage(string? mimeType)

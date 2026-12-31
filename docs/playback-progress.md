@@ -15,6 +15,7 @@ are never touched.
 The server decides these limits; they are not settings. The same rules apply while
 playing, on each progress report, so an episode counts as watched as soon as it
 passes 90 %. Audiobooks use minutes instead: five from the start, five before the end.
+A book keeps its place from the first page, and is played once its last page is reached.
 
 ## Where a series continues
 

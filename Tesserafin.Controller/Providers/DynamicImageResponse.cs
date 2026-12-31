@@ -35,6 +35,14 @@ namespace Tesserafin.Controller.Providers
             {
                 Format = ImageFormat.Png;
             }
+            else if (mimeType.EndsWith("webp", StringComparison.OrdinalIgnoreCase))
+            {
+                Format = ImageFormat.Webp;
+            }
+            else if (mimeType.EndsWith("svg+xml", StringComparison.OrdinalIgnoreCase))
+            {
+                Format = ImageFormat.Svg;
+            }
             else
             {
                 Format = ImageFormat.Jpg;

@@ -55,6 +55,9 @@
 #     Another Chase (2017).mp4                H264 + AAC French, English   the same, in the other order
 #     Chase of the Toys (2019).mp4            H264 + AAC English, French
 #
+#   library "Book Probes" (books): "Low Tide" as EPUB, MOBI and AZW3, one page long; "The Slow Bell"
+#     (FB2, a novel), "Harbour Plans" (PDF) and "Gulls" (CBZ), 12 pages each
+#
 # Chromium decodes neither MPEG-4 Part 2 nor AC-3, and the web client declares no MPEG-TS, which is
 # what makes the remux and transcode cases certain (docs/playback-remux-rig.md).
 set -euo pipefail
@@ -152,6 +155,7 @@ FILM_ROOT="$DATADIR/media/films"
 SERIES_ROOT="$DATADIR/media/series"
 LONG_SERIES_ROOT="$DATADIR/media/long-series"
 SAGA_ROOT="$DATADIR/media/saga"
+BOOK_ROOT="$DATADIR/media/books"
 LOG_FILE="$DATADIR/server.log"
 mkdir -p "$CONFIG_DIR" "$MEDIA_DIR" "$PROBE_DIR"
 
@@ -495,6 +499,68 @@ saga_film "The Chase" 2014 01
 saga_film "Another Chase" 2017 02
 saga_film "Chase of the Toys" 2019 01
 
+# --- BOOKS: one of each format that a reader of the web client opens. ----------------------------
+mkdir -p "$BOOK_ROOT"
+log "fixture: $BOOK_ROOT (books)"
+for format in epub mobi azw3; do
+    cp "tests/Tesserafin.Providers.Tests/Test Data/Books/tide.$format" "$BOOK_ROOT/Tide in $format.$format"
+done
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=600x900:rate=1:duration=12" "$BOOK_ROOT/page-%02d.jpg"
+python3 - "$BOOK_ROOT" <<'PY'
+import base64
+import pathlib
+import sys
+import zipfile
+
+books = pathlib.Path(sys.argv[1])
+pages = sorted(books.glob("page-*.jpg"))
+with zipfile.ZipFile(books / "Gulls.cbz", "w") as comic:
+    for page in pages:
+        comic.write(page, page.name)
+
+paragraph = "<p>" + "The bell rang under the fog, too slow for a buoy. " * 12 + "</p>"
+chapters = "".join(
+    f"<section><title><p>Chapter {number}</p></title>{paragraph * 20}</section>" for number in range(1, 5)
+)
+cover = base64.b64encode(pages[0].read_bytes()).decode()
+(books / "bell.fb2").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">'
+    "<description><title-info><genre>sf_history</genre>"
+    "<author><first-name>In\u00e8s</first-name><last-name>Carrow</last-name></author>"
+    "<book-title>The Slow Bell</book-title><annotation><p>A novel to turn the pages of.</p></annotation>"
+    '<coverpage><image l:href="#cover.jpg"/></coverpage><lang>en</lang></title-info></description>'
+    f'<body>{chapters}</body><binary id="cover.jpg" content-type="image/jpeg">{cover}</binary></FictionBook>',
+    encoding="utf-8",
+)
+
+# A PDF by hand: its catalog, its pages, one font, and one line on each page.
+count = len(pages)
+objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    f"<< /Type /Pages /Count {count} /Kids [{' '.join(f'{4 + 2 * page} 0 R' for page in range(count))}] >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+]
+for page in range(count):
+    line = f"BT /F1 36 Tf 72 700 Td (Plan {page + 1} of the harbour) Tj ET"
+    objects.append(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        f"/Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * page} 0 R >>"
+    )
+    objects.append(f"<< /Length {len(line)} >>\nstream\n{line}\nendstream")
+document = "%PDF-1.4\n"
+places = []
+for number, content in enumerate(objects, 1):
+    places.append(len(document))
+    document += f"{number} 0 obj\n{content}\nendobj\n"
+table = len(document)
+document += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n"
+document += "".join(f"{place:010d} 00000 n \n" for place in places)
+document += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n"
+(books / "Harbour Plans.pdf").write_text(document, encoding="ascii")
+PY
+rm "$BOOK_ROOT"/page-*.jpg
+
 # ---------------------------------------------------------------------------
 # network.xml: the server takes its port from there and ignores ASPNETCORE_URLS
 # ---------------------------------------------------------------------------
@@ -630,6 +696,7 @@ add_library "Film Probes" "" "$FILM_ROOT" false
 add_library "Series Probes" tvshows "$SERIES_ROOT" false
 add_library "Series Marathon" tvshows "$LONG_SERIES_ROOT" false
 add_library "Saga Probes" "" "$SAGA_ROOT" false
+add_library "Book Probes" books "$BOOK_ROOT" false
 add_library "Codec Probes" homevideos "$PROBE_DIR" true
 
 # ---------------------------------------------------------------------------

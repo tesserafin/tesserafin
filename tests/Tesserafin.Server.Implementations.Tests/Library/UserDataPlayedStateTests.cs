@@ -134,6 +134,25 @@ public sealed class UserDataPlayedStateTests
         Assert.Equal(played || position > 0, data.LastPlayedDate.HasValue);
     }
 
+    /// <summary>A book has no minutes: its place is a part of one second.</summary>
+    /// <param name="part">The part of the book before the page.</param>
+    /// <param name="played">Whether the book is then read.</param>
+    /// <param name="position">The place it keeps.</param>
+    [Theory]
+    [InlineData(0, false, 0)]
+    [InlineData(0.01, false, 0.01)]
+    [InlineData(0.97, false, 0.97)]
+    [InlineData(1, true, 0)]
+    public void Book_KeepsEveryPlace_AndIsReadAtItsLastPage(double part, bool played, double position)
+    {
+        var data = Data(played: false);
+
+        var finished = CreateManager().UpdatePlayState(new Book(), data, (long)(part * TimeSpan.TicksPerSecond));
+
+        Assert.Equal((played, played), (finished, data.Played));
+        Assert.Equal((long)(position * TimeSpan.TicksPerSecond), data.PlaybackPositionTicks);
+    }
+
     [Theory]
     [InlineData(60, false, 60)]
     [InlineData(290, true, 0)]

@@ -20,6 +20,8 @@ namespace Tesserafin.Model.Tests.Net
         [InlineData(".azw3", "application/vnd.amazon.ebook")]
         [InlineData(".eot", "application/vnd.ms-fontobject")]
         [InlineData(".epub", "application/epub+zip")]
+        [InlineData(".fb2", "application/x-fictionbook+xml")]
+        [InlineData(".fbz", "application/x-zip-compressed-fb2")]
         [InlineData(".json", "application/json")]
         [InlineData(".mobi", "application/x-mobipocket-ebook")]
         [InlineData(".opf", "application/oebps-package+xml")]

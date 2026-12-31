@@ -7,14 +7,13 @@ using Tesserafin.Controller.Entities;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Resolvers;
 using Tesserafin.Data.Enums;
-using Tesserafin.Extensions;
 using Tesserafin.Naming.Book;
 
 namespace Tesserafin.Server.Core.Library.Resolvers.Books
 {
     public class BookResolver : ItemResolver<Book>
     {
-        private readonly string[] _validExtensions = { ".azw", ".azw3", ".cb7", ".cbr", ".cbt", ".cbz", ".epub", ".mobi", ".pdf" };
+        private readonly string[] _validExtensions = { ".azw", ".azw3", ".cb7", ".cbr", ".cbt", ".cbz", ".epub", ".fb2", ".fb2.zip", ".fbz", ".mobi", ".pdf" };
 
         protected override Book? Resolve(ItemResolveArgs args)
         {
@@ -31,14 +30,12 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Books
                 return GetBook(args);
             }
 
-            var extension = Path.GetExtension(args.Path.AsSpan());
-
-            if (!_validExtensions.Contains(extension, StringComparison.OrdinalIgnoreCase))
+            if (GetExtension(args.Path) is not { } extension)
             {
                 return null;
             }
 
-            var result = BookFileNameParser.Parse(Path.GetFileNameWithoutExtension(args.Path));
+            var result = BookFileNameParser.Parse(Path.GetFileName(args.Path)[..^extension.Length]);
 
             return new Book
             {
@@ -52,16 +49,12 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Books
             };
         }
 
+        private string? GetExtension(string path)
+            => Array.Find(_validExtensions, extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+
         private Book? GetBook(ItemResolveArgs args)
         {
-            var bookFiles = args.FileSystemChildren.Where(f =>
-            {
-                var fileExtension = Path.GetExtension(f.FullName.AsSpan());
-
-                return _validExtensions.Contains(
-                    fileExtension,
-                    StringComparison.OrdinalIgnoreCase);
-            }).ToList();
+            var bookFiles = args.FileSystemChildren.Where(f => GetExtension(f.FullName) is not null).ToList();
 
             // directory is only considered a book when it contains exactly one supported file
             // other library structures with multiple books to a directory will get picked up as individual files

@@ -440,6 +440,12 @@ namespace Tesserafin.Server.Core.Library
                     data.Played = playedToCompletion = true;
                 }
             }
+            else if (hasRuntime && item is Book && positionTicks >= runtimeTicks)
+            {
+                // Read at its last page only: at 90 % the end of the story is still ahead
+                positionTicks = 0;
+                data.Played = playedToCompletion = true;
+            }
             else if (!hasRuntime)
             {
                 // If we don't know the runtime we'll just have to assume it was fully played

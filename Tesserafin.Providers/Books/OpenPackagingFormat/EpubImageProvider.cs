@@ -54,10 +54,10 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
             return Task.FromResult(new DynamicImageResponse { HasImage = false });
         }
 
-        private async Task<DynamicImageResponse> LoadCover(ZipArchive epub, XmlDocument opf, string opfRootDirectory, CancellationToken cancellationToken)
+        private async Task<DynamicImageResponse> LoadCover(ZipArchive epub, XmlDocument opf, string opfPath, CancellationToken cancellationToken)
         {
             var utilities = new OpfReader<EpubImageProvider>(opf, _logger);
-            var coverReference = utilities.ReadCoverPath(opfRootDirectory);
+            var coverReference = utilities.ReadCoverPath(opfPath);
             if (coverReference == null)
             {
                 return new DynamicImageResponse { HasImage = false };
@@ -97,12 +97,6 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
                 return new DynamicImageResponse { HasImage = false };
             }
 
-            var opfRootDirectory = Path.GetDirectoryName(opfFilePath);
-            if (opfRootDirectory == null)
-            {
-                return new DynamicImageResponse { HasImage = false };
-            }
-
             var opfFile = epub.GetEntry(opfFilePath);
             if (opfFile == null)
             {
@@ -114,7 +108,7 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
             var opfDocument = new XmlDocument();
             opfDocument.Load(opfStream);
 
-            return await LoadCover(epub, opfDocument, opfRootDirectory, cancellationToken).ConfigureAwait(false);
+            return await LoadCover(epub, opfDocument, opfFilePath, cancellationToken).ConfigureAwait(false);
         }
     }
 }

@@ -74,6 +74,8 @@ namespace Tesserafin.Model.Net
             new(".cbr", "application/vnd.comicbook-rar"),
             new(".cbt", "application/x-cbt"),
             new(".cbz", "application/vnd.comicbook+zip"),
+            new(".fb2", "application/x-fictionbook+xml"),
+            new(".fbz", "application/x-zip-compressed-fb2"),
 
             // Type image
             new(".tbn", "image/jpeg"),
