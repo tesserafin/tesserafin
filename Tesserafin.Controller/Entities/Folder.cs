@@ -1374,7 +1374,7 @@ namespace Tesserafin.Controller.Entities
                 ? writes.RefreshShortcutLinksAsync(this, fileSystemChildren, cancellationToken)
                 : Task.FromResult(false);
 
-        public override void FillUserDataDtoValues(UserItemDataDto dto, UserItemData userData, (int Played, int Total) counts)
+        public override void FillUserDataDtoValues(UserItemDataDto dto, UserItemData userData, MediaCounts counts)
         {
             if (!SupportsUserDataFromChildren || !SupportsPlayedStatus)
             {
@@ -1383,6 +1383,7 @@ namespace Tesserafin.Controller.Entities
 
             dto.UnplayedItemCount = counts.Total - counts.Played;
             dto.Played = counts.Played >= counts.Total;
+            dto.IsStarted = counts.InProgress > 0 || (counts.Played > 0 && !dto.Played);
             if (counts.Total > 0)
             {
                 dto.PlayedPercentage = counts.Played / (double)counts.Total * 100;

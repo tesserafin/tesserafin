@@ -284,6 +284,12 @@ namespace Tesserafin.Server.Core.Dto
                     reads.ChildCounts = _itemCountService.GetChildCounts(parentsOfOthers, user);
                 }
 
+                Guid[] series = [.. folders.OfType<Series>().Where(_ => countChildren).Select(show => show.Id)];
+                if (series.Length > 0)
+                {
+                    reads.SeasonCounts = _itemCountService.GetSeasonCounts(series, user);
+                }
+
                 if (options.ContainsField(ItemFields.CanDelete))
                 {
                     reads.CollectionFolders = [.. _libraryManager.GetUserRootFolder().Children.OfType<Folder>()];
@@ -519,6 +525,7 @@ namespace Tesserafin.Server.Core.Dto
                 if (options.ContainsField(ItemFields.ChildCount) && item.SourceType == SourceType.Library && item is not (ICollectionFolder or UserView))
                 {
                     dto.ChildCount = HasMediaAsChildren(item) ? counts.Total : reads.ChildCounts.GetValueOrDefault(item.Id);
+                    dto.SeasonCount = item is Series ? reads.SeasonCounts.GetValueOrDefault(item.Id) : null;
                 }
 
                 if (options.ContainsField(ItemFields.CumulativeRunTimeTicks))
@@ -1490,9 +1497,11 @@ namespace Tesserafin.Server.Core.Dto
 
             public IReadOnlyDictionary<Guid, VersionResumeData> ResumeData { get; set; } = new Dictionary<Guid, VersionResumeData>();
 
-            public IReadOnlyDictionary<Guid, (int Played, int Total)> PlayedCounts { get; set; } = new Dictionary<Guid, (int Played, int Total)>();
+            public IReadOnlyDictionary<Guid, MediaCounts> PlayedCounts { get; set; } = new Dictionary<Guid, MediaCounts>();
 
             public IReadOnlyDictionary<Guid, int> ChildCounts { get; set; } = new Dictionary<Guid, int>();
+
+            public IReadOnlyDictionary<Guid, int> SeasonCounts { get; set; } = new Dictionary<Guid, int>();
 
             public List<Folder>? CollectionFolders { get; set; }
 

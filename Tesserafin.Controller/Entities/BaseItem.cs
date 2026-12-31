@@ -2070,7 +2070,7 @@ namespace Tesserafin.Controller.Entities
             return Name;
         }
 
-        public virtual void FillUserDataDtoValues(UserItemDataDto dto, UserItemData userData, (int Played, int Total) counts)
+        public virtual void FillUserDataDtoValues(UserItemDataDto dto, UserItemData userData, MediaCounts counts)
         {
             if (RunTimeTicks.HasValue)
             {

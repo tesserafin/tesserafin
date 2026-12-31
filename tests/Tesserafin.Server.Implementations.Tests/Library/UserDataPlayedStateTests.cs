@@ -23,23 +23,26 @@ public sealed class UserDataPlayedStateTests
     private readonly Mock<IItemCountService> _counts = new(MockBehavior.Strict);
 
     [Theory]
-    [InlineData(0, 0, true)]
-    [InlineData(2, 2, true)]
-    [InlineData(1, 2, false)]
-    public void Folder_IsPlayedWhenAllItsMediaAre_IgnoringItsOwnUserData(int played, int total, bool expected)
+    [InlineData(0, 0, 0, true, false)]
+    [InlineData(2, 2, 0, true, false)]
+    [InlineData(2, 2, 1, true, true)]
+    [InlineData(1, 2, 0, false, true)]
+    [InlineData(0, 2, 1, false, true)]
+    [InlineData(0, 2, 0, false, false)]
+    public void Folder_IsPlayedOrStartedFromItsMedia_IgnoringItsOwnUserData(int played, int total, int inProgress, bool expected, bool started)
     {
         var folder = new Folder { Id = Guid.NewGuid() };
-        var counts = new Dictionary<Guid, (int Played, int Total)>();
+        var counts = new Dictionary<Guid, MediaCounts>();
         if (total > 0)
         {
-            counts[folder.Id] = (played, total);
+            counts[folder.Id] = new MediaCounts(played, total, inProgress);
         }
 
         _counts.Setup(c => c.GetPlayedAndTotalCounts(new[] { folder.Id }, _user)).Returns(counts);
 
         Assert.Equal(expected, CreateManager().IsPlayed(_user, folder, Data(played: !expected)));
         var dto = CreateManager().GetUserDataDto(folder, _user)!;
-        Assert.Equal((expected, total - played), (dto.Played, dto.UnplayedItemCount));
+        Assert.Equal((expected, total - played, started), (dto.Played, dto.UnplayedItemCount, dto.IsStarted));
     }
 
     [Theory]

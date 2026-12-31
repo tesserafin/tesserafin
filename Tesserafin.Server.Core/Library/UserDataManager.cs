@@ -369,8 +369,8 @@ namespace Tesserafin.Server.Core.Library
 
             if (item is Folder)
             {
-                var (played, total) = _itemCountService.GetPlayedAndTotalCounts([item.Id], user).GetValueOrDefault(item.Id);
-                return played >= total;
+                var counts = _itemCountService.GetPlayedAndTotalCounts([item.Id], user).GetValueOrDefault(item.Id);
+                return counts.Played >= counts.Total;
             }
 
             userData ??= GetUserData(user, item);

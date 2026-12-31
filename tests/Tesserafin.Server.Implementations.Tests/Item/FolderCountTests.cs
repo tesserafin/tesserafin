@@ -6,6 +6,7 @@ using Moq;
 using Tesserafin.Controller;
 using Tesserafin.Controller.Configuration;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Persistence;
 using Tesserafin.Data.Entities;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Model.Configuration;
@@ -54,16 +55,17 @@ public sealed class FolderCountTests : IDisposable
         var empty = Folder("TV.Season", series);
         Played(_user, Media("TV.Episode", first, series));
         Played(_other, Media("TV.Episode", first, series));
-        Media("TV.Episode", second, series);
+        LeftInTheMiddle(_user, Media("TV.Episode", second, series));
+        LeftInTheMiddle(_other, Media("TV.Episode", second, series));
         Media("TV.Episode", second, series).IsVirtualItem = true;
         Media("TV.Episode", second, series).InheritedParentalRatingValue = 18;
 
-        var counts = PlayedAndTotal(series, first, second, empty);
+        var counts = Counts(series, first, second, empty);
 
-        Assert.Equal((1, 3), counts(series));
-        Assert.Equal((1, 2), counts(first));
-        Assert.Equal((0, 1), counts(second));
-        Assert.Equal((0, 0), counts(empty));
+        Assert.Equal(new MediaCounts(1, 4, 1), counts(series));
+        Assert.Equal(new MediaCounts(1, 2, 0), counts(first));
+        Assert.Equal(new MediaCounts(0, 2, 1), counts(second));
+        Assert.Equal(new MediaCounts(0, 0, 0), counts(empty));
     }
 
     [Fact]
@@ -82,10 +84,10 @@ public sealed class FolderCountTests : IDisposable
         Link(outer, series, film, inner);
         Link(inner, outer);
 
-        var counts = PlayedAndTotal(outer, inner);
+        var counts = Counts(outer, inner);
 
-        Assert.Equal((2, 4), counts(outer));
-        Assert.Equal((2, 4), counts(inner));
+        Assert.Equal(new MediaCounts(2, 4, 0), counts(outer));
+        Assert.Equal(new MediaCounts(2, 4, 0), counts(inner));
     }
 
     [Fact]
@@ -110,7 +112,34 @@ public sealed class FolderCountTests : IDisposable
         Assert.Empty(_plans.RepeatedReads);
     }
 
-    private Func<BaseItemEntity, (int Played, int Total)> PlayedAndTotal(params BaseItemEntity[] folders)
+    [Fact]
+    public void Seasons_AreCountedWithoutTheSpecials()
+    {
+        var series = Folder("TV.Series");
+        var unsorted = Folder("TV.Series");
+        Season(series, 0);
+        Season(series, 1);
+        Season(series, 2);
+        Season(series, 3).IsVirtualItem = true;
+        Season(series, 4).InheritedParentalRatingValue = 18;
+        Season(series, null);
+        Media("TV.Episode", unsorted);
+        _context.SaveChanges();
+
+        var seasons = _counts.GetSeasonCounts([series.Id, unsorted.Id], _user);
+
+        Assert.Equal(2, Assert.Single(seasons).Value);
+        Assert.Empty(_plans.RepeatedReads);
+    }
+
+    private BaseItemEntity Season(BaseItemEntity series, int? number)
+    {
+        var season = Folder("TV.Season", series);
+        season.IndexNumber = number;
+        return season;
+    }
+
+    private Func<BaseItemEntity, MediaCounts> Counts(params BaseItemEntity[] folders)
     {
         _context.SaveChanges();
         var counts = _counts.GetPlayedAndTotalCounts([.. folders.Select(folder => folder.Id)], _user);
@@ -134,6 +163,10 @@ public sealed class FolderCountTests : IDisposable
     private void Link(BaseItemEntity folder, params BaseItemEntity[] children)
         => _context.LinkedChildren.AddRange(children.Select(child => new LinkedChildEntity { ParentId = folder.Id, ChildId = child.Id, ChildType = LinkedChildType.Manual }));
 
-    private void Played(User user, BaseItemEntity item)
-        => _context.UserData.Add(new UserData { ItemId = item.Id, Item = null!, UserId = user.Id, User = null!, CustomDataKey = item.Id.ToString("N"), Played = true });
+    private void Played(User user, BaseItemEntity item) => Keep(user, item, true, 0);
+
+    private void LeftInTheMiddle(User user, BaseItemEntity item) => Keep(user, item, false, TimeSpan.TicksPerMinute);
+
+    private void Keep(User user, BaseItemEntity item, bool played, long position)
+        => _context.UserData.Add(new UserData { ItemId = item.Id, Item = null!, UserId = user.Id, User = null!, CustomDataKey = item.Id.ToString("N"), Played = played, PlaybackPositionTicks = position });
 }

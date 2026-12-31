@@ -26,6 +26,12 @@ namespace Tesserafin.Model.Dto
         public int? UnplayedItemCount { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the user is in the middle of a series, or of another folder: something in
+        /// it was left in the middle, or only a part of it was played. Not set for what is not a folder.
+        /// </summary>
+        public bool? IsStarted { get; set; }
+
+        /// <summary>
         /// Gets or sets the playback position ticks.
         /// </summary>
         /// <value>The playback position ticks.</value>

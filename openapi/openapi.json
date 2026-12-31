@@ -2631,6 +2631,12 @@
             "nullable": true,
             "type": "array"
           },
+          "SeasonCount": {
+            "description": "Gets or sets the number of seasons of a series, without the specials. It comes with the child count.",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
           "SeasonId": {
             "description": "Gets or sets the season identifier.",
             "format": "uuid",
@@ -15113,6 +15119,11 @@
           },
           "IsResumeDismissed": {
             "description": "Gets or sets a value indicating whether the item is hidden from Continue Watching.",
+            "type": "boolean"
+          },
+          "IsStarted": {
+            "description": "Gets or sets a value indicating whether the user is in the middle of a series, or of another folder: something in\nit was left in the middle, or only a part of it was played. Not set for what is not a folder.",
+            "nullable": true,
             "type": "boolean"
           },
           "ItemId": {

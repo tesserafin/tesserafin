@@ -255,12 +255,12 @@ public class ItemCountService : IItemCountService
     }
 
     /// <inheritdoc/>
-    public IReadOnlyDictionary<Guid, (int Played, int Total)> GetPlayedAndTotalCounts(IReadOnlyCollection<Guid> folderIds, User user)
+    public IReadOnlyDictionary<Guid, MediaCounts> GetPlayedAndTotalCounts(IReadOnlyCollection<Guid> folderIds, User user)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (folderIds.Count == 0)
         {
-            return new Dictionary<Guid, (int Played, int Total)>();
+            return new Dictionary<Guid, MediaCounts>();
         }
 
         using var dbContext = _dbProvider.CreateDbContext();
@@ -269,13 +269,13 @@ public class ItemCountService : IItemCountService
 
         var counts = GetMediaOf(dbContext, folders, media, user.Id)
             .GroupBy(item => item.FolderId)
-            .Select(folder => new { folder.Key, Total = folder.Count(), Played = folder.Count(item => item.Played) })
-            .ToDictionary(folder => folder.Key, folder => (folder.Played, folder.Total));
+            .Select(folder => new { folder.Key, Total = folder.Count(), Played = folder.Count(item => item.Played), InProgress = folder.Count(item => item.InProgress) })
+            .ToDictionary(folder => folder.Key, folder => new MediaCounts(folder.Played, folder.Total, folder.InProgress));
 
         foreach (var (folder, collections) in GetNestedCollections(dbContext, folders))
         {
-            var items = GetMediaOf(dbContext, collections, media, user.Id).Select(item => new { item.Id, item.Played }).Distinct();
-            counts[folder] = (items.Count(item => item.Played), items.Count());
+            var items = GetMediaOf(dbContext, collections, media, user.Id).Select(item => new { item.Id, item.Played, item.InProgress }).Distinct();
+            counts[folder] = new MediaCounts(items.Count(item => item.Played), items.Count(), items.Count(item => item.InProgress));
         }
 
         return counts;
@@ -309,21 +309,41 @@ public class ItemCountService : IItemCountService
         return counts;
     }
 
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<Guid, int> GetSeasonCounts(IReadOnlyCollection<Guid> seriesIds, User user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        using var dbContext = _dbProvider.CreateDbContext();
+        var type = _itemTypeLookup.BaseItemKindNames[BaseItemKind.Season];
+
+        return _queryHelpers.ApplyAccessFiltering(dbContext, dbContext.BaseItems.Where(season => season.Type == type && !season.IsVirtualItem && season.IndexNumber > 0), new InternalItemsQuery(user))
+            .Where(season => season.ParentId != null)
+            .WhereOneOrMany([.. seriesIds], season => season.ParentId!.Value)
+            .GroupBy(season => season.ParentId!.Value)
+            .Select(series => new { series.Key, Count = series.Count() })
+            .ToDictionary(series => series.Key, series => series.Count);
+    }
+
     // The media in the folders at any depth, those that the folders link to, and those in the folders they link to.
     private static IQueryable<FolderMedia> GetMediaOf(TesserafinDbContext context, Guid[] folders, IQueryable<BaseItemEntity> media, Guid userId)
     {
-        var items = media.Select(item => new { item.Id, Played = item.UserData!.Any(data => data.UserId == userId && data.Played) });
+        var items = media.Select(item => new
+        {
+            item.Id,
+            Played = item.UserData!.Any(data => data.UserId == userId && data.Played),
+            InProgress = item.UserData!.Any(data => data.UserId == userId && data.PlaybackPositionTicks > 0)
+        });
         var links = context.LinkedChildren.WhereOneOrMany(folders, link => link.ParentId);
 
         return context.AncestorIds
             .WhereOneOrMany(folders, ancestor => ancestor.ParentItemId)
-            .Join(items, ancestor => ancestor.ItemId, item => item.Id, (ancestor, item) => new FolderMedia { FolderId = ancestor.ParentItemId, Id = item.Id, Played = item.Played })
+            .Join(items, ancestor => ancestor.ItemId, item => item.Id, (ancestor, item) => new FolderMedia { FolderId = ancestor.ParentItemId, Id = item.Id, Played = item.Played, InProgress = item.InProgress })
             .Union(links
-                .Join(items, link => link.ChildId, item => item.Id, (link, item) => new FolderMedia { FolderId = link.ParentId, Id = item.Id, Played = item.Played }))
+                .Join(items, link => link.ChildId, item => item.Id, (link, item) => new FolderMedia { FolderId = link.ParentId, Id = item.Id, Played = item.Played, InProgress = item.InProgress }))
             .Union(links
                 .Where(link => link.Child!.IsFolder)
                 .Join(context.AncestorIds, link => link.ChildId, ancestor => ancestor.ParentItemId, (link, ancestor) => new { link.ParentId, ancestor.ItemId })
-                .Join(items, link => link.ItemId, item => item.Id, (link, item) => new FolderMedia { FolderId = link.ParentId, Id = item.Id, Played = item.Played }));
+                .Join(items, link => link.ItemId, item => item.Id, (link, item) => new FolderMedia { FolderId = link.ParentId, Id = item.Id, Played = item.Played, InProgress = item.InProgress }));
     }
 
     // A collection may contain collections, at any depth: they are listed with the folder that they are in.
@@ -369,5 +389,7 @@ public class ItemCountService : IItemCountService
         public Guid Id { get; init; }
 
         public bool Played { get; init; }
+
+        public bool InProgress { get; init; }
     }
 }

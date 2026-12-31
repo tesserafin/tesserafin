@@ -3,6 +3,7 @@
 using System;
 using System.Text.Json.Serialization;
 using Tesserafin.Controller.Library;
+using Tesserafin.Controller.Persistence;
 using Tesserafin.Model.Dto;
 
 namespace Tesserafin.Controller.Entities
@@ -137,7 +138,7 @@ namespace Tesserafin.Controller.Entities
         /// <param name="counts">For a folder, how many of its media the user played, and how many there are.</param>
         /// <param name="resume">For an item with several versions, the data of the version that was played last.</param>
         /// <returns>The data.</returns>
-        public UserItemDataDto ToDto(BaseItem item, (int Played, int Total) counts, VersionResumeData? resume)
+        public UserItemDataDto ToDto(BaseItem item, MediaCounts counts, VersionResumeData? resume)
         {
             var dto = new UserItemDataDto
             {

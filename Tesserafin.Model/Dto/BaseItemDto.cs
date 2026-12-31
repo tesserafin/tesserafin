@@ -327,6 +327,11 @@ namespace Tesserafin.Model.Dto
         public int? ChildCount { get; set; }
 
         /// <summary>
+        /// Gets or sets the number of seasons of a series, without the specials. It comes with the child count.
+        /// </summary>
+        public int? SeasonCount { get; set; }
+
+        /// <summary>
         /// Gets or sets the name of the series.
         /// </summary>
         /// <value>The name of the series.</value>
