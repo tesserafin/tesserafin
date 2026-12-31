@@ -251,7 +251,10 @@ public sealed class ContentPackItemQueryTests : IDisposable
         });
 
         Assert.Equal(["A band"], _repository.GetAlbumArtists(Query(packId)).Items.Select(group => group.Item.Name));
-        Assert.Equal(["Jazz"], _repository.GetMusicGenres(Query(packId)).Items.Select(group => group.Item.Name));
+
+        var genres = _repository.GetMusicGenres(Query(packId));
+        Assert.Equal(["Jazz"], genres.Items.Select(group => group.Item.Name));
+        Assert.Equal(1, genres.TotalRecordCount);
 
         var ofGenre = Query(packId);
         ofGenre.GenreIds = [jazz];

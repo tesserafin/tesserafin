@@ -57,7 +57,7 @@ namespace Tesserafin.Providers.Books.OpenPackagingFormat
             var named = _document.SelectSingleNode("//opf:meta[@name='cover']/@content", _namespaceManager)?.Value;
             var cover = images.Find(image => image.GetAttribute("properties").Split(' ').Contains("cover-image"))
                 ?? images.Find(image => !string.IsNullOrEmpty(named) && image.GetAttribute("id") == named)
-                ?? images.Find(image => !string.IsNullOrEmpty(named) && ("/" + image.GetAttribute("href")).EndsWith("/" + named, StringComparison.Ordinal))
+                ?? images.Find(image => !string.IsNullOrEmpty(named) && ("/" + Uri.UnescapeDataString(image.GetAttribute("href"))).EndsWith("/" + Uri.UnescapeDataString(named), StringComparison.OrdinalIgnoreCase))
                 ?? images.Find(image => image.GetAttribute("id") is "cover" or "cover-image" or "cover-img" or "coverimage");
 
             return cover is null

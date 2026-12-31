@@ -749,7 +749,7 @@ except Exception:
     sys.exit(1)
 types = [i.get("CollectionType") for i in items]
 names = [i.get("Name") for i in items]
-sys.exit(0 if types.count("movies") == 1 and "homevideos" in types and {"Film Probes", "Saga Probes", "Book Probes", "Music Probes", "Photo Probes"} <= set(names) and "tvshows" in types else 1)
+sys.exit(0 if types.count("movies") == 1 and {"Codec Probes", "Film Probes", "Saga Probes", "Book Probes", "Music Probes", "Photo Probes"} <= set(names) and "tvshows" in types else 1)
 ' 2>/dev/null; then
         views_ready=1
         break
@@ -765,7 +765,7 @@ fi
 log "the library views are visible in /UserViews"
 
 MOVIES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("CollectionType") == "movies"))')"
-PROBES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("CollectionType") == "homevideos"))')"
+PROBES_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("Name") == "Codec Probes"))')"
 SAGA_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("Name") == "Saga Probes"))')"
 FILMS_VIEW_ID="$(printf '%s' "$VIEWS" | python3 -c 'import json,sys; print(next(i["Id"] for i in json.load(sys.stdin)["Items"] if i.get("Name") == "Film Probes"))')"
 

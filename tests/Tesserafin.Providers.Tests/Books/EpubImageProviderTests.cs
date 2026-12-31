@@ -26,6 +26,7 @@ public sealed class EpubImageProviderTests : IDisposable
     [InlineData("OEBPS/book.opf", "OEBPS/cover.jpg", "", "<item id='a' href='cover.jpg' media-type='image/jpeg' properties='svg cover-image'/>")]
     [InlineData("OEBPS/book.opf", "OEBPS/art/1.jpg", "<meta name='cover' content='a'/>", "<item id='b' href='2.jpg' media-type='image/jpeg'/><item id='a' href='art/1.jpg' media-type='image/jpeg'/>")]
     [InlineData("OEBPS/book.opf", "OEBPS/Images/c.jpg", "<meta name='cover' content='c.jpg'/>", "<item id='a' href='Images/c.jpg' media-type='image/jpeg'/>")]
+    [InlineData("OEBPS/book.opf", "OEBPS/Images/My Art.jpg", "<meta name='cover' content='my art.jpg'/>", "<item id='a' href='Images/My%20Art.jpg' media-type='image/jpeg'/>")]
     [InlineData("OEBPS/book.opf", "OEBPS/c.jpg", "<meta name='cover' content=\"it's\"/>", "<item id='cover-image' href='c.jpg' media-type='image/jpeg'/>")]
     [InlineData("OEBPS/text/book.opf", "OEBPS/my art/c.jpg", "", "<item id='cover' href='../my%20art/c.jpg' media-type='image/jpeg'/>")]
     [InlineData("book.opf", "c.jpg", "", "<item id='cover' href='c.jpg' media-type='image/jpeg'/>")]
