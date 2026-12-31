@@ -100,9 +100,6 @@ echo "== fresh named-volume install: up + API reachable + first-run state =="
 dc up -d >/dev/null
 wait_api || { fail "API never answered"; dc logs --tail 40; exit 1; }
 pass "server reachable on :${PORT} after compose up"
-# The service that answers the home network. One that cannot run is started again and again.
-DISCOVERY="$(docker inspect tesserafin-discovery --format '{{.State.Status}} {{.RestartCount}}' 2>/dev/null || true)"
-[[ "${DISCOVERY}" == "running 0" ]] && pass "the home network is answered" || fail "the service discovery does not run (${DISCOVERY})"
 dc exec -T tesserafin id -u | grep -qx 10000 && pass "runs as non-root uid 10000" || fail "not uid 10000"
 # Media is read-only.
 if dc exec -T tesserafin sh -c 'touch /media/.should-fail' 2>/dev/null; then fail "media is writable (should be ro)"; else pass "media mounted read-only (write rejected)"; fi
@@ -145,6 +142,10 @@ if [[ -d "${SRC_DIR}/docker/browser-gate" ]]; then
 else
   fail "docker/browser-gate is missing — the A3 browser gate cannot run"
 fi
+
+# The service that answers the home network. One that cannot run is started again and again.
+DISCOVERY="$(docker inspect tesserafin-discovery --format '{{.State.Status}} {{.RestartCount}}' 2>/dev/null || true)"
+[[ "${DISCOVERY}" == "running 0" ]] && pass "the home network is answered" || fail "the service discovery does not run (${DISCOVERY})"
 
 echo "== survives an in-place restart =="
 dc restart >/dev/null

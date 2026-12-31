@@ -130,7 +130,7 @@ main() {
   fi
 
   https=8920
-  until port_is_free "${https}:8920"; do
+  until [ "${https}" != "${port}" ] && port_is_free "${https}:8920"; do
     https=$((https + 1))
     [ "${https}" -lt 9020 ] || die 'No port is free from 8920 to 9019.'
   done

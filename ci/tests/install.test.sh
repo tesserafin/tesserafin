@@ -34,7 +34,7 @@ echo 'the same command then works, beside a program that holds the ports 8096 an
 python3 -I -c 'import socket, time
 held = [socket.create_server(("0.0.0.0", port)) for port in (8096, 8920)]; time.sleep(600)' &
 listener=$!
-sleep 1
+until (exec 3<>/dev/tcp/127.0.0.1/8920) 2>/dev/null; do sleep 0.1; done
 mkdir -p "it's \$HOME films/Dune"
 chmod o+rX . "it's \$HOME films" "it's \$HOME films/Dune"
 install --dir home --media "it's \$HOME films" || fail 'it failed'
@@ -83,7 +83,8 @@ says 'no folder with a colon'
 echo 'films that the server may not read are said, with the way to mend it'
 mkdir "it's closed"
 chmod 700 "it's closed"
-install --dir private --media "it's closed" || fail 'it failed'
+install --dir private --media "it's closed" --port 8921 || fail 'it failed'
+[ "$(docker port tesserafin 8920/tcp | head -1)" = '0.0.0.0:8922' ] || fail 'HTTPS takes the port that was asked for'
 says 'The server may not read'
 bash -c "$(grep -F 'chmod -R' said)" || fail 'the command that it gives does not work'
 docker compose --project-directory private exec -T tesserafin ls /media >/dev/null || fail 'the server still cannot read them'
