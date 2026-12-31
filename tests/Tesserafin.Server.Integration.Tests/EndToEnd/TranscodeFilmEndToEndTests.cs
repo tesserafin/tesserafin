@@ -222,14 +222,17 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
     {
         var (client, userId) = await SignInAsync("transcode-interlaced");
         var itemId = await SeedVideoAsync("libx264", "aac", isInterlaced: true);
+        var source = Assert.Single(Directory.GetFiles(_workDir, "film-*.mkv"));
+        var (combed, whole) = await EndToEndMediaFixtures.CountCombedFramesAsync(source);
+        Assert.True(combed > 0 && whole == 0, FormattableString.Invariant($"The film is not interlaced: {combed} combed frames, {whole} whole ones"));
         var (browser, constraints) = EndToEndCapabilityPresets.BrowserRemuxOverHls();
 
         var session = await CreateSessionAsync(client, itemId, userId, "transcode-interlaced-ps", browser, constraints);
         Assert.Equal([TransformKind.RemuxContainer, TransformKind.TranscodeVideo, TransformKind.CopyAudio], session.Transforms);
         var playlist = await ReadPlaylistAsync(client, (await GetDescriptorAsync(client, session.Id)).Url);
-        Assert.NotEmpty(await GetBytesAsync(client, playlist.Segments[0]));
-        var command = Assert.Single(await FfmpegCommandsAsync(itemId));
-        Assert.Matches("-vf \\S*(yadif|bwdif)=", command);
+        var produced = await WriteProducedAsync(await GetBytesAsync(client, playlist.Init), await GetBytesAsync(client, playlist.Segments[0]));
+        (combed, whole) = await EndToEndMediaFixtures.CountCombedFramesAsync(produced);
+        Assert.True(whole > 0 && combed <= 1, FormattableString.Invariant($"The browser gets {combed} combed frames and {whole} whole ones"));
         await StopAsync(client, session.Id);
 
         var television = browser with
@@ -669,7 +672,8 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
             audioEncoder,
             secondAudioTrack,
             avi ? "avi" : "matroska",
-            channels);
+            channels,
+            isInterlaced);
 
         var audioCodec = string.Equals(audioEncoder, Ac3, StringComparison.Ordinal) ? Ac3 : "aac";
         List<MediaStream> streams =
@@ -729,13 +733,18 @@ public sealed partial class TranscodeFilmEndToEndTests : IClassFixture<SessionsA
     /// </summary>
     private async Task<IReadOnlyList<string>> ProbeProducedAsync(byte[] init, byte[] segment, bool withWidth)
     {
-        Assert.NotEmpty(segment);
-        var produced = Path.Combine(_workDir, $"produced-{Guid.NewGuid():N}.mp4");
-        await File.WriteAllBytesAsync(produced, [.. init, .. segment], TestContext.Current.CancellationToken);
-        var streams = await EndToEndMediaFixtures.ProbeStreamsAsync(produced);
+        var streams = await EndToEndMediaFixtures.ProbeStreamsAsync(await WriteProducedAsync(init, segment));
         return withWidth
             ? streams
             : streams.Select(line => string.Join(',', line.Split(',').Take(2))).ToList();
+    }
+
+    private async Task<string> WriteProducedAsync(byte[] init, byte[] segment)
+    {
+        Assert.NotEmpty(segment);
+        var produced = Path.Combine(_workDir, $"produced-{Guid.NewGuid():N}.mp4");
+        await File.WriteAllBytesAsync(produced, [.. init, .. segment], TestContext.Current.CancellationToken);
+        return produced;
     }
 
     private static Task<PlaybackSessionResponse> CreateSessionAsync(HttpClient client, Guid itemId, Guid userId, string playSessionId)

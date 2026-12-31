@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,7 +16,7 @@ namespace Tesserafin.Server.Integration.Tests.EndToEnd;
 /// decides between direct play, remux and transcode is mostly the request, see
 /// <see cref="EndToEndCapabilityPresets"/>.
 /// </summary>
-public static class EndToEndMediaFixtures
+public static partial class EndToEndMediaFixtures
 {
     /// <summary>The text of the first cue of <see cref="CreateExternalSrt"/>.</summary>
     public const string ExternalSubtitleText = "End-to-end external subtitle fixture";
@@ -146,6 +147,7 @@ public static class EndToEndMediaFixtures
     /// <param name="secondAudioTrack">Whether to add a second audio track, so the audio indices are 1 and 2.</param>
     /// <param name="format">The FFmpeg muxer: <c>matroska</c> or <c>avi</c>.</param>
     /// <param name="channels">The number of channels of its sound.</param>
+    /// <param name="isInterlaced">Whether the even and odd lines of its frames show two instants.</param>
     /// <returns>The full path to the synthesized file.</returns>
     public static async Task<string> CreateFilmAsync(
         string directory,
@@ -155,15 +157,19 @@ public static class EndToEndMediaFixtures
         string audioEncoder,
         bool secondAudioTrack = false,
         string format = "matroska",
-        int channels = 2)
+        int channels = 2,
+        bool isInterlaced = false)
     {
         var path = Path.Combine(directory, fileName);
         var duration = durationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // Each interlaced frame holds two instants of the source, one on its even lines and one on its odd lines.
+        var picture = isInterlaced ? "rate=30" : "rate=15";
         List<string> arguments =
         [
             "-hide_banner",
             "-y",
-            "-f", "lavfi", "-i", $"testsrc=size={Width}x{Height}:rate=15:duration={duration}",
+            "-f", "lavfi", "-i", $"testsrc=size={Width}x{Height}:{picture}:duration={duration}",
             "-f", "lavfi", "-i", $"sine=frequency=1000:duration={duration}",
         ];
 
@@ -178,6 +184,11 @@ public static class EndToEndMediaFixtures
             arguments.AddRange(["-preset", "ultrafast", "-keyint_min", "15", "-sc_threshold", "0"]);
         }
 
+        if (isInterlaced)
+        {
+            arguments.AddRange(["-vf", "tinterlace=interleave_top", "-flags", "+ilme+ildct"]);
+        }
+
         arguments.AddRange(["-c:a", audioEncoder, "-ac", channels.ToString(System.Globalization.CultureInfo.InvariantCulture), "-f", format, path]);
 
         await RunFfmpegAsync([.. arguments]).ConfigureAwait(false);
@@ -188,6 +199,27 @@ public static class EndToEndMediaFixtures
         }
 
         return path;
+    }
+
+    /// <summary>
+    /// Counts the frames of a video whose even and odd lines show two instants, by looking at the
+    /// pictures and not at what the file says of itself.
+    /// </summary>
+    /// <param name="path">The video to look at.</param>
+    /// <returns>How many frames are combed, and how many are whole pictures.</returns>
+    public static async Task<(int Combed, int Whole)> CountCombedFramesAsync(string path)
+    {
+        var (exitCode, _, stderr) = await RunAsync(
+            E2eApplicationFactory.FfmpegPath,
+            ["-hide_banner", "-i", path, "-an", "-vf", "idet", "-f", "null", "-"]).ConfigureAwait(false);
+        var counts = CombedFrames().Matches(stderr).LastOrDefault();
+        if (exitCode != 0 || counts is null)
+        {
+            throw new InvalidOperationException($"ffmpeg exited {exitCode} on {path}.\nstderr tail: {Tail(stderr)}");
+        }
+
+        int Count(int group) => int.Parse(counts.Groups[group].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+        return (Count(1) + Count(2), Count(3));
     }
 
     /// <summary>
@@ -648,6 +680,9 @@ public static class EndToEndMediaFixtures
 
         return (process.ExitCode, stdout, stderr);
     }
+
+    [GeneratedRegex(@"Multi frame detection: TFF:\s*(\d+) BFF:\s*(\d+) Progressive:\s*(\d+)")]
+    private static partial Regex CombedFrames();
 
     private static string Tail(string text, int maxChars = 2000) => text.Length <= maxChars ? text : text[^maxChars..];
 }
