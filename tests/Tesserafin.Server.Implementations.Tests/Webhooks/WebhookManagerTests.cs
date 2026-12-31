@@ -107,6 +107,7 @@ public sealed class WebhookManagerTests : IDisposable
     [InlineData(HttpStatusCode.Gone, 1)]
     [InlineData(HttpStatusCode.Redirect, 1)]
     [InlineData(HttpStatusCode.InternalServerError, 4)]
+    [InlineData((HttpStatusCode)1000, 1)] // There is no such answer: the handler fails as nothing should.
     public async Task Send_GivesUp(HttpStatusCode answer, int attempts)
     {
         await using var manager = CreateManager();

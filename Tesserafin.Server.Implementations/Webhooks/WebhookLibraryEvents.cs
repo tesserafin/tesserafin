@@ -80,6 +80,7 @@ public sealed class WebhookLibraryEvents : IHostedService, IDisposable
     {
         _changes.ItemAdded -= OnItemAdded;
         _changes.ItemUpdated -= OnItemUpdated;
+        _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         return Task.CompletedTask;
     }
 
@@ -141,13 +142,17 @@ public sealed class WebhookLibraryEvents : IHostedService, IDisposable
                     Wait();
                     return;
                 }
-
-                _added.ExceptWith(added);
             }
 
             if (items.Length > 0)
             {
                 await _webhooks.SendAsync("library.added", new { Total = items.Length, Items = items.Take(MaxNamed).Select(Describe) }).ConfigureAwait(false);
+            }
+
+            // What could not be told goes with the next ones.
+            lock (_gate)
+            {
+                _added.ExceptWith(added);
             }
         }
         catch (Exception exception)

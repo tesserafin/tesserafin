@@ -193,7 +193,15 @@ public sealed class WebhookManager(
         {
             await foreach (var message in target.Queue.Reader.ReadAllAsync(target.Stop.Token).ConfigureAwait(false))
             {
-                await DeliverWithRetriesAsync(target, message).ConfigureAwait(false);
+                try
+                {
+                    await DeliverWithRetriesAsync(target, message).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // One message that goes wrong must not keep the application from hearing the next ones.
+                    logger.LogError(exception, "{Type} could not be sent to the application {Name}", message.Type, target.LogName);
+                }
             }
         }
         catch (OperationCanceledException) when (target.Stop.IsCancellationRequested)

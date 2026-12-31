@@ -118,7 +118,7 @@ hwa_library_item() { # $1=port $2=token $3=userId
 # server has to convert it.
 hwa_transcode() { # $1=port $2=token $3=itemId $4=outfile -> prints "http=<code> bytes=<n>"
   local auth="Authorization: MediaBrowser Token=\"${2}\"" session url
-  session="$(curl -fsS -H "${auth}" -H 'Content-Type: application/json' "http://127.0.0.1:${1}/Playback/Sessions" -d '{
+  session="$(curl -fsS --max-time 180 -H "${auth}" -H 'Content-Type: application/json' "http://127.0.0.1:${1}/Playback/Sessions" -d '{
     "ItemId": "'"${3}"'", "PlaySessionId": "hwa-'"${RANDOM}"'",
     "Capabilities": {
       "Decode": {
@@ -133,7 +133,8 @@ hwa_transcode() { # $1=port $2=token $3=itemId $4=outfile -> prints "http=<code>
       "AllowAudioStreamCopy": true, "SubtitleMode": "None", "PreferredSubtitleLanguages": [],
       "AlwaysBurnInSubtitleWhenTranscoding": false, "StartTimeTicks": 0
     }}' | json_field 'd["Id"]')" || { echo "http=000 bytes=0"; return 0; }
-  url="$(curl -fsS -H "${auth}" "http://127.0.0.1:${1}/Playback/Sessions/${session}/Stream" | json_field 'd["Url"]')"
+  url="$(curl -fsS --max-time 180 -H "${auth}" "http://127.0.0.1:${1}/Playback/Sessions/${session}/Stream" | json_field 'd["Url"]')" \
+    || { echo "http=000 bytes=0"; return 0; }
   curl -s -o "${4}" -w 'http=%{http_code} bytes=%{size_download}' --max-time 180 -H "${auth}" "http://127.0.0.1:${1}${url}"
 }
 

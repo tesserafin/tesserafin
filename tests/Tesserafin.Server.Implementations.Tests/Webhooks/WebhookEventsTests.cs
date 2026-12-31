@@ -31,7 +31,9 @@ public sealed class WebhookEventsTests
     private readonly List<(string Type, JsonElement Data)> _sent = [];
     private readonly Mock<IWebhookManager> _webhooks = new();
 
-    public WebhookEventsTests()
+    public WebhookEventsTests() => Listen();
+
+    private void Listen()
         => _webhooks.Setup(webhooks => webhooks.SendAsync(It.IsAny<string>(), It.IsAny<object>()))
             .Callback((string type, object data) => _sent.Add((type, JsonSerializer.SerializeToElement(data, _json))))
             .Returns(Task.CompletedTask);
@@ -155,6 +157,17 @@ public sealed class WebhookEventsTests
         }
 
         Assert.Equal(2, _sent.Count);
+
+        // What could not be told is told with the next ones.
+        time.Advance(WebhookLibraryEvents.Quiet);
+        var told = _sent.Count;
+        _webhooks.Setup(webhooks => webhooks.SendAsync(It.IsAny<string>(), It.IsAny<object>())).ThrowsAsync(new InvalidOperationException("No database"));
+        Add(new Movie { Name = "Film" });
+        time.Advance(WebhookLibraryEvents.Quiet);
+        Listen();
+        Add(new Movie { Name = "Another film" });
+        time.Advance(WebhookLibraryEvents.Quiet);
+        Assert.Equal((told + 1, 2), (_sent.Count, _sent[^1].Data.GetProperty("total").GetInt32()));
 
         void Add(BaseItem item)
         {
