@@ -5,6 +5,7 @@ using Tesserafin.Controller.Events.Session;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Lyrics;
 using Tesserafin.Controller.Subtitles;
+using Tesserafin.Controller.Webhooks;
 using Tesserafin.Data.Events.System;
 using Tesserafin.Data.Events.Users;
 using Tesserafin.Model.Tasks;
@@ -13,6 +14,7 @@ using Tesserafin.Server.Implementations.Events.Consumers.Security;
 using Tesserafin.Server.Implementations.Events.Consumers.Session;
 using Tesserafin.Server.Implementations.Events.Consumers.System;
 using Tesserafin.Server.Implementations.Events.Consumers.Users;
+using Tesserafin.Server.Implementations.Webhooks;
 
 namespace Tesserafin.Server.Implementations.Events
 {
@@ -45,6 +47,14 @@ namespace Tesserafin.Server.Implementations.Events
             collection.AddScoped<IEventConsumer<PendingRestartEventArgs>, PendingRestartNotifier>();
             collection.AddScoped<IEventConsumer<TaskCompletionEventArgs>, TaskCompletedLogger>();
             collection.AddScoped<IEventConsumer<TaskCompletionEventArgs>, TaskCompletedNotifier>();
+
+            // Other applications
+            collection.AddSingleton<IWebhookManager, WebhookManager>();
+            collection.AddSingleton<WebhookPlaybackEvents>();
+            collection.AddSingleton<IEventConsumer<PlaybackStartEventArgs>>(provider => provider.GetRequiredService<WebhookPlaybackEvents>());
+            collection.AddSingleton<IEventConsumer<PlaybackProgressEventArgs>>(provider => provider.GetRequiredService<WebhookPlaybackEvents>());
+            collection.AddSingleton<IEventConsumer<PlaybackStopEventArgs>>(provider => provider.GetRequiredService<WebhookPlaybackEvents>());
+            collection.AddHostedService<WebhookLibraryEvents>();
 
             // Update consumers
 

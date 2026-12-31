@@ -13,6 +13,12 @@ GitHub releases, tags and images are deleted. The changelog links to the origina
 
 ## [Unreleased]
 
+### Added
+
+- **The lights follow the film.** The server tells Home Assistant, or any other application, when somebody
+  starts, pauses, resumes or stops something, and what the library has gained. The messages are signed as the
+  Standard Webhooks say: [the recipe](./docs/home-assistant.md), [the messages](./docs/webhooks.md).
+
 ## [0.4.0] - 2026-12-31
 
 The second public pre-release, meant for evaluation. It is a container image only,

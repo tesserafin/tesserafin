@@ -153,6 +153,20 @@ namespace Tesserafin.Server
                     ConnectCallback = HttpClientExtension.OnConnect
                 });
 
+            // The address of an application may be its password, so that nothing logs it, and it goes nowhere else.
+            services.AddHttpClient(NamedClient.Webhooks, c =>
+                {
+                    c.DefaultRequestHeaders.UserAgent.Add(productHeader);
+                    c.Timeout = TimeSpan.FromSeconds(15);
+                })
+                .RemoveAllLoggers()
+                .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler()
+                {
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    ConnectCallback = HttpClientExtension.OnConnect
+                });
+
             // #91 / [A5]: the database check is a real bounded `SELECT 1` behind a one-method
             // interface. The interface is what makes the endpoint's 503 branch testable over HTTP
             // without a production failpoint — see IDatabaseHealthProbe.

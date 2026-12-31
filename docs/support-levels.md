@@ -20,6 +20,7 @@ What is not in these tables has no commitment. None of this is a warranty: see t
 | Update from one version to the next | Beta | Tried from `0.3.0` to `0.4.0`, with accounts, a library and a film marked as watched |
 | Import from Jellyfin 10.11 and 12 | Beta | [Guide](adoption/jellyfin-to-tesserafin.md). It can be undone |
 | Sonarr and Radarr | Beta | Tried with Sonarr 4.0.20 and Radarr 7.1.2. [Guide](sonarr-radarr.md) |
+| Home Assistant | Beta | Tried with Home Assistant 2026.12.4. [Guide](home-assistant.md) |
 | Windows | No commitment | No package is published. [How it is built](distribution/install-windows.md) |
 
 ## Playback

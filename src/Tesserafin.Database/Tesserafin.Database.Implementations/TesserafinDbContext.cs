@@ -35,6 +35,11 @@ public class TesserafinDbContext(DbContextOptions<TesserafinDbContext> options, 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
     /// <summary>
+    /// Gets the <see cref="DbSet{TEntity}"/> containing the applications that are told what happens.
+    /// </summary>
+    public DbSet<Webhook> Webhooks => Set<Webhook>();
+
+    /// <summary>
     /// Gets the <see cref="DbSet{TEntity}"/> containing the devices.
     /// </summary>
     public DbSet<Device> Devices => Set<Device>();

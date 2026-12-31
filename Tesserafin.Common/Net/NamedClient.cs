@@ -29,5 +29,10 @@ namespace Tesserafin.Common.Net
         /// The Jellyfin import client: no redirects, no proxy, bounded time (RFC-0010 §3.1).
         /// </summary>
         public const string Adoption = nameof(Adoption);
+
+        /// <summary>
+        /// Gets the value for the named http client that tells other applications what happens.
+        /// </summary>
+        public const string Webhooks = nameof(Webhooks);
     }
 }

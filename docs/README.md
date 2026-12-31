@@ -21,6 +21,8 @@ define what is published.
 | Configure container hardware acceleration | [A4 hardware acceleration](container/A4-hardware-acceleration.md) |
 | Configure provider credentials | [Provider keys](metadata-provider-keys.md), [secret configuration](secret-configuration.md) |
 | Connect Sonarr or Radarr | [Sonarr and Radarr](sonarr-radarr.md) |
+| Let the lights follow the film | [Home Assistant](home-assistant.md) |
+| Tell another application what happens | [Webhooks](webhooks.md) |
 | Configure XMLTV input | [XMLTV path](xmltv-listings-path.md) |
 | Know what is supported, in beta or without commitment | [Support levels](support-levels.md) |
 | Report an ordinary problem | [Support](support.md) |
