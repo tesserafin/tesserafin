@@ -3,7 +3,6 @@
 #pragma warning disable CS1591
 
 using System;
-using System.Linq;
 using System.Text.Json.Serialization;
 using Tesserafin.Controller.Providers;
 using Tesserafin.Data.Enums;
@@ -72,16 +71,7 @@ namespace Tesserafin.Controller.Entities
         public BookInfo GetLookupInfo()
         {
             var info = GetItemLookupInfo<BookInfo>();
-
-            if (string.IsNullOrEmpty(SeriesName))
-            {
-                info.SeriesName = GetParents().Select(i => i.Name).FirstOrDefault();
-            }
-            else
-            {
-                info.SeriesName = SeriesName;
-            }
-
+            info.SeriesName = SeriesName;
             return info;
         }
     }

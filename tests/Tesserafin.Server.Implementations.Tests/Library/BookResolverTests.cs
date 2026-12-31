@@ -40,11 +40,27 @@ public class BookResolverTests
         Assert.Null(Resolve("/books/Shelf", "one.fb2", "two.epub"));
     }
 
+    [Fact]
+    public void Series_IsTheFolder_UnlessItIsTheLibrary()
+    {
+        Assert.Equal("Tides", Resolve(new Folder(), "/books/Tides/Low Tide.epub")!.SeriesName);
+        Assert.Empty(Resolve(new LibraryFolder(), "/books/Low Tide.epub")!.SeriesName);
+    }
+
     private static Book? Resolve(string path, params string[] files)
+        => Resolve(new Folder(), path, files);
+
+    private static Book? Resolve(Folder parent, string path, params string[] files)
         => new BookResolver().Resolve(new ItemResolveArgs(Mock.Of<IServerApplicationPaths>(), null)
         {
+            Parent = parent,
             CollectionType = CollectionType.books,
             FileInfo = new FileSystemMetadata { FullName = path, IsDirectory = files.Length > 0 },
             FileSystemChildren = [.. files.Select(file => new FileSystemMetadata { FullName = path + "/" + file })]
         });
+
+    private sealed class LibraryFolder : Folder
+    {
+        public override bool IsTopParent => true;
+    }
 }

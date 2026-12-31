@@ -44,7 +44,9 @@ namespace Tesserafin.Server.Core.Library.Resolvers.Books
                 IndexNumber = result.Index,
                 ParentIndexNumber = result.ParentIndex,
                 ProductionYear = result.Year,
-                SeriesName = result.SeriesName ?? Path.GetFileName(Path.GetDirectoryName(args.Path)),
+                // The folder of a library is no series: its books would all be of the series "books".
+                SeriesName = result.SeriesName
+                    ?? (args.Parent?.IsTopParent == true ? string.Empty : Path.GetFileName(Path.GetDirectoryName(args.Path))),
                 IsInMixedFolder = true,
             };
         }
