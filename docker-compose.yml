@@ -71,9 +71,11 @@ services:
       - /config
       - /data
       - /cache
-    # The check of the image is for a server.
+    # The check of the image is for a server. This service has nothing to say but that it runs, and some
+    # versions of Compose (2.38) wait for a container without any check as for one that failed.
     healthcheck:
-      disable: true
+      test: ["CMD", "true"]
+      start_period: 30s
     cap_drop:
       - ALL
     security_opt:
