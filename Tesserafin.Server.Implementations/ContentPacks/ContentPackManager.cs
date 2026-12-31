@@ -80,13 +80,13 @@ public class ContentPackManager : IContentPackManager
                 .Select(e => new { e.Id, e.Media })
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
-            foreach (var pack in fillingThemselves)
+            foreach (var packs in fillingThemselves.GroupBy(e => e.Media, e => e.Id))
             {
-                if (pack.Media.ToItemKind() is { } kind
+                if (packs.Key.ToItemKind() is { } kind
                     && _itemTypeLookup.BaseItemKindNames[kind] is { } type
                     && await dbContext.BaseItems.AnyAsync(e => e.Type == type, cancellationToken).ConfigureAwait(false))
                 {
-                    nonEmpty.Add(pack.Id);
+                    nonEmpty.AddRange(packs);
                 }
             }
 
