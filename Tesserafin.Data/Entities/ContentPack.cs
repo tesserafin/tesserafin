@@ -61,6 +61,21 @@ public class ContentPack
     public string? Description { get; set; }
 
     /// <summary>
+    /// Gets or sets what the pack is for.
+    /// </summary>
+    public ContentPackMedia Media { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the pack holds everything of its <see cref="Media"/>,
+    /// besides what is put in it.
+    /// </summary>
+    /// <remarks>
+    /// Read when the pack is, so a new film is in it as soon as it is in a library: no membership is
+    /// stored for it.
+    /// </remarks>
+    public bool FillsItself { get; set; }
+
+    /// <summary>
     /// Gets or sets the position of the pack in the server's global pack ordering.
     /// </summary>
     public int SortOrder { get; set; }

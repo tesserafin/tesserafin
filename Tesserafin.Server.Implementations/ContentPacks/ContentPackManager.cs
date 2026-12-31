@@ -6,6 +6,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Controller.ContentPacks;
+using Tesserafin.Controller.Persistence;
+using Tesserafin.Data;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
@@ -18,14 +20,17 @@ namespace Tesserafin.Server.Implementations.ContentPacks;
 public class ContentPackManager : IContentPackManager
 {
     private readonly IDbContextFactory<TesserafinDbContext> _dbProvider;
+    private readonly IItemTypeLookup _itemTypeLookup;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ContentPackManager"/> class.
     /// </summary>
     /// <param name="dbProvider">The database provider.</param>
-    public ContentPackManager(IDbContextFactory<TesserafinDbContext> dbProvider)
+    /// <param name="itemTypeLookup">The names of the kinds of items in the database.</param>
+    public ContentPackManager(IDbContextFactory<TesserafinDbContext> dbProvider, IItemTypeLookup itemTypeLookup)
     {
         _dbProvider = dbProvider;
+        _itemTypeLookup = itemTypeLookup;
     }
 
     /// <inheritdoc />
@@ -62,20 +67,40 @@ public class ContentPackManager : IContentPackManager
         var dbContext = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (dbContext.ConfigureAwait(false))
         {
-            return await dbContext.ContentPackMemberships
+            var nonEmpty = await dbContext.ContentPackMemberships
                 .AsNoTracking()
                 .Select(e => e.PackId)
                 .Distinct()
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
+
+            var fillingThemselves = await dbContext.ContentPacks
+                .AsNoTracking()
+                .Where(e => e.FillsItself && !nonEmpty.Contains(e.Id))
+                .Select(e => new { e.Id, e.Media })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var pack in fillingThemselves)
+            {
+                if (pack.Media.ToItemKind() is { } kind
+                    && _itemTypeLookup.BaseItemKindNames[kind] is { } type
+                    && await dbContext.BaseItems.AnyAsync(e => e.Type == type, cancellationToken).ConfigureAwait(false))
+                {
+                    nonEmpty.Add(pack.Id);
+                }
+            }
+
+            return nonEmpty;
         }
     }
 
     /// <inheritdoc />
-    public async Task<ContentPack> CreatePackAsync(string name, string? description, ContentPackOrigin origin, CancellationToken cancellationToken = default)
+    public async Task<ContentPack> CreatePackAsync(ContentPackMetadata metadata, ContentPackOrigin origin, CancellationToken cancellationToken = default)
     {
-        var validatedName = ValidateName(name);
-        var validatedDescription = ValidateDescription(description);
+        ArgumentNullException.ThrowIfNull(metadata);
+        var validatedName = ValidateName(metadata.Name);
+        var validatedDescription = ValidateDescription(metadata.Description);
+        ValidateMedia(metadata);
         var normalizedName = ContentPack.Normalize(validatedName);
 
         var dbContext = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
@@ -100,6 +125,8 @@ public class ContentPackManager : IContentPackManager
                     Name = validatedName,
                     NormalizedName = normalizedName,
                     Description = validatedDescription,
+                    Media = metadata.Media,
+                    FillsItself = metadata.FillsItself,
                     SortOrder = (lastPosition ?? -1) + 1,
                     Origin = origin,
                     DateCreated = DateTime.UtcNow
@@ -131,10 +158,12 @@ public class ContentPackManager : IContentPackManager
     }
 
     /// <inheritdoc />
-    public async Task<ContentPack> UpdatePackAsync(Guid packId, string name, string? description, CancellationToken cancellationToken = default)
+    public async Task<ContentPack> UpdatePackAsync(Guid packId, ContentPackMetadata metadata, CancellationToken cancellationToken = default)
     {
-        var validatedName = ValidateName(name);
-        var validatedDescription = ValidateDescription(description);
+        ArgumentNullException.ThrowIfNull(metadata);
+        var validatedName = ValidateName(metadata.Name);
+        var validatedDescription = ValidateDescription(metadata.Description);
+        ValidateMedia(metadata);
         var normalizedName = ContentPack.Normalize(validatedName);
 
         var dbContext = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
@@ -158,6 +187,8 @@ public class ContentPackManager : IContentPackManager
                 pack.Name = validatedName;
                 pack.NormalizedName = normalizedName;
                 pack.Description = validatedDescription;
+                pack.Media = metadata.Media;
+                pack.FillsItself = metadata.FillsItself;
 
                 try
                 {
@@ -341,12 +372,22 @@ public class ContentPackManager : IContentPackManager
         var dbContext = await _dbProvider.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (dbContext.ConfigureAwait(false))
         {
+            var type = await dbContext.BaseItems
+                .Where(e => e.Id.Equals(itemId))
+                .Select(e => e.Type)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var media = Enum.GetValues<ContentPackMedia>()
+                .Where(e => e.ToItemKind() is { } kind && _itemTypeLookup.BaseItemKindNames[kind] == type)
+                .ToArray();
+
             return await dbContext.ContentPacks
                 .AsNoTracking()
-                .Where(e => dbContext.ContentPackMemberships
-                    .Where(m => m.ItemId.Equals(itemId))
-                    .Select(m => m.PackId)
-                    .Contains(e.Id))
+                .Where(e => (e.FillsItself && media.Contains(e.Media))
+                    || dbContext.ContentPackMemberships
+                        .Where(m => m.ItemId.Equals(itemId))
+                        .Select(m => m.PackId)
+                        .Contains(e.Id))
                 .OrderBy(e => e.SortOrder)
                 .ThenBy(e => e.Id)
                 .ToListAsync(cancellationToken)
@@ -372,6 +413,19 @@ public class ContentPackManager : IContentPackManager
         }
 
         return trimmed;
+    }
+
+    private static void ValidateMedia(ContentPackMetadata metadata)
+    {
+        if (!Enum.IsDefined(metadata.Media))
+        {
+            throw new ArgumentException("Unknown content pack media.", nameof(metadata));
+        }
+
+        if (metadata.FillsItself && metadata.Media.ToItemKind() is null)
+        {
+            throw new ArgumentException("A content pack for anything cannot fill itself.", nameof(metadata));
+        }
     }
 
     private static string? ValidateDescription(string? description)

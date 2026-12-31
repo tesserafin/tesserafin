@@ -12,6 +12,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Controller.Entities;
+using Tesserafin.Data;
 using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
@@ -994,11 +995,18 @@ public sealed partial class BaseItemRepository
             // membership can only ever shrink the result set. There is no second authorization
             // path: everything after this point is the ordinary item query.
             var contentPackId = filter.ContentPackId.Value;
+            var everythingOf = context.ContentPacks
+                .Where(p => p.Id == contentPackId && p.FillsItself)
+                .Select(p => p.Media)
+                .FirstOrDefault()
+                .ToItemKind();
+            var type = everythingOf is null ? null : _itemTypeLookup.BaseItemKindNames[everythingOf.Value];
             baseQuery = baseQuery
-                .Where(e => context.ContentPackMemberships
-                    .Where(m => m.PackId == contentPackId)
-                    .Select(m => m.ItemId)
-                    .Contains(e.Id));
+                .Where(e => (type != null && e.Type == type)
+                    || context.ContentPackMemberships
+                        .Where(m => m.PackId == contentPackId)
+                        .Select(m => m.ItemId)
+                        .Contains(e.Id));
         }
 
         if (filter.HasAnyProviderIds is { Count: > 0 })

@@ -13,6 +13,7 @@ using Tesserafin.Data.Entities;
 using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Database.Providers.Sqlite;
+using Tesserafin.Server.Core.Data;
 using Tesserafin.Server.Implementations.ContentPacks;
 using Xunit;
 
@@ -48,7 +49,7 @@ public sealed class ContentPackManagerTests : IDisposable
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateDbContext);
 
-        _manager = new ContentPackManager(factory.Object);
+        _manager = new ContentPackManager(factory.Object, new ItemTypeLookup());
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -65,8 +66,8 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task CreatePack_AssignsContiguousOrderingAndStableId()
     {
-        var first = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
-        var second = await _manager.CreatePackAsync("Concerts", "Live music", ContentPackOrigin.SystemSeed, Ct);
+        var first = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
+        var second = await _manager.CreatePackAsync(new("Concerts", "Live music"), ContentPackOrigin.SystemSeed, Ct);
 
         Assert.Equal(0, first.SortOrder);
         Assert.Equal(1, second.SortOrder);
@@ -81,20 +82,20 @@ public sealed class ContentPackManagerTests : IDisposable
     [InlineData("   ")]
     public async Task CreatePack_RejectsEmptyName(string name)
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => _manager.CreatePackAsync(name, null, ContentPackOrigin.Manual, Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => _manager.CreatePackAsync(new(name), ContentPackOrigin.Manual, Ct));
     }
 
     [Fact]
     public async Task CreatePack_RejectsOverlongName()
     {
         var name = new string('x', ContentPack.NameMaxLength + 1);
-        await Assert.ThrowsAsync<ArgumentException>(() => _manager.CreatePackAsync(name, null, ContentPackOrigin.Manual, Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => _manager.CreatePackAsync(new(name), ContentPackOrigin.Manual, Ct));
     }
 
     [Fact]
     public async Task CreatePack_TrimsNameAndNormalizesCultureIndependently()
     {
-        var pack = await _manager.CreatePackAsync("  Sport  ", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("  Sport  "), ContentPackOrigin.Manual, Ct);
 
         Assert.Equal("Sport", pack.Name);
         Assert.Equal("SPORT", pack.NormalizedName);
@@ -103,10 +104,10 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task CreatePack_RejectsDuplicateNormalizedName()
     {
-        await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
 
         await Assert.ThrowsAsync<ContentPackNameConflictException>(
-            () => _manager.CreatePackAsync("  sport ", null, ContentPackOrigin.Manual, Ct));
+            () => _manager.CreatePackAsync(new("  sport "), ContentPackOrigin.Manual, Ct));
     }
 
     [Fact]
@@ -124,10 +125,10 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task UpdatePack_KeepsIdentityAndIsIdempotent()
     {
-        var created = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        var created = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
 
-        var renamed = await _manager.UpdatePackAsync(created.Id, "Sports", "All of it", Ct);
-        var again = await _manager.UpdatePackAsync(created.Id, "Sports", "All of it", Ct);
+        var renamed = await _manager.UpdatePackAsync(created.Id, new("Sports", "All of it"), Ct);
+        var again = await _manager.UpdatePackAsync(created.Id, new("Sports", "All of it"), Ct);
 
         Assert.Equal(created.Id, renamed.Id);
         Assert.Equal(created.Id, again.Id);
@@ -141,25 +142,25 @@ public sealed class ContentPackManagerTests : IDisposable
     public async Task UpdatePack_UnknownPackThrowsNotFound()
     {
         await Assert.ThrowsAsync<ContentPackNotFoundException>(
-            () => _manager.UpdatePackAsync(Guid.NewGuid(), "Sport", null, Ct));
+            () => _manager.UpdatePackAsync(Guid.NewGuid(), new("Sport"), Ct));
     }
 
     [Fact]
     public async Task UpdatePack_RejectsAnotherPacksName()
     {
-        await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
-        var other = await _manager.CreatePackAsync("Concerts", null, ContentPackOrigin.Manual, Ct);
+        await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
+        var other = await _manager.CreatePackAsync(new("Concerts"), ContentPackOrigin.Manual, Ct);
 
         await Assert.ThrowsAsync<ContentPackNameConflictException>(
-            () => _manager.UpdatePackAsync(other.Id, "SPORT", null, Ct));
+            () => _manager.UpdatePackAsync(other.Id, new("SPORT"), Ct));
     }
 
     [Fact]
     public async Task ReorderPacks_ProducesContiguousOrdering()
     {
-        var a = await _manager.CreatePackAsync("A", null, ContentPackOrigin.Manual, Ct);
-        var b = await _manager.CreatePackAsync("B", null, ContentPackOrigin.Manual, Ct);
-        var c = await _manager.CreatePackAsync("C", null, ContentPackOrigin.Manual, Ct);
+        var a = await _manager.CreatePackAsync(new("A"), ContentPackOrigin.Manual, Ct);
+        var b = await _manager.CreatePackAsync(new("B"), ContentPackOrigin.Manual, Ct);
+        var c = await _manager.CreatePackAsync(new("C"), ContentPackOrigin.Manual, Ct);
 
         await _manager.ReorderPacksAsync([c.Id, a.Id, b.Id], Ct);
 
@@ -171,8 +172,8 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task ReorderPacks_RejectsPartialAndDuplicateAndUnknown()
     {
-        var a = await _manager.CreatePackAsync("A", null, ContentPackOrigin.Manual, Ct);
-        var b = await _manager.CreatePackAsync("B", null, ContentPackOrigin.Manual, Ct);
+        var a = await _manager.CreatePackAsync(new("A"), ContentPackOrigin.Manual, Ct);
+        var b = await _manager.CreatePackAsync(new("B"), ContentPackOrigin.Manual, Ct);
 
         await Assert.ThrowsAsync<ArgumentException>(() => _manager.ReorderPacksAsync([a.Id], Ct));
         await Assert.ThrowsAsync<ArgumentException>(() => _manager.ReorderPacksAsync([a.Id, a.Id], Ct));
@@ -185,7 +186,7 @@ public sealed class ContentPackManagerTests : IDisposable
         var ids = new List<Guid>();
         foreach (var name in new[] { "A", "B", "C", "D" })
         {
-            ids.Add((await _manager.CreatePackAsync(name, null, ContentPackOrigin.Manual, Ct)).Id);
+            ids.Add((await _manager.CreatePackAsync(new(name), ContentPackOrigin.Manual, Ct)).Id);
         }
 
         var forward = ids.ToArray();
@@ -201,8 +202,8 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task DeletePack_RemovesPackAndItsMembershipsOnly()
     {
-        var pack = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
-        var other = await _manager.CreatePackAsync("Concerts", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
+        var other = await _manager.CreatePackAsync(new("Concerts"), ContentPackOrigin.Manual, Ct);
         var itemId = await SeedItemAsync("Match");
 
         await _manager.AddItemAsync(pack.Id, itemId, ContentPackMembershipProvenance.Manual, Ct);
@@ -222,7 +223,7 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task DeletePack_IsEffectIdempotent()
     {
-        var pack = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
 
         Assert.True(await _manager.DeletePackAsync(pack.Id, Ct));
         Assert.False(await _manager.DeletePackAsync(pack.Id, Ct));
@@ -231,7 +232,7 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task AddItem_IsIdempotentAndLeavesOneRow()
     {
-        var pack = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
         var itemId = await SeedItemAsync("Match");
 
         await _manager.AddItemAsync(pack.Id, itemId, ContentPackMembershipProvenance.Manual, Ct);
@@ -244,7 +245,7 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task AddItem_ConcurrentDuplicatesLeaveOneRow()
     {
-        var pack = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
         var itemId = await SeedItemAsync("Match");
 
         var failures = await Task.WhenAll(Enumerable.Range(0, 8)
@@ -277,7 +278,7 @@ public sealed class ContentPackManagerTests : IDisposable
         ContentPackMembershipProvenance incoming,
         ContentPackMembershipProvenance expected)
     {
-        var pack = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
         var itemId = await SeedItemAsync("Match");
 
         if (existing.HasValue)
@@ -295,7 +296,7 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task AddItem_ConcurrentManualAndSystemSeedKeepsManual()
     {
-        var pack = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
         var itemId = await SeedItemAsync("Match");
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(i => RunAddAsync(
@@ -311,7 +312,7 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task AddItem_UnrelatedDatabaseFailureIsNotReportedAsConflict()
     {
-        var pack = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
 
         // No BaseItem row exists for this id, so the item foreign key rejects the insert. That is
         // not a duplicate, and it must surface as the database error it is.
@@ -324,7 +325,7 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task RemoveItem_AbsentMembershipSucceedsAndTouchesNothingElse()
     {
-        var pack = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
+        var pack = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
         var kept = await SeedItemAsync("Kept");
         var absent = await SeedItemAsync("Absent");
 
@@ -349,8 +350,8 @@ public sealed class ContentPackManagerTests : IDisposable
     [Fact]
     public async Task Membership_IsManyToManyInBothDirections()
     {
-        var sport = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
-        var family = await _manager.CreatePackAsync("Family", null, ContentPackOrigin.Manual, Ct);
+        var sport = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
+        var family = await _manager.CreatePackAsync(new("Family"), ContentPackOrigin.Manual, Ct);
         var match = await SeedItemAsync("Match");
         var album = await SeedItemAsync("Album");
 
@@ -366,10 +367,50 @@ public sealed class ContentPackManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Pack_ThatFillsItself_HoldsEveryItemOfItsMedia()
+    {
+        var movies = await _manager.CreatePackAsync(new("Movies", Media: ContentPackMedia.Movies, FillsItself: true), ContentPackOrigin.Manual, Ct);
+        var series = await _manager.CreatePackAsync(new("Series", Media: ContentPackMedia.Series, FillsItself: true), ContentPackOrigin.Manual, Ct);
+        await _manager.CreatePackAsync(new("Anime", Media: ContentPackMedia.Movies), ContentPackOrigin.Manual, Ct);
+        Assert.Empty(await _manager.GetNonEmptyPackIdsAsync(Ct));
+
+        var film = Guid.NewGuid();
+        using (var ctx = CreateDbContext())
+        {
+            ctx.BaseItems.Add(new BaseItemEntity { Id = film, Type = new ItemTypeLookup().BaseItemKindNames[BaseItemKind.Movie]! });
+            await ctx.SaveChangesAsync(Ct);
+        }
+
+        Assert.Equal([movies.Id], await _manager.GetNonEmptyPackIdsAsync(Ct));
+        Assert.Equal([movies.Id], (await _manager.GetPacksForItemAsync(film, Ct)).Select(pack => pack.Id));
+
+        // Put in the other one too: it is in both, once.
+        await _manager.AddItemAsync(series.Id, film, ContentPackMembershipProvenance.Manual, Ct);
+        await _manager.AddItemAsync(movies.Id, film, ContentPackMembershipProvenance.Manual, Ct);
+        Assert.Equal([movies.Id, series.Id], (await _manager.GetPacksForItemAsync(film, Ct)).Select(pack => pack.Id));
+
+        // It no longer fills itself: what a person put in it stays.
+        await _manager.UpdatePackAsync(movies.Id, new("Movies", Media: ContentPackMedia.Movies), Ct);
+        Assert.Equal([movies.Id, series.Id], (await _manager.GetPacksForItemAsync(film, Ct)).Select(pack => pack.Id));
+        await _manager.RemoveItemAsync(movies.Id, film, Ct);
+        Assert.Equal([series.Id], (await _manager.GetPacksForItemAsync(film, Ct)).Select(pack => pack.Id));
+    }
+
+    [Theory]
+    [InlineData(ContentPackMedia.Any, true)]
+    [InlineData((ContentPackMedia)99, false)]
+    public async Task Pack_WithoutAMediaToFillItselfWith_IsRefused(ContentPackMedia media, bool fillsItself)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _manager.CreatePackAsync(new("Sport", Media: media, FillsItself: fillsItself), ContentPackOrigin.Manual, Ct));
+        var sport = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
+        await Assert.ThrowsAsync<ArgumentException>(() => _manager.UpdatePackAsync(sport.Id, new("Sport", Media: media, FillsItself: fillsItself), Ct));
+    }
+
+    [Fact]
     public async Task GetNonEmptyPackIds_ReportsOnlyPopulatedPacks()
     {
-        var populated = await _manager.CreatePackAsync("Sport", null, ContentPackOrigin.Manual, Ct);
-        var empty = await _manager.CreatePackAsync("Concerts", null, ContentPackOrigin.Manual, Ct);
+        var populated = await _manager.CreatePackAsync(new("Sport"), ContentPackOrigin.Manual, Ct);
+        var empty = await _manager.CreatePackAsync(new("Concerts"), ContentPackOrigin.Manual, Ct);
         var itemId = await SeedItemAsync("Match");
 
         await _manager.AddItemAsync(populated.Id, itemId, ContentPackMembershipProvenance.Manual, Ct);
@@ -382,7 +423,7 @@ public sealed class ContentPackManagerTests : IDisposable
 
     private async Task<Exception?> RunCreateAsync(string name)
     {
-        return await Record.ExceptionAsync(() => _manager.CreatePackAsync(name, null, ContentPackOrigin.Manual, Ct));
+        return await Record.ExceptionAsync(() => _manager.CreatePackAsync(new(name), ContentPackOrigin.Manual, Ct));
     }
 
     private async Task<Exception?> RunReorderAsync(Guid[] order)

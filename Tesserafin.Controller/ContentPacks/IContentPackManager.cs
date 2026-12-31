@@ -45,27 +45,25 @@ public interface IContentPackManager
     /// <summary>
     /// Creates a content pack and gives it the last ordering position, in one transaction.
     /// </summary>
-    /// <param name="name">The name.</param>
-    /// <param name="description">The optional description.</param>
+    /// <param name="metadata">What a person decides about the pack.</param>
     /// <param name="origin">How the pack came into existence.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The created pack.</returns>
     /// <exception cref="ArgumentException">The name is empty or too long.</exception>
     /// <exception cref="ContentPackNameConflictException">The normalized name is taken.</exception>
-    Task<ContentPack> CreatePackAsync(string name, string? description, ContentPackOrigin origin, CancellationToken cancellationToken = default);
+    Task<ContentPack> CreatePackAsync(ContentPackMetadata metadata, ContentPackOrigin origin, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Updates a content pack's metadata. The identifier never changes.
     /// </summary>
     /// <param name="packId">The pack id.</param>
-    /// <param name="name">The new name.</param>
-    /// <param name="description">The new optional description.</param>
+    /// <param name="metadata">What a person decides about the pack.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The updated pack.</returns>
     /// <exception cref="ArgumentException">The name is empty or too long.</exception>
     /// <exception cref="ContentPackNotFoundException">The pack does not exist.</exception>
     /// <exception cref="ContentPackNameConflictException">The normalized name belongs to another pack.</exception>
-    Task<ContentPack> UpdatePackAsync(Guid packId, string name, string? description, CancellationToken cancellationToken = default);
+    Task<ContentPack> UpdatePackAsync(Guid packId, ContentPackMetadata metadata, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Replaces the global pack ordering, in one transaction.

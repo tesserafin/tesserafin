@@ -3707,10 +3707,30 @@
             "nullable": true,
             "type": "string"
           },
+          "FillsItself": {
+            "description": "Gets or sets a value indicating whether the pack holds everything of its \u0060ContentPackDto.Media\u0060,\nbesides what is put in it.",
+            "type": "boolean"
+          },
           "Id": {
             "description": "Gets or sets the stable opaque identifier. Unchanged by a rename.",
             "format": "uuid",
             "type": "string"
+          },
+          "Media": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContentPackMedia"
+              }
+            ],
+            "description": "Gets or sets what the pack is for. The client gives it the experience that suits it.",
+            "enum": [
+              "Any",
+              "Movies",
+              "Series",
+              "Music",
+              "Photos",
+              "Books"
+            ]
           },
           "Name": {
             "description": "Gets or sets the name.",
@@ -3749,6 +3769,18 @@
           "Name"
         ],
         "type": "object"
+      },
+      "ContentPackMedia": {
+        "description": "What a content pack is for. A client gives the pack the experience that suits it.",
+        "enum": [
+          "Any",
+          "Movies",
+          "Series",
+          "Music",
+          "Photos",
+          "Books"
+        ],
+        "type": "string"
       },
       "ContentPackMembershipProvenance": {
         "description": "Records why an item is a member of a content pack.",
@@ -3805,6 +3837,26 @@
             "maxLength": 1024,
             "nullable": true,
             "type": "string"
+          },
+          "FillsItself": {
+            "description": "Gets or sets a value indicating whether the pack holds everything of its \u0060CreateContentPackRequest.Media\u0060,\nbesides what is put in it. A pack for anything cannot.",
+            "type": "boolean"
+          },
+          "Media": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContentPackMedia"
+              }
+            ],
+            "description": "What a content pack is for. A client gives the pack the experience that suits it.",
+            "enum": [
+              "Any",
+              "Movies",
+              "Series",
+              "Music",
+              "Photos",
+              "Books"
+            ]
           },
           "Name": {
             "description": "Gets or sets the name of the pack. Trimmed, non-empty and unique once normalized.",
@@ -14513,6 +14565,26 @@
             "maxLength": 1024,
             "nullable": true,
             "type": "string"
+          },
+          "FillsItself": {
+            "description": "Gets or sets a value indicating whether the pack holds everything of its \u0060UpdateContentPackRequest.Media\u0060,\nbesides what is put in it. A pack for anything cannot.",
+            "type": "boolean"
+          },
+          "Media": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContentPackMedia"
+              }
+            ],
+            "description": "What a content pack is for. A client gives the pack the experience that suits it.",
+            "enum": [
+              "Any",
+              "Movies",
+              "Series",
+              "Music",
+              "Photos",
+              "Books"
+            ]
           },
           "Name": {
             "description": "Gets or sets the new name. Trimmed, non-empty and unique once normalized.",

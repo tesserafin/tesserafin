@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Tesserafin.Api.Models.ContentPackDtos;
 using Tesserafin.Api.Models.UserDtos;
+using Tesserafin.Data.Enums;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.ContentPacks;
 using Xunit;
@@ -121,6 +122,27 @@ public sealed class ContentPacksControllerTests : IClassFixture<TesserafinApplic
             TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
+        // A pack for anything has nothing to fill itself with.
+        using (var everything = await client.PostAsJsonAsync(
+            "ContentPacks",
+            new CreateContentPackRequest { Name = "Everything", FillsItself = true },
+            _jsonOptions,
+            TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, everything.StatusCode);
+        }
+
+        using (var series = await client.PostAsJsonAsync(
+            $"ContentPacks/{second.Id:N}",
+            new UpdateContentPackRequest { Name = "Series", Media = ContentPackMedia.Series, FillsItself = true },
+            _jsonOptions,
+            TestContext.Current.CancellationToken))
+        {
+            var pack = await series.Content.ReadFromJsonAsync<ContentPackDto>(_jsonOptions, TestContext.Current.CancellationToken);
+            Assert.Equal(ContentPackMedia.Series, pack!.Media);
+            Assert.True(pack.FillsItself);
         }
 
         // Renaming keeps the identifier, and the same body twice is the same result.

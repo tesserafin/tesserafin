@@ -160,7 +160,7 @@ public class ContentPacksController : BaseTesserafinApiController
         try
         {
             var pack = await _contentPackManager
-                .CreatePackAsync(request.Name, request.Description, ContentPackOrigin.Manual, cancellationToken)
+                .CreatePackAsync(new ContentPackMetadata(request.Name, request.Description, request.Media, request.FillsItself), ContentPackOrigin.Manual, cancellationToken)
                 .ConfigureAwait(false);
 
             var user = _userManager.GetUserById(User.GetUserId());
@@ -205,7 +205,7 @@ public class ContentPacksController : BaseTesserafinApiController
         try
         {
             var pack = await _contentPackManager
-                .UpdatePackAsync(packId, request.Name, request.Description, cancellationToken)
+                .UpdatePackAsync(packId, new ContentPackMetadata(request.Name, request.Description, request.Media, request.FillsItself), cancellationToken)
                 .ConfigureAwait(false);
 
             var user = _userManager.GetUserById(User.GetUserId());
@@ -518,6 +518,8 @@ public class ContentPacksController : BaseTesserafinApiController
             Id = pack.Id,
             Name = pack.Name,
             Description = pack.Description,
+            Media = pack.Media,
+            FillsItself = pack.FillsItself,
             SortOrder = pack.SortOrder,
             Origin = pack.Origin,
             DateCreated = pack.DateCreated,

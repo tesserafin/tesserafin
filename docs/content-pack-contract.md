@@ -146,6 +146,22 @@ convenience:
 * Membership **survives backup and restore** and every supported server
   migration.
 
+### 3.2.1 What a pack is for
+
+* A pack says what it is for (`Media`): anything, films, series, music, photos or
+  books. A client gives it the experience that suits it: a series goes on where the
+  viewer was, music is in the order of artists, albums or genres. The API names the
+  media, never the presentation (§3.8).
+* It does not restrict what a person puts in it: a concert may be in the pack of the
+  films.
+* A pack for one media may **fill itself** (`FillsItself`): it holds every film, or
+  every series, besides what is put in it. That rule is read when the pack is, so
+  there is no membership to store, to repair or to remove for those items, and what
+  the caller may not see stays out as in any other pack. Removing such an item from
+  the pack changes nothing: a client says so instead of offering it.
+* What a file is — the way it is identified, whether its intro is looked for — comes
+  from its library and its kind, never from its packs: an item may be in two of them.
+
 ### 3.3 Relationship to existing concepts
 
 These are five different things and are never aliases of each other:
@@ -234,8 +250,11 @@ data migration and no loss of packs either way.
 The contract *suggests* seeds. It does not define a closed set, and no code may
 treat this list as an enumeration:
 
-Movies and series · Music · Photos and home video · Sport · Concerts · Theatre
-and performances · Podcasts · Audiobooks · Anime
+Movies · Series · Music · Photos · Books · Sport · Concerts · Theatre and
+performances · Podcasts · Audiobooks · Anime
+
+The first five are for one media and fill themselves (§3.2.1). The others are for
+anything, and start empty.
 
 A user may choose none, choose some, rename any of them, add custom packs, and
 change the selection later. Choosing none is a fully supported outcome and must

@@ -179,6 +179,35 @@ public sealed class ContentPackItemQueryTests : IDisposable
     }
 
     [Fact]
+    public void ContentPackFilter_PackThatFillsItself_HoldsEverythingOfItsMediaTheCallerMaySee()
+    {
+        var packId = Guid.NewGuid();
+        var film = NewId();
+        var other = NewId();
+        var concert = NewId();
+
+        Seed(ctx =>
+        {
+            ctx.BaseItems.Add(Item(film, BaseItemKind.Movie, "Film", _allowedLibraryId));
+            ctx.BaseItems.Add(Item(other, BaseItemKind.Movie, "Other film", _allowedLibraryId));
+            ctx.BaseItems.Add(Item(NewId(), BaseItemKind.Movie, "Film of the others", _deniedLibraryId));
+            ctx.BaseItems.Add(Item(NewId(), BaseItemKind.Audio, "Song", _allowedLibraryId));
+            ctx.BaseItems.Add(Item(concert, BaseItemKind.MusicVideo, "Concert", _allowedLibraryId));
+            var pack = Pack(packId, "Movies");
+            pack.Media = ContentPackMedia.Movies;
+            pack.FillsItself = true;
+            ctx.ContentPacks.Add(pack);
+            ctx.ContentPackMemberships.Add(Membership(packId, film));
+            ctx.ContentPackMemberships.Add(Membership(packId, concert));
+        });
+
+        var result = _repository.GetItems(Query(packId));
+
+        Assert.Equal(3, result.TotalRecordCount);
+        Assert.Equal(new[] { film, other, concert }.Order(), result.Items.Select(e => e.Id).Order());
+    }
+
+    [Fact]
     public void ContentPackFilter_UnknownPackReturnsEmptyRatherThanEverything()
     {
         Seed(ctx => ctx.BaseItems.Add(Item(NewId(), BaseItemKind.Movie, "Allowed", _allowedLibraryId)));

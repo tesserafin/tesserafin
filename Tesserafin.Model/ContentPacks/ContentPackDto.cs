@@ -28,6 +28,17 @@ public class ContentPackDto
     public string? Description { get; set; }
 
     /// <summary>
+    /// Gets or sets what the pack is for. The client gives it the experience that suits it.
+    /// </summary>
+    public ContentPackMedia Media { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the pack holds everything of its <see cref="Media"/>,
+    /// besides what is put in it.
+    /// </summary>
+    public bool FillsItself { get; set; }
+
+    /// <summary>
     /// Gets or sets the position in the server's global pack ordering.
     /// </summary>
     public int SortOrder { get; set; }
