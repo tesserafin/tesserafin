@@ -125,39 +125,43 @@ public sealed class WebhookLibraryEvents : IHostedService, IDisposable
 
     private async Task FlushAsync()
     {
+        Guid[] added;
+        DateTimeOffset firstAdded;
+        lock (_gate)
+        {
+            added = [.. _added];
+            firstAdded = _firstAdded;
+            _added.Clear();
+        }
+
         try
         {
-            Guid[] added;
-            lock (_gate)
-            {
-                added = [.. _added];
-            }
-
             var items = _lookup.GetItemsById(added).Values.OrderBy(item => item.SortName, StringComparer.OrdinalIgnoreCase).ToArray();
-            lock (_gate)
-            {
-                // The names come after the files, and a slow provider can keep the library quiet meanwhile.
-                if (_timeProvider.GetUtcNow() < _firstAdded + MaxWait && items.Any(item => item.DateLastRefreshed == default))
-                {
-                    Wait();
-                    return;
-                }
-            }
 
-            if (items.Length > 0)
+            // The names come after the files, and a slow provider can keep the library quiet meanwhile.
+            if (_timeProvider.GetUtcNow() < firstAdded + MaxWait && items.Any(item => item.DateLastRefreshed == default))
+            {
+                PutBack(firstAdded);
+            }
+            else if (items.Length > 0)
             {
                 await _webhooks.SendAsync("library.added", new { Total = items.Length, Items = items.Take(MaxNamed).Select(Describe) }).ConfigureAwait(false);
-            }
-
-            // What could not be told goes with the next ones.
-            lock (_gate)
-            {
-                _added.ExceptWith(added);
             }
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "The other applications were not told what the library has gained");
+            PutBack(_timeProvider.GetUtcNow());
+        }
+
+        void PutBack(DateTimeOffset since)
+        {
+            lock (_gate)
+            {
+                _added.UnionWith(added);
+                _firstAdded = since;
+                Wait();
+            }
         }
     }
 

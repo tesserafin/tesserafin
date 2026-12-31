@@ -158,16 +158,28 @@ public sealed class WebhookEventsTests
 
         Assert.Equal(2, _sent.Count);
 
-        // What could not be told is told with the next ones.
+        // What could not be told is told a minute later.
         time.Advance(WebhookLibraryEvents.Quiet);
         var told = _sent.Count;
         _webhooks.Setup(webhooks => webhooks.SendAsync(It.IsAny<string>(), It.IsAny<object>())).ThrowsAsync(new InvalidOperationException("No database"));
         Add(new Movie { Name = "Film" });
         time.Advance(WebhookLibraryEvents.Quiet);
         Listen();
+        time.Advance(WebhookLibraryEvents.Quiet);
+        Assert.Equal((told + 1, 1), (_sent.Count, _sent[^1].Data.GetProperty("total").GetInt32()));
+
+        // A file that is found while a message leaves is in the next one, and nothing is in both.
+        var sending = new TaskCompletionSource();
+        _webhooks.Setup(webhooks => webhooks.SendAsync(It.IsAny<string>(), It.IsAny<object>()))
+            .Callback((string type, object data) => _sent.Add((type, JsonSerializer.SerializeToElement(data, _json))))
+            .Returns(sending.Task);
+        Add(new Movie { Name = "Film" });
+        time.Advance(WebhookLibraryEvents.Quiet);
+        time.Advance(WebhookLibraryEvents.MaxWait);
         Add(new Movie { Name = "Another film" });
         time.Advance(WebhookLibraryEvents.Quiet);
-        Assert.Equal((told + 1, 2), (_sent.Count, _sent[^1].Data.GetProperty("total").GetInt32()));
+        sending.SetResult();
+        Assert.Equal((told + 3, 1), (_sent.Count, _sent[^1].Data.GetProperty("total").GetInt32()));
 
         void Add(BaseItem item)
         {
