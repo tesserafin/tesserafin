@@ -29,7 +29,9 @@ internal sealed class PhotoConverter(IMediaEncoder mediaEncoder) : IDisposable
         ["avif", "heic", "heif", "hif", "j2k", "jp2", "tif", "tiff"],
         StringComparer.OrdinalIgnoreCase);
 
-    // A RAW file is read whole.
+    private static readonly FrozenSet<string> _heif = FrozenSet.ToFrozenSet(["avif", "heic", "heif", "hif"], StringComparer.OrdinalIgnoreCase);
+
+    // These files are read whole.
     private readonly AsyncNonKeyedLocker _reading = new(2);
     private readonly AsyncKeyedLocker<string> _converting = new(StringComparer.Ordinal);
 
@@ -74,8 +76,10 @@ internal sealed class PhotoConverter(IMediaEncoder mediaEncoder) : IDisposable
             else
             {
                 await mediaEncoder.ConvertImage(path, partial).ConfigureAwait(false);
+                using var place = await _reading.LockAsync().ConfigureAwait(false);
                 var jpeg = await File.ReadAllBytesAsync(partial).ConfigureAwait(false);
-                await WriteAsync(partial, jpeg, orientation, await ReadHeifProfileAsync(path).ConfigureAwait(false)).ConfigureAwait(false);
+                var profile = _heif.Contains(GetFormat(path)) ? await ReadHeifProfileAsync(path).ConfigureAwait(false) : default;
+                await WriteAsync(partial, jpeg, orientation, profile).ConfigureAwait(false);
             }
 
             File.Move(partial, target, overwrite: true);
@@ -135,22 +139,15 @@ internal sealed class PhotoConverter(IMediaEncoder mediaEncoder) : IDisposable
     /// </summary>
     private static async Task<ReadOnlyMemory<byte>> ReadHeifProfileAsync(string path)
     {
-        // The box starts with its length, on 4 bytes, and is described before the picture.
-        var start = new byte[1024 * 1024];
-        int read;
-        var file = File.OpenRead(path);
-        await using (file.ConfigureAwait(false))
-        {
-            read = await file.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false).ConfigureAwait(false);
-        }
-
-        var box = start.AsSpan(0, read).IndexOf("colrprof"u8);
+        // The box starts with its length, on 4 bytes. It is before the picture or after it.
+        var file = await File.ReadAllBytesAsync(path).ConfigureAwait(false);
+        var box = file.AsSpan().IndexOf("colrprof"u8);
         if (box < 4)
         {
             return default;
         }
 
-        var length = BinaryPrimitives.ReadUInt32BigEndian(start.AsSpan(box - 4));
-        return length > 12 && box - 4 + length <= read ? start.AsMemory(box + 8, (int)length - 12) : default;
+        var length = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(box - 4));
+        return length > 12 && box - 4 + length <= file.Length ? file.AsMemory(box + 8, (int)length - 12) : default;
     }
 }

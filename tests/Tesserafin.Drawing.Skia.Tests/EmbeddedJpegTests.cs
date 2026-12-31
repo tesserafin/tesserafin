@@ -29,6 +29,23 @@ public sealed class EmbeddedJpegTests
     }
 
     /// <summary>
+    /// Nothing of the file after it, be it one byte.
+    /// </summary>
+    /// <param name="after">How many bytes there are after the picture.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void FindLargest_NearTheEndOfTheFile_StopsAtTheEndOfThePicture(int after)
+    {
+        var picture = Jpeg(32, 16);
+        byte[] file = [.. picture, .. new byte[after]];
+
+        Assert.Equal(picture.Length, EmbeddedJpeg.FindLargest(file)!.Value.End.Value);
+    }
+
+    /// <summary>
     /// The end of a file that was not copied whole is no reason to show nothing.
     /// </summary>
     [Fact]

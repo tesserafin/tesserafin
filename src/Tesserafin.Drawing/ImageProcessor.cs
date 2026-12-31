@@ -100,13 +100,13 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
             originalImageSize = new ImageDimensions(originalImage.Width, originalImage.Height);
         }
 
+        originalImagePath = await GetSupportedImage(originalImagePath, dateModified, (item as Photo)?.Orientation).ConfigureAwait(false);
+
         var mimeType = MimeTypes.GetMimeType(originalImagePath);
         if (!_imageEncoder.SupportsImageEncoding)
         {
             return (originalImagePath, mimeType, dateModified);
         }
-
-        originalImagePath = await GetSupportedImage(originalImagePath, dateModified, (item as Photo)?.Orientation).ConfigureAwait(false);
 
         // Original file doesn't exist, or original file is gif.
         if (!File.Exists(originalImagePath) || string.Equals(mimeType, MediaTypeNames.Image.Gif, StringComparison.OrdinalIgnoreCase))

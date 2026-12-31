@@ -83,15 +83,16 @@ internal static class EmbeddedJpeg
     private static int GetLength(ReadOnlySpan<byte> jpeg)
     {
         var position = 2;
-        while (position + 4 <= jpeg.Length)
+        while (position + 2 <= jpeg.Length)
         {
             var next = jpeg[position..].IndexOf((byte)0xFF);
-            if (next < 0 || position + next + 4 > jpeg.Length)
+            if (next != 0)
             {
-                break;
+                // Between two markers there is a scan.
+                position = next < 0 ? jpeg.Length : position + next;
+                continue;
             }
 
-            position += next;
             switch (jpeg[position + 1])
             {
                 case 0xD9:
@@ -104,6 +105,8 @@ internal static class EmbeddedJpeg
                 case 0xFF:
                     position++;
                     break;
+                case var _ when position + 4 > jpeg.Length:
+                    return jpeg.Length;
                 default:
                     position += 2 + BinaryPrimitives.ReadUInt16BigEndian(jpeg[(position + 2)..]);
                     break;

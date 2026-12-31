@@ -76,7 +76,7 @@ public class PhotoProvider : ICustomMetadataProvider<Photo>, IForcedProvider, IH
         {
             _logger.LogDebug(ex, "Nothing to read in the photo {Path}", item.Path);
         }
-        catch (IOException ex)
+        catch (Exception ex)
         {
             _logger.LogError(ex, "Cannot read the photo {Path}", item.Path);
         }
