@@ -274,8 +274,13 @@ public class ItemCountService : IItemCountService
 
         foreach (var (folder, collections) in GetNestedCollections(dbContext, folders))
         {
-            var items = GetMediaOf(dbContext, collections, media, user.Id).Select(item => new { item.Id, item.Played, item.InProgress }).Distinct();
-            counts[folder] = new MediaCounts(items.Count(item => item.Played), items.Count(), items.Count(item => item.InProgress));
+            var found = GetMediaOf(dbContext, collections, media, user.Id)
+                .Select(item => new { item.Id, item.Played, item.InProgress })
+                .Distinct()
+                .GroupBy(_ => 1)
+                .Select(all => new { Total = all.Count(), Played = all.Count(item => item.Played), InProgress = all.Count(item => item.InProgress) })
+                .FirstOrDefault();
+            counts[folder] = found is null ? default : new MediaCounts(found.Played, found.Total, found.InProgress);
         }
 
         return counts;
