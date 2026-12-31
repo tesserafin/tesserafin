@@ -8,7 +8,7 @@ The [code of conduct](CODE_OF_CONDUCT.md) applies to both, and gives the address
 - **A bug:** [open an issue](https://github.com/tesserafin/tesserafin/issues) with the version and the steps, or send the
   correction straight away. For a vulnerability, follow [SECURITY.md](SECURITY.md) instead, and tell nobody else.
 - **Something new:** open an issue first and wait for an answer. The [roadmap](https://github.com/tesserafin/tesserafin/issues/129)
-  says what comes next, and [the ambition](docs/product-ambition.md) (in French) what the product is for. A new setting
+  says what comes next, and [the ambition](docs/product-ambition.md) what the product is for. A new setting
   needs a reason: what is good for everybody is simply on.
 - **A translation:** not now. The texts still change every week, so new ones are in English only.
 

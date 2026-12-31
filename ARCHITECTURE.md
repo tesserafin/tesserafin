@@ -7,7 +7,7 @@ upstream Jellyfin. It is written for a new contributor who wants a map before
 diving into the source.
 
 It covers the "what and where". The product the server is built for is described
-in [`docs/product-ambition.md`](docs/product-ambition.md) (in French), and
+in [`docs/product-ambition.md`](docs/product-ambition.md), and
 current work in [the roadmap](https://github.com/tesserafin/tesserafin/issues/129).
 
 > **Naming note.** The codebase was renamed twice: `Jellyfin.*`/`MediaBrowser.*`/`Emby.*`
