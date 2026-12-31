@@ -195,7 +195,7 @@ hwa_assert_decision "${CNAME}" "software" "none" "NoApplicableBackend|AllProbesF
 
 # Same admin, same token, same item: the state volume is the one from the VAAPI
 # run, so no re-onboarding is needed — which is itself part of what is proven.
-RESULT2="$(hwa_transcode "${PORT}" "${TOKEN}" "${ITEMID}" "${WORK}/fallback.mp4")"
+RESULT2="$(hwa_transcode "${PORT}" "${TOKEN}" "${ITEMID}" "${WORK}/fallback.ts")"
 info "${RESULT2}"
 HTTP2="${RESULT2#http=}"; HTTP2="${HTTP2%% *}"
 BYTES2="${RESULT2##*bytes=}"

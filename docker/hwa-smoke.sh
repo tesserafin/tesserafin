@@ -86,7 +86,7 @@ ITEMID="$(hwa_library_item "${PORT}" "${TOKEN}" "${USERID}")"
 [[ -n "${ITEMID}" ]] && pass "library scan found the fixture (item ${ITEMID})" || { fail "scan produced no item"; exit 1; }
 
 echo "== 4. force a real transcode and read the bytes back =="
-RESULT="$(hwa_transcode "${PORT}" "${TOKEN}" "${ITEMID}" "${WORK}/out.mp4")"
+RESULT="$(hwa_transcode "${PORT}" "${TOKEN}" "${ITEMID}" "${WORK}/out.ts")"
 info "${RESULT}"
 HTTP_CODE="${RESULT#http=}"; HTTP_CODE="${HTTP_CODE%% *}"
 BYTES="${RESULT##*bytes=}"
@@ -99,7 +99,7 @@ BYTES="${RESULT##*bytes=}"
 PROBE="$(docker run --rm --user 0:0 --entrypoint /opt/tesserafin-ffmpeg/bin/ffprobe \
           -v "${WORK}:/w" "${IMAGE}" -v error \
           -select_streams v:0 -show_entries stream=codec_name,width,height \
-          -of default=nw=1 /w/out.mp4 2>&1 || true)"
+          -of default=nw=1 /w/out.ts 2>&1 || true)"
 info "ffprobe: $(echo "${PROBE}" | tr '\n' ' ')"
 grep -q 'codec_name=h264' <<<"${PROBE}" && pass "returned bytes probe as H.264 video" || fail "returned bytes are not probeable H.264"
 

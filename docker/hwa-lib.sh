@@ -114,13 +114,27 @@ hwa_library_item() { # $1=port $2=token $3=userId
   return 1
 }
 
-# Forces a real transcode and writes the returned bytes to $5. Requesting H.264
-# from an MPEG-2 source with static=false leaves the server no direct-play or
-# remux option.
+# Plays the item as a client that decodes none of its codecs, and takes H.264 and AAC over plain HTTP. The
+# server has to convert it.
 hwa_transcode() { # $1=port $2=token $3=itemId $4=outfile -> prints "http=<code> bytes=<n>"
-  curl -s -o "${4}" -w 'http=%{http_code} bytes=%{size_download}' --max-time 180 \
-    -H "Authorization: MediaBrowser Token=\"${2}\"" \
-    "http://127.0.0.1:${1}/Videos/${3}/stream.mp4?static=false&videoCodec=h264&audioCodec=aac&container=mp4&mediaSourceId=${3}"
+  local auth="Authorization: MediaBrowser Token=\"${2}\"" session url
+  session="$(curl -fsS -H "${auth}" -H 'Content-Type: application/json' "http://127.0.0.1:${1}/Playback/Sessions" -d '{
+    "ItemId": "'"${3}"'", "PlaySessionId": "hwa-'"${RANDOM}"'",
+    "Capabilities": {
+      "Decode": {
+        "DirectPlayProfiles": [{"Type": "Video", "Containers": ["ts"], "VideoCodecs": ["h264"], "AudioCodecs": ["aac"]}],
+        "VideoCodecs": [{"Codec": "h264", "Profiles": [], "VideoRangeTypes": []}],
+        "AudioCodecs": [{"Codec": "aac"}], "SubtitleDelivery": [], "SupportsHls": false, "SupportsDash": false
+      },
+      "OutputProfiles": [{"Type": "Video", "Protocol": "Http", "Container": "ts", "VideoCodecs": ["h264"], "AudioCodecs": ["aac"]}]
+    },
+    "Constraints": {
+      "AllowDirectPlay": true, "AllowDirectStream": true, "AllowTranscoding": true, "AllowVideoStreamCopy": true,
+      "AllowAudioStreamCopy": true, "SubtitleMode": "None", "PreferredSubtitleLanguages": [],
+      "AlwaysBurnInSubtitleWhenTranscoding": false, "StartTimeTicks": 0
+    }}' | json_field 'd["Id"]')" || { echo "http=000 bytes=0"; return 0; }
+  url="$(curl -fsS -H "${auth}" "http://127.0.0.1:${1}/Playback/Sessions/${session}/Stream" | json_field 'd["Url"]')"
+  curl -s -o "${4}" -w 'http=%{http_code} bytes=%{size_download}' --max-time 180 -H "${auth}" "http://127.0.0.1:${1}${url}"
 }
 
 # The concrete ffmpeg command the server assembled, straight from its own log.
