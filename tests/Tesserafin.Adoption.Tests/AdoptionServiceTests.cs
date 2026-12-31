@@ -123,6 +123,9 @@ public sealed class AdoptionServiceTests : IDisposable
             var failed = await WaitAsync(service, (await service.StartAsync(Guid.NewGuid(), AdoptionSource.Plex, "http://192.168.1.10:32400", FakePlex.Token, Ct)).Id);
             Assert.Equal(AdoptionFailureReason.InvalidResponse, failed.Failure);
 
+            var unknown = await Assert.ThrowsAsync<AdoptionRequestException>(() => service.StartAsync(Guid.NewGuid(), (AdoptionSource)7, "http://192.168.1.10:32400", FakePlex.Token, Ct));
+            Assert.Equal("source-unknown", unknown.Code);
+
             Assert.Empty(Directory.EnumerateFileSystemEntries(cache));
             Assert.DoesNotContain(_logger.Lines, l => l.Contains(FakePlex.Token, StringComparison.Ordinal));
         }

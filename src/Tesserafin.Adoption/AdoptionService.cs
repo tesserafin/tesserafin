@@ -108,6 +108,11 @@ public sealed partial class AdoptionService : IAdoptionService, IDisposable
     /// <inheritdoc/>
     public async Task<AdoptionSessionDto> StartAsync(Guid administratorId, AdoptionSource source, string serverUrl, string apiKey, CancellationToken cancellationToken)
     {
+        if (!Enum.IsDefined(source))
+        {
+            throw new AdoptionRequestException("source-unknown");
+        }
+
         var baseUri = SourceEndpointPolicy.ParseServerUrl(serverUrl);
         var key = SourceEndpointPolicy.ValidateApiKey(apiKey);
         var now = _timeProvider.GetUtcNow().UtcDateTime;

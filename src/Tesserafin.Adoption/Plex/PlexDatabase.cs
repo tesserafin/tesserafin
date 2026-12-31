@@ -128,14 +128,14 @@ internal static class PlexDatabase
         {
             var parts = Text(row, 1, 512)?.Split("://", 2);
             var name = parts?[0] switch { "imdb" => "Imdb", "tmdb" => "Tmdb", "tvdb" => "Tvdb", _ => null };
-            if (name is not null && parts![1].Length > 0 && !row.IsDBNull(0))
+            if (name is not null && parts is [_, { Length: > 0 } id] && !row.IsDBNull(0))
             {
                 if (!providers.TryGetValue(row.GetInt64(0), out var ids))
                 {
                     providers[row.GetInt64(0)] = ids = new(StringComparer.OrdinalIgnoreCase);
                 }
 
-                ids.TryAdd(name, parts[1]);
+                ids.TryAdd(name, id);
             }
         }
 

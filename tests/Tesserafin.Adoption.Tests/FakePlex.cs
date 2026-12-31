@@ -49,8 +49,8 @@ internal sealed class FakePlex : HttpMessageHandler
             (30, 20, '/data/films/A.mkv', NULL, NULL), (31, 21, '/data/films-4k/A.mkv', NULL, NULL), (32, 22, '/data/films/B.mkv', NULL, NULL),
             (33, 23, '/data/films/A.mkv', NULL, NULL), (34, 24, '/data/series/E.cd2.mkv', 1, NULL), (35, 24, '/data/series/E.cd1.mkv', 0, NULL),
             (36, 25, '/data/music/T.flac', NULL, NULL), (37, 26, '', NULL, NULL), (38, 27, '/data/films/Gone.mkv', NULL, 1798000000);
-        INSERT INTO tags VALUES (40, 'tmdb://603', 314), (41, 'imdb://tt0133093', 314), (42, 'imdb://image.rating', 316), (43, 'plex://other', 314);
-        INSERT INTO taggings VALUES (50, 10, 40), (51, 10, 41), (52, 10, 42), (53, 10, 43);
+        INSERT INTO tags VALUES (40, 'tmdb://603', 314), (41, 'imdb://tt0133093', 314), (42, 'imdb://image.rating', 316), (43, 'plex://other', 314), (44, 'imdb', 314);
+        INSERT INTO taggings VALUES (50, 10, 40), (51, 10, 41), (52, 10, 42), (53, 10, 43), (54, 10, 44);
         INSERT INTO metadata_item_settings VALUES
             (60, 1, 'plex://movie/a', NULL, 2, 1798734348), (61, 1, 'plex://show/s', NULL, 1, 1798734350), (62, 1, 'local://11', 90000, 0, 1798734349),
             (63, 4242, 'plex://episode/e', 120000, 1, 1798734281), (64, 4242, 'plex://movie/gone', NULL, 1, 1798734282), (65, 4343, 'plex://movie/a', NULL, 0, NULL);
