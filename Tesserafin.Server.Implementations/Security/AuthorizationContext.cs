@@ -11,6 +11,7 @@ using Tesserafin.Controller;
 using Tesserafin.Controller.Devices;
 using Tesserafin.Controller.Library;
 using Tesserafin.Controller.Net;
+using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 using Tesserafin.Extensions;
 
@@ -184,7 +185,8 @@ namespace Tesserafin.Server.Implementations.Security
                             authInfo.Version = _serverApplicationHost.ApplicationVersionString;
                         }
 
-                        authInfo.IsApiKey = true;
+                        authInfo.IsApiKey = key.Access == ApiKeyAccess.Everything;
+                        authInfo.LimitedTo = authInfo.IsApiKey ? null : key.Access;
                     }
                 }
 

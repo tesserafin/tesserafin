@@ -24,7 +24,7 @@ namespace Tesserafin.Server.Integration.Tests;
 public sealed class FirstImportEndToEndTests(TesserafinApplicationFactory factory) : IClassFixture<TesserafinApplicationFactory>
 {
     [Fact]
-    public async Task AFilmReportedByRadarr_AppearsInALibraryThatWasEmpty()
+    public async Task AFilmReportedByRadarr_AppearsInALibraryThatWasEmpty_AndLeavesIt()
     {
         using var client = factory.CreateClient();
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -51,16 +51,32 @@ public sealed class FirstImportEndToEndTests(TesserafinApplicationFactory factor
             var folder = Directory.CreateDirectory(Path.Combine(source, "First Import (2026)")).FullName;
             var film = await EndToEndMediaFixtures.CreateH264AacMp4Async(folder, "First Import (2026).mp4", durationSeconds: 1);
 
-            // Word for word what Radarr 7.1 sends through its "Emby / Jellyfin" connection.
-            using var content = new StringContent($$"""{"updates":[{"path":{{JsonSerializer.Serialize(folder)}},"updateType":"Created"}]}""", Encoding.UTF8, "application/json");
-            using var reported = await client.PostAsync("Library/Media/Updated", content, cancellationToken);
-            Assert.Equal(HttpStatusCode.NoContent, reported.StatusCode);
+            // The start of what Radarr sends to a webhook. It names the folder as it sees it in its own container.
+            await ReportAsync("Library/Media/Webhook", """{"movie":{"id":1,"title":"First Import","year":2026,"folderPath":"/movies/First Import (2026)","tags":[]},"isUpgrade":false,"eventType":"Download","instanceName":"Radarr"}""");
+            await WaitForAsync(1, "The film never appeared.");
 
-            var deadline = DateTime.UtcNow.AddSeconds(30);
-            while (catalogue.GetItemList(new InternalItemsQuery { Path = film }).Count == 0)
+            // Word for word what Radarr 7.1 sends through its "Emby / Jellyfin" connection. Another film stays: a folder
+            // with nothing left in it is taken for a drive that is not there.
+            await EndToEndMediaFixtures.CreateH264AacMp4Async(source, "Another Film (2025).mp4", durationSeconds: 1);
+            Directory.Delete(folder, true);
+            await ReportAsync("Library/Media/Updated", $$"""{"updates":[{"path":{{JsonSerializer.Serialize(folder)}},"updateType":"Deleted"}]}""");
+            await WaitForAsync(0, "The film never went away.");
+
+            async Task ReportAsync(string address, string report)
             {
-                Assert.True(DateTime.UtcNow < deadline, "The film never appeared.");
-                await Task.Delay(200, cancellationToken);
+                using var content = new StringContent(report, Encoding.UTF8, "application/json");
+                using var reported = await client.PostAsync(address, content, cancellationToken);
+                Assert.Equal(HttpStatusCode.NoContent, reported.StatusCode);
+            }
+
+            async Task WaitForAsync(int count, string failure)
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(30);
+                while (catalogue.GetItemList(new InternalItemsQuery { Path = film }).Count != count)
+                {
+                    Assert.True(DateTime.UtcNow < deadline, failure);
+                    await Task.Delay(200, cancellationToken);
+                }
             }
         }
         finally

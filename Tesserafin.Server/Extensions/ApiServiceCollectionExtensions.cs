@@ -93,6 +93,15 @@ namespace Tesserafin.Server.Extensions
                         .AddRequirements(new MediaDeliveryRequirement()));
 
                 options.AddPolicy(
+                    Policies.LibraryChanges,
+                    policy => policy
+                        .AddAuthenticationSchemes(
+                            AuthenticationSchemes.CustomAuthentication,
+                            AuthenticationSchemes.KeyAsPassword)
+                        .RequireAssertion(context => context.User.IsInRole(UserRoles.Administrator)
+                            || context.User.HasClaim(InternalClaimTypes.LimitedTo, nameof(ApiKeyAccess.LibraryChanges))));
+
+                options.AddPolicy(
                     Policies.RequiresElevation,
                     policy => policy.AddAuthenticationSchemes(AuthenticationSchemes.CustomAuthentication)
                         .RequireClaim(ClaimTypes.Role, UserRoles.Administrator));
@@ -108,6 +117,7 @@ namespace Tesserafin.Server.Extensions
         {
             return serviceCollection.AddAuthentication(AuthenticationSchemes.CustomAuthentication)
                 .AddScheme<AuthenticationSchemeOptions, CustomAuthenticationHandler>(AuthenticationSchemes.CustomAuthentication, null)
+                .AddScheme<AuthenticationSchemeOptions, KeyAsPasswordHandler>(AuthenticationSchemes.KeyAsPassword, null)
                 .AddScheme<AuthenticationSchemeOptions, PlaybackCapabilityAuthenticationHandler>(AuthenticationSchemes.PlaybackCapability, null);
         }
 

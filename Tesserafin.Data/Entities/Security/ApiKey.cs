@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Tesserafin.Data.Enums;
 
 namespace Tesserafin.Data.Entities.Security
 {
@@ -14,9 +15,11 @@ namespace Tesserafin.Data.Entities.Security
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="accessTokenHash">The hash of the access token.</param>
-        public ApiKey(string name, string accessTokenHash)
+        /// <param name="access">What the key opens.</param>
+        public ApiKey(string name, string accessTokenHash, ApiKeyAccess access)
         {
             Name = name;
+            Access = access;
 
             AccessTokenHash = accessTokenHash;
             DateCreated = DateTime.UtcNow;
@@ -52,5 +55,10 @@ namespace Tesserafin.Data.Entities.Security
         /// Gets the hash of the access token. The token itself is only known to who made the key.
         /// </summary>
         public string AccessTokenHash { get; private set; }
+
+        /// <summary>
+        /// Gets what the key opens.
+        /// </summary>
+        public ApiKeyAccess Access { get; private set; }
     }
 }

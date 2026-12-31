@@ -135,6 +135,7 @@ namespace Tesserafin.Api.Tests.Auth
             authorizationInfo.User.AddDefaultPreferences();
             authorizationInfo.User.SetPermission(PermissionKind.IsAdministrator, isAdmin);
             authorizationInfo.IsApiKey = false;
+            authorizationInfo.LimitedTo = null;
             authorizationInfo.Token = "fake-token";
 
             _reefinAuthServiceMock.Setup(

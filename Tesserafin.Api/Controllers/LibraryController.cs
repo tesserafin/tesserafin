@@ -673,19 +673,42 @@ public class LibraryController : BaseTesserafinApiController
     }
 
     /// <summary>
-    /// Reports that new movies have been added by an external source.
+    /// Reports files or folders that another application added, changed or deleted.
     /// </summary>
     /// <param name="dto">The update paths.</param>
     /// <response code="204">Report success.</response>
     /// <returns>A <see cref="NoContentResult"/>.</returns>
     [HttpPost("Library/Media/Updated")]
-    [Authorize]
+    [Authorize(Policy = Policies.LibraryChanges)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult PostUpdatedMedia([FromBody, Required] MediaUpdateInfoDto dto)
     {
         foreach (var item in dto.Updates)
         {
-            _libraryMonitor.ReportFileSystemChanged(item.Path ?? throw new ArgumentException("Item path can't be null."));
+            _libraryMonitor.ReportChangeSeenElsewhere(item.Path ?? throw new ArgumentException("Item path can't be null."));
+        }
+
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Receives the webhook of Sonarr, Radarr, Lidarr or their like, and reads the folder that changed again.
+    /// The key of the application is the password.
+    /// </summary>
+    /// <param name="dto">What the application says.</param>
+    /// <response code="204">Report success.</response>
+    /// <returns>A <see cref="NoContentResult"/>.</returns>
+    [HttpPost("Library/Media/Webhook")]
+    [Authorize(Policy = Policies.LibraryChanges)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public ActionResult ReceiveMediaManagerWebhook([FromBody, Required] MediaManagerWebhookDto dto)
+    {
+        var folder = dto.Series ?? dto.Movie ?? dto.Artist ?? dto.Author;
+        var path = folder?.Path ?? folder?.FolderPath;
+        // The folder of a test is invented, and what is only chosen for download changed nothing yet.
+        if (!string.IsNullOrEmpty(path) && dto.EventType is not ("Test" or "Grab"))
+        {
+            _libraryMonitor.ReportChangeSeenElsewhere(path);
         }
 
         return NoContent();

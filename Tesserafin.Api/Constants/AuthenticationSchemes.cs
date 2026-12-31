@@ -11,6 +11,11 @@ public static class AuthenticationSchemes
     public const string CustomAuthentication = "CustomAuthentication";
 
     /// <summary>
+    /// Scheme name for the key of an application as the password of a webhook.
+    /// </summary>
+    public const string KeyAsPassword = "KeyAsPassword";
+
+    /// <summary>
     /// Scheme name for a short-lived, media-scoped playback capability (#153).
     /// </summary>
     /// <remarks>

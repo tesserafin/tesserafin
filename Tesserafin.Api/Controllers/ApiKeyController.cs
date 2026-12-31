@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Tesserafin.Common.Api;
 using Tesserafin.Controller.Security;
+using Tesserafin.Data.Enums;
 using Tesserafin.Model.Querying;
 
 namespace Tesserafin.Api.Controllers;
@@ -46,13 +47,14 @@ public class ApiKeyController : BaseTesserafinApiController
     /// Create a new api key.
     /// </summary>
     /// <param name="app">Name of the app using the authentication key.</param>
+    /// <param name="access">What the key opens.</param>
     /// <response code="200">Api key created. Its access token is in this answer only.</response>
     /// <returns>The key, with its access token.</returns>
     [HttpPost("Keys")]
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<ActionResult<AuthenticationInfo>> CreateKey([FromQuery, Required] string app)
-        => await _authenticationManager.CreateApiKey(app).ConfigureAwait(false);
+    public async Task<ActionResult<AuthenticationInfo>> CreateKey([FromQuery, Required] string app, [FromQuery, Required] ApiKeyAccess? access)
+        => await _authenticationManager.CreateApiKey(app, access!.Value).ConfigureAwait(false);
 
     /// <summary>
     /// Remove an api key.

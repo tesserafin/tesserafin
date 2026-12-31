@@ -1344,6 +1344,14 @@
         },
         "type": "object"
       },
+      "ApiKeyAccess": {
+        "description": "What an application may do with its key.",
+        "enum": [
+          "Everything",
+          "LibraryChanges"
+        ],
+        "type": "string"
+      },
       "ArtistInfo": {
         "additionalProperties": false,
         "properties": {
@@ -1504,6 +1512,18 @@
       "AuthenticationInfo": {
         "additionalProperties": false,
         "properties": {
+          "Access": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApiKeyAccess"
+              }
+            ],
+            "description": "What an application may do with its key.",
+            "enum": [
+              "Everything",
+              "LibraryChanges"
+            ]
+          },
           "AccessToken": {
             "description": "Gets or sets the access token. Only the answer to the creation of a key holds it.",
             "nullable": true,
@@ -6517,6 +6537,71 @@
             "description": "Gets or sets the MIME type.",
             "nullable": true,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MediaManagerFolderDto": {
+        "additionalProperties": false,
+        "description": "The folder of a series, a film, an artist or an author, as the application that manages it knows it.",
+        "properties": {
+          "FolderPath": {
+            "description": "Gets or sets the folder, as Radarr calls it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Path": {
+            "description": "Gets or sets the folder.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MediaManagerWebhookDto": {
+        "additionalProperties": false,
+        "description": "What Sonarr, Radarr, Lidarr and their like send to a webhook. They say much more: only the folder that\nchanged matters here.",
+        "properties": {
+          "Artist": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MediaManagerFolderDto"
+              }
+            ],
+            "description": "Gets or sets the artist, for Lidarr.",
+            "nullable": true
+          },
+          "Author": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MediaManagerFolderDto"
+              }
+            ],
+            "description": "Gets or sets the author, for the managers of books.",
+            "nullable": true
+          },
+          "EventType": {
+            "description": "Gets or sets what happened, such as \u0022Download\u0022, \u0022Rename\u0022 or \u0022SeriesDelete\u0022.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Movie": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MediaManagerFolderDto"
+              }
+            ],
+            "description": "Gets or sets the film, for Radarr.",
+            "nullable": true
+          },
+          "Series": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MediaManagerFolderDto"
+              }
+            ],
+            "description": "Gets or sets the series, for Sonarr.",
+            "nullable": true
           }
         },
         "type": "object"
@@ -19034,6 +19119,23 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "What the key opens.",
+            "in": "query",
+            "name": "access",
+            "required": true,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ApiKeyAccess"
+                }
+              ],
+              "enum": [
+                "Everything",
+                "LibraryChanges"
+              ]
             }
           }
         ],
@@ -31847,11 +31949,98 @@
         "security": [
           {
             "CustomAuthentication": [
-              "DefaultAuthorization"
+              "LibraryChanges"
             ]
           }
         ],
-        "summary": "Reports that new movies have been added by an external source.",
+        "summary": "Reports files or folders that another application added, changed or deleted.",
+        "tags": [
+          "Library"
+        ]
+      }
+    },
+    "/Library/Media/Webhook": {
+      "post": {
+        "operationId": "ReceiveMediaManagerWebhook",
+        "requestBody": {
+          "content": {
+            "application/*\u002Bjson": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MediaManagerWebhookDto"
+                  }
+                ],
+                "description": "What Sonarr, Radarr, Lidarr and their like send to a webhook. They say much more: only the folder that\nchanged matters here."
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MediaManagerWebhookDto"
+                  }
+                ],
+                "description": "What Sonarr, Radarr, Lidarr and their like send to a webhook. They say much more: only the folder that\nchanged matters here."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MediaManagerWebhookDto"
+                  }
+                ],
+                "description": "What Sonarr, Radarr, Lidarr and their like send to a webhook. They say much more: only the folder that\nchanged matters here."
+              }
+            }
+          },
+          "description": "What the application says.",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Report success."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "The server is currently starting or is temporarily not available.",
+            "headers": {
+              "Message": {
+                "allowEmptyValue": true,
+                "description": "A short plain-text reason why the server is not available.",
+                "schema": {
+                  "format": "text",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "allowEmptyValue": true,
+                "description": "A hint for when to retry the operation in full seconds.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomAuthentication": [
+              "LibraryChanges"
+            ]
+          }
+        ],
+        "summary": "Receives the webhook of Sonarr, Radarr, Lidarr or their like, and reads the folder that changed again.\nThe key of the application is the password.",
         "tags": [
           "Library"
         ]

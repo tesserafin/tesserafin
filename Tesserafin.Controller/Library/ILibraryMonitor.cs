@@ -33,5 +33,12 @@ namespace Tesserafin.Controller.Library
         /// </summary>
         /// <param name="path">The path.</param>
         void ReportFileSystemChanged(string path);
+
+        /// <summary>
+        /// Reports a change that another application saw. In a container of its own, it may know the folders of
+        /// the libraries under other names.
+        /// </summary>
+        /// <param name="path">The path, as the other application knows it.</param>
+        void ReportChangeSeenElsewhere(string path);
     }
 }

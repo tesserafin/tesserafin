@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Tesserafin.Controller.Security;
 using Tesserafin.Data.Entities.Security;
+using Tesserafin.Data.Enums;
 using Tesserafin.Database.Implementations;
 
 namespace Tesserafin.Server.Implementations.Security
@@ -23,10 +24,10 @@ namespace Tesserafin.Server.Implementations.Security
         }
 
         /// <inheritdoc />
-        public async Task<AuthenticationInfo> CreateApiKey(string name)
+        public async Task<AuthenticationInfo> CreateApiKey(string name, ApiKeyAccess access)
         {
             var token = AccessTokens.Create();
-            var key = new ApiKey(name, AccessTokens.Hash(token));
+            var key = new ApiKey(name, AccessTokens.Hash(token), access);
             var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
             await using (dbContext.ConfigureAwait(false))
             {
@@ -40,6 +41,7 @@ namespace Tesserafin.Server.Implementations.Security
                 Id = key.Id,
                 AppName = key.Name,
                 AccessToken = token,
+                Access = key.Access,
                 DateCreated = key.DateCreated
             };
         }
@@ -55,8 +57,28 @@ namespace Tesserafin.Server.Implementations.Security
                     {
                         Id = key.Id,
                         AppName = key.Name,
+                        Access = key.Access,
                         DateCreated = key.DateCreated
                     }).ToListAsync().ConfigureAwait(false);
+            }
+        }
+
+        /// <inheritdoc />
+        public async Task<AuthenticationInfo?> FindApiKey(string accessToken)
+        {
+            var hash = AccessTokens.Hash(accessToken);
+            var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
+            await using (dbContext.ConfigureAwait(false))
+            {
+                return await dbContext.ApiKeys
+                    .Where(key => key.AccessTokenHash == hash)
+                    .Select(key => new AuthenticationInfo
+                    {
+                        Id = key.Id,
+                        AppName = key.Name,
+                        Access = key.Access,
+                        DateCreated = key.DateCreated
+                    }).FirstOrDefaultAsync().ConfigureAwait(false);
             }
         }
 

@@ -62,7 +62,7 @@ namespace Tesserafin.Api.WebSockets
         public async Task WebSocketRequestHandler(HttpContext context)
         {
             var authorizationInfo = await AuthenticateUpgrade(context).ConfigureAwait(false);
-            if (!authorizationInfo.IsAuthenticated)
+            if (!authorizationInfo.IsAuthenticated || authorizationInfo.LimitedTo is not null)
             {
                 throw new SecurityException("Token is required");
             }

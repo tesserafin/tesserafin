@@ -49,6 +49,11 @@ public static class InternalClaimTypes
     public const string PlaybackCapabilityId = "Tesserafin-PlaybackCapabilityId";
 
     /// <summary>
+    /// The one thing that the key of an application is for, absent for a key that opens everything.
+    /// </summary>
+    public const string LimitedTo = "Tesserafin-LimitedTo";
+
+    /// <summary>
     /// One claim per scope the authenticating capability carries.
     /// </summary>
     public const string PlaybackCapabilityScope = "Tesserafin-PlaybackCapabilityScope";

@@ -81,6 +81,15 @@ public static class Policies
     public const string ContentPackManagement = "ContentPackManagement";
 
     /// <summary>
+    /// Policy name for saying which files of the libraries changed.
+    /// </summary>
+    /// <remarks>
+    /// The only policy that accepts a key limited to it: such a key has neither a user nor the role of an
+    /// administrator, so every other one refuses it.
+    /// </remarks>
+    public const string LibraryChanges = "LibraryChanges";
+
+    /// <summary>
     /// Policy name for delivering media bytes (#153).
     /// </summary>
     /// <remarks>

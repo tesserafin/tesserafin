@@ -3,6 +3,7 @@
 #pragma warning disable CS1591
 
 using System;
+using Tesserafin.Data.Enums;
 
 namespace Tesserafin.Controller.Security
 {
@@ -19,6 +20,12 @@ namespace Tesserafin.Controller.Security
         /// </summary>
         /// <value>The access token.</value>
         public string AccessToken { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the key opens.
+        /// </summary>
+        /// <value>What the key opens.</value>
+        public ApiKeyAccess Access { get; set; }
 
         /// <summary>
         /// Gets or sets the device identifier.

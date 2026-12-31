@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using Tesserafin.Data.Entities;
+using Tesserafin.Data.Enums;
 
 namespace Tesserafin.Controller.Net
 {
@@ -46,9 +47,14 @@ namespace Tesserafin.Controller.Net
         public string? Token { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether the authorization is from an api key.
+        /// Gets or sets a value indicating whether the authorization is from an api key that opens everything.
         /// </summary>
         public bool IsApiKey { get; set; }
+
+        /// <summary>
+        /// Gets or sets the one thing that the key is for. A key of this kind has no user and no other right.
+        /// </summary>
+        public ApiKeyAccess? LimitedTo { get; set; }
 
         /// <summary>
         /// Gets or sets the user making the request.

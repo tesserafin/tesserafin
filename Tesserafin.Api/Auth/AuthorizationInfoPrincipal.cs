@@ -52,6 +52,10 @@ namespace Tesserafin.Api.Auth
             {
                 role = UserRoles.Administrator;
             }
+            else if (authorizationInfo.LimitedTo is not null)
+            {
+                role = UserRoles.Guest;
+            }
 
             var claims = new[]
             {
@@ -67,6 +71,11 @@ namespace Tesserafin.Api.Auth
             };
 
             var identity = new ClaimsIdentity(claims, authenticationScheme);
+            if (authorizationInfo.LimitedTo is { } access)
+            {
+                identity.AddClaim(new Claim(InternalClaimTypes.LimitedTo, access.ToString()));
+            }
+
             if (authorizationInfo.User?.MustUpdatePassword == true)
             {
                 identity.AddClaim(new Claim("MustUpdatePassword", "true"));

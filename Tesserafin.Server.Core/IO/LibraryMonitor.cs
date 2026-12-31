@@ -133,6 +133,14 @@ namespace Tesserafin.Server.Core.IO
             _changes.ItemAdded += OnItemAdded;
             _changes.ItemRemoved += OnItemRemoved;
 
+            foreach (var path in GetWatchedPaths())
+            {
+                StartWatchingPath(path);
+            }
+        }
+
+        private List<string> GetWatchedPaths()
+        {
             var pathsToWatch = new List<string>();
 
             var paths = _roots
@@ -152,10 +160,7 @@ namespace Tesserafin.Server.Core.IO
                 }
             }
 
-            foreach (var path in pathsToWatch)
-            {
-                StartWatchingPath(path);
-            }
+            return pathsToWatch;
         }
 
         private void StartWatching(BaseItem item)
@@ -398,6 +403,46 @@ namespace Tesserafin.Server.Core.IO
             }
 
             CreateRefresher(path);
+        }
+
+        /// <inheritdoc />
+        public void ReportChangeSeenElsewhere(string path)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(path);
+
+            foreach (var known in FindInLibraries(path))
+            {
+                ReportFileSystemChanged(known);
+            }
+        }
+
+        /// <summary>
+        /// Finds what the libraries call a path. "/tv/Some Series" of Sonarr is "/media/series/Some Series" here
+        /// if there is, or was, such a folder: the names differ at the beginning only.
+        /// </summary>
+        private IReadOnlyList<string> FindInLibraries(string path)
+        {
+            var libraries = GetWatchedPaths();
+            var parts = path.Split(path.Contains('/', StringComparison.Ordinal) ? '/' : '\\', StringSplitOptions.RemoveEmptyEntries);
+            if (ContainsParentFolder(libraries, path) || parts.Contains(".."))
+            {
+                return [path];
+            }
+
+            for (var skipped = 0; skipped < parts.Length; skipped++)
+            {
+                var end = Path.Combine(parts[skipped..]);
+                var known = libraries
+                    .Select(library => Path.Combine(library, end))
+                    .Where(candidate => Path.Exists(candidate) || _itemPaths.FindByPath(candidate, null) is not null)
+                    .ToList();
+                if (known.Count > 0)
+                {
+                    return known;
+                }
+            }
+
+            return [path];
         }
 
         private void CreateRefresher(string path)

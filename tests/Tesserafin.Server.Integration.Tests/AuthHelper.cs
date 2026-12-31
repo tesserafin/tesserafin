@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Tesserafin.Api.Models.StartupDtos;
 using Tesserafin.Api.Models.UserDtos;
+using Tesserafin.Data.Enums;
 using Tesserafin.Extensions;
 using Tesserafin.Extensions.Json;
 using Tesserafin.Model.Dto;
@@ -91,10 +92,11 @@ namespace Tesserafin.Server.Integration.Tests
         /// </summary>
         /// <param name="admin">The client of an administrator.</param>
         /// <param name="app">The name of the key.</param>
+        /// <param name="access">What the key opens.</param>
         /// <returns>The access token of the key, which only this answer holds.</returns>
-        public static async Task<string> CreateApiKeyAsync(HttpClient admin, string app)
+        public static async Task<string> CreateApiKeyAsync(HttpClient admin, string app, ApiKeyAccess access = ApiKeyAccess.Everything)
         {
-            using var response = await admin.PostAsync("/Auth/Keys?app=" + app, null, TestContext.Current.CancellationToken);
+            using var response = await admin.PostAsync($"/Auth/Keys?app={app}&access={access}", null, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var key = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
             return key.GetProperty("AccessToken").GetString()!;
